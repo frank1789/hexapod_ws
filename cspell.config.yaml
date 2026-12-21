@@ -28,6 +28,7 @@ words:
   # ROS 2 and its tooling
   - rclcpp
   - rosidl
+  - srvs
   - rosdep
   - rosdistro
   - colcon
@@ -238,6 +239,9 @@ words:
   - saadeghi
   - llms
   - flythrough
+  # Maya vocabulary used by the workstation brief
+  - mayapy
+  - keyable
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod
