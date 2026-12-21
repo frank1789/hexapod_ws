@@ -194,6 +194,90 @@ by the Lua generator, the homing table, and the driver dispatch, so renaming a m
 These rules are binding. They exist because this workspace has no CI and drives real hardware: the
 test suite is the only automatic check, and it deliberately stops at the edge of the I²C bus.
 
+### Principles
+
+All fifteen are mandatory. The sections after them hold the concrete rules for this repository.
+
+1. **Quality first.** Prioritise simplicity, quality, correctness, security, readability and
+   maintainability.
+2. **Architecture before code.** Plan the architecture before implementing. Apply design patterns
+   where they fit, and use object-oriented programming where it brings a clear benefit without
+   unnecessary complexity.
+3. **Verified dependencies.** Check every SDK, library and API against its official documentation
+   before integrating it. Document the version, the constraints and the reason for the choice.
+4. **Tests that can fail.** Define and maintain testing standards. Tests validate actual behaviour,
+   cover critical workflows and failure cases, and detect regressions; a test that only passes proves
+   nothing. The suite still never opens `/dev/i2c-*`.
+5. **Automated debugging and validation.** Build repeatable workflows that identify a problem,
+   investigate its root cause and verify the fix. Every fixed defect leaves behind a check that stops
+   it from recurring.
+6. **Every check before every commit.** Run formatting, linting, applicable type checks, the build and
+   the relevant tests, and resolve failures rather than bypassing them. The git hooks do not build the
+   workspace or run its tests: do both yourself, following the workflow below.
+7. **Reliable CI/CD.** Maintain consistent pipelines that enforce these standards, run effective
+   checks and tests, and stop invalid changes from being merged or deployed. *No pipeline exists yet*;
+   until one does, the local workflow below is the only gate.
+8. **Measured performance.** Define performance requirements, measure relevant workloads, and optimise
+   only verified bottlenecks, without compromising correctness or maintainability.
+9. **Consistent user experience.** Keep interfaces, interactions, terminology, feedback and error
+   handling consistent. Here that covers topics, parameters, launch arguments, scripts and log
+   messages as well as any graphical interface.
+10. **Scoped subagents.** Delegate clearly scoped tasks, with explicit responsibilities and sufficient
+    context, and verify what comes back before relying on it.
+11. **Skills and UI sources.** Use the Superpowers and Impeccable plugins and skills wherever they are
+    available and fit the task, and use the `unslop` skill. Update and refactor existing components
+    where needed. If a named skill is not installed, say so instead of implying it ran. Pick UI
+    components from [UI sources](#ui-sources).
+12. **Current documentation.** Write technical and user documentation, and update it in the same
+    change as the code, so that it matches the implementation, configuration, workflows and known
+    limitations.
+13. **Project files.** Maintain the four files below as clear, concise, easy-to-update documents, with
+    checklists and references where they help. *None of them exists yet*; create each one when there is
+    real content for it.
+
+    | File | Purpose |
+    | --- | --- |
+    | `TODO.md` | outstanding work, as a checklist |
+    | `SECURITY.md` | how to report a vulnerability, and the known security constraints |
+    | `CHANGELOG.md` | notable changes per release |
+    | `STATUS.md` | state of the project at a glance, with progress bars and graphical elements |
+
+14. **Consistent icons.** Use the same icon for the same section across the README and all other
+    documentation.
+15. **Regular clean-up.** Find and remove dead code, unused dependencies, obsolete files and redundant
+    implementations, and verify that the expected behaviour is preserved. Clean-up goes in its own
+    change, never mixed into another one.
+
+### UI sources
+
+The workspace contains no web or mobile interface today, so this applies once one is added. Prefer one
+library per project area and copy components in as editable source. Before adding anything, verify its
+licence and current install command in the library's own documentation: the commands below are
+starting points, not verified facts.
+
+| Need | Source | Notes |
+| --- | --- | --- |
+| Animation engine | motion.dev, animejs.com | |
+| Component libraries already in use | bklit.com, kokonutui.com | not used in this repository today |
+| App UI and theming | daisyUI (daisyui.com) | Tailwind CSS 4 plugin with semantic classes (`btn`, `card`, `modal`); see below |
+| Animated components on shadcn/ui: hover, tooltip, scroll-driven marketing sections | Animate UI (animate-ui.com, MIT) | `npx shadcn@latest add "https://animate-ui.com/r/<name>"` |
+| As above | Vengeance UI (vengenceui.com, note the spelling) | `npx shadcn@latest add https://www.vengenceui.com/r/<name>.json` |
+| SaaS blocks and templates | Forge UI (forgeui.in) | free tier plus Pro; no Pro assets without a licence |
+| Single elements with no dependencies: buttons, loaders, toggles | Uiverse (uiverse.io, MIT) | no npm package: copy the element and own the code |
+| Web and React Native | Uilora (uilora.com) | has MCP support; check free against paid before using |
+| Framer or React animated sections | Originkit (originkit.dev, beta) | through its MCP plugin, `vellum-ai/originkit`; fetching source needs a free API key |
+| Particle heroes and backgrounds | AI Particle Simulator (particles.casberry.in) | WebGL2 with code export |
+
+For daisyUI, install the official skill with
+`npx skills add saadeghi/daisyui --agent claude-code --yes` and say "use daisyUI skill" in prompts. Its
+documentation is at daisyui.com/llms.txt, or through the Context7 and GitMCP servers. Blueprint MCP is
+paid: use it only if a licence is configured.
+
+When no component fits, build the effect with motion.dev or anime.js. The vocabulary: smooth loader,
+entrance or pixel reveal, parallax, hover card fan, 3D scroll-and-drag motion, liquid cursor reveal,
+particle assembly, 3D page flythrough, 3D product flip, grain dissolve, colour flood and brushstroke
+transitions, and SDF smooth-min "glass" micro-interactions with spring physics.
+
 ### Be analytical, assume nothing
 
 - **Verify before you state.** Do not infer behaviour from a file name, a comment, or a `.yaml` that

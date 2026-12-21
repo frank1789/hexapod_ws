@@ -225,6 +225,19 @@ words:
   - SIGPIPE
   - GNUCXX
   - kitware
+  # skills and UI sources named by the constitution in CLAUDE.md
+  - unslop
+  - bklit
+  - kokonutui
+  - vengenceui
+  - forgeui
+  - uiverse
+  - uilora
+  - originkit
+  - casberry
+  - saadeghi
+  - llms
+  - flythrough
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod
