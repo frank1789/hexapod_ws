@@ -38,6 +38,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "hexapod_bridge/joypad_wire.h"
 #include "hexapod_bridge/wire_format.h"
 
 namespace hexapod::bridge {
@@ -45,9 +46,11 @@ namespace hexapod::bridge {
 namespace {
 
 const std::string kDefaultEndpoint{"tcp://0.0.0.0:5556"};
+const std::string kDefaultJoypadEndpoint{"tcp://0.0.0.0:5557"};
 const std::string kDefaultOutputTopic{"joint_command"};
 const std::string kTopicJoypadButton{"joypad/button"};
 const std::string kTopicJoypadThumbstick{"joypad/thumbstick"};
+const std::string kTopicJoypadState{"joypad/state"};
 
 constexpr int kDefaultPollPeriodMs{5};
 constexpr int kDefaultOverrideTimeoutMs{1500};
@@ -67,6 +70,7 @@ constexpr int kJoypadQueueDepth{10};
 BridgeNode::BridgeNode() : Node("hexapod_bridge"), context_{1} {
   DeclareParameters();
   OpenSocket();
+  OpenJoypadSocket();
 
   joint_publisher_ = create_publisher<sensor_msgs::msg::JointState>(output_topic_, rclcpp::QoS(kQueueDepth));
 
@@ -77,6 +81,13 @@ BridgeNode::BridgeNode() : Node("hexapod_bridge"), context_{1} {
   thumbstick_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadThumbstick>(
       kTopicJoypadThumbstick, rclcpp::QoS(kJoypadQueueDepth),
       [this](const hexapod_msgs::msg::JoypadThumbstick& message) { OnJoypadThumbstick(message); });
+
+  // Without the socket there is nobody to send the state to.
+  if (joypad_socket_) {
+    state_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadState>(
+        kTopicJoypadState, rclcpp::QoS(kQueueDepth),
+        [this](const hexapod_msgs::msg::JoypadState& message) { OnJoypadState(message); });
+  }
 
   const auto poll_period = std::chrono::milliseconds{get_parameter("poll_period_ms").as_int()};
   poll_timer_ = create_wall_timer(poll_period, [this]() { PollSocket(); });
@@ -91,6 +102,7 @@ BridgeNode::~BridgeNode() {
   // from blocking on a peer that is still connected.
   try {
     socket_.close();
+    joypad_socket_.close();
   } catch (const zmq::error_t& error) {
     RCLCPP_ERROR(get_logger(), "closing the socket failed: %s", error.what());
   }
@@ -101,6 +113,8 @@ void BridgeNode::DeclareParameters() {
   if (endpoint_.empty()) {
     throw std::invalid_argument("endpoint must not be empty");
   }
+
+  joypad_endpoint_ = declare_parameter<std::string>("joypad_endpoint", kDefaultJoypadEndpoint);
 
   output_topic_ = declare_parameter<std::string>("output_topic", kDefaultOutputTopic);
   if (output_topic_.empty()) {
@@ -141,6 +155,23 @@ void BridgeNode::OpenSocket() {
   } else {
     socket_.connect(endpoint_);
   }
+}
+
+void BridgeNode::OpenJoypadSocket() {
+  if (joypad_endpoint_.empty()) {
+    RCLCPP_INFO(get_logger(), "joypad_endpoint is empty, the joypad is not sent to the animation package");
+    return;
+  }
+
+  joypad_socket_ = zmq::socket_t{context_, zmq::socket_type::pub};
+
+  // Only the newest state matters to a rig, as with the poses. No linger, so
+  // an absent peer cannot delay the shutdown.
+  joypad_socket_.set(zmq::sockopt::conflate, 1);
+  joypad_socket_.set(zmq::sockopt::linger, 0);
+  joypad_socket_.bind(joypad_endpoint_);
+
+  RCLCPP_INFO(get_logger(), "sending the joypad on %s", joypad_endpoint_.c_str());
 }
 
 void BridgeNode::PollSocket() {
@@ -220,6 +251,38 @@ void BridgeNode::OnJoypadThumbstick(const hexapod_msgs::msg::JoypadThumbstick& t
   // or the robot would be frozen by noise and never driven again.
   if (std::isfinite(t_message.vector_magnitute) && t_message.vector_magnitute > thumbstick_deadzone_) {
     policy_->NoteJoypadActivity(OverridePolicy::Clock::now());
+  }
+}
+
+void BridgeNode::OnJoypadState(const hexapod_msgs::msg::JoypadState& t_message) {
+  JoypadSnapshot snapshot;
+  snapshot.sequence = joypad_sequence_;
+  snapshot.left_stick = {.x = t_message.left_x, .y = t_message.left_y};
+  snapshot.right_stick = {.x = t_message.right_x, .y = t_message.right_y};
+  snapshot.l2 = t_message.l2;
+  snapshot.r2 = t_message.r2;
+  snapshot.cross = t_message.cross;
+  snapshot.circle = t_message.circle;
+  snapshot.triangle = t_message.triangle;
+  snapshot.square = t_message.square;
+  snapshot.l1 = t_message.l1;
+  snapshot.r1 = t_message.r1;
+  snapshot.select = t_message.select;
+  snapshot.start = t_message.start;
+  snapshot.playstation = t_message.playstation;
+  snapshot.up = t_message.up;
+  snapshot.down = t_message.down;
+  snapshot.left = t_message.left;
+  snapshot.right = t_message.right;
+
+  // Nothing is repeated on a timer: when the joypad goes quiet so does the
+  // socket, and that silence is what tells the receiver to stop the rig.
+  try {
+    joypad_socket_.send(zmq::buffer(JoypadWire::Encode(snapshot)), zmq::send_flags::dontwait);
+    ++joypad_sequence_;
+  } catch (const std::exception& error) {
+    RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the joypad state was not sent: %s",
+                          error.what());
   }
 }
 

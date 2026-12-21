@@ -42,6 +42,7 @@
 
 #include "hexapod_bridge/override_policy.h"
 #include "hexapod_msgs/msg/joypad_button.hpp"
+#include "hexapod_msgs/msg/joypad_state.hpp"
 #include "hexapod_msgs/msg/joypad_thumbstick.hpp"
 
 namespace hexapod::bridge {
@@ -52,8 +53,12 @@ namespace hexapod::bridge {
  * ```
  *   Maya / Blender ──ZeroMQ──▶ BridgeNode ──sensor_msgs/JointState──▶ servos
  *                                  ▲
- *   joypad ──hexapod_msgs──────────┘   (pre-empts the stream)
+ *   joypad ──hexapod_msgs──────────┤   (pre-empts the stream)
+ *                                  └──ZeroMQ──▶ Maya / Blender
  * ```
+ *
+ * The joypad also travels the other way, on a second socket, so that it can
+ * move the rig. That socket is optional and never blocks.
  *
  * The socket is polled from a ROS timer rather than a thread of its own, so
  * everything the node does happens on the executor and no locking is needed.
@@ -102,6 +107,9 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Open the ZeroMQ socket and bind or connect it. */
   void OpenSocket();
 
+  /** @brief Bind the socket carrying the joypad, unless it is disabled. */
+  void OpenJoypadSocket();
+
   /** @brief Drain whatever the socket holds and publish the newest pose. */
   void PollSocket();
 
@@ -114,25 +122,33 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Note a thumbstick pushed past its dead zone. */
   void OnJoypadThumbstick(const hexapod_msgs::msg::JoypadThumbstick& t_message);
 
+  /** @brief Send the complete joypad state to the animation package. */
+  void OnJoypadState(const hexapod_msgs::msg::JoypadState& t_message);
+
   /** @brief Report a change of owner exactly once per transition. */
   void ReportOwnership(bool t_stream_may_drive);
 
-  zmq::context_t context_; /**< One I/O context for the node. */
-  zmq::socket_t socket_;   /**< Subscriber carrying the pose stream. */
+  zmq::context_t context_;      /**< One I/O context for the node. */
+  zmq::socket_t socket_;        /**< Subscriber carrying the pose stream. */
+  zmq::socket_t joypad_socket_; /**< Publisher carrying the joypad; closed when disabled. */
 
   std::optional<OverridePolicy> policy_; /**< Built once the timeout is known. */
 
   rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_publisher_;
   rclcpp::Subscription<hexapod_msgs::msg::JoypadButton>::SharedPtr button_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::JoypadThumbstick>::SharedPtr thumbstick_subscriber_;
+  rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr state_subscriber_;
   rclcpp::TimerBase::SharedPtr poll_timer_;
 
-  std::string endpoint_;     /**< ZeroMQ endpoint, for instance tcp://0.0.0.0:5556. */
-  std::string output_topic_; /**< Topic the decoded poses are published on. */
+  std::string endpoint_;        /**< ZeroMQ endpoint, for instance tcp://0.0.0.0:5556. */
+  std::string joypad_endpoint_; /**< Where the joypad is published; empty disables it. */
+  std::string output_topic_;    /**< Topic the decoded poses are published on. */
 
   std::uint64_t rejected_{0};      /**< Payloads refused by the format check. */
   std::uint64_t forwarded_{0};     /**< Poses passed on to the servos. */
   std::uint64_t last_sequence_{0}; /**< Last sender counter seen, for gap reporting. */
+
+  std::uint64_t joypad_sequence_{0}; /**< Counter of the joypad messages sent. */
 
   double thumbstick_deadzone_{0.0}; /**< Magnitude below which a stick is ignored. */
   bool bind_{true};                 /**< Bind the endpoint rather than connect to it. */

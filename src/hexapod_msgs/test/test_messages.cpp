@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "hexapod_msgs/msg/joypad_button.hpp"
+#include "hexapod_msgs/msg/joypad_state.hpp"
 #include "hexapod_msgs/msg/joypad_thumbstick.hpp"
 #include "hexapod_msgs/msg/joypad_trigger.hpp"
 
@@ -30,6 +31,18 @@ TEST(JoypadButton, CarriesNameAndValue) {
 
   EXPECT_EQ(message.button_name, "Cross");
   EXPECT_EQ(message.value, 1);
+}
+
+TEST(JoypadState, DefaultsToAnUntouchedJoypad) {
+  const hexapod_msgs::msg::JoypadState message;
+  EXPECT_DOUBLE_EQ(message.left_x, 0.0);
+  EXPECT_DOUBLE_EQ(message.left_y, 0.0);
+  EXPECT_DOUBLE_EQ(message.right_x, 0.0);
+  EXPECT_DOUBLE_EQ(message.right_y, 0.0);
+  EXPECT_DOUBLE_EQ(message.l2, 0.0);
+  EXPECT_DOUBLE_EQ(message.r2, 0.0);
+  EXPECT_FALSE(message.start);
+  EXPECT_FALSE(message.playstation);
 }
 
 TEST(JoypadTrigger, CarriesNameAndTravel) {

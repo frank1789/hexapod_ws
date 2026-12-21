@@ -42,12 +42,16 @@ add_library(joypad_input STATIC src/joypad_button.cc src/joypad_thumbstick.cc
                                 src/joypad_trigger.cc)
 target_include_directories(joypad_input PUBLIC src)
 
+# Separate from joypad_input because it needs the generated message headers.
+add_library(joypad_state STATIC src/joypad_state.cc)
+target_link_libraries(joypad_state PUBLIC joypad_input ${hexapod_msgs_TARGETS})
+
 add_executable(${PROJECT_NAME}_node src/controller_node.cc src/joypad.cc)
 
 target_include_directories(${PROJECT_NAME}_node PRIVATE src)
 
 target_link_libraries(
-  ${PROJECT_NAME}_node PRIVATE joypad_input rclcpp::rclcpp
+  ${PROJECT_NAME}_node PRIVATE joypad_state rclcpp::rclcpp
                                ${sensor_msgs_TARGETS} ${hexapod_msgs_TARGETS})
 
 install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
@@ -59,6 +63,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_joypad_input test/test_joypad_input.cpp)
   if(TARGET test_joypad_input)
     target_link_libraries(test_joypad_input joypad_input)
+  endif()
+  ament_add_gtest(test_joypad_state test/test_joypad_state.cpp)
+  if(TARGET test_joypad_state)
+    target_link_libraries(test_joypad_state joypad_state)
   endif()
 endif()
 

@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include "hexapod_msgs/msg/joypad_button.hpp"
+#include "hexapod_msgs/msg/joypad_state.hpp"
 #include "hexapod_msgs/msg/joypad_thumbstick.hpp"
 #include "hexapod_msgs/msg/joypad_trigger.hpp"
 #include "joypad_button.h"
@@ -16,7 +17,7 @@ class Joypad : public rclcpp::Node {
  public:
   /**
    * @brief Construct the Joypad node, subscribing to /joy and advertising the
-   * remapped joypad/{button,thumbstick,trigger} topics.
+   * remapped joypad/{button,thumbstick,trigger,state} topics.
    */
   Joypad();
 
@@ -40,6 +41,7 @@ class Joypad : public rclcpp::Node {
   rclcpp::Publisher<hexapod_msgs::msg::JoypadTrigger>::SharedPtr trigger_publisher_;
   rclcpp::Publisher<hexapod_msgs::msg::JoypadThumbstick>::SharedPtr thumbstick_publisher_;
   rclcpp::Publisher<hexapod_msgs::msg::JoypadButton>::SharedPtr button_publisher_;
+  rclcpp::Publisher<hexapod_msgs::msg::JoypadState>::SharedPtr state_publisher_;
 };
 
 #endif  // JOYPAD_H

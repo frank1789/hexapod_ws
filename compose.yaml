@@ -97,7 +97,8 @@ services:
       - "with_camera:=${HEXAPOD_WITH_CAMERA:-false}"
       - "with_streaming:=${HEXAPOD_WITH_STREAMING:-false}"
 
-    # 5556 is the ZeroMQ endpoint the bridge binds for the animation package.
+    # 5556 is the ZeroMQ endpoint the bridge binds for the animation package,
+    # and 5557 is where it publishes the joypad for the rig to follow.
     # The other three are the camera, and they listen whether or not anything is
     # streaming: MediaMTX encodes on demand, so an unused port here costs a
     # listening socket and nothing else.
@@ -107,6 +108,7 @@ services:
     #   http://<pi>:8888/color/index.m3u8                    browser, HLS
     ports:
       - "${HEXAPOD_BRIDGE_PORT:-5556}:5556"
+      - "${HEXAPOD_JOYPAD_PORT:-5557}:5557"
       - "${HEXAPOD_RTSP_PORT:-8554}:8554"
       - "${HEXAPOD_HLS_PORT:-8888}:8888"
       - "${HEXAPOD_WEBRTC_PORT:-8889}:8889"
@@ -117,6 +119,7 @@ services:
       # here is the one inside the container; change the mapping above to move
       # the one outside it.
       HEXAPOD_BRIDGE_ENDPOINT: "tcp://0.0.0.0:5556"
+      HEXAPOD_BRIDGE_JOYPAD_ENDPOINT: "tcp://0.0.0.0:5557"
       HEXAPOD_BRIDGE_BIND: "true"
       HEXAPOD_BRIDGE_OUTPUT_TOPIC: "joint_command"
       HEXAPOD_BRIDGE_POLL_PERIOD_MS: "5"

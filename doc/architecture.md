@@ -28,6 +28,7 @@ them into something with names and units:
 | `joypad/button` | `JoypadButton` | Button name and pressed state |
 | `joypad/thumbstick` | `JoypadThumbstick` | Cartesian axes, magnitude, angle |
 | `joypad/trigger` | `JoypadTrigger` | Trigger name and travel, 0 to 1 |
+| `joypad/state` | `JoypadState` | The whole joypad in one message, releases included |
 
 The remap normalises triggers to 0…1 and thumbsticks to −1…1 with the usual
 Cartesian sign convention, and adds the magnitude and angle of the stick vector

@@ -128,8 +128,9 @@ Intended data flow:
 ```
 joy_node (/joy, sensor_msgs/msg/Joy)
     → hexapod_joypad/controller_node   remaps raw PS3 values to semantic messages
-    → hexapod_msgs on  joypad/button, joypad/thumbstick, joypad/trigger
-    → hexapod_bridge/hexapod_bridge    joypad freezes the stream; otherwise it forwards
+    → hexapod_msgs on  joypad/button, joypad/thumbstick, joypad/trigger, joypad/state
+    → hexapod_bridge/hexapod_bridge    joypad freezes the stream; otherwise it forwards;
+                                       joypad/state goes out on ZeroMQ PUB (JSON) to Maya
     ↑
 Maya/Blender → ZeroMQ (JSON, degrees) → hexapod_bridge
     → sensor_msgs/msg/JointState on joint_command (radians)
@@ -150,8 +151,8 @@ transport.
 
 ### Packages
 
-- **`hexapod_msgs`** — three messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`), all
-  primitive fields, generated with `rosidl`. Changing a `.msg` requires rebuilding both consumers.
+- **`hexapod_msgs`** — four messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, and
+  `JoypadState`, the whole controller in one message), all primitive fields, generated with `rosidl`. Changing a `.msg` requires rebuilding both consumers.
 - **`hexapod_joypad`** — the `Joypad` node subscribes `/joy` and republishes. Raw PS3 axis/button
   indices live in `buttonsmap_ps3joy.h`, human names in `buttonsname.h`; the remap normalizes
   triggers to 0..1 and thumbsticks to Cartesian −1..1, adding magnitude/angle. The ROS 1
@@ -162,8 +163,10 @@ transport.
   stale motion), validates every field, and republishes as `sensor_msgs/msg/JointState`. It also
   subscribes to the joypad topics: any deliberate input freezes the stream until the joypad has been
   quiet for `override_timeout_ms`. The wire format is degrees, `JointState` is radians — the
-  conversion happens here. `WireFormat` and `OverridePolicy` are free of ROS and of ZeroMQ so the
-  tests exercise them without opening a socket.
+  conversion happens here. Going the other way, it publishes every `joypad/state` as JSON on a
+  `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
+  `WireFormat`, `JoypadWire` and `OverridePolicy` are free of ROS and of ZeroMQ so the tests
+  exercise them without opening a socket.
 - **`hexapod_servomotor`** — `ServoController` is an `rclcpp::Node` owning two
   `adafruit::PCA9685`: the `left_driver_address` board (default `0x40`) drives every motor whose name
   starts with `L`, `right_driver_address` (default `0x41`) drives the rest — `WriteOnMotor` dispatches

@@ -98,6 +98,32 @@ This is not tuning. A stalled link must not build a queue of stale poses that
 the robot then replays at full rate — a late pose is dropped in favour of the
 current one.
 
+## The joypad, going the other way
+
+The bridge publishes the joypad on a second socket, port 5557, so that the
+animation package can move its rig with it. It is a `PUB` that the bridge binds
+and the workstation connects to:
+
+```json
+{
+  "schema": 1,
+  "type": "joypad",
+  "seq": 42,
+  "sticks": {"L3": [0.0, 0.0], "R3": [0.0, 0.0]},
+  "triggers": {"L2": 0.0, "R2": 0.0},
+  "buttons": {"Cross": 0, "Circle": 0, "Triangle": 0, "Square": 0,
+              "L1": 0, "R1": 0, "Select": 0, "Start": 0, "Playstation": 0,
+              "Up": 0, "Down": 0, "Left": 0, "Right": 0}
+}
+```
+
+Each message is the complete state, sent about twenty times a second, so a lost
+one does no harm. Sticks run from -1 to 1 with x positive to the right; triggers
+from 0 to 1. `seq` restarts from zero with the bridge.
+
+**Silence means the joypad is gone.** Nothing is repeated to fill a gap, so a
+receiver that hears nothing for half a second must stop moving the rig.
+
 ## Parameters
 
 Defaults live in `src/hexapod_bridge/config/bridge.yaml`, which is ordinary ROS
@@ -106,6 +132,7 @@ parameter YAML, so `ros2 param` and launch-time overrides work on it as usual.
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `endpoint` | string | `tcp://0.0.0.0:5556` | Where the pose stream arrives |
+| `joypad_endpoint` | string | `tcp://0.0.0.0:5557` | Where the joypad is published; empty disables it |
 | `bind` | bool | `true` | Bind the endpoint; the robot binds, the workstation connects |
 | `output_topic` | string | `joint_command` | Topic the decoded poses are published on |
 | `poll_period_ms` | int | 5 | How often the socket is drained |
