@@ -64,7 +64,13 @@ else()
       CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(cppzmq)
 
-  set(HEXAPOD_ZMQ_TARGET PkgConfig::LIBZMQ)
+  # pkg-config knows about libzmq only, so the fetched header needs its own
+  # include directory. SYSTEM keeps its warnings out of the analysis.
+  add_library(hexapod_zmq INTERFACE)
+  target_include_directories(hexapod_zmq SYSTEM INTERFACE ${cppzmq_SOURCE_DIR})
+  target_link_libraries(hexapod_zmq INTERFACE PkgConfig::LIBZMQ)
+
+  set(HEXAPOD_ZMQ_TARGET hexapod_zmq)
   message(STATUS "cppzmq fetched; ZeroMQ taken from pkg-config")
 endif()
 
