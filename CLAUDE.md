@@ -215,8 +215,9 @@ All fifteen are mandatory. The sections after them hold the concrete rules for t
    investigate its root cause and verify the fix. Every fixed defect leaves behind a check that stops
    it from recurring.
 6. **Every check before every commit.** Run formatting, linting, applicable type checks, the build and
-   the relevant tests, and resolve failures rather than bypassing them. The git hooks do not build the
-   workspace or run its tests: do both yourself, following the workflow below.
+   the relevant tests automatically, without waiting to be asked, and resolve failures rather than
+   bypassing them. *The git hooks do not build the workspace or run its tests yet*; until they do, run
+   both yourself before every commit, following the workflow below.
 7. **Reliable CI/CD.** Maintain consistent pipelines that enforce these standards, run effective
    checks and tests, and stop invalid changes from being merged or deployed. *No pipeline exists yet*;
    until one does, the local workflow below is the only gate.
