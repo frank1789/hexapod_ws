@@ -46,12 +46,17 @@ readonly -a PACKAGES_BASE=(
 )
 
 # The system libraries the workspace links against, plus the tools to inspect
-# the bus by hand. liblua5.3-dev is the development package on purpose:
-# find_package(Lua 5.3 REQUIRED) needs lua.h, the interpreter alone is not
-# enough. i2c-tools provides i2cdetect, used below to probe for the boards.
+# the bus by hand. i2c-tools provides i2cdetect, used below to probe for the
+# boards.
+#
+# Two Lua runtimes, deliberately. libluajit-5.1-dev is what CMake prefers and
+# what the node ends up running; liblua5.3-dev is the fallback when LuaJIT is
+# missing and is also where luac5.3 comes from, which the lua-syntax pre-commit
+# hook needs. Both are development packages on purpose — the headers are the
+# point, the interpreter alone is not enough.
 #
 # libzmq3-dev, libfmt-dev and nlohmann-json3-dev are what hexapod_bridge needs.
-# vcpkg is the intended source for all three (see vcpkg.json), but a native
+# vcpkg is the intended source for all of them (see vcpkg.json), but a native
 # build on the Pi should not have to compile them from scratch, so the apt
 # packages are installed as well and CMake takes whichever it finds. cppzmq is
 # the exception: Debian does not package that single header, so the build
@@ -60,6 +65,7 @@ readonly -a PACKAGES_PROJECT=(
   i2c-tools
   libfmt-dev
   libi2c-dev
+  libluajit-5.1-dev
   liblua5.3-dev
   libzmq3-dev
   lua5.3
@@ -113,6 +119,30 @@ as_root() {
   else
     run sudo "$@"
   fi
+}
+
+# Retry a command that depends on somebody else's server staying up. Both rosdep
+# steps fetch from raw.githubusercontent.com, which answers with a read timeout
+# or an HTTP 429 often enough to have destroyed a whole container image build;
+# under `set -e` here it would abort the installation just as abruptly.
+#
+# The caller decides what an exhausted retry means — nothing here calls die.
+retry() {
+  local attempts="$1" label="$2"
+  shift 2
+
+  local attempt
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    if "$@"; then
+      return 0
+    fi
+    warn "${label} failed (attempt ${attempt}/${attempts})"
+    if [ "${attempt}" -lt "${attempts}" ]; then
+      sleep $((attempt * 5))
+    fi
+  done
+
+  return 1
 }
 
 # ---------------------------------------------------------------- arguments
@@ -489,13 +519,19 @@ install_ros_packages() {
 setup_rosdep() {
   if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then
     info "initialising rosdep"
-    as_root rosdep init
+    # This downloads 20-default.list over the network, so it fails for reasons
+    # that have nothing to do with this machine. Unguarded under `set -e` it
+    # aborted the whole installation; nothing the workspace compiles needs that
+    # file, and resolve_workspace_dependencies below still names what it could
+    # not map.
+    retry 3 "rosdep init" as_root rosdep init ||
+      warn "rosdep init failed; the update and the resolution below cannot succeed"
   else
     info "rosdep is already initialised"
   fi
 
   info "updating the rosdep database as ${TARGET_USER}"
-  as_target_user rosdep update --rosdistro "${ROS_DISTRO_WANTED}" ||
+  retry 3 "rosdep update" as_target_user rosdep update --rosdistro "${ROS_DISTRO_WANTED}" ||
     warn "rosdep update failed; the resolution below may be incomplete"
 }
 

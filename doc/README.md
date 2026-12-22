@@ -3,6 +3,7 @@
 | Document | Contents |
 |---|---|
 | [Setting up a Raspberry Pi](raspberry-pi.md) | The install script, which image to flash, enabling I²C, sizing the build, and what to do when a step fails |
+| [Running without a robot](simulation.md) | Building and seeing the workspace on Linux, an Intel or Apple Silicon Mac, or Windows: RViz with no GPU, the browser display, where the dependencies come from, and the LuaJIT runtime |
 | [Running in a container](docker.md) | The multistage image, docker compose, vcpkg, and what the container is given access to |
 | [The ZeroMQ bridge](zeromq-bridge.md) | The link from Maya or Blender, the joypad override, the message format and every parameter |
 | [Maya and Blender transport](maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the ROS boundary belongs |
@@ -11,6 +12,7 @@
 | [The PCA9685 servo board](pca9685.md) | How the hardware generates PWM, its registers and timing, the wiring, and what the driver validates |
 | [Configuring the robot](configuration.md) | Every node parameter, the two Lua scripts, how to tune the pulse limits, and how to read the logs |
 | [Architecture](architecture.md) | The four packages, the topics between them, and how failures are handled |
+| [What the kinematic model costs](kinematics-performance.md) | Why there are no `-mavx2` flags, what a six-leg solve actually costs, and where the real bottleneck is |
 
 Build, install and run instructions are in the [top-level README](../README.md).
 Working rules for this repository — coding standard, error handling and the

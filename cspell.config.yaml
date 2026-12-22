@@ -25,6 +25,8 @@ words:
   - servomotor
   - servomotors
   - servoconfiguration
+  - Denavit
+  - Hartenberg
   # ROS 2 and its tooling
   - rclcpp
   - rosidl
@@ -117,6 +119,16 @@ words:
   - respawn
   # compiler, linker and shell flags
   - Wextra
+  - mavx
+  - mfma
+  - mcpu
+  - mfpu
+  - march
+  - mtune
+  - DEIGEN
+  - DONT
+  - NDEBUG
+  - DNDEBUG
   - Wpedantic
   - Wreorder
   - fsyntax
@@ -181,6 +193,7 @@ words:
   - brokerless
   - backpressure
   # container, vcpkg and third-party library names
+  - libeigen
   - libfmt
   - nlohmann
   - vcpkg
@@ -191,6 +204,11 @@ words:
   - keyframed
   - pyzmq
   - Eigen
+  - Quaterniond
+  - vectorisable
+  - vectorises
+  - vzeroupper
+  - libm
   - RCUTILS
   - healthcheck
   - dontwait
@@ -203,6 +221,7 @@ words:
   - rtsp
   - rtmp
   - webrtc
+  - teardown
   - libx
   - rawvideo
   - zerolatency
@@ -242,6 +261,38 @@ words:
   # Maya vocabulary used by the workstation brief
   - mayapy
   - keyable
+  # desktop, X11 and software rendering, for running the GUI tools in a container
+  - dofile
+  - fluxbox
+  - GLSL
+  - ipairs
+  - libgallium
+  - libgl
+  - llvmpipe
+  - MITSHM
+  - nopw
+  - novnc
+  - pgrep
+  - rfbport
+  - Rosetta
+  - swrast
+  - websockify
+  - WSLg
+  - xdpyinfo
+  - xhost
+  - xquartz
+  - Xvfb
+  # the LuaJIT runtime and the vcpkg toolchain, spelled as the packages are
+  - aarch
+  - buildtrees
+  - Dockerfiles
+  - glxinfo
+  - Kitware
+  - libluajit
+  - libspdlog
+  - luajit
+  - LUAJIT
+  - modversion
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod
