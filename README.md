@@ -291,6 +291,10 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [The PCA9685 servo board](doc/pca9685.md) | PWM generation, registers, timing, wiring, driver validation |
 | [Configuring the robot](doc/configuration.md) | Node parameters, the Lua scripts, tuning, reading the logs |
 | [Architecture](doc/architecture.md) | Packages, topics, failure behaviour |
+| [Status](STATUS.md) | What works, what is unverified, progress and test counts |
+| [To do](TODO.md) | Outstanding work |
+| [Changelog](CHANGELOG.md) | Notable changes |
+| [Security](SECURITY.md) | Reporting a vulnerability, open ports, physical safety |
 | [CLAUDE.md](CLAUDE.md) | Coding standard and working rules for this repository |
 
 ## Licence

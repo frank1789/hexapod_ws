@@ -236,8 +236,7 @@ All fifteen are mandatory. The sections after them hold the concrete rules for t
     change as the code, so that it matches the implementation, configuration, workflows and known
     limitations.
 13. **Project files.** Maintain the four files below as clear, concise, easy-to-update documents, with
-    checklists and references where they help. *None of them exists yet*; create each one when there is
-    real content for it.
+    checklists and references where they help. Update them in the same change as the work they describe.
 
     | File | Purpose |
     | --- | --- |
