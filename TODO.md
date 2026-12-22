@@ -23,10 +23,12 @@ the motion gate must be deployed together.
 
 - [ ] Confirm on the controller whether the L3 and R3 button names are swapped in
       `src/hexapod_joypad/src/joypad.cc`, then fix them with a test
+- [ ] Make the `ament_lint` checks of `hexapod_perception` pass, or replace them with
+      the checks the git hooks already run: the two disagree on style
 - [ ] Give `hexapod_perception` tests of its behaviour. It only declares the
       `ament_lint` checks, so `CLAUDE.md` is wrong to say every package has tests
-- [ ] Add `hexapod_perception` to the package lists in `README.md` and `CLAUDE.md`,
-      and `JoypadState` to the messages listed in `README.md`
+- [ ] Add `hexapod_model` and `hexapod_perception` to the package lists in
+      `README.md` and `CLAUDE.md`, and `JoypadState` to the messages listed in `README.md`
 - [ ] Correct the misspelt `vector_magnitute` field in `JoypadThumbstick.msg`. This
       changes the interface, so update every consumer with it
 
@@ -46,6 +48,11 @@ the motion gate must be deployed together.
       is never built
 - [ ] Use the same section icons across the README and the other documents
 
-## Not planned yet
+## Walking
 
-- [ ] Gait engine and inverse kinematics, publishing onto `joint_command`
+The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
+
+- [ ] Find out on the robot which of the `A`, `B` and `C` motors is the front, middle
+      and back leg, and record it
+- [ ] Map the URDF joint names and angles onto the motor names and the 0-180° range
+- [ ] Gait engine that publishes onto `joint_command`

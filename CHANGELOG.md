@@ -17,6 +17,10 @@ subjects.
   the joypad freezes the stream
 - Intel RealSense D455 support in `hexapod_perception`, with a permission check
 - Camera streaming over RTSP, HLS and WebRTC, with depth shown as a heatmap
+- `hexapod_model`, the forward and inverse kinematics of the six legs, configured in
+  `legs.lua`. Nothing connects it to the servos yet
+- RViz configuration, and a browser desktop in the dev container to run it without a
+  GPU
 - Container image and `compose.yaml` for the robot, and a `dry` profile that needs
   no hardware
 - Switches to start without the servos, joypad, bridge, camera or streaming
@@ -31,6 +35,8 @@ subjects.
 - **Breaking:** the generic `joy` node replaces the ROS 1 `ps3joy` driver
 - The servo node validates its configuration and stops with an error instead of
   continuing on a guess
+- vcpkg is the first source of the C++ dependencies, with their versions pinned
+- LuaJIT runs the Lua scripts when it is installed, so they must stay Lua 5.1
 - `compose.yaml` moved to the root of the workspace
 
 ### Fixed

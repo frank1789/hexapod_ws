@@ -42,8 +42,10 @@ ports to the internet.**
 - **The container sees the host's `/dev`.** `device_cgroup_rules` limits what it can
   open to the I²C, input, video and USB classes, and it runs as an unprivileged
   user.
-- **The Lua files are code.** `motors.lua` and `homing.lua` are executed when the
-  servo node starts, so treat a change to them like a change to the C++.
+- **The Lua files are code.** `motors.lua`, `homing.lua` and `legs.lua` are executed
+  when their node starts, so treat a change to them like a change to the C++.
+- **The dev container's browser desktop has no password.** It is meant to be published
+  on the loopback interface of the host only; keep it that way.
 
 ## Physical safety
 

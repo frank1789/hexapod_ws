@@ -17,7 +17,7 @@ Update the date and the counts in the change that alters them.
 | --- | --- | --- |
 | Maya link, steps of the design | `██░░░░░░░░` | 1 of 5 |
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
-| Packages with tests of their behaviour | `████████░░` | 5 of 6 |
+| Packages with tests of their behaviour | `█████████░` | 6 of 7 |
 | Project files | `██████████` | 4 of 4 |
 
 ## The chain
@@ -30,7 +30,8 @@ flowchart LR
   BRIDGE -->|joypad, 5557| MAYA
   BRIDGE -->|joint_command| SERVO[hexapod_servomotor]
   SERVO --> PWM[2 x PCA9685]
-  GAIT[Gait and inverse kinematics] -.->|not started| SERVO
+  GAIT[Gait engine] -.->|not started| SERVO
+  MODEL[hexapod_model] -.->|not connected| GAIT
 ```
 
 ## Components
@@ -43,23 +44,26 @@ flowchart LR
 | Arming, stop and speed limit | 🔴 | designed; the robot follows a stream as soon as it arrives |
 | Camera and streaming | 🟡 | no tests of its behaviour |
 | URDF model | 🟢 | tests cover the model and its meshes |
-| Gait and inverse kinematics | 🔴 | the joypad cannot walk the robot |
+| Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
+| Gait engine | 🔴 | the joypad cannot walk the robot |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
 
-The results saved from 21 December 2026 show **97 test cases and no failures**.
-`colcon test-result` reported 103 because it also counts the CTest entries. No test
-touches the hardware.
+On 22 December 2026, after a clean build in the dev container, **all 120 test cases
+passed**. The style checks of `hexapod_perception` failed, so `colcon test-result`
+reports failures for the workspace; its totals also count style checks and CTest
+entries. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
 | `hexapod_bridge` | 35 |
 | `hexapod_joypad` | 30 |
+| `hexapod_model` | 21 |
 | `hexapod_servomotor` | 20 |
-| `hexapod_description` | 6 |
+| `hexapod_description` | 8 |
 | `hexapod_msgs` | 6 |
-| `hexapod_perception` | 0 |
+| `hexapod_perception` | 0, and its style checks fail |
 
 ## Next
 
