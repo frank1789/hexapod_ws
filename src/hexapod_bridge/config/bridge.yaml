@@ -17,6 +17,10 @@
     # connect from the workstation.
     bind: true
 
+    # Where the joypad state is published, for the animation package to move its
+    # rig with. Always bound, never connected. An empty string disables it.
+    joypad_endpoint: "tcp://0.0.0.0:5557"
+
     # Topic the decoded poses are published on, in radians, as
     # sensor_msgs/msg/JointState.
     output_topic: "joint_command"

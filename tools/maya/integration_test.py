@@ -1,0 +1,539 @@
+# -*- coding: utf-8 -*-
+"""Headless end-to-end test of the panel, on this machine only.
+
+Runs the real panel inside mayapy (standalone, offscreen Qt) against the scene
+copy, with fake_joypad.py and fake_robot.py as child processes on 127.0.0.1.
+
+    mayapy integration_test.py <scene_copy.ma>
+
+It does not prove anything about the Maya window: see the checklist.
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ROBOT_PORT, JOYPAD_PORT = 5656, 5657  # not 5556 and 5557: a Maya already open may be using them
+RESULTS = []
+
+
+def check(name, passed, detail=""):
+    RESULTS.append((name, bool(passed), detail))
+    print("%s  %s  %s" % ("PASS" if passed else "FAIL", name, detail), flush=True)
+
+
+def main(scene):
+    # Widgets need a QApplication, and standalone Maya would otherwise create a
+    # bare QCoreApplication: make ours first.
+    from PySide6 import QtWidgets
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    import maya.standalone
+
+    maya.standalone.initialize(name="python")
+    import maya.cmds as cmds
+    import hexapod_maya_link as link
+
+    def pump(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.002)
+
+    children = []
+
+    def spawn(script, *args, log=None):
+        out = open(log, "w") if log else subprocess.DEVNULL
+        port = ROBOT_PORT if script == "fake_robot.py" else JOYPAD_PORT
+        child = subprocess.Popen(
+            [sys.executable, os.path.join(HERE, script), "--port", str(port)] + list(args),
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            cwd=HERE,
+        )
+        children.append(child)
+        return child
+
+    def stop(child):
+        child.kill()
+        child.wait()
+
+    def robot_lines():
+        with open(robot_log) as handle:
+            return [line for line in handle.read().splitlines() if line.startswith("POSE")]
+
+    def panels():
+        return [w for w in app.topLevelWidgets() if w.objectName() == link.OBJECT_NAME]
+
+    def open_scene():
+        cmds.file(scene, open=True, force=True, executeScriptNodes=False, prompt=False)
+        cmds.undoInfo(state=True)
+        cmds.flushUndo()
+
+    def events():
+        return panel.event_list.toPlainText()
+
+    def picture(name):
+        panel.refresh()
+        app.processEvents()
+        panel.grab().save(os.path.join(HERE, "panel_%s.png" % name))
+
+    def new_panel():
+        opened = link.show(mapping_path=test_mapping)
+        opened.joypad_edit.setText("tcp://127.0.0.1:%d" % JOYPAD_PORT)
+        opened.robot_edit.setText("tcp://127.0.0.1:%d" % ROBOT_PORT)
+        return opened
+
+    def zero_body():
+        for attr in body:
+            cmds.setAttr(attr, 0.0)
+
+    test_mapping = os.path.join(HERE, "rig_mapping.test.json")
+    real_mapping = os.path.join(HERE, "rig_mapping.json")
+    robot_log = os.path.join(HERE, "integration_fake_robot.log")
+    tx = "Body_01_ctrl.translateX"
+    try:
+        open_scene()
+        robot = spawn("fake_robot.py", "--changes", log=robot_log)
+        panel = new_panel()
+        session = panel.session
+        pump(0.1)
+        check(
+            "starts disconnected, and says so",
+            panel.overall_box.text().startswith("Disconnected") and not session.connected,
+        )
+        panel.joypad_check.click()
+        panel.robot_check.click()
+        check(
+            "the two boxes cannot be ticked before connecting",
+            not (panel.joypad_check.isChecked() or panel.robot_check.isChecked()),
+        )
+        picture("1_disconnected")
+
+        # --- address guard: poses leave this machine only after an explicit yes
+        asked = []
+        panel.confirm_physical = lambda endpoint: asked.append(endpoint)  # answers None: no
+        panel.robot_edit.setText("tcp://192.0.2.1:5556")
+        panel.connect_button.click()
+        check(
+            "a physical robot is not connected without confirmation",
+            len(asked) == 1 and not session.connected,
+        )
+        panel.confirm_physical = lambda endpoint: True
+        panel.connect_button.click()  # a documentation address: nobody answers
+        panel.robot_check.click()
+        check(
+            "the invented test mapping is refused for a physical robot",
+            session.connected
+            and not session.robot_enabled
+            and not panel.robot_check.isChecked()
+            and "invented test values" in panel.robot_box.text()
+            and session.robot_stats.count == 0,
+            panel.robot_box.text(),
+        )
+        panel.connect_button.click()
+        panel.robot_edit.setText("tcp://127.0.0.1:%d" % ROBOT_PORT)
+
+        # --- joypad -> rig
+        panel.connect_button.click()
+        pump(0.3)
+        check(
+            "connected without a joypad: says none has arrived",
+            "No joypad yet" in panel.joypad_box.text()
+            and panel.connect_button.text() == "Disconnect"
+            and not panel.robot_edit.isEnabled(),
+        )
+        joypad = spawn("fake_joypad.py", "--l3", "0", "1", "--press", "Cross")
+        pump(0.9)
+        check(
+            "joypad received, and its inputs are shown",
+            "not driven" in panel.joypad_box.text()
+            and "Pressed: Cross" in panel.input_label.text()
+            and "+1.00" in panel.input_label.text(),
+            panel.input_label.text(),
+        )
+        body = [a["attribute"] for a in session.config["layout"]["axes"]]
+        check("box off: the stick does not move the rig", cmds.getAttr(tx) == 0.0)
+        picture("2_received")
+        panel.joypad_check.click()
+        durations, t0 = [], time.monotonic()
+        while time.monotonic() - t0 < 0.4:
+            a = time.monotonic()
+            app.processEvents()
+            durations.append(time.monotonic() - a)
+            time.sleep(0.002)
+        moved = -cmds.getAttr(tx)  # forward is -X
+        check(
+            "the stick moves the expected control",
+            1.0 < moved < 2.2,
+            "0.4 s at 4 cm/s -> %.2f cm" % moved,
+        )
+        check("no other control moved", all(abs(cmds.getAttr(o)) < 1e-9 for o in body if o != tx))
+        check("undo queue stays empty", not cmds.undoInfo(q=True, undoName=True))
+        check(
+            "says only the rig moves",
+            "Nothing is being sent to the robot" in panel.overall_box.text(),
+            panel.overall_box.text(),
+        )
+
+        stop(joypad)
+        at_kill = cmds.getAttr(tx)
+        pump(0.7)
+        after_timeout = cmds.getAttr(tx)
+        pump(0.6)
+        check(
+            "a silent joypad stops the rig within about 0.5 s, and the panel says so",
+            cmds.getAttr(tx) == after_timeout
+            and abs(after_timeout - at_kill) <= 4.0 * 0.6 + 1e-6
+            and "silent" in panel.joypad_box.text(),
+            panel.joypad_box.text(),
+        )
+        joypad = spawn("fake_joypad.py")  # centred stick
+        pump(0.9)
+        centred = cmds.getAttr(tx)
+        pump(0.4)
+        check(
+            "a centred stick moves nothing",
+            cmds.getAttr(tx) == centred and "driving the rig" in panel.joypad_box.text(),
+        )
+        stop(joypad)
+        panel.joypad_check.click()
+
+        # --- each input moves the body the way the robot faces: -X ahead, +Z left
+        for args, attribute, sign in (
+            (("--l3", "1", "0"), "translateZ", -1),
+            (("--r2", "1"), "translateY", 1),
+            (("--r3", "1", "0"), "rotateY", -1),
+            (("--r3", "0", "1"), "rotateZ", 1),
+            (("--press", "R1"), "rotateX", -1),
+        ):
+            zero_body()
+            pump(0.6)  # with the box off, let the last message of the previous case expire
+            joypad = spawn("fake_joypad.py", *args)
+            panel.joypad_check.click()
+            pump(0.9)
+            stop(joypad)
+            panel.joypad_check.click()
+            value = cmds.getAttr("Body_01_ctrl." + attribute)
+            others = [
+                a for a in body if a != "Body_01_ctrl." + attribute and abs(cmds.getAttr(a)) >= 1e-9
+            ]
+            check(
+                "%s moves only %s, sign %+d" % (" ".join(args), attribute, sign),
+                value * sign > 0.1 and not others,
+                "%.2f, others moved: %s" % (value, others),
+            )
+
+        # --- inside every single limit, yet out of reach for one leg
+        def move(inputs, elapsed):
+            return session.rig.move(session.config["layout"], inputs, elapsed)
+
+        for name, value in {
+            "translateX": -2.9,
+            "translateZ": 2.9,
+            "translateY": 1.9,
+            "rotateX": 9.8,
+            "rotateY": 14.8,
+            "rotateZ": 9.8,
+        }.items():
+            cmds.setAttr("Body_01_ctrl." + name, value)
+        push = {"L3.x": -1.0, "L3.y": 1.0, "R2": 1.0, "L1": 1.0, "R3.x": -1.0, "R3.y": 1.0}
+        blocked = []
+        for _ in range(60):
+            blocked = blocked or move(push, 0.02)
+        worst = max(session.rig.reach_errors().values())
+        check(
+            "a combined movement out of reach is held and names the leg",
+            blocked == ["R_Back_Leg"] and worst <= link.core.REACH_TOLERANCE,
+            "%s, %.4f cm" % (blocked, worst),
+        )
+        pump(0.6)
+        joypad = spawn(
+            "fake_joypad.py", "--l3", "-1", "1", "--r2", "1", "--r3", "-1", "1", "--press", "L1"
+        )
+        panel.joypad_check.click()
+        pump(1.2)
+        check(
+            "the panel names the leg that holds the rig, and the top line agrees",
+            "R_Back_Leg" in panel.joypad_box.text()
+            and "leg out of reach" in panel.overall_box.text(),
+            panel.joypad_box.text(),
+        )
+        picture("3_out_of_reach")
+        panel.joypad_check.click()
+        stop(joypad)
+        x = cmds.getAttr(tx)
+        check(
+            "the rig can move back from the limit",
+            move({"L3.y": -1.0}, 0.1) == [] and cmds.getAttr(tx) > x,
+        )
+        move({"Select": 1.0}, 0.02)
+        check("Select returns the body to zero", all(abs(cmds.getAttr(a)) < 1e-9 for a in body))
+        cmds.setAttr("Body_01_ctrl.translateY", 8.0)
+        move({"L2": 1.0}, 0.1)
+        check(
+            "a rig left out of reach by hand can come back",
+            cmds.getAttr("Body_01_ctrl.translateY") < 8.0,
+        )
+        zero_body()
+
+        # --- rig -> robot, invented test mapping, simulated robot
+        panel.robot_check.click()
+        pump(2.0)
+        stats = session.robot_stats
+        check(
+            "the rate is 20 poses per second",
+            19.0 <= stats.mean_rate <= 21.0,
+            "%.2f per second, longest gap %.0f ms" % (stats.mean_rate, stats.longest_gap * 1000),
+        )
+        first = robot_lines()
+        check(
+            "the robot receives all 18 joints",
+            bool(first) and "(18 joints)" in first[0],
+            first[0][:60] if first else "none",
+        )
+        check(
+            "says it is sending to the simulated robot",
+            "simulated robot" in panel.overall_box.text()
+            and "PHYSICAL" not in panel.overall_box.text(),
+            panel.overall_box.text(),
+        )
+        rows = [panel.angle_table.verticalHeaderItem(row).text() for row in range(6)]
+        check(
+            "the table uses the names of the rig",
+            rows
+            == ["L_Front_Leg", "L_Mid_Leg", "L_Back_Leg", "R_Front_Leg", "R_Mid_Leg", "R_Back_Leg"],
+            rows,
+        )
+        shown = panel.angle_table.item(rows.index("L_Front_Leg"), 1).text()  # femur
+        check(
+            "the table shows the angle that is sent",
+            shown == "%.1f" % session.pose["L_femurC"],
+            shown,
+        )
+        cmds.setAttr("L_Front_Leg_ik_tip_ctrl.translateY", 1.0)
+        pump(0.6)
+        new = robot_lines()[len(first) :]
+        changed = sorted(m for m in link.core.MOTORS if any('"%s"' % m in line for line in new))
+        check(
+            "moving one leg changes only its motors", changed == ["L_femurC", "L_tibiaC"], changed
+        )
+        check(
+            "the largest step is measured and named",
+            stats.largest_step > 0
+            and stats.largest_step_name in changed
+            and "(L_Front_Leg_" in panel.stats_label.text(),
+            panel.stats_label.text(),
+        )
+        # Read the scene itself, with every leg at a different height: at rest all angles
+        # are 90 and a swapped row would go unnoticed.
+        for number, leg in enumerate(rows):
+            cmds.setAttr(leg + "_ik_tip_ctrl.translateY", 0.3 + 0.2 * number)
+        pump(0.4)
+        shown = {
+            (leg, segment): panel.angle_table.item(row, col).text()
+            for row, leg in enumerate(rows)
+            for col, segment in enumerate(link.SEGMENTS)
+        }
+        truth = {
+            key: "%.1f"
+            % (
+                90.0
+                + cmds.getAttr(
+                    "%s_%s_jnt.%s" % (key + ("rotateY" if key[1] == "coxa" else "rotateZ",))
+                )
+            )
+            for key in shown
+        }
+        femurs = {value for key, value in shown.items() if key[1] == "femur"}
+        check(
+            "every angle sits beside its own joint",
+            shown == truth and len(femurs) == 6,
+            sorted(femurs),
+        )
+        picture("4_sending")
+        for leg in rows:
+            cmds.setAttr(leg + "_ik_tip_ctrl.translateY", 0.0)
+        cmds.setAttr("L_Front_Leg_ik_tip_ctrl.translateY", 0.0)
+
+        # --- both directions at once, as with the real joypad and robot
+        joypad = spawn("fake_joypad.py", "--script", "demo")
+        panel.joypad_check.click()
+        before = stats.count
+        while time.monotonic() - session.joypad_stats.last > 0.1:
+            pump(0.05)
+        pump(1.5)
+        check(
+            "both directions together: the chain is named and poses keep flowing",
+            panel.overall_box.text().startswith("Joypad \u2192 rig \u2192 robot")
+            and stats.count > before + 25,
+            panel.overall_box.text(),
+        )
+        picture("5_both")
+        panel.joypad_check.click()
+        stop(joypad)
+
+        # --- FS joints against the module joints, a chain the link never reads
+        axis_of = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}
+
+        def disagreement():
+            pose = session.rig.read_pose(session.mapping)
+            worst = (0.0, None)
+            for motor in link.core.MOTORS:
+                leg, segment = (
+                    session.mapping[motor]["attribute"].split("_FS_jnt")[0].rsplit("_", 1)
+                )
+                module = cmds.getAttr("%s_%s_jnt.%s" % (leg, segment, axis_of[segment]))
+                worst = max(worst, (abs(pose[motor] - 90.0 - module), motor), key=lambda w: w[0])
+            return worst
+
+        panel.robot_check.click()  # the sweep moves in jumps: do not stream it
+        worst = []
+        for x, y, turn in ((2, 1, 10), (-2, -1, -10), (1, 1, 5)):
+            cmds.setAttr("Body_01_ctrl.translateX", x)
+            cmds.setAttr("Body_01_ctrl.translateY", y)
+            for channel in ("rotateX", "rotateY", "rotateZ"):
+                cmds.setAttr("Body_01_ctrl." + channel, turn)
+            worst.append(disagreement())
+        for leg in rows:
+            cmds.setAttr(leg + "_ik_fk_switch_ctrl.ik_fk_switch", 1)
+        for coxa in range(-85, 86, 10):
+            for femur, tibia in ((-80, 80), (-20, -85), (35, 5), (85, 40)):
+                for leg in rows:
+                    for segment, value in (("coxa", coxa), ("femur", femur), ("tibia", tibia)):
+                        cmds.setAttr("%s_fk_%s_ctrl.%s" % (leg, segment, axis_of[segment]), value)
+                worst.append(disagreement())
+        check(
+            "FS angles equal the module joints in %d IK and FK poses" % len(worst),
+            max(worst)[0] < 0.01,
+            "worst %.4f deg" % max(worst)[0],
+        )
+        for leg in rows:
+            for segment, axis in axis_of.items():
+                cmds.setAttr("%s_fk_%s_ctrl.%s" % (leg, segment, axis), 0.0)
+            cmds.setAttr(leg + "_ik_fk_switch_ctrl.ik_fk_switch", 0)
+        zero_body()
+        panel.robot_check.click()
+        check("sending again after the sweep", session.robot_enabled, panel.robot_box.text())
+
+        # --- refusals: name the reason, stay off, keep it readable
+        cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 1)
+        cmds.setAttr("L_Mid_Leg_fk_femur_ctrl.rotateZ", 100.0)  # test mapping -> 190 deg
+        pump(0.4)
+        sent = session.robot_stats.count
+        check(
+            "an out-of-range joint stops the sending and is named",
+            not panel.robot_check.isChecked()
+            and "L_Mid_Leg_femur_FS_jnt" in panel.robot_box.text()
+            and "stopped" in panel.overall_box.text(),
+            panel.robot_box.text(),
+        )
+        picture("6_error")
+        cmds.setAttr("L_Mid_Leg_fk_femur_ctrl.rotateZ", 0.0)
+        pump(0.4)
+        check(
+            "no automatic resume after the error",
+            not session.robot_enabled and session.robot_stats.count == sent,
+        )
+        panel.robot_check.click()
+        cmds.currentUnit(angle="rad")
+        pump(0.3)
+        check(
+            "a scene in radians is refused, not sent as degrees",
+            not session.robot_enabled and "deg and cm" in panel.robot_box.text(),
+            panel.robot_box.text(),
+        )
+        panel.robot_check.click()
+        check("and it cannot be switched on", not session.robot_enabled)
+        cmds.currentUnit(angle="deg")
+        panel.robot_check.click()
+        check(
+            "it can be switched on again by hand",
+            session.robot_enabled and "Sending" in panel.robot_box.text(),
+        )
+        panel.connect_button.click()
+        check(
+            "disconnecting switches everything off, and the earlier error is still listed",
+            not session.robot_enabled
+            and not session.timer.isActive()
+            and not panel.robot_check.isChecked()
+            and "L_Mid_Leg_femur_FS_jnt" in events()
+            and "Disconnected" in events(),
+        )
+
+        # --- a newly opened scene switches both directions off
+        panel.connect_button.click()
+        panel.joypad_check.click()
+        panel.robot_check.click()
+        open_scene()
+        pump(0.2)
+        check(
+            "opening a scene switches both directions off and says why",
+            not session.robot_enabled
+            and not session.joypad_enabled
+            and "another scene" in panel.robot_box.text()
+            and "another scene" in panel.joypad_box.text(),
+        )
+
+        # --- the real mapping must refuse
+        panel.mapping_edit.setText(real_mapping)
+        panel.robot_check.click()
+        check(
+            "the real, unmeasured mapping is refused",
+            not session.robot_enabled
+            and "18 joint(s)" in panel.robot_box.text()
+            and "L_Back_Leg_coxa_FS_jnt" in panel.robot_box.text(),
+            panel.robot_box.text()[:90],
+        )
+
+        # --- one panel, clean shutdown
+        old = panel
+        panel = new_panel()
+        pump(0.2)
+        check(
+            "opening the panel twice leaves one, and the old one lets go of everything",
+            panels() == [panel] and old._closed and not old.session.connected,
+        )
+        panel.connect_button.click()
+        closing = panel.session
+        panel.close()
+        check(
+            "closing the panel stops the timer and closes both sockets",
+            panel._closed
+            and not closing.connected
+            and not closing.timer.isActive()
+            and not panel._callbacks,
+        )
+        pump(0.2)
+        check("no panel is left", not panels())
+        with open(link.LOG_FILE, encoding="utf-8") as handle:
+            text = handle.read()
+        check(
+            "the log file keeps what happened",
+            "L_Mid_Leg_femur_FS_jnt: servo angle" in text and "largest step" in text,
+        )
+        check(
+            "event loop stays quick (proxy, not the Maya window)",
+            max(durations) < 0.1,
+            "longest pass %.1f ms" % (max(durations) * 1000),
+        )
+        stop(robot)
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+    failed = [name for name, passed, _ in RESULTS if not passed]
+    print(
+        "SUMMARY %d passed, %d failed %s" % (len(RESULTS) - len(failed), len(failed), failed),
+        flush=True,
+    )
+    maya.standalone.uninitialize()
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    os._exit(main(sys.argv[1]))

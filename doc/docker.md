@@ -63,6 +63,7 @@ parallelism has to be capped, which
 | cgroup rule `c 81:*` | `/dev/video*`, the RealSense D455 |
 | cgroup rule `c 189:*` | `/dev/bus/usb/*`, the camera's control channel |
 | Port 5556 | Where the bridge binds for the animation package |
+| Port 5557 | Where the bridge publishes the joypad for the rig |
 | `shm_size: 256m` | DDS shared-memory transport; the 64 MB default is tight |
 
 `devices:` would have been the obvious way to pass the hardware, and it is the
@@ -95,6 +96,7 @@ override:
 | Variable | Overrides | Default |
 |---|---|---|
 | `HEXAPOD_BRIDGE_ENDPOINT` | `endpoint` | `tcp://0.0.0.0:5556` |
+| `HEXAPOD_BRIDGE_JOYPAD_ENDPOINT` | `joypad_endpoint` | `tcp://0.0.0.0:5557` |
 | `HEXAPOD_BRIDGE_BIND` | `bind` | `true` |
 | `HEXAPOD_BRIDGE_OUTPUT_TOPIC` | `output_topic` | `joint_command` |
 | `HEXAPOD_BRIDGE_POLL_PERIOD_MS` | `poll_period_ms` | `5` |

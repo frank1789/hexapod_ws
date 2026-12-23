@@ -1,0 +1,94 @@
+# The Maya panel
+
+A window for Maya 2025 or 2026 that links the rig to the robot in both directions:
+
+| Direction | What it does |
+| --- | --- |
+| Joypad → rig | the joypad, received on port 5557, moves the body control of the rig |
+| Rig → robot | the 18 leg angles of the rig go to the bridge on port 5556, 20 times a second |
+
+Both start switched off, and an error switches a direction off until somebody ticks
+its box again. The message formats are in
+[The ZeroMQ bridge](../../doc/zeromq-bridge.md).
+
+> **Do not connect it to the powered robot yet.** `rig_mapping.json` holds no measured
+> values, so the panel refuses to send with it. `rig_mapping.test.json` holds invented
+> values and works with `127.0.0.1` only. The robot side has no speed limit yet: see
+> [TODO.md](../../TODO.md).
+
+## Install
+
+1. Copy the files of this folder **and** [`hexapod_pose_sender.py`](../hexapod_pose_sender.py)
+   into `hexapod_maya_link` in the Windows home folder.
+2. Install `pyzmq` into Maya's own Python: `mayapy -m pip install pyzmq`.
+3. In Maya, open a **copy** of the scene and run this in the Script Editor (Python):
+
+   ```python
+   import os
+   panel = os.path.expandvars(r"%USERPROFILE%\hexapod_maya_link\reload_panel.py")
+   exec(open(panel, encoding="utf-8").read())
+   ```
+
+The same lines reload the panel after its files change.
+
+## Try it without the robot
+
+Start both simulators with `mayapy`, press **Connect** in the panel and tick a box:
+
+```sh
+mayapy fake_robot.py --changes
+mayapy fake_joypad.py --script demo
+```
+
+What happened, with the rate, the longest gap and the largest step of each run, is
+written to `hexapod_link.log`.
+
+## How it uses the rig
+
+- **Reads the `_FS_jnt` joints**, such as `L_Front_Leg_femur_FS_jnt`. The angle comes from
+  the joint's matrix: the rotate channels of the middle coxae rest at ±90° and may jump
+  by 180° for the same pose.
+- **Writes controls only** (`_ctrl`), never joints. The settings are in `link_config.json`.
+- **Shows the names of the rig.** Messages to the robot keep the motor names.
+
+The rig faces -X and its left legs have front and back swapped. A, B and C are the
+front, middle and back legs according to the owner of the robot (20 December 2026):
+
+| Motors | Leg in the rig | Position on the robot |
+| --- | --- | --- |
+| `L_…A` | `L_Back_Leg` | front left |
+| `L_…B` | `L_Mid_Leg` | middle left |
+| `L_…C` | `L_Front_Leg` | back left |
+| `R_…A` | `R_Front_Leg` | front right |
+| `R_…B` | `R_Mid_Leg` | middle right |
+| `R_…C` | `R_Back_Leg` | back right |
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `hexapod_maya_link.py` | the PySide6 window |
+| `hexapod_link_status.py` | what the window says |
+| `hexapod_link_session.py` | sockets and timer |
+| `hexapod_rig.py` | everything read from or written to the scene |
+| `hexapod_link_core.py` | decoding, checks and angle conversion, without Maya |
+| `make_mappings.py` | writes both mapping files. **It overwrites measured values** |
+
+## Tests
+
+The unit tests need only Python 3.11 or later:
+
+```sh
+cd tools/maya
+python3 -m unittest test_hexapod_link_core test_hexapod_link_status
+```
+
+`integration_test.py` presses the buttons of the real panel in Maya without a window,
+against a copy of the scene, which is not in this repository. It uses ports 5656 and
+5657, so an open Maya is not disturbed. Standalone Maya needs an empty profile:
+
+```bat
+set MAYA_APP_DIR=%TEMP%\maya_clean
+set MAYA_SKIP_USERSETUP_PY=1
+mayapy integration_test.py path\to\scene_copy.ma
+```

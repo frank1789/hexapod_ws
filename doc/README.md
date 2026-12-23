@@ -7,6 +7,8 @@
 | [Running in a container](docker.md) | The multistage image, docker compose, vcpkg, and what the container is given access to |
 | [The ZeroMQ bridge](zeromq-bridge.md) | The link from Maya or Blender, the joypad override, the message format and every parameter |
 | [Maya and Blender transport](maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the ROS boundary belongs |
+| [The Maya panel](../tools/maya/README.md) | The window that links the Maya rig to the joypad and the robot: install, simulators, joint names, tests |
+| [Maya side: brief for Claude](maya-claude-brief.md) | Instructions for a Claude session on the Maya workstation: inspect the rig, write the Maya script, test it without the robot |
 | [Streaming the camera](camera-streaming.md) | The D455 topics as RTSP for Frigate and Home Assistant, why the depth stream is a heatmap, and what it costs |
 | [The PCA9685 servo board](pca9685.md) | How the hardware generates PWM, its registers and timing, the wiring, and what the driver validates |
 | [Configuring the robot](configuration.md) | Every node parameter, the two Lua scripts, how to tune the pulse limits, and how to read the logs |

@@ -30,6 +30,7 @@ words:
   # ROS 2 and its tooling
   - rclcpp
   - rosidl
+  - srvs
   - rosdep
   - rosdistro
   - colcon
@@ -244,6 +245,22 @@ words:
   - SIGPIPE
   - GNUCXX
   - kitware
+  # skills and UI sources named by the constitution in CLAUDE.md
+  - unslop
+  - bklit
+  - kokonutui
+  - vengenceui
+  - forgeui
+  - uiverse
+  - uilora
+  - originkit
+  - casberry
+  - saadeghi
+  - llms
+  - flythrough
+  # Maya vocabulary used by the workstation brief
+  - mayapy
+  - keyable
   # desktop, X11 and software rendering, for running the GUI tools in a container
   - dofile
   - fluxbox
@@ -276,6 +293,17 @@ words:
   - luajit
   - LUAJIT
   - modversion
+  # the Maya panel: Maya, Qt, Windows and ZeroMQ names, and the plural of coxa
+  - coxae
+  - expandvars
+  - NOBLOCK
+  - offscreen
+  - omui
+  - recentres
+  - shiboken
+  - USERPROFILE
+  - USERSETUP
+  - xform
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod

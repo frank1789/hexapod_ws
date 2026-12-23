@@ -2,19 +2,25 @@
 
 #include <cstddef>
 #include <numbers>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 
 #include "buttonsmap_ps3joy.h"
 #include "buttonsname.h"
+#include "joypad_state.h"
 
 namespace {
 
 const std::string kTopicButton{"joypad/button"};
 const std::string kTopicThumbstick{"joypad/thumbstick"};
 const std::string kTopicTrigger{"joypad/trigger"};
+const std::string kTopicState{"joypad/state"};
 
 constexpr int kQueueDepth{10};
+
+/** @brief How often a repeated complaint may be logged, in milliseconds. */
+constexpr int kLogThrottleMs{2000};
 
 /** @brief Degrees in half a turn, the numerator of the radian conversion. */
 constexpr double kDegreesPerHalfTurn{180.0};
@@ -55,6 +61,7 @@ Joypad::Joypad() : rclcpp::Node("controller_node") {
   trigger_publisher_ = create_publisher<hexapod_msgs::msg::JoypadTrigger>(kTopicTrigger, kQueueDepth);
   thumbstick_publisher_ = create_publisher<hexapod_msgs::msg::JoypadThumbstick>(kTopicThumbstick, kQueueDepth);
   button_publisher_ = create_publisher<hexapod_msgs::msg::JoypadButton>(kTopicButton, kQueueDepth);
+  state_publisher_ = create_publisher<hexapod_msgs::msg::JoypadState>(kTopicState, kQueueDepth);
 }
 
 void Joypad::controllerCallback(const sensor_msgs::msg::Joy::ConstSharedPtr& msg) {
@@ -113,6 +120,13 @@ void Joypad::controllerCallback(const sensor_msgs::msg::Joy::ConstSharedPtr& msg
   // publish triggers
   trigger_publisher_->publish(tgr_msg_left);
   trigger_publisher_->publish(tgr_msg_right);
+  // The complete state, which unlike joypad/button also reports releases.
+  try {
+    state_publisher_->publish(
+        makeJoypadState(L3_thumbstick_, R3_thumbstick_, L2_triggers_, R2_triggers_, msg->buttons));
+  } catch (const std::invalid_argument& error) {
+    RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "joypad/state not published: %s", error.what());
+  }
   // print information
   RCLCPP_DEBUG_STREAM(get_logger(), L3_thumbstick_);
   RCLCPP_DEBUG_STREAM(get_logger(), R3_thumbstick_);

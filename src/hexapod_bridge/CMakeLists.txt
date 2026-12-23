@@ -84,7 +84,8 @@ endif()
 # --- Libraries --------------------------------------------------------------
 # The message format and the override rule are free of ROS and of ZeroMQ, so the
 # tests exercise exactly the code the robot runs without opening a socket.
-add_library(bridge_core STATIC src/wire_format.cc src/override_policy.cc)
+add_library(bridge_core STATIC src/wire_format.cc src/joypad_wire.cc
+                               src/override_policy.cc)
 target_include_directories(bridge_core PUBLIC include)
 target_link_libraries(bridge_core PUBLIC fmt::fmt nlohmann_json::nlohmann_json)
 
@@ -101,10 +102,10 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  # Neither test opens a socket or spins a node: they cover the payload
-  # validation and the override rule, which is where the decisions are made.
+  # No test opens a socket or spins a node: they cover the two message formats
+  # and the override rule, which is where the decisions are made.
   ament_add_gtest(test_bridge test/test_wire_format.cpp
-                  test/test_override_policy.cpp)
+                  test/test_joypad_wire.cpp test/test_override_policy.cpp)
   if(TARGET test_bridge)
     target_link_libraries(test_bridge bridge_core)
   endif()

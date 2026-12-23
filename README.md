@@ -314,9 +314,14 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [Running in a container](doc/docker.md) | The multistage image, compose, vcpkg, what the container is given |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |
+| [The Maya panel](tools/maya/README.md) | The window that links the Maya rig to the joypad and the robot |
 | [The PCA9685 servo board](doc/pca9685.md) | PWM generation, registers, timing, wiring, driver validation |
 | [Configuring the robot](doc/configuration.md) | Node parameters, the Lua scripts, tuning, reading the logs |
 | [Architecture](doc/architecture.md) | Packages, topics, failure behaviour |
+| [Status](STATUS.md) | What works, what is unverified, progress and test counts |
+| [To do](TODO.md) | Outstanding work |
+| [Changelog](CHANGELOG.md) | Notable changes |
+| [Security](SECURITY.md) | Reporting a vulnerability, open ports, physical safety |
 | [CLAUDE.md](CLAUDE.md) | Coding standard and working rules for this repository |
 
 ## Licence
