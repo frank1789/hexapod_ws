@@ -1,0 +1,84 @@
+# -*- coding: utf-8 -*-
+"""The panel must never say something other than what is happening."""
+
+import itertools
+import unittest
+
+import hexapod_link_status as status
+
+
+class Joypad(unittest.TestCase):
+    def tone(self, *args, **kwargs):
+        return status.joypad_status(*args, **kwargs).tone
+
+    def test_each_state(self):
+        self.assertEqual(self.tone(False, False, None), status.OFF)
+        self.assertEqual(self.tone(True, True, None), status.WAITING)
+        self.assertEqual(self.tone(True, False, 0.1), status.WAITING)
+        self.assertEqual(self.tone(True, True, 0.1), status.ACTIVE)
+        self.assertEqual(self.tone(True, True, 0.6), status.HELD)
+        self.assertEqual(
+            self.tone(True, False, 0.6), status.WAITING
+        )  # box off: nothing is being held
+
+    def test_a_blocked_leg_and_an_error_are_named(self):
+        self.assertIn("R_Back_Leg", status.joypad_status(True, True, 0.1, ["R_Back_Leg"]).detail)
+        self.assertIn("boom", status.joypad_status(True, False, 0.1, stopped="boom").detail)
+
+
+class Robot(unittest.TestCase):
+    def test_says_whether_the_robot_is_physical(self):
+        self.assertIn("PHYSICAL ROBOT", status.robot_status(True, True, False).headline)
+        self.assertNotIn("PHYSICAL", status.robot_status(True, True, True).headline)
+        self.assertIn("PHYSICAL ROBOT", status.robot_status(True, False, False).detail)
+
+    def test_an_error_carries_its_reason(self):
+        got = status.robot_status(True, False, True, stopped="L_femurB is out of range")
+        self.assertEqual(got.tone, status.ERROR)
+        self.assertIn("L_femurB", got.detail)
+
+
+class Overall(unittest.TestCase):
+    def test_every_combination_tells_the_truth_about_sending(self):
+        joypads = [
+            status.joypad_status(*a, stopped=s)
+            for a, s in (
+                ((False, False, None), None),
+                ((True, False, None), None),
+                ((True, True, 0.1), None),
+                ((True, True, 2.0), None),
+                ((True, False, 0.1), "bad"),
+            )
+        ]
+        robots = [
+            (sending, local, status.robot_status(True, sending, local, stopped=stop))
+            for sending, local, stop in itertools.product(
+                (True, False), (True, False), (None, "bad")
+            )
+            if not (sending and stop)
+        ]
+        for joypad, (sending, local, robot) in itertools.product(joypads, robots):
+            top = status.overall_status(joypad, robot, local)
+            text = top.headline + " " + top.detail
+            self.assertEqual("PHYSICAL ROBOT" in text, sending and not local, text)
+            if not sending:
+                self.assertNotIn("rig moves the", text)
+
+    def test_a_held_rig_is_explained_at_the_top(self):
+        held = status.joypad_status(True, True, 0.1, ["R_Back_Leg"])
+        for sending in (False, True):
+            top = status.overall_status(held, status.robot_status(True, sending, True), True)
+            self.assertEqual(top.tone, status.HELD)
+            self.assertIn("leg out of reach", top.headline)
+            self.assertNotIn("Tick a box", top.detail)
+            self.assertEqual("still being sent" in top.detail, sending)
+
+    def test_disconnected(self):
+        top = status.overall_status(
+            status.joypad_status(False, False, None), status.robot_status(False, False, True), True
+        )
+        self.assertEqual(top.tone, status.OFF)
+
+
+if __name__ == "__main__":
+    unittest.main()

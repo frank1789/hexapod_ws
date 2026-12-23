@@ -293,6 +293,17 @@ words:
   - luajit
   - LUAJIT
   - modversion
+  # the Maya panel: Maya, Qt, Windows and ZeroMQ names, and the plural of coxa
+  - coxae
+  - expandvars
+  - NOBLOCK
+  - offscreen
+  - omui
+  - recentres
+  - shiboken
+  - USERPROFILE
+  - USERSETUP
+  - xform
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod

@@ -1,0 +1,409 @@
+# -*- coding: utf-8 -*-
+"""Unit tests for hexapod_link_core. Run: python -m unittest -v test_hexapod_link_core"""
+
+import json
+import math
+import os
+import unittest
+
+import hexapod_link_core as core
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def joypad(**changes):
+    message = {
+        "schema": 1,
+        "type": "joypad",
+        "seq": 42,
+        "sticks": {"L3": [0.0, 0.0], "R3": [0.0, 0.0]},
+        "triggers": {"L2": 0.0, "R2": 0.0},
+        "buttons": {name: 0 for name in core.BUTTONS},
+    }
+    message.update(changes)
+    return message
+
+
+def complete_mapping():
+    return {
+        motor: {
+            "attribute": "%s_FS_jnt.rotateZ" % motor,
+            "sign": 1,
+            "rig_reference": 0.0,
+            "servo_reference": 90.0,
+        }
+        for motor in core.MOTORS
+    }
+
+
+class DecodeJoypad(unittest.TestCase):
+    def test_valid_message(self):
+        state = core.decode_joypad(json.dumps(joypad(sticks={"L3": [0.5, -1.0], "R3": [0, 0]})))
+        self.assertEqual(state["seq"], 42)
+        self.assertEqual(state["sticks"]["L3"], (0.5, -1.0))
+        self.assertEqual(state["buttons"]["Cross"], 0)
+
+    def test_bytes_and_y_sign(self):
+        raw = json.dumps(joypad(sticks={"L3": [0.2, 0.4], "R3": [0, 0]})).encode()
+        self.assertEqual(core.decode_joypad(raw, y_sign=-1)["sticks"]["L3"], (0.2, -0.4))
+
+    def test_missing_button_is_not_pressed(self):
+        state = core.decode_joypad(json.dumps(joypad(buttons={"Cross": 1})))
+        self.assertEqual((state["buttons"]["Cross"], state["buttons"]["Start"]), (1, 0))
+
+    def test_malformed(self):
+        bad = [
+            b"",
+            b"not json",
+            b"[1, 2]",
+            b"\xff\xfe",
+            "null",
+            '{"schema": 1',
+            json.dumps(joypad(schema=2)),
+            json.dumps(joypad(schema="1")),
+            json.dumps(joypad(schema=True)),
+            json.dumps(joypad(type="pose")),
+            json.dumps(joypad(sticks={"L3": [0, 0]})),
+            json.dumps(joypad(sticks={"L3": [0, 0, 0], "R3": [0, 0]})),
+            json.dumps(joypad(sticks={"L3": ["a", 0], "R3": [0, 0]})),
+            json.dumps(joypad(sticks={"L3": [1.5, 0], "R3": [0, 0]})),
+            json.dumps(joypad(sticks=[0, 0])),
+            json.dumps(joypad(triggers={"L2": 0.0})),
+            json.dumps(joypad(triggers={"L2": -0.1, "R2": 0})),
+            json.dumps(joypad(triggers={"L2": 2, "R2": 0})),
+            json.dumps(joypad(buttons={"Cross": 2})),
+            json.dumps(joypad(buttons={"Cross": "1"})),
+            json.dumps(joypad(seq="x")),
+        ]
+        for payload in bad:
+            with self.assertRaises(core.LinkError, msg=repr(payload)):
+                core.decode_joypad(payload)
+
+    def test_nan_and_infinity(self):
+        for token in ("NaN", "Infinity", "-Infinity"):
+            payload = json.dumps(joypad()).replace('"L3": [0.0, 0.0]', '"L3": [%s, 0.0]' % token)
+            self.assertIn(token, payload)
+            with self.assertRaises(core.LinkError):
+                core.decode_joypad(payload)
+
+    def test_bad_y_sign(self):
+        with self.assertRaises(core.LinkError):
+            core.decode_joypad(json.dumps(joypad()), y_sign=0)
+
+
+class DeadZone(unittest.TestCase):
+    def test_inside_is_zero(self):
+        self.assertEqual(core.apply_dead_zone(0.2, 0.1), (0.0, 0.0))
+        self.assertEqual(core.apply_dead_zone(0.0, 0.0), (0.0, 0.0))
+
+    def test_rim_is_one_and_direction_kept(self):
+        x, y = core.apply_dead_zone(1.0, 0.0)
+        self.assertAlmostEqual(x, 1.0)
+        x, y = core.apply_dead_zone(0.5, 0.5)
+        self.assertAlmostEqual(x, y)
+        self.assertAlmostEqual(math.hypot(x, y), (math.hypot(0.5, 0.5) - 0.25) / 0.75)
+
+    def test_corner_does_not_exceed_one(self):
+        self.assertLessEqual(math.hypot(*core.apply_dead_zone(1.0, 1.0)), 1.0 + 1e-9)
+
+
+class Layout(unittest.TestCase):
+    LAYOUT = {
+        "reset_button": "Select",
+        "axes": [
+            {"attribute": "Body.tx", "terms": {"L3.y": 1.0}, "rate": 4.0, "min": -3, "max": 3},
+            {
+                "attribute": "Body.ty",
+                "terms": {"R2": 1.0, "L2": -1.0},
+                "rate": 2.0,
+                "min": -1,
+                "max": 1,
+            },
+        ],
+    }
+
+    def inputs(self, **sticks):
+        return core.joypad_inputs(core.decode_joypad(json.dumps(joypad(**sticks))))
+
+    def test_shipped_layout_is_valid(self):
+        config = core.load_json(os.path.join(HERE, "link_config.json"))
+        self.assertEqual(core.validate_layout(config["layout"]), [])
+
+    def test_buttons_of_the_raspberry_pi_are_refused(self):
+        for button in ("Playstation", "Start"):
+            layout = {
+                "axes": [{"attribute": "a.b", "terms": {button: 1}, "rate": 1, "min": 0, "max": 1}]
+            }
+            self.assertTrue(any(button in p for p in core.validate_layout(layout)))
+            self.assertTrue(
+                core.validate_layout({"axes": self.LAYOUT["axes"], "reset_button": button})
+            )
+
+    def test_unknown_input_and_empty(self):
+        layout = {
+            "axes": [{"attribute": "a.b", "terms": {"L4.x": 1}, "rate": 1, "min": 0, "max": 1}]
+        }
+        self.assertTrue(core.validate_layout(layout))
+        self.assertTrue(core.validate_layout({}))
+
+    def test_scales_with_time_not_message_count(self):
+        inputs = self.inputs(sticks={"L3": [0.0, 1.0], "R3": [0, 0]})
+        once = core.integrate(self.LAYOUT, inputs, {"Body.tx": 0.0, "Body.ty": 0.0}, 0.05)
+        value = 0.0
+        for _ in range(5):
+            value = core.integrate(self.LAYOUT, inputs, {"Body.tx": value, "Body.ty": 0.0}, 0.01)[
+                "Body.tx"
+            ]
+        self.assertAlmostEqual(once["Body.tx"], 0.2)
+        self.assertAlmostEqual(value, 0.2)
+
+    def test_centred_stick_changes_nothing(self):
+        inputs = self.inputs(sticks={"L3": [0.1, 0.2], "R3": [0, 0]})
+        self.assertEqual(
+            core.integrate(self.LAYOUT, inputs, {"Body.tx": 1.0, "Body.ty": 0.0}, 0.05), {}
+        )
+
+    def test_limits_and_long_step(self):
+        inputs = self.inputs(sticks={"L3": [0.0, 1.0], "R3": [0, 0]})
+        out = core.integrate(self.LAYOUT, inputs, {"Body.tx": 2.95, "Body.ty": 0.0}, 0.05)
+        self.assertEqual(out["Body.tx"], 3)
+        out = core.integrate(self.LAYOUT, inputs, {"Body.tx": 0.0, "Body.ty": 0.0}, 30.0)
+        self.assertAlmostEqual(out["Body.tx"], 4.0 * core.MAX_STEP_SECONDS)
+
+    def test_triggers_oppose_and_reset(self):
+        inputs = self.inputs(triggers={"L2": 1.0, "R2": 0.0})
+        out = core.integrate(self.LAYOUT, inputs, {"Body.tx": 0.0, "Body.ty": 0.0}, 0.1)
+        self.assertAlmostEqual(out["Body.ty"], -0.2)
+        inputs = self.inputs(buttons={"Select": 1})
+        out = core.integrate(self.LAYOUT, inputs, {"Body.tx": 2.0, "Body.ty": -0.5}, 0.01)
+        self.assertEqual(out, {"Body.tx": 0.0, "Body.ty": 0.0})
+
+
+class Reach(unittest.TestCase):
+    def test_a_foot_on_its_target_is_fine(self):
+        self.assertEqual(core.legs_out_of_reach({"a": 0.0}, {"a": 0.0001}), [])
+
+    def test_names_only_the_legs_that_came_off(self):
+        self.assertEqual(
+            core.legs_out_of_reach({"a": 0, "b": 0, "c": 0}, {"a": 0.2, "b": 0.01, "c": 0.06}),
+            ["a", "c"],
+        )
+
+    def test_a_leg_already_off_may_come_back_but_not_go_further(self):
+        self.assertEqual(core.legs_out_of_reach({"a": 1.0}, {"a": 0.8}), [])
+        self.assertEqual(core.legs_out_of_reach({"a": 1.0}, {"a": 1.1}), ["a"])
+
+
+class Mapping(unittest.TestCase):
+    def test_legs_a_are_at_the_front_of_the_robot(self):
+        # In the rig L_Front and R_Front are diagonal; the robot faces -X.
+        mapping = core.load_json(os.path.join(HERE, "rig_mapping.json"))
+        leg = {
+            motor: mapping[motor]["attribute"].split("_coxa")[0]
+            for motor in core.MOTORS
+            if "coxa" in motor
+        }
+        self.assertEqual(
+            leg,
+            {
+                "L_coxaA": "L_Back_Leg",
+                "L_coxaB": "L_Mid_Leg",
+                "L_coxaC": "L_Front_Leg",
+                "R_coxaA": "R_Front_Leg",
+                "R_coxaB": "R_Mid_Leg",
+                "R_coxaC": "R_Back_Leg",
+            },
+        )
+
+    def rig(self, mapping, value=0.0):
+        return {entry["attribute"]: value for entry in mapping.values()}
+
+    def test_eighteen_motors(self):
+        self.assertEqual(len(core.MOTORS), 18)
+        self.assertIn("L_coxaA", core.MOTORS)
+        self.assertIn("R_tibiaC", core.MOTORS)
+
+    def test_people_see_the_names_of_the_rig(self):
+        mapping = core.load_json(os.path.join(HERE, "rig_mapping.test.json"))
+        self.assertEqual(core.rig_name(mapping, "L_tibiaA"), "L_Back_Leg_tibia_FS_jnt")
+        self.assertEqual(len({core.rig_name(mapping, motor) for motor in core.MOTORS}), 18)
+        rig = {
+            mapping[motor]["attribute"]: mapping[motor]["rig_reference"] for motor in core.MOTORS
+        }
+        self.assertEqual(set(core.build_pose(mapping, rig).values()), {90.0})
+        rig["L_Back_Leg_tibia_FS_jnt.rotateZ"] = 0.0  # 93.68 from its rest
+        with self.assertRaises(core.LinkError) as caught:
+            core.build_pose(mapping, rig)
+        self.assertIn("L_Back_Leg_tibia_FS_jnt", str(caught.exception))
+        self.assertNotIn("L_tibiaA", str(caught.exception))
+
+    def test_a_motor_without_a_joint_keeps_its_own_name(self):
+        for mapping in ({}, {"L_coxaA": None}, {"L_coxaA": {"attribute": None}}, None):
+            self.assertEqual(core.rig_name(mapping, "L_coxaA"), "L_coxaA")
+
+    def test_only_fs_joints_are_read(self):
+        for attribute in ("L_Back_Leg_tibia_jnt.rotateZ", "L_Back_Leg_tibia_FS_jnt.rotateX"):
+            mapping = complete_mapping()
+            mapping["L_tibiaA"]["attribute"] = attribute
+            self.assertEqual([motor for motor, _ in core.validate_mapping(mapping)], ["L_tibiaA"])
+
+    def test_only_controls_are_written(self):
+        axis = {"terms": {"L3.x": 1.0}, "rate": 1.0, "min": -1.0, "max": 1.0}
+        self.assertEqual(
+            core.validate_layout({"axes": [dict(axis, attribute="Body_01_ctrl.translateX")]}), []
+        )
+        self.assertTrue(
+            core.validate_layout({"axes": [dict(axis, attribute="L_Mid_Leg_coxa_FS_jnt.rotateY")]})
+        )
+
+    def test_hinge_angle_all_the_way_round(self):
+        for degrees in range(-179, 180):
+            c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+            for scale in (1.0, 2.0):
+                c2, s2 = c * scale, s * scale
+                about_y = [c2, 0, -s2, 0, 0, scale, 0, 0, s2, 0, c2, 0, 5, 6, 7, 1]
+                about_z = [c2, s2, 0, 0, -s2, c2, 0, 0, 0, 0, scale, 0, 5, 6, 7, 1]
+                self.assertAlmostEqual(core.hinge_angle(about_y, "rotateY"), degrees, places=6)
+                self.assertAlmostEqual(core.hinge_angle(about_z, "rotateZ"), degrees, places=6)
+            if abs(degrees) > 1:  # the wrong axis is refused, not read as something else
+                self.assertRaises(core.LinkError, core.hinge_angle, about_y, "rotateZ")
+
+    def test_240_and_minus_120_are_the_same_angle(self):
+        entry = {"sign": -1, "rig_reference": 240.0, "servo_reference": 90.0}
+        self.assertAlmostEqual(core.rig_to_servo(entry, -120.0), 90.0)
+        self.assertAlmostEqual(core.rig_to_servo(entry, -110.0), 80.0)
+
+    def test_formula(self):
+        entry = {"sign": -1, "rig_reference": 10.0, "servo_reference": 90.0}
+        self.assertAlmostEqual(core.rig_to_servo(entry, 25.0), 75.0)
+
+    def test_complete_mapping_builds_all(self):
+        mapping = complete_mapping()
+        pose = core.build_pose(mapping, self.rig(mapping, 12.5))
+        self.assertEqual(sorted(pose), sorted(core.MOTORS))
+        self.assertAlmostEqual(pose["L_coxaA"], 102.5)
+
+    def test_real_mapping_is_refused(self):
+        mapping = core.load_json(os.path.join(HERE, "rig_mapping.json"))
+        self.assertEqual(sorted(k for k in mapping if not k.startswith("_")), sorted(core.MOTORS))
+        self.assertTrue(core.validate_mapping(mapping))
+        with self.assertRaises(core.LinkError) as caught:
+            core.build_pose(mapping, {})
+        self.assertIn(caught.exception.joint, core.MOTORS)
+
+    def test_test_mapping_is_complete(self):
+        mapping = core.load_json(os.path.join(HERE, "rig_mapping.test.json"))
+        self.assertEqual(core.validate_mapping(mapping), [])
+
+    def test_null_field_names_the_motor(self):
+        for field in ("sign", "rig_reference", "servo_reference"):
+            mapping = complete_mapping()
+            mapping["R_femurB"][field] = None
+            with self.assertRaises(core.LinkError) as caught:
+                core.build_pose(mapping, self.rig(mapping))
+            self.assertEqual(caught.exception.joint, "R_femurB")
+
+    def test_missing_motor_bad_sign_and_extra_name(self):
+        mapping = complete_mapping()
+        del mapping["L_tibiaC"]
+        self.assertEqual(core.validate_mapping(mapping)[0][0], "L_tibiaC")
+        mapping = complete_mapping()
+        mapping["L_coxaA"]["sign"] = 2
+        self.assertTrue(core.validate_mapping(mapping))
+        mapping = complete_mapping()
+        mapping["L_coxaD"] = dict(mapping["L_coxaA"])
+        self.assertEqual(core.validate_mapping(mapping)[0][0], "L_coxaD")
+
+    def test_out_of_range_is_refused_not_clamped(self):
+        mapping = complete_mapping()
+        for rig_value in (90.01, -90.01, 179.0):
+            rig = self.rig(mapping)
+            rig[mapping["L_femurA"]["attribute"]] = rig_value
+            with self.assertRaises(core.LinkError) as caught:
+                core.build_pose(mapping, rig)
+            self.assertEqual(caught.exception.joint, "L_femurA")
+        rig = self.rig(mapping)
+        rig[mapping["L_femurA"]["attribute"]] = 90.0
+        self.assertEqual(core.build_pose(mapping, rig)["L_femurA"], 180.0)
+
+    def test_nan_and_missing_rig_value(self):
+        mapping = complete_mapping()
+        for bad in (float("nan"), float("inf"), None, "12", True):
+            rig = self.rig(mapping)
+            rig[mapping["R_coxaC"]["attribute"]] = bad
+            with self.assertRaises(core.LinkError) as caught:
+                core.build_pose(mapping, rig)
+            self.assertEqual(caught.exception.joint, "R_coxaC")
+        rig = self.rig(mapping)
+        del rig[mapping["R_coxaC"]["attribute"]]
+        with self.assertRaises(core.LinkError):
+            core.build_pose(mapping, rig)
+
+    def test_nan_in_mapping(self):
+        mapping = complete_mapping()
+        mapping["L_coxaB"]["servo_reference"] = float("nan")
+        with self.assertRaises(core.LinkError):
+            core.build_pose(mapping, self.rig(mapping))
+
+
+class Addresses(unittest.TestCase):
+    def test_only_this_machine_is_local(self):
+        for endpoint in ("tcp://127.0.0.1:5556", "tcp://localhost:5556", "tcp://[::1]:5556"):
+            self.assertTrue(core.is_local(endpoint), endpoint)
+        for endpoint in (
+            "tcp://192.0.2.1:5556",
+            "tcp://198.51.100.7:5556",
+            "tcp://127.0.0.1.example.org:5556",
+            "tcp://0.0.0.0:5556",
+            "",
+            "tcp://",
+        ):
+            self.assertFalse(core.is_local(endpoint), endpoint)
+
+    def test_the_test_mapping_is_refused_away_from_this_machine(self):
+        mapping = core.load_json(os.path.join(HERE, "rig_mapping.test.json"))
+        core.check_destination(mapping, "tcp://127.0.0.1:5556")
+        with self.assertRaises(core.LinkError):
+            core.check_destination(mapping, "tcp://192.0.2.1:5556")
+        core.check_destination(complete_mapping(), "tcp://192.0.2.1:5556")
+
+
+class Pacing(unittest.TestCase):
+    def sends(self, times, period=0.05):
+        pacer = core.Pacer(period)
+        return [t for t in times if pacer.due(t)]
+
+    def test_keeps_the_mean_rate_on_a_coarser_timer(self):
+        # Ticks every 20 ms cannot hit 50 ms exactly: 60, 40, 60, 40 is right,
+        # a flat 60 would be 16.7 Hz instead of 20.
+        sent = self.sends([i * 0.02 for i in range(501)])
+        self.assertAlmostEqual(len(sent) / 10.0, 20.0, delta=0.2)
+
+    def test_no_burst_after_a_stall(self):
+        self.assertEqual(self.sends([0.0, 3.0, 3.01, 3.02, 3.03, 3.06]), [0.0, 3.0, 3.06])
+
+
+class Statistics(unittest.TestCase):
+    def test_rate_gap_and_largest_step(self):
+        stats = core.StreamStats()
+        for time_, a, b in (
+            (0.0, 90.0, 10.0),
+            (0.05, 92.0, 10.0),
+            (0.25, 60.0, 11.0),
+            (0.30, 61.0, 11.0),
+        ):
+            stats.add(time_, {"L_coxaA": a, "R_tibiaC": b})
+        self.assertEqual(stats.count, 4)
+        self.assertAlmostEqual(stats.mean_rate, 10.0)
+        self.assertAlmostEqual(stats.longest_gap, 0.2)
+        self.assertEqual((stats.largest_step, stats.largest_step_name), (32.0, "L_coxaA"))
+
+    def test_nothing_or_one_sample(self):
+        stats = core.StreamStats()
+        self.assertEqual((stats.count, stats.mean_rate, stats.longest_gap), (0, 0.0, 0.0))
+        stats.add(5.0)
+        self.assertEqual((stats.count, stats.mean_rate, stats.longest_gap), (1, 0.0, 0.0))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

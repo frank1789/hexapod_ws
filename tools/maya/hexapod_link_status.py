@@ -1,0 +1,115 @@
+# -*- coding: utf-8 -*-
+"""What the panel says is happening, in plain words. No Qt, no Maya, no sockets.
+
+Every function returns a :class:`Status`: a tone, a headline saying what is
+happening now, and a detail saying why, or what to do next. The tone is only a
+hint for the colour; the words always carry the meaning on their own.
+"""
+
+from __future__ import annotations
+
+from collections import namedtuple
+
+Status = namedtuple("Status", "tone headline detail")
+OFF, WAITING, ACTIVE, HELD, ERROR = "off", "waiting", "active", "held", "error"
+
+
+def robot_name(local):
+    return "simulated robot (this machine)" if local else "PHYSICAL ROBOT"
+
+
+def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5):
+    """:param age: seconds since the last valid message, ``None`` if there was none
+    :param blocked: legs that would go out of reach
+    :param stopped: why the link switched itself off, if it did"""
+    if not connected:
+        return Status(OFF, "Not connected", "Press Connect to listen for the joypad.")
+    if stopped:
+        return Status(ERROR, "Stopped by an error", stopped + ". Tick the box to try again.")
+    if age is None:
+        return Status(
+            WAITING,
+            "No joypad yet",
+            "Connected, but no message has arrived. Is the sender running?",
+        )
+    if age > silence:
+        headline = "Joypad silent for %.0f s" % max(1.0, age)
+        if not enabled:
+            return Status(
+                WAITING, headline, "Is it switched on? The box is off, so it does not move the rig."
+            )
+        return Status(HELD, headline, "The rig holds its position until the joypad comes back.")
+    if not enabled:
+        return Status(
+            WAITING,
+            "Joypad received, rig not driven",
+            "Tick the box to let the joypad move the rig.",
+        )
+    if blocked:
+        return Status(
+            HELD,
+            "Rig held: leg out of reach",
+            "%s cannot reach further. Move the other way, or press Select to recentre."
+            % ", ".join(blocked),
+        )
+    return Status(ACTIVE, "The joypad is driving the rig", "Select recentres the body.")
+
+
+def robot_status(connected, sending, local, rate=0.0, stopped=None):
+    if not connected:
+        return Status(OFF, "Not connected", "Press Connect to reach the robot.")
+    if stopped:
+        return Status(
+            ERROR,
+            "Not sending: there is a problem",
+            stopped + ". Correct it, then tick the box again.",
+        )
+    if not sending:
+        return Status(
+            WAITING,
+            "Not sending",
+            "Tick the box to send the rig's pose to the %s." % robot_name(local),
+        )
+    return Status(
+        ACTIVE,
+        "Sending to the %s" % robot_name(local),
+        "%.0f poses per second. Nothing confirms that they arrive." % rate,
+    )
+
+
+def overall_status(joypad, robot, local):
+    """One sentence for the top of the panel: who is moving what, right now."""
+    if joypad.tone == OFF and robot.tone == OFF:
+        return Status(OFF, "Disconnected", "Nothing is being received or sent.")
+    still = (
+        "The rig is still being sent to the %s." % robot_name(local)
+        if robot.tone == ACTIVE
+        else "Nothing is being sent to the robot."
+    )
+    if ERROR in (joypad.tone, robot.tone):
+        which = [
+            n
+            for n, s in (("Joypad \u2192 rig", joypad), ("Rig \u2192 robot", robot))
+            if s.tone == ERROR
+        ]
+        return Status(ERROR, "%s stopped" % " and ".join(which), still)
+    if joypad.tone == HELD:
+        return Status(HELD, joypad.headline, "The joypad is not moving the rig. " + still)
+    chain = (
+        "Joypad \u2192 rig \u2192 robot" if joypad.tone == ACTIVE and robot.tone == ACTIVE else None
+    )
+    if chain:
+        return Status(
+            ACTIVE, chain, "The joypad moves the rig, and the rig moves the %s." % robot_name(local)
+        )
+    if robot.tone == ACTIVE:
+        return Status(
+            ACTIVE, "Rig \u2192 robot", "Whatever moves the rig moves the %s." % robot_name(local)
+        )
+    if joypad.tone == ACTIVE:
+        return Status(
+            ACTIVE, "Joypad \u2192 rig", "Only the rig moves. Nothing is being sent to the robot."
+        )
+    return Status(
+        WAITING, "Connected, nothing is moving", "Tick a box below to start one direction."
+    )

@@ -1,0 +1,263 @@
+# -*- coding: utf-8 -*-
+"""The link itself: two sockets, one timer, no widgets.
+
+    joypad (Raspberry Pi, PUB, binds 5557)  ->  session (SUB, connects)  ->  rig
+    rig  ->  session (PUB, connects)  ->  bridge (SUB, binds 5556)
+
+Everything runs on Maya's main thread from one QTimer: maya.cmds is only safe
+there. Both directions start off, and an error switches a direction off until
+somebody switches it on again.
+"""
+
+from __future__ import annotations
+
+import time
+
+import zmq
+from PySide6 import QtCore
+
+import hexapod_link_core as core
+import hexapod_link_status as status
+from hexapod_pose_sender import PoseSender
+
+TICK_MS = 20  # joypad polling and rig motion
+SEND_PERIOD = 0.05  # rig to robot at 20 Hz
+
+
+class LinkSession(QtCore.QObject):
+    #: (level, text), level being "info" or "error": one line for the event log.
+    message = QtCore.Signal(str, str)
+    #: Something switched on or off: repaint now rather than at the next refresh.
+    changed = QtCore.Signal()
+
+    def __init__(self, rig, parent=None):
+        super().__init__(parent)
+        self.rig = rig
+        self.config, self.mapping, self.pose = {}, {}, {}
+        self.joypad_endpoint = self.robot_endpoint = ""
+        self.joypad_enabled = self.robot_enabled = False
+        self.joypad_error = self.robot_error = None  # why a direction stopped
+        self.joypad_state, self.joypad_time, self.blocked = None, None, []
+        self.joypad_stats, self.robot_stats = core.StreamStats(), core.StreamStats()
+        self._joypad_socket = self._sender = None
+        self._pacer = core.Pacer(SEND_PERIOD)
+        self._last_tick = time.monotonic()
+        self._refusing = self._was_silent = False
+        self.timer = QtCore.QTimer(self)
+        self.timer.setTimerType(QtCore.Qt.PreciseTimer)
+        self.timer.setInterval(TICK_MS)
+        self.timer.timeout.connect(self.tick)
+
+    # -------------------------------------------------------------- state
+    @property
+    def connected(self):
+        return self._sender is not None
+
+    @property
+    def robot_is_local(self):
+        return core.is_local(self.robot_endpoint)
+
+    @property
+    def silence(self):
+        return float(self.config.get("silence_timeout_s", 0.5))
+
+    def joypad_age(self):
+        return None if self.joypad_time is None else time.monotonic() - self.joypad_time
+
+    def joypad_status(self):
+        return status.joypad_status(
+            self.connected,
+            self.joypad_enabled,
+            self.joypad_age(),
+            self.blocked,
+            self.joypad_error,
+            self.silence,
+        )
+
+    def robot_status(self):
+        return status.robot_status(
+            self.connected,
+            self.robot_enabled,
+            self.robot_is_local,
+            self.robot_stats.mean_rate,
+            self.robot_error,
+        )
+
+    def largest_step_joint(self):
+        """Rig name of the joint that made the largest step, None if none moved."""
+        name = self.robot_stats.largest_step_name
+        return core.rig_name(self.mapping, name) if name else None
+
+    # --------------------------------------------------------- connection
+    def connect_links(self, joypad, robot, config_path):
+        """Open both sockets. Returns False, having said why, when it cannot."""
+        self.disconnect_links()
+        try:
+            for endpoint in (joypad, robot):
+                if not endpoint.startswith("tcp://"):
+                    raise core.LinkError("%r is not a tcp:// address" % endpoint)
+            config = core.load_json(config_path)
+            problems = core.validate_layout(config.get("layout", {}))
+            if problems:
+                raise core.LinkError("joypad settings: " + "; ".join(problems))
+            # CONFLATE and the empty subscription must be set before connecting.
+            self._joypad_socket = zmq.Context.instance().socket(zmq.SUB)
+            self._joypad_socket.setsockopt(zmq.CONFLATE, 1)
+            self._joypad_socket.setsockopt(zmq.LINGER, 0)
+            self._joypad_socket.setsockopt(zmq.SUBSCRIBE, b"")
+            self._joypad_socket.connect(joypad)
+            self._sender = PoseSender(endpoint=robot)  # endpoint always explicit
+        except Exception as error:  # noqa: BLE001 - shown in the panel
+            self._close_sockets()
+            self.message.emit("error", "Connection failed: %s" % error)
+            self.changed.emit()
+            return False
+        self.config, self.joypad_endpoint, self.robot_endpoint = config, joypad, robot
+        self.joypad_state = self.joypad_time = None
+        self.joypad_stats = core.StreamStats()
+        self._last_tick, self._refusing, self._was_silent = time.monotonic(), False, False
+        self.timer.start()
+        self.message.emit(
+            "info",
+            "Connected. Joypad from %s, poses to %s: %s"
+            % (joypad, robot, status.robot_name(self.robot_is_local)),
+        )
+        self.changed.emit()
+        return True
+
+    def disconnect_links(self):
+        """Close everything. Both directions go off: nothing resumes by itself."""
+        was_connected = self.connected
+        self.timer.stop()
+        self.set_joypad(False)
+        self.set_robot(False)
+        self._close_sockets()
+        self.joypad_error = self.robot_error = None
+        self.joypad_state = self.joypad_time = None
+        if was_connected:
+            self.message.emit("info", "Disconnected")
+        self.changed.emit()
+
+    def _close_sockets(self):
+        if self._joypad_socket is not None:
+            self._joypad_socket.close(0)
+        if self._sender is not None:
+            self._sender.close()
+        self._joypad_socket = self._sender = None
+
+    # --------------------------------------------------------- directions
+    def set_joypad(self, on, error=None):
+        """Let the joypad move the rig, or stop it, optionally because of an error."""
+        on = bool(on and self.connected)
+        if on != self.joypad_enabled or error:
+            self.message.emit(
+                "error" if error else "info",
+                "Joypad \u2192 rig %s%s" % ("on" if on else "off", ": " + error if error else ""),
+            )
+        self.joypad_enabled, self.joypad_error, self.blocked = on, error, []
+        self.changed.emit()
+
+    def set_robot(self, on, mapping_path=None, error=None):
+        """Send the rig's pose, or stop. Refuses, naming the joint, if it cannot."""
+        was_on = self.robot_enabled
+        if on and self.connected and not was_on:
+            try:
+                self.mapping = core.load_json(mapping_path)
+                problems = core.validate_mapping(self.mapping)
+                if problems:
+                    names = sorted({core.rig_name(self.mapping, motor) for motor, _ in problems})
+                    raise core.LinkError(
+                        "the mapping is incomplete for %d joint(s): %s"
+                        % (len(names), ", ".join(names))
+                    )
+                core.check_destination(self.mapping, self.robot_endpoint)
+                self.pose = self.rig.read_pose(self.mapping)  # fails now, not on the first tick
+            except Exception as problem:  # noqa: BLE001
+                on, error = False, str(problem)
+            else:
+                self.robot_stats, self._pacer = core.StreamStats(), core.Pacer(SEND_PERIOD)
+        self.robot_enabled, self.robot_error = bool(on and self.connected), error
+        if self.robot_enabled and not was_on:
+            self.message.emit(
+                "info",
+                "Rig \u2192 robot on: sending to the %s" % status.robot_name(self.robot_is_local),
+            )
+        elif was_on and not self.robot_enabled:
+            self.message.emit(
+                "error" if error else "info",
+                "Rig \u2192 robot off%s" % (": " + error if error else ""),
+            )
+            s = self.robot_stats
+            self.message.emit(
+                "info",
+                "Sent %d poses at %.1f per second. "
+                "Longest gap %.0f ms, largest step %.1f\u00b0 (%s)"
+                % (
+                    s.count,
+                    s.mean_rate,
+                    s.longest_gap * 1000,
+                    s.largest_step,
+                    self.largest_step_joint() or "none",
+                ),
+            )
+        elif error:
+            self.message.emit("error", "Rig \u2192 robot refused: %s" % error)
+        self.changed.emit()
+
+    def scene_changed(self):
+        """Another scene may hold another rig: never carry on by itself."""
+        reason = "another scene was opened"
+        if self.robot_enabled:
+            self.set_robot(False, error=reason)
+        if self.joypad_enabled:
+            self.set_joypad(False, error=reason)
+
+    # --------------------------------------------------------------- tick
+    def tick(self):
+        now = time.monotonic()
+        elapsed, self._last_tick = now - self._last_tick, now
+        self._receive(now)
+        if (
+            self.joypad_enabled
+            and self.joypad_state is not None
+            and now - self.joypad_time <= self.silence
+        ):
+            try:
+                inputs = core.joypad_inputs(
+                    self.joypad_state, float(self.config.get("dead_zone", 0.25))
+                )
+                self.blocked = self.rig.move(self.config["layout"], inputs, elapsed)
+            except Exception as error:  # noqa: BLE001
+                self.set_joypad(False, error=str(error))
+        if self.robot_enabled and self._pacer.due(now):
+            try:
+                self.pose = self.rig.read_pose(self.mapping)
+                self._sender.send(self.pose)  # all 18, validated again by PoseSender
+                self.robot_stats.add(now, self.pose)
+            except Exception as error:  # noqa: BLE001 - refuse, do not clamp
+                self.set_robot(False, error=str(error))
+
+    def _receive(self, now):
+        try:
+            while True:  # non-blocking; CONFLATE keeps only the newest message
+                payload = self._joypad_socket.recv(zmq.NOBLOCK)
+                self.joypad_state = core.decode_joypad(payload, self.config.get("y_sign", 1))
+                self.joypad_time = now
+                self.joypad_stats.add(now)
+                if self.joypad_stats.count == 1 or self._was_silent:
+                    self.message.emit("info", "Joypad messages are arriving")
+                self._refusing = self._was_silent = False
+        except zmq.Again:
+            pass
+        except core.LinkError as error:
+            self.joypad_state = self.joypad_time = None  # a bad message never moves the rig
+            if not self._refusing:  # say it once, not a hundred times a second
+                self.message.emit("error", "Joypad message refused: %s" % error)
+            self._refusing = True
+        if (
+            self.joypad_time is not None
+            and not self._was_silent
+            and now - self.joypad_time > self.silence
+        ):
+            self._was_silent, self.blocked = True, []
+            self.message.emit("info", "Joypad silent: no messages are arriving")

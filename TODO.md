@@ -17,6 +17,11 @@ the motion gate must be deployed together.
 - [ ] `MotionGate` in the bridge, with its launch, compose and documentation
       changes
 - [ ] Loopback test with Maya, servos disabled
+- [ ] Try **Joypad → rig** of the Maya panel in the Maya window
+- [ ] Measure the sign and the references of the 18 joints for
+      `tools/maya/rig_mapping.json`
+- [ ] Find out why Maya once paused sending for 453 ms: the design disarms the robot
+      after 500 ms
 - [ ] Bench test, with the body supported and the power within reach
 
 ## Defects and gaps
@@ -52,7 +57,7 @@ the motion gate must be deployed together.
 
 The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
 
-- [ ] Find out on the robot which of the `A`, `B` and `C` motors is the front, middle
-      and back leg, and record it
+- [ ] Check on the robot that the `A`, `B` and `C` motors are the front, middle and back
+      legs, as `tools/maya/README.md` records
 - [ ] Map the URDF joint names and angles onto the motor names and the 0-180° range
 - [ ] Gait engine that publishes onto `joint_command`
