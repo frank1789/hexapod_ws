@@ -186,11 +186,15 @@ class Layout(unittest.TestCase):
             ({"L3": [0, 1], "R3": [0, 0]}, "translateX", 1),
             ({"L3": [1, 0], "R3": [0, 0]}, "translateZ", 1),
             ({"L3": [0, 0], "R3": [0, 1]}, "rotateZ", 1),
-            ({"L3": [0, 0], "R3": [1, 0]}, "rotateY", -1),
+            ({"L3": [0, 0], "R3": [1, 0]}, "rotateX", -1),
         ):
             moved = core.integrate(config["layout"], self.inputs(sticks=sticks), body, 0.05)
             self.assertEqual(list(moved), ["Body_01_ctrl." + control])
             self.assertGreater(sign * moved["Body_01_ctrl." + control], 0.0)
+        for button, sign in (("L1", 1), ("R1", -1)):
+            moved = core.integrate(config["layout"], self.inputs(buttons={button: 1}), body, 0.05)
+            self.assertEqual(list(moved), ["Body_01_ctrl.rotateY"])
+            self.assertGreater(sign * moved["Body_01_ctrl.rotateY"], 0.0)
 
     def test_buttons_of_the_raspberry_pi_are_refused(self):
         for button in ("Playstation", "Start"):

@@ -11,8 +11,10 @@ subjects.
 
 ### Added
 
+- L1 and R1 now turn the Maya rig, and R3 left and right tilts it sideways: they were the
+  other way round
 - **Rig speed** in the Maya panel: how fast the joypad moves the rig, from 5% to 200%. 100% is
-  2.5 times as fast as before
+  3 times as fast as before
 - How far a stick leans now multiplies the speed of the Maya rig along a curve: almost 0
   just past the dead zone, 1 at full lean. `stick_curve` in `link_config.json` sets it
 - Vision notes: what the D455 delivers on the robot, which detectors a Pi 4 can run, and

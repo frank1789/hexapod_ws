@@ -243,7 +243,7 @@ def main(scene):
         picture("2_received")
         panel.joypad_check.click()
         durations, t0 = [], time.monotonic()
-        while time.monotonic() - t0 < 0.2:
+        while time.monotonic() - t0 < 0.15:
             a = time.monotonic()
             app.processEvents()
             durations.append(time.monotonic() - a)
@@ -252,7 +252,7 @@ def main(scene):
         check(
             "the stick moves the expected control",
             1.4 < moved < 2.9,
-            "0.2 s at 10 cm/s -> %.2f cm" % moved,
+            "0.15 s at 12 cm/s -> %.2f cm" % moved,
         )
         check("no other control moved", all(abs(cmds.getAttr(o)) < 1e-9 for o in body if o != tx))
         check("undo queue stays empty", not cmds.undoInfo(q=True, undoName=True))
@@ -262,7 +262,7 @@ def main(scene):
             panel.overall_box.text(),
         )
 
-        panel.speed_spin.setValue(10)  # 1 cm/s: the travel limit must not be what stops it
+        panel.speed_spin.setValue(10)  # 1.2 cm/s: the travel limit must not be what stops it
         cmds.setAttr(tx, 0.0)
         stop(joypad)
         at_kill = cmds.getAttr(tx)
@@ -272,7 +272,7 @@ def main(scene):
         check(
             "a silent joypad stops the rig within about 0.5 s, and the panel says so",
             cmds.getAttr(tx) == after_timeout
-            and 0.0 < after_timeout - at_kill <= 1.0 * 0.6 + 1e-6
+            and 0.0 < after_timeout - at_kill <= 1.2 * 0.6 + 1e-6
             and "silent" in panel.joypad_box.text(),
             panel.joypad_box.text(),
         )
@@ -290,7 +290,7 @@ def main(scene):
         # --- how far the stick leans multiplies the speed: 0.625 is half way past the
         # dead zone, so a quarter of the speed
         zero_body()
-        panel.speed_spin.setValue(40)  # 4 cm/s, slow enough to stay inside the limits
+        panel.speed_spin.setValue(34)  # 4 cm/s, slow enough to stay inside the limits
         pump(0.6)
         joypad = spawn("fake_joypad.py", "--l3", "0", "0.625")
         panel.joypad_check.click()
@@ -300,7 +300,7 @@ def main(scene):
         pump(0.8)
         speed = abs(cmds.getAttr(tx) - start) / (time.monotonic() - t0)
         check("a stick half way moves the rig slowly", 0.8 < speed < 1.2, "%.2f cm/s" % speed)
-        panel.speed_spin.setValue(20)
+        panel.speed_spin.setValue(17)
         start, t0 = cmds.getAttr(tx), time.monotonic()
         pump(0.8)
         halved = abs(cmds.getAttr(tx) - start) / (time.monotonic() - t0)
@@ -313,9 +313,9 @@ def main(scene):
         for args, attribute, sign in (
             (("--l3", "1", "0"), "translateZ", 1),
             (("--r2", "1"), "translateY", 1),
-            (("--r3", "1", "0"), "rotateY", -1),
+            (("--r3", "1", "0"), "rotateX", -1),
             (("--r3", "0", "1"), "rotateZ", 1),
-            (("--press", "R1"), "rotateX", -1),
+            (("--press", "R1"), "rotateY", -1),
         ):
             zero_body()
             pump(0.6)  # with the box off, let the last message of the previous case expire
