@@ -2,10 +2,10 @@
 #
 # Runtime image for hexapod_ws on a Raspberry Pi 4 Model B or a Raspberry Pi 5.
 #
-# Two stages: the first builds the workspace, the second carries only what is
-# needed to run it. The compiler, vcpkg, the sources and the object files stay
-# behind in the builder, so the image that ships to the robot is a fraction of
-# the size.
+# Three stages: one builds the workspace, one the camera library, and the last
+# carries only what is needed to run them. The compiler, vcpkg, the sources and
+# the object files stay behind, so the image that ships to the robot is a
+# fraction of the size.
 #
 #   docker build -f docker/Dockerfile -t hexapod:latest .
 #   docker buildx build --platform linux/arm64 -f docker/Dockerfile -t hexapod:latest .
@@ -128,6 +128,52 @@ RUN VCPKG_TRIPLET="$(cat /opt/vcpkg_triplet)" \
             -DVCPKG_INSTALLED_DIR="${VCPKG_INSTALLED}" \
             -DVCPKG_TARGET_TRIPLET="${VCPKG_TRIPLET}"
 
+# ----------------------------------------------------------- librealsense stage
+# The packaged librealsense reads the IMU of the camera through the kernel's HID
+# sensor drivers. The Raspberry Pi OS kernel is built without them
+# (CONFIG_HID_SENSOR_HUB is not set), so with the package the IMU is disabled.
+# This builds the same version with the RSUSB backend, which talks to the camera
+# over USB from user space and needs no kernel driver.
+FROM ros:${ROS_DISTRO}-ros-base AS librealsense
+
+# Major and minor version must be those of ros-<distro>-librealsense2: the camera
+# node is linked against them. The runtime stage checks this and stops the build
+# otherwise. The last number may differ.
+ARG LIBREALSENSE_VERSION=2.59.1
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        cmake \
+        git \
+        libssl-dev \
+        libudev-dev \
+        libusb-1.0-0-dev \
+        ninja-build \
+        pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+# Two jobs: more runs a Pi with 4 GB out of memory.
+RUN git clone --depth 1 --branch "v${LIBREALSENSE_VERSION}" \
+        https://github.com/realsenseai/librealsense /tmp/librealsense \
+    && cmake -S /tmp/librealsense -B /tmp/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DFORCE_RSUSB_BACKEND=ON \
+        -DBUILD_EXAMPLES=OFF \
+        -DBUILD_GRAPHICAL_EXAMPLES=OFF \
+        -DBUILD_TOOLS=OFF \
+        -DBUILD_UNIT_TESTS=OFF \
+        -DBUILD_WITH_DDS=OFF \
+        -DCHECK_FOR_UPDATES=OFF \
+    && ninja -C /tmp/build -j2 realsense2 \
+    && mkdir -p /opt/librealsense/lib \
+    && cp -a "$(dirname "$(find /tmp/build -name "librealsense2.so.${LIBREALSENSE_VERSION}")")"/librealsense2.so* \
+        /opt/librealsense/lib/ \
+    && rm -rf /tmp/librealsense /tmp/build
+
 # --------------------------------------------------------------- runtime stage
 FROM ros:${ROS_DISTRO}-ros-base AS runtime
 
@@ -157,6 +203,7 @@ RUN apt-get update \
         i2c-tools \
         libi2c0 \
         liblua5.3-0 \
+        libusb-1.0-0 \
         python3-numpy \
         python3-opencv \
         ros-${ROS_DISTRO}-joy \
@@ -178,6 +225,17 @@ RUN MEDIAMTX_ARCH="$(uname -m | sed 's/aarch64/arm64/; s/x86_64/amd64/')" \
     && mediamtx --version
 
 COPY --from=builder /ws/install /opt/hexapod
+
+# /opt/hexapod/lib comes before the ROS libraries on the search path, so the camera
+# node picks this build up and the packaged file stays untouched. The library is
+# matched by its major and minor version: if the package has moved on, the node
+# would quietly go back to it and lose the IMU, so fail here instead.
+COPY --from=librealsense /opt/librealsense/lib/ /opt/hexapod/lib/
+RUN RS_SONAME="$(basename "$(find /opt/hexapod/lib -name "librealsense2.so.*.*" -not -name "librealsense2.so.*.*.*")")" \
+    && if [ -z "$(find "/opt/ros/${ROS_DISTRO}" -name "${RS_SONAME}")" ]; then \
+        echo "ros-${ROS_DISTRO}-librealsense2 is not ${RS_SONAME}: set LIBREALSENSE_VERSION to match" >&2; \
+        exit 1; \
+    fi
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --chmod=0755 docker/hexapod-stream.sh /usr/local/bin/hexapod-stream
 

@@ -9,7 +9,7 @@ docker compose up -d --build      # the robot
 docker compose --profile dry up   # no I2C hardware
 ```
 
-## Two stages
+## Three stages
 
 ```
 ┌─ builder ────────────────────────────────┐    ┌─ runtime ──────────────────┐
@@ -22,6 +22,10 @@ docker compose --profile dry up   # no I2C hardware
 └──────────────────────────────────────────┘    └────────────────────────────┘
       discarded: sources, objects, vcpkg              shipped to the robot
 ```
+
+A third stage, `librealsense`, builds the camera library and copies only the library
+into the runtime image. [The vision notes](vision.md#the-imu) explain why the packaged
+one is not enough on a Raspberry Pi.
 
 The compiler, vcpkg's build trees and the workspace sources never reach the
 runtime image. vcpkg links its libraries statically, so fmt, ZeroMQ and the rest
@@ -160,6 +164,6 @@ One line:
 ROS_DISTRO=kilted docker compose build
 ```
 
-`ROS_DISTRO` is a build argument threaded through both stages, and nothing in
+`ROS_DISTRO` is a build argument threaded through every stage, and nothing in
 the Dockerfile hard-codes a distribution — the same property the dev container
 has.

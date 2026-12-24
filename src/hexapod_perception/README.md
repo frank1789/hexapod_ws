@@ -64,6 +64,8 @@ When the camera is running, it publishes to:
 - `/d455/aligned_depth_to_color/image_raw` - Depth aligned to RGB frame
 - `/d455/color/camera_info` - RGB camera intrinsics
 - `/d455/depth/camera_info` - Depth camera intrinsics
+- `/d455/imu` - Accelerometer and gyroscope in one message, 200 Hz. On a Raspberry Pi it
+  needs the container image, see [the vision notes](../../doc/vision.md#the-imu)
 
 ## Docker
 

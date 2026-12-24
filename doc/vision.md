@@ -40,7 +40,7 @@ container with `realsense2_camera` 4.59.1 and librealsense 2.59.1.
 | RTSP colour stream | H.264, 640×480, 30 fps |
 | CPU of the camera node | 39 to 61 % of one core |
 | Temperature and power | 63 °C, no throttling |
-| IMU | Works, but **not available in ROS yet**, see below |
+| IMU | 200 Hz with the librealsense of the image, see below |
 
 The rates come from the time stamps in `camera_info`. A Python subscriber to the images
 loses frames when the Pi is busy: the same camera looked like 17 to 24 Hz that way. The
@@ -85,20 +85,41 @@ docker exec hexapod bash -c \
 
 ### The IMU
 
-The D455 has an accelerometer and a gyroscope, and both work. Read directly from the host
-for six seconds, with the robot still:
+The D455 has an accelerometer and a gyroscope. The camera node publishes both in one
+message on `/d455/imu`; `enable_imu:=false` on `realsense_d455.launch.py` turns them off.
 
-| Sensor | Rate | Reading |
+Measured for 12 seconds with the robot still, next to colour and depth:
+
+| Stream | Rate | Reading |
 |---|---|---|
-| Accelerometer | 239 Hz, asked for 250 | 9.45 m/s² in total; gravity is 9.81, so it needs calibration |
-| Gyroscope | 187 Hz, asked for 200 | within 0.002 rad/s of zero |
+| `/d455/imu` | 200 Hz, longest gap 5 ms | 9.44 m/s² in total; gravity is 9.81, so it needs calibration. Turning within 0.003 rad/s of zero |
+| Colour and depth | 29.0 Hz each, longest gap 34 ms | |
 
-**ROS does not see them yet.** In the container librealsense logs
-`No HID info provided, IMU is disabled`. The packaged library reads the IMU through the
-kernel's HID sensor drivers, and the Raspberry Pi OS kernel is built without them
-(`CONFIG_HID_SENSOR_HUB` is not set). No parameter of the camera node changes that. The
-way round it is librealsense built with the RSUSB backend, as on the host; in the
-container that is not tested yet. Visual-inertial SLAM needs it first.
+**It needs the librealsense that `docker/Dockerfile` builds.** The packaged one reads the
+IMU through the kernel's HID sensor drivers, and the Raspberry Pi OS kernel is built
+without them (`CONFIG_HID_SENSOR_HUB` is not set). It then logs
+`No HID info provided, IMU is disabled`, whatever the parameters say. The image builds
+the same series with the RSUSB backend, which reads the camera over USB without those
+drivers. A build outside the container still has no IMU on that kernel.
+
+- That build adds a long step to the first image build: about 80 minutes on a Pi 4 that
+  was also busy with other work. Later builds reuse it.
+- `LIBREALSENSE_VERSION` must have the same major and minor version as the package, and the
+  build stops if it does not. The last number may differ: 2.59.1 runs with the packaged
+  2.59.2.
+- This backend logs many `control_transfer returned error ... Resource temporarily
+  unavailable` warnings. They did not cost any frames in the test.
+- **The IMU pauses at random, for 2 to 4 seconds.** It happened in 3 of 11 recordings of
+  9 to 25 seconds, once 13 seconds after the start, while colour and depth kept coming.
+  The raw accelerometer and gyroscope topics pause too, so the combined message is not the
+  cause. The cause is not known; the old firmware is the first suspect.
+- **One recording with a pause gave a mean acceleration of 19.2 m/s²**, twice the right
+  value. It used interpolation (`unite_imu_method` 2). A pause with method 1 gave no wrong
+  value, so the launch file uses 1. The wrong values were not reproduced.
+- Until both are solved, do not use the IMU for SLAM or for balance.
+- The camera is not given back to the kernel driver when the node stops. This image starts
+  again without trouble, but an older image, or any program that needs `/dev/video*`,
+  finds no camera until it is unplugged and plugged back in.
 
 ### Firmware
 
@@ -241,7 +262,7 @@ webcam: 15 to 18 frames a second, with repeated loss of tracking.
 - The Pi 4 is slower than the Pi 5, and already runs the camera and the servos. Expect
   slow mapping at best. **This was not measured.**
 - A walking hexapod shakes the camera at every step. Blur and jolts are what breaks visual
-  tracking, and an IMU is the usual help, but it is not available yet.
+  tracking. The IMU is the usual help, and the robot now has one.
 - RTAB-Map comes first: its licence fits, it is one `apt` package, and it can reuse a map.
 - Try it on a recording on a workstation. That separates "does it work with this camera on
   this robot" from "is the Pi fast enough".

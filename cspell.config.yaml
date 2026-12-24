@@ -327,6 +327,13 @@ words:
   - nerfstudio
   - hailo
   - dtoverlay
+  - accel
+  - libudev
+  - libusb
+  - dforce
+  - dbuild
+  - dcheck
+  - soname
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod

@@ -31,6 +31,12 @@ def generate_launch_description():
         "enable_depth", default_value="true", description="Enable depth camera stream"
     )
 
+    enable_imu_arg = DeclareLaunchArgument(
+        "enable_imu",
+        default_value="true",
+        description="Enable the accelerometer and gyroscope, combined on <camera_name>/imu",
+    )
+
     camera_name_arg = DeclareLaunchArgument(
         "camera_name", default_value="d455", description="Camera name prefix for topics"
     )
@@ -58,6 +64,16 @@ def generate_launch_description():
                 "depth_module.depth_profile": "848x480x30",
                 "rgb_camera.color_profile": "640x480x30",
                 "align_depth.enable": True,
+                # On the Raspberry Pi OS kernel these work only with librealsense
+                # built for the RSUSB backend, which docker/Dockerfile does. With the
+                # packaged library the node logs "IMU is disabled" and carries on.
+                "enable_gyro": LaunchConfiguration("enable_imu"),
+                "enable_accel": LaunchConfiguration("enable_imu"),
+                # 1 puts the latest accelerometer value in every gyroscope message, so
+                # that one sensor_msgs/msg/Imu carries both. Not 2, interpolation: the
+                # IMU sometimes pauses, and the one run with wrong accelerations used
+                # 2 and had such a pause. See doc/vision.md.
+                "unite_imu_method": 1,
                 "initial_reset": True,
             }
         ],
@@ -77,6 +93,7 @@ def generate_launch_description():
             enable_camera_arg,
             enable_rgb_arg,
             enable_depth_arg,
+            enable_imu_arg,
             camera_name_arg,
             camera_disabled_info,
             realsense_camera,

@@ -104,8 +104,10 @@ The measurements, the options and the reasons are in [the vision notes](doc/visi
 Make the camera dependable first:
 
 - [x] Check the D455 on the robot: 30 Hz for colour and depth on USB 3
-- [ ] Publish the IMU in ROS: build librealsense with the RSUSB backend in the image, and
-      check that colour and depth keep 30 Hz with it
+- [x] Publish the IMU in ROS, with librealsense built for the RSUSB backend
+- [ ] Stop the random pauses of the IMU, 2 to 4 seconds long, before using it for SLAM or
+      balance. Update the camera firmware first, then repeat the test
+- [ ] Calibrate the IMU: it reads 9.44 m/s² at rest instead of 9.81
 - [ ] Correct the two check scripts: they report no camera when there is one, and the one
       for the host stops the running camera
 - [ ] Bring the camera node back on its own when the camera is lost. Today it stays up and

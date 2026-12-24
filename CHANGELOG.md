@@ -17,6 +17,8 @@ subjects.
   3 times as fast as before
 - How far a stick leans now multiplies the speed of the Maya rig along a curve: almost 0
   just past the dead zone, 1 at full lean. `stick_curve` in `link_config.json` sets it
+- IMU of the D455 on `/d455/imu` at 200 Hz, with the `enable_imu` argument. The image now
+  builds librealsense itself, because the packaged one cannot read the IMU on a Pi
 - Vision notes: what the D455 delivers on the robot, which detectors a Pi 4 can run, and
   the plan for object detection, visual SLAM and Gaussian splatting
 - Maya panel in `tools/maya`, which moves the rig with the joypad and sends the pose of
