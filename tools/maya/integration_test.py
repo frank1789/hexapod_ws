@@ -9,9 +9,11 @@ copy, with fake_joypad.py and fake_robot.py as child processes on 127.0.0.1.
 It does not prove anything about the Maya window: see the checklist.
 """
 
+import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -83,7 +85,7 @@ def main(scene):
         panel.grab().save(os.path.join(HERE, "panel_%s.png" % name))
 
     def new_panel():
-        opened = link.show(mapping_path=test_mapping)
+        opened = link.show(mapping_path=test_mapping, addresses_path=no_addresses)
         opened.joypad_edit.setText("tcp://127.0.0.1:%d" % JOYPAD_PORT)
         opened.robot_edit.setText("tcp://127.0.0.1:%d" % ROBOT_PORT)
         return opened
@@ -93,11 +95,39 @@ def main(scene):
             cmds.setAttr(attr, 0.0)
 
     test_mapping = os.path.join(HERE, "rig_mapping.test.json")
+    folder = tempfile.TemporaryDirectory()  # never the addresses of this workstation
+    no_addresses = os.path.join(folder.name, "absent.json")
+    addresses = os.path.join(folder.name, "link_local.json")
     real_mapping = os.path.join(HERE, "rig_mapping.json")
     robot_log = os.path.join(HERE, "integration_fake_robot.log")
     tx = "Body_01_ctrl.translateX"
     try:
         open_scene()
+
+        # --- the addresses of the workstation
+        def shown():
+            return panel.joypad_edit.text(), panel.robot_edit.text()
+
+        local = ("tcp://127.0.0.1:5557", "tcp://127.0.0.1:5556")
+        panel = link.show(addresses_path=no_addresses)
+        check("without link_local.json the addresses are this machine's", shown() == local)
+        remote = {"joypad": "tcp://192.0.2.1:5557", "robot": "tcp://192.0.2.1:5556"}
+        with open(addresses, "w", encoding="utf-8") as handle:
+            json.dump(remote, handle)
+        panel = link.show(addresses_path=addresses)
+        check(
+            "link_local.json fills in the addresses, without connecting",
+            shown() == (remote["joypad"], remote["robot"]) and not panel.session.connected,
+        )
+        with open(addresses, "w", encoding="utf-8") as handle:
+            json.dump({"robot": "192.0.2.1"}, handle)
+        panel = link.show(addresses_path=addresses)
+        check(
+            "a wrong link_local.json is reported and nothing in it is used",
+            shown() == local and "ERROR: link_local.json" in events(),
+            events(),
+        )
+
         robot = spawn("fake_robot.py", "--changes", log=robot_log)
         panel = new_panel()
         session = panel.session

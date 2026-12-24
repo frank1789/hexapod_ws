@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import re
 
 JOYPAD_SCHEMA = 1
 STICKS = ("L3", "R3")
@@ -354,11 +356,40 @@ def build_pose(mapping, rig_values):
 
 # ------------------------------------------------------------- destination
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+DEFAULT_JOYPAD = "tcp://127.0.0.1:5557"
+DEFAULT_ROBOT = "tcp://127.0.0.1:5556"
+_ENDPOINT = re.compile(r"tcp://[^\s/]+:([0-9]{1,5})")
 
 
 def is_local(endpoint):
     """True when a tcp:// endpoint points at this machine."""
     return endpoint.split("://", 1)[-1].rsplit(":", 1)[0].strip().lower() in LOCAL_HOSTS
+
+
+def load_addresses(path):
+    """Read the addresses this workstation uses, as ``(joypad, robot)``.
+
+    The file is optional and stays out of git: without it, or for a name it leaves
+    out, the address is this machine. Anything wrong in it raises LinkError.
+    """
+    addresses = {"joypad": DEFAULT_JOYPAD, "robot": DEFAULT_ROBOT}
+    if os.path.exists(path):
+        name = os.path.basename(path)
+        try:
+            found = load_json(path)
+        except (OSError, ValueError) as error:
+            raise LinkError("%s cannot be read: %s" % (name, error)) from error
+        if not isinstance(found, dict):
+            raise LinkError("%s must hold one JSON object" % name)
+        unknown = sorted(set(found) - set(addresses))
+        if unknown:
+            raise LinkError("%s: unknown name(s): %s" % (name, ", ".join(unknown)))
+        for key, value in found.items():
+            match = _ENDPOINT.fullmatch(value) if isinstance(value, str) else None
+            if not match or not 1 <= int(match.group(1)) <= 65535:
+                raise LinkError("%s: %s is %r, not tcp://host:port" % (name, key, value))
+        addresses.update(found)
+    return addresses["joypad"], addresses["robot"]
 
 
 def check_destination(mapping, endpoint):
@@ -418,5 +449,6 @@ class StreamStats:
 
 
 def load_json(path):
-    with open(path, "r", encoding="utf-8") as handle:
+    # utf-8-sig: Windows editors may put a byte order mark in front.
+    with open(path, "r", encoding="utf-8-sig") as handle:
         return json.load(handle)

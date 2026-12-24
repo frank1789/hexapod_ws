@@ -1,6 +1,6 @@
 # Status
 
-Last updated: **23 December 2026**.
+Last updated: **24 December 2026**.
 
 Every bar counts finished items out of the total beside it; none is an estimate.
 Update the date and the counts in the change that alters them.
@@ -66,8 +66,8 @@ entries. No test touches the hardware.
 | `hexapod_msgs` | 6 |
 | `hexapod_perception` | 0, and its style checks fail |
 
-The Maya panel has its own tests, outside `colcon test`: on 23 December 2026 its 49 unit
-tests and its 47 checks in standalone Maya 2026 passed.
+The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 56 unit
+tests and its 50 checks in standalone Maya 2026 passed.
 
 ## Next
 

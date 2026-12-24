@@ -31,6 +31,19 @@ its box again. The message formats are in
 
 The same lines reload the panel after its files change.
 
+## Set the addresses
+
+The panel starts with the addresses of this machine. To start with those of the Raspberry
+Pi, create `link_local.json` next to the panel:
+
+```json
+{"joypad": "tcp://raspberrypi.local:5557", "robot": "tcp://raspberrypi.local:5556"}
+```
+
+Either name can be left out. A mistake in the file is shown under **What happened**, and
+the panel then uses the addresses of this machine. Git ignores the file, so updating the
+panel does not change it. The panel never connects by itself.
+
 ## Try it without the robot
 
 Start both simulators with `mayapy`, press **Connect** in the panel and tick a box:
