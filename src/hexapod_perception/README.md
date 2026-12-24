@@ -104,6 +104,13 @@ docker compose exec hexapod bash
 
 ## Troubleshooting
 
+Two things to know before using the scripts above:
+
+- They report no camera even when it works, and the one for the host **stops the camera**
+  of a running container. [The vision notes](../../doc/vision.md#do-not-run-rs-enumerate-devices-on-the-host-while-the-robot-runs)
+  explain why and what to use instead.
+- The camera needs a USB 3 port: `lsusb -t` must show `5000M`.
+
 ### Camera not detected
 
 The ROS node will **not crash** if the camera is not connected. It will launch successfully

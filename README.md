@@ -139,6 +139,11 @@ the stream only — `/d455/depth/image_rect_raw` keeps its millimetres. Nothing 
 encoded until somebody watches. Details in [streaming the
 camera](doc/camera-streaming.md).
 
+**Plug the D455 into a blue USB 3 port.** On USB 2 it is found but cannot deliver the
+depth profile the robot asks for. `lsusb -t` must show it at `5000M`. What the camera
+delivers, and the plan for recognising people and objects, visual SLAM and Gaussian
+splats, are in [the vision notes](doc/vision.md).
+
 Configuration is environment variables in the compose file, turned into ROS
 parameters by the launch file, so changing the ZeroMQ endpoint or the joypad
 override timeout is an edit and a restart rather than a rebuild. Details in
@@ -289,6 +294,7 @@ unpowered instead of holding their last command.
 | `hexapod_bridge` | Receives poses over ZeroMQ, arbitrates with the joypad |
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
+| `hexapod_perception` | The RealSense D455 and its RTSP streams |
 
 Subscribing to the remapped topics:
 
@@ -317,6 +323,8 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [The Maya panel](tools/maya/README.md) | The window that links the Maya rig to the joypad and the robot |
 | [The PCA9685 servo board](doc/pca9685.md) | PWM generation, registers, timing, wiring, driver validation |
 | [Configuring the robot](doc/configuration.md) | Node parameters, the Lua scripts, tuning, reading the logs |
+| [Streaming the camera](doc/camera-streaming.md) | The D455 over RTSP for Frigate, Home Assistant and a browser |
+| [Camera, detection, SLAM and splats](doc/vision.md) | What the D455 delivers, what a Pi 4 can recognise, and the plan for SLAM and Gaussian splatting |
 | [Architecture](doc/architecture.md) | Packages, topics, failure behaviour |
 | [Status](STATUS.md) | What works, what is unverified, progress and test counts |
 | [To do](TODO.md) | Outstanding work |
