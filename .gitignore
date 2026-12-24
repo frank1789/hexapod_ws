@@ -88,5 +88,8 @@ Temporary Items
 # Visual Studio Code
 .vscode
 
+# Addresses of one workstation, read by the Maya panel
+/tools/maya/link_local.json
+
 # Merged clangd database written by scripts/merge-compile-commands.sh
 compile_commands.json

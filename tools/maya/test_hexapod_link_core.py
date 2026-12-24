@@ -4,6 +4,7 @@
 import json
 import math
 import os
+import tempfile
 import unittest
 
 import hexapod_link_core as core
@@ -366,6 +367,67 @@ class Addresses(unittest.TestCase):
         with self.assertRaises(core.LinkError):
             core.check_destination(mapping, "tcp://192.0.2.1:5556")
         core.check_destination(complete_mapping(), "tcp://192.0.2.1:5556")
+
+
+class LocalAddresses(unittest.TestCase):
+    """link_local.json: the addresses of one workstation, kept out of git."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = os.path.join(folder.name, "link_local.json")
+
+    def load(self, text, encoding="utf-8"):
+        with open(self.path, "w", encoding=encoding) as handle:
+            handle.write(text)
+        return core.load_addresses(self.path)
+
+    def refused(self, text, *mentions):
+        with self.assertRaises(core.LinkError) as caught:
+            self.load(text)
+        for word in ("link_local.json",) + mentions:
+            self.assertIn(word, str(caught.exception))
+
+    def test_without_the_file_everything_stays_on_this_machine(self):
+        joypad, robot = core.load_addresses(self.path)
+        self.assertEqual((joypad, robot), ("tcp://127.0.0.1:5557", "tcp://127.0.0.1:5556"))
+
+    def test_both_addresses(self):
+        text = '{"joypad": "tcp://192.0.2.1:5557", "robot": "tcp://robot.example:5556"}'
+        self.assertEqual(self.load(text), ("tcp://192.0.2.1:5557", "tcp://robot.example:5556"))
+
+    def test_an_address_left_out_stays_on_this_machine(self):
+        self.assertEqual(
+            self.load('{"joypad": "tcp://192.0.2.1:5557"}'),
+            ("tcp://192.0.2.1:5557", core.DEFAULT_ROBOT),
+        )
+
+    def test_a_file_saved_by_a_windows_editor(self):
+        text = '{"robot": "tcp://192.0.2.1:5556"}'
+        self.assertEqual(self.load(text, "utf-8-sig")[1], "tcp://192.0.2.1:5556")
+
+    def test_an_unknown_name_is_refused(self):
+        self.refused('{"rover": "tcp://192.0.2.1:5556"}', "rover")
+
+    def test_what_is_not_an_address_is_refused(self):
+        for value in (
+            "192.0.2.1:5556",
+            "tcp://192.0.2.1",
+            "tcp://:5556",
+            "tcp://192.0.2.1:0",
+            "tcp://192.0.2.1:65536",
+            "tcp://192.0.2.1:5556 ",
+            "",
+            5556,
+            None,
+        ):
+            with self.subTest(value=value):
+                self.refused(json.dumps({"robot": value}), "robot")
+
+    def test_a_broken_file_is_refused(self):
+        for text in ("", "{", "[]", '"tcp://192.0.2.1:5556"'):
+            with self.subTest(text=text):
+                self.refused(text)
 
 
 class Pacing(unittest.TestCase):

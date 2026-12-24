@@ -35,8 +35,6 @@ except ImportError as error:
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG_FILE = os.path.join(HERE, "hexapod_link.log")
 OBJECT_NAME = "hexapodMayaLinkPanel"
-DEFAULT_JOYPAD = "tcp://127.0.0.1:5557"
-DEFAULT_ROBOT = "tcp://127.0.0.1:5556"
 REFRESH_MS = 100
 
 #: Background and text per tone, readable on Maya's dark interface.
@@ -86,7 +84,7 @@ class StatusBox(QtWidgets.QLabel):
 
 
 class HexapodLinkPanel(QtWidgets.QWidget):
-    def __init__(self, parent=None, mapping_path=None, config_path=None):
+    def __init__(self, parent=None, mapping_path=None, config_path=None, addresses_path=None):
         super().__init__(parent)
         self.setObjectName(OBJECT_NAME)
         self.setWindowTitle("Hexapod link")
@@ -106,6 +104,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         )
         self._handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         self._logger.addHandler(self._handler)
+        self._load_addresses(addresses_path or os.path.join(HERE, "link_local.json"))
 
         self.refresh_timer = QtCore.QTimer(self)
         self.refresh_timer.setInterval(REFRESH_MS)
@@ -134,8 +133,8 @@ class HexapodLinkPanel(QtWidgets.QWidget):
     def _build(self, mapping_path, config_path):
         self.overall_box = StatusBox(16)
 
-        self.joypad_edit = QtWidgets.QLineEdit(DEFAULT_JOYPAD)
-        self.robot_edit = QtWidgets.QLineEdit(DEFAULT_ROBOT)
+        self.joypad_edit = QtWidgets.QLineEdit(core.DEFAULT_JOYPAD)
+        self.robot_edit = QtWidgets.QLineEdit(core.DEFAULT_ROBOT)
         self.mapping_edit = QtWidgets.QLineEdit(mapping_path)
         self.config_edit = QtWidgets.QLineEdit(config_path)
         self.connect_button = QtWidgets.QPushButton("Connect")
@@ -207,6 +206,16 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         outer.addWidget(scroll, 1)
         self.setMinimumWidth(440)
         self.resize(480, 940)
+
+    def _load_addresses(self, path):
+        """Fill in this workstation's addresses. A bad file leaves this machine's."""
+        try:
+            joypad, robot = core.load_addresses(path)
+        except core.LinkError as error:
+            self.add_event("error", "%s. Using this machine's addresses instead" % error)
+            return
+        self.joypad_edit.setText(joypad)
+        self.robot_edit.setText(robot)
 
     def _with_browse(self, edit):
         holder, button = QtWidgets.QWidget(), QtWidgets.QPushButton("Browse")
@@ -378,11 +387,11 @@ def close():
     _panel = None
 
 
-def show(mapping_path=None, config_path=None):
+def show(mapping_path=None, config_path=None, addresses_path=None):
     """Open the panel. Running this twice leaves exactly one."""
     global _panel
     close()
-    _panel = HexapodLinkPanel(_maya_main_window(), mapping_path, config_path)
+    _panel = HexapodLinkPanel(_maya_main_window(), mapping_path, config_path, addresses_path)
     _panel.show()
     return _panel
 
