@@ -30,8 +30,7 @@ _ENVIRONMENT_OVERRIDES = {
     "HEXAPOD_BRIDGE_BIND": ("bind", _as_bool),
     "HEXAPOD_BRIDGE_OUTPUT_TOPIC": ("output_topic", str),
     "HEXAPOD_BRIDGE_POLL_PERIOD_MS": ("poll_period_ms", int),
-    "HEXAPOD_BRIDGE_OVERRIDE_TIMEOUT_MS": ("override_timeout_ms", int),
-    "HEXAPOD_BRIDGE_THUMBSTICK_DEADZONE": ("thumbstick_deadzone", float),
+    "HEXAPOD_BRIDGE_STREAM_TIMEOUT_MS": ("stream_timeout_ms", int),
 }
 
 

@@ -15,7 +15,7 @@ Update the date and the counts in the change that alters them.
 
 | Area | Progress | Count |
 | --- | --- | --- |
-| Maya link, steps of the design | `██░░░░░░░░` | 1 of 5 |
+| Maya link, steps of the design | `██████░░░░` | 3 of 5 |
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
 | Packages with tests of their behaviour | `█████████░` | 6 of 7 |
 | Project files | `██████████` | 4 of 4 |
@@ -29,7 +29,7 @@ flowchart LR
   REMAP --> BRIDGE[hexapod_bridge]
   MAYA[Maya or Blender] -->|poses, 5556| BRIDGE
   BRIDGE -->|joypad, 5557| MAYA
-  BRIDGE -->|joint_command| SERVO[hexapod_servomotor]
+  BRIDGE -->|joint_command, motion_enabled| SERVO[hexapod_servomotor]
   SERVO --> PWM[2 x PCA9685]
   GAIT[Gait engine] -.->|not started| SERVO
   MODEL[hexapod_model] -.->|not connected| GAIT
@@ -40,15 +40,15 @@ flowchart LR
 | Component | State | Note |
 | --- | --- | --- |
 | Joypad remapping | 🟡 | L3 and R3 button names may be swapped |
-| Poses from Maya or Blender | 🟡 | one pose takes about 900 ms to write, too slow to follow an animation |
+| Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | loopback passed; not checked with the real controller |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
-| Arming, stop and speed limit | 🔴 | designed; the robot follows a stream as soon as it arrives |
 | Camera and streaming | 🟡 | 30 Hz colour and depth on USB 3; a lost camera needs a container restart; no tests of its behaviour |
 | IMU of the camera | 🟡 | works when read directly; not available in ROS yet |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched: record on the robot, train on a workstation |
+| Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
 | URDF model | 🟢 | tests cover the model and its meshes |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
 | Gait engine | 🔴 | the joypad cannot walk the robot |
@@ -56,23 +56,24 @@ flowchart LR
 
 ## Tests
 
-On 22 December 2026, after a clean build in the dev container, **all 120 test cases
-passed**. The style checks of `hexapod_perception` failed, so `colcon test-result`
+On 24 December 2026 **all 87 test cases of the two packages that changed passed**, built with
+clang-tidy in the dev container. The other packages last ran on 22 December, and passed. The style checks of `hexapod_perception` failed, so `colcon test-result`
 reports failures for the workspace; its totals also count style checks and CTest
 entries. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 35 |
+| `hexapod_bridge` | 43 |
 | `hexapod_joypad` | 30 |
 | `hexapod_model` | 21 |
-| `hexapod_servomotor` | 20 |
+| `hexapod_servomotor` | 44 |
 | `hexapod_description` | 8 |
 | `hexapod_msgs` | 6 |
 | `hexapod_perception` | 0, and its style checks fail |
 
-The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 56 unit
-tests and its 53 checks in standalone Maya 2026 passed.
+The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 67 unit
+tests and its 59 checks in standalone Maya 2026 passed. `tools/servo_bench/bench.py`, which
+runs both nodes against simulated boards, passed on the same day.
 
 ## Camera
 
@@ -87,6 +88,6 @@ method are in [the vision notes](doc/vision.md).
 
 ## Next
 
-The motion limiter and the motion gate, which are deployed together. The full list is
-in [TODO.md](TODO.md), and what has already changed is in
-[CHANGELOG.md](CHANGELOG.md).
+Measuring the mapping of the 18 joints, and the bench test of the update speed. Both need
+the robot, with the body supported. The full list is in [TODO.md](TODO.md), and what has
+already changed is in [CHANGELOG.md](CHANGELOG.md).

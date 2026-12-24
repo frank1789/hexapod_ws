@@ -56,17 +56,38 @@ main.cc
         ├── OpenDrivers()                 adafruit::PCA9685 ×2
         │     └── i2cPeripheral           /dev/i2c-1
         ├── RegisterMotors()              runs motors.lua through sol2
-        └── RestoreDefaultPosition()      runs homing.lua
+        ├── ReadRestAngles()              runs homing.lua; moves nothing
+        ├── MotionHold                    may a motor be written now?
+        ├── MotionLimiter                 which motor next, and how far
+        └── WriteInterval                 how long between two motors
 ```
+
+The last three know nothing of ROS or of I²C, so the tests run the rules the robot follows.
+One timer writes at most one motor per tick, so a stop is noticed between two motors.
 
 Angles become pulse widths, pulse widths become ticks of the 12-bit counter, and
 the conversion uses the frequency the board actually produces — see
 [the hardware notes](pca9685.md).
 
-**The two chains are not joined yet.** `ServoController` does not subscribe to
-the joypad topics: it homes the joints and then waits. Making the robot walk
-means adding that subscription and a gait, which is unimplemented work rather
-than a regression.
+## Who decides that the robot may move
+
+| Topic | Type | From, to | Meaning |
+|---|---|---|---|
+| `joint_command` | `sensor_msgs/JointState` | bridge → servos | the pose to approach, in radians |
+| `motion_enabled` | `std_msgs/Bool` | bridge → servos | whether the robot may move; every 100 ms |
+| `servo_ready` | `std_msgs/Bool` | servos → bridge | whether that order would be obeyed; every 100 ms |
+| `write_interval` | `std_msgs/UInt32` | bridge → servos | milliseconds between two motors a sender asks for; 0 for none |
+
+`MotionGate` in the bridge decides *whether* the robot moves: it knows the joypad and the
+stream. `MotionLimiter` in the servo node decides *how fast*: it knows the last angles.
+Each one watches the other, and a silence of 300 ms on either side stops the robot.
+
+The stop latches. After a silence, or a restart, the servo node reports `servo_ready` false
+until it has seen `motion_enabled` false once. That closes the gate in the bridge, so a
+fault that clears cannot set the robot moving again.
+
+**Without the bridge the servos never move**, because nobody publishes `motion_enabled`.
+Any future source of poses, such as a gait engine, has to pass the same gate.
 
 ## Failure behaviour
 
@@ -78,6 +99,7 @@ The node is meant to stop loudly rather than move a joint on a guess:
 | Bad parameter | `std::invalid_argument`, node exits with 1 |
 | Lua script missing, broken, or silent about a motor | `std::runtime_error`, node exits with 1 |
 | Transient bus error | retried three times, then thrown |
+| `motion_enabled` false, or silent for 300 ms | the joints hold their last angles, powered |
 | Process ends, for any reason | boards park every output and sleep |
 
 The last row is the important one: a crash leaves the servos unpowered rather

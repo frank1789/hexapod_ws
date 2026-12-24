@@ -2,13 +2,13 @@
 
 `hexapod_bridge` is how a pose leaves Maya or Blender and reaches a servo. It
 receives joint angles over ZeroMQ, publishes them into the ROS 2 graph, and
-gives the joypad the power to freeze everything.
+moves nothing until a person has armed the robot.
 
 The reasoning behind choosing ZeroMQ over gRPC is recorded separately, in
 [driving the hexapod from Maya or Blender](maya-blender-bridge.md).
 
 - [The chain](#the-chain)
-- [The joypad wins](#the-joypad-wins)
+- [Arming and stopping](#arming-and-stopping)
 - [The message format](#the-message-format)
 - [Parameters](#parameters)
 - [The Python sender](#the-python-sender)
@@ -23,8 +23,10 @@ The reasoning behind choosing ZeroMQ over gRPC is recorded separately, in
 flowchart LR
   M["Maya / Blender<br/>hexapod_pose_sender.py"] -->|"ZeroMQ PUB/SUB<br/>JSON, degrees"| B
   J["joy_node"] --> R["hexapod_joypad"]
-  R -->|"joypad/button<br/>joypad/thumbstick"| B
+  R -->|"joypad/state"| B
   B["hexapod_bridge"] -->|"joint_command<br/>sensor_msgs/JointState, radians"| S
+  B -->|"motion_enabled<br/>write_interval"| S
+  S -->|"servo_ready"| B
   S["hexapod_servomotor"] --> P[("PCA9685 ×2")]
 ```
 
@@ -33,40 +35,39 @@ The only thing crossing the network is the ZeroMQ link, which is a single
 unicast TCP connection — see the transport notes for why that matters over
 WiFi.
 
-## The joypad wins
+## Arming and stopping
 
-Two sources want the robot. The rule is one sentence: **touching the joypad
-freezes the joints, and the stream takes over again once the joypad has been
-quiet for `override_timeout_ms`.**
+The robot starts **stopped**, and poses that arrive are dropped. It follows them only
+after a person arms it, and every stop has to be followed by a new arm. Nothing resumes on
+its own.
 
-```
-    stream driving                joypad touched              1500 ms quiet
-  ─────────────────────▶  │  ─────────────────────────▶  │  ─────────────────▶
-   poses forwarded            poses dropped,                 poses forwarded
-   to the servos              joints hold their last         again
-                              commanded angles
-```
+| To | Joypad | Without a joypad |
+|---|---|---|
+| Arm | press `start` | `ros2 service call /hexapod_bridge/arm std_srvs/srv/Trigger` |
+| Stop | `playstation`, for as long as it is held | `ros2 service call /hexapod_bridge/stop std_srvs/srv/Trigger` |
 
-Freezing is the whole of the override. The joypad commands no angles of its
-own, because nothing in this workspace knows how to turn a thumbstick into
-eighteen joint angles — that needs a gait engine or an inverse kinematic model,
-and inventing one would move real servos in ways nobody designed. What exists
-is the manual stop for a machine being driven by an animation, which is the
-part that has to work first.
+Arming is refused, with the reason in the log and in the reply of the service, while STOP
+is held, when no valid pose arrived in the last 500 ms, or when the servo node is not
+ready.
 
-A gait node can be added later without touching any of this: it publishes onto
-`joint_command` and the arbitration is already there.
+The robot also stops by itself when:
 
-Two details that stop the override being annoying in practice:
+- **the poses go silent** for `stream_timeout_ms`. A sender must keep sending even when
+  nothing moves;
+- **the servo node restarts or goes silent** for 300 ms;
+- **the bridge dies.** It repeats `motion_enabled` every 100 ms, and the servo node holds
+  after 300 ms without it.
 
-- **A dead zone.** A worn thumbstick never returns exactly to centre. Only a
-  push past `thumbstick_deadzone` counts as deliberate, or the robot would
-  freeze on noise and never move again.
-- **Only presses, never releases.** Letting go of a button starts the release
-  timeout rather than handing the robot straight back, so the stream cannot
-  resume in the middle of an operator's reaction.
+A stopped robot holds its last angles with the servos powered. Cutting them would drop it.
 
-Both handovers are logged, once per transition rather than once per pose.
+**Losing the joypad does not stop the robot**, and it takes the STOP button with it. The
+bridge logs a warning. Until the joypad is back, stop the sender, call `~/stop` or cut the
+power.
+
+The first time the servo node is armed its outputs are still off, so the joints go to their
+rest angles first, one every `settle_time_ms`. That move runs at full servo speed, because
+nobody knows where the joints are. Only then do they approach the pose, never faster than
+`max_joint_speed_deg_s`.
 
 ## The message format
 
@@ -86,6 +87,7 @@ One JSON object per message:
 | `schema` | Format version. A version this build does not know is refused outright. |
 | `seq` | Sender's counter. Optional; used only to report poses lost in flight. |
 | `units` | Must be `deg`. Its whole purpose is to make a sender working in radians fail loudly. |
+| `write_interval_ms` | Optional. The [update speed](servos.md#the-update-speed) to use: milliseconds between two motors, a whole number from 1 to 1000. The robot raises it to its own floor. Without the field the robot uses its own value. |
 | `joints` | Motor name to angle, in degrees, `0`–`180`. Names are those in `motors.lua`. |
 
 JSON rather than a packed binary layout, on purpose: the names travel with the
@@ -136,27 +138,17 @@ parameter YAML, so `ros2 param` and launch-time overrides work on it as usual.
 | `bind` | bool | `true` | Bind the endpoint; the robot binds, the workstation connects |
 | `output_topic` | string | `joint_command` | Topic the decoded poses are published on |
 | `poll_period_ms` | int | 5 | How often the socket is drained |
-| `override_timeout_ms` | int | 1500 | Joypad quiet time before the stream resumes |
-| `thumbstick_deadzone` | double | 0.25 | Magnitude below which a stick is at rest |
+| `stream_timeout_ms` | int | 500 | Silence of the poses that stops the robot |
 
-The servo node gained two parameters of its own:
-
-| Parameter | Type | Default | Meaning |
-|---|---|---|---|
-| `command_topic` | string | `joint_command` | Topic the poses arrive on |
-| `write_rate_hz` | double | 10.0 | How often a stored pose is written to the boards |
-
-`write_rate_hz` exists because writing a pose is slow. `WriteOnMotor` waits
-`settle_time_ms` after every motor, so a full eighteen-joint pose takes
-`18 × settle_time_ms` — 900 ms at the shipped default. Poses are therefore
-stored as they arrive and written on a timer; one that is overtaken before the
-timer runs is never written, which is the right answer for a robot.
+How the servo node moves the joints towards a pose, and the parameters for it, is in
+[the update speed](servos.md#the-update-speed). A pose that is overtaken before the joints
+get there is never reached, which is the right answer for a robot.
 
 ### Configuring a container
 
 docker compose sets `HEXAPOD_BRIDGE_*` environment variables, which the launch
 file turns into parameter overrides. The mapping is one to one:
-`HEXAPOD_BRIDGE_OVERRIDE_TIMEOUT_MS` overrides `override_timeout_ms`. A
+`HEXAPOD_BRIDGE_STREAM_TIMEOUT_MS` overrides `stream_timeout_ms`. A
 variable that is set but unreadable stops the launch rather than falling back to
 the file, so a typo in a compose file cannot quietly run the robot on a
 configuration nobody asked for.
@@ -249,9 +241,9 @@ radians is what lets the same topic drive RViz and the real joints.
   invent them.
 - **No authentication or encryption.** The link is unicast TCP on a trusted LAN.
   Anyone who can reach the port can move the robot — do not forward it.
-- **No watchdog on the stream.** If the animation stops sending, the joints stay
-  where the last pose put them. The joypad freeze is the manual stop; an
-  automatic park on silence is not implemented, and is the obvious next thing to
-  add.
+- **No parking.** When the poses stop, the joints stay where they are; the robot does not
+  go back to rest.
+- **No check of the pose itself.** Nothing looks for legs that collide or a body that
+  loses its balance.
 - **No feedback.** Hobby servos report nothing, so nothing is published back
   about where the joints actually are.

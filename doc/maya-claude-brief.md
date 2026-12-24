@@ -203,6 +203,5 @@ fake programs, the unit tests, and the checklist above with the real result of e
 line. Do not include the Maya scene unless the user agrees.
 
 The next steps belong to the Raspberry Pi side: publishing the joypad on 5557,
-changing the rule that freezes the robot whenever the joypad is touched, adding a
-stop when the stream goes silent, and measuring the mapping with the robot
+arming and stopping the robot, both now done, and measuring the mapping with the robot
 supported off the ground.

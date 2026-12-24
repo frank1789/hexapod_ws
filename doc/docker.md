@@ -100,11 +100,13 @@ override:
 | `HEXAPOD_BRIDGE_BIND` | `bind` | `true` |
 | `HEXAPOD_BRIDGE_OUTPUT_TOPIC` | `output_topic` | `joint_command` |
 | `HEXAPOD_BRIDGE_POLL_PERIOD_MS` | `poll_period_ms` | `5` |
-| `HEXAPOD_BRIDGE_OVERRIDE_TIMEOUT_MS` | `override_timeout_ms` | `1500` |
-| `HEXAPOD_BRIDGE_THUMBSTICK_DEADZONE` | `thumbstick_deadzone` | `0.25` |
+| `HEXAPOD_BRIDGE_STREAM_TIMEOUT_MS` | `stream_timeout_ms` | `500` |
+| `HEXAPOD_SERVO_WRITE_INTERVAL_MS` | `stream_write_interval_ms` | `50` |
+| `HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS` | `min_write_interval_ms` | `0` |
+| `HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S` | `max_joint_speed_deg_s` | `30.0` |
 
 Changing one is an edit and a restart, not a rebuild. The defaults behind them
-live in `src/hexapod_bridge/config/bridge.yaml`, which is the single source of
+live in `bridge.yaml` and `servoconfiguration.yaml`, which are the single source of
 truth — the compose file only overrides what varies between deployments.
 
 Four more variables decide which hardware is used at all, so a board that is

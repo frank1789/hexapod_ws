@@ -40,6 +40,8 @@ class LinkSession(QtCore.QObject):
         self.joypad_state, self.joypad_time, self.blocked = None, None, []
         self.joypad_stats, self.robot_stats = core.StreamStats(), core.StreamStats()
         self._joypad_socket = self._sender = None
+        #: Milliseconds between two motors to ask the robot for; None leaves it to the robot.
+        self.write_interval_ms = None
         self._pacer = core.Pacer(SEND_PERIOD)
         self._last_tick = time.monotonic()
         self._refusing = self._was_silent = False
@@ -167,7 +169,8 @@ class LinkSession(QtCore.QObject):
                 if problems:
                     names = sorted({core.rig_name(self.mapping, motor) for motor, _ in problems})
                     raise core.LinkError(
-                        "the mapping is incomplete for %d joint(s): %s"
+                        "the mapping is not measured yet for %d joint(s). Measure them on the "
+                        "robot with calibrate_mapping.py. Missing: %s"
                         % (len(names), ", ".join(names))
                     )
                 core.check_destination(self.mapping, self.robot_endpoint)
@@ -232,7 +235,8 @@ class LinkSession(QtCore.QObject):
         if self.robot_enabled and self._pacer.due(now):
             try:
                 self.pose = self.rig.read_pose(self.mapping)
-                self._sender.send(self.pose)  # all 18, validated again by PoseSender
+                # All 18, validated again by PoseSender.
+                self._sender.send(self.pose, write_interval_ms=self.write_interval_ms)
                 self.robot_stats.add(now, self.pose)
             except Exception as error:  # noqa: BLE001 - refuse, do not clamp
                 self.set_robot(False, error=str(error))

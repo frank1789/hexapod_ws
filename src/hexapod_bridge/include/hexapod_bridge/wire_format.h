@@ -32,6 +32,7 @@
 #define HEXAPOD_BRIDGE_WIRE_FORMAT_H_
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,6 +53,9 @@ struct JointPose {
   std::vector<double> degrees;    /**< Angle of each motor, same order as names. */
   std::uint64_t sequence{0};      /**< Sender's counter, for spotting gaps. */
   std::uint32_t schema{0};        /**< Schema version the sender used. */
+
+  /** @brief Time between two motor writes the sender asks for; absent leaves it to the robot. */
+  std::optional<std::uint32_t> write_interval_ms{};
 };
 
 /**
@@ -63,6 +67,10 @@ struct JointPose {
  * {"schema": 1, "seq": 42, "units": "deg",
  *  "joints": {"L_coxaA": 90.0, "L_femurA": 45.0}}
  * ```
+ *
+ * `write_interval_ms` may be added: the time, in whole milliseconds, the servo
+ * node should leave between two motors. It is a request. The servo node has a
+ * floor of its own, and a pose without the field leaves the choice to the robot.
  *
  * JSON was chosen over a packed binary layout because it is self-describing:
  * the joint names travel with the values, so the two ends cannot silently
@@ -85,6 +93,9 @@ class WireFormat {
   /** @brief Highest angle the servos accept, in degrees. */
   static constexpr double kMaxAngleDegree{180.0};
 
+  /** @brief Longest write interval that may be asked for, in milliseconds. */
+  static constexpr std::uint32_t kMaxWriteIntervalMs{1000};
+
   /**
    * @brief Decode and validate one payload.
    *
@@ -94,7 +105,8 @@ class WireFormat {
    *
    * @throws std::invalid_argument if the payload is not JSON, is not an object,
    * carries an unknown schema version or unit, has no joints, names a joint
-   * with an empty string, or gives an angle that is not a finite number inside
+   * with an empty string, asks for a write interval that is not a whole number
+   * from 1 to `kMaxWriteIntervalMs`, or gives an angle that is not a finite number inside
    * the accepted range. The message says which field was wrong.
    */
   [[nodiscard]] static JointPose Decode(std::string_view t_payload);

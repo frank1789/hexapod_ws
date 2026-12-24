@@ -34,6 +34,9 @@ def validate(payload):
         return None, "unknown schema %r" % (message.get("schema"),)
     if message.get("units") != "deg":
         return None, "units are %r, not 'deg'" % (message.get("units"),)
+    interval = message.get("write_interval_ms", 1)
+    if isinstance(interval, bool) or not isinstance(interval, int) or not 1 <= interval <= 1000:
+        return None, "write_interval_ms is %r, not a whole number from 1 to 1000" % (interval,)
     joints = message.get("joints")
     if not isinstance(joints, dict) or not joints:
         return None, "joints missing or empty"
@@ -66,16 +69,22 @@ def main():
     socket.bind(endpoint)
     print("fake robot listening on", endpoint, flush=True)
     start, accepted, rejected, previous = time.monotonic(), 0, 0, {}
+    interval = None
     try:
         while not arguments.seconds or time.monotonic() - start < arguments.seconds:
             if not socket.poll(100):
                 continue
-            joints, reason = validate(socket.recv_string())
+            payload = socket.recv_string()
+            joints, reason = validate(payload)
             if reason:
                 rejected += 1
                 print("REJECTED:", reason, flush=True)
                 continue
             accepted += 1
+            asked = json.loads(payload).get("write_interval_ms")
+            if asked != interval:
+                interval = asked
+                print("INTERVAL: %s" % ("the robot's own" if asked is None else asked), flush=True)
             shown = {
                 n: round(a, 2)
                 for n, a in sorted(joints.items())

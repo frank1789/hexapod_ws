@@ -1,8 +1,9 @@
 # Maya link, Raspberry Pi side: design
 
 **Status:** approved on 21 December 2026, with one change by the owner: losing the
-joypad does not stop the robot. Reviewed once by an independent reader. Step 1 is
-being implemented first.
+joypad does not stop the robot. Reviewed once by an independent reader. Steps 1 to 3
+are implemented. The update interval that a sender may ask for was added on 24 December
+2026, and is described in [the servos](../servos.md#the-update-speed).
 
 ## Intent
 

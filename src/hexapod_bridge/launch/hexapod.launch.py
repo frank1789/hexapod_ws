@@ -4,7 +4,7 @@ This is the launch file the container runs. The chain it starts is:
 
     joy_node ──▶ hexapod_joypad ──┐
                                   ├──▶ hexapod_bridge ──▶ hexapod_servomotor
-    Maya / Blender ──ZeroMQ───────┘        (joypad freezes the stream)
+    Maya / Blender ──ZeroMQ───────┘        (start arms, playstation stops)
 
 Every part can be left out, because every part depends on hardware that may not
 be attached: `with_servos:=false` drops the I2C boards, `with_joypad:=false` the
@@ -20,9 +20,9 @@ that the rest of the stack would rather have.
 Home Assistant or a browser. It is off by default and it needs the camera: on
 its own it serves paths whose topics nobody publishes.
 
-The bridge is included from its own launch file rather than declared again
-here, so the environment overrides docker compose relies on are defined in one
-place only.
+The bridge and the servos are included from their own launch files rather than
+declared again here, so the environment overrides docker compose relies on are
+defined in one place only.
 """
 
 import os
@@ -62,10 +62,10 @@ def generate_launch_description():
         "launch",
         "hexapod_bridge.launch.py",
     )
-    servo_parameters = os.path.join(
+    servo_launch = os.path.join(
         get_package_share_directory("hexapod_servomotor"),
-        "config",
-        "servoconfiguration.yaml",
+        "launch",
+        "hexapod_servomotor.launch.py",
     )
 
     return LaunchDescription(
@@ -132,19 +132,9 @@ def generate_launch_description():
                 PythonLaunchDescriptionSource(bridge_launch),
                 condition=IfCondition(with_bridge),
             ),
-            Node(
-                package="hexapod_servomotor",
-                executable="hexapod_servomotor_node",
-                name="servomotors_node",
-                output="screen",
-                respawn=True,
-                # The node exits on any I2C failure, by design. Without a delay
-                # a board that does not answer — unpowered, unplugged, wrong
-                # address — is retried about four times a second for as long as
-                # the container runs, which floods the log and hammers the bus.
-                respawn_delay=2.0,
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(servo_launch),
                 condition=IfCondition(with_servos),
-                parameters=[servo_parameters],
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(camera_launch),

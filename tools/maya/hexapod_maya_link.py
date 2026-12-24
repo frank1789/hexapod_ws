@@ -92,7 +92,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose, True)
         self._callbacks, self._closed = [], False
         self._build(
-            mapping_path or os.path.join(HERE, "rig_mapping.json"),
+            mapping_path or self._default_mapping(core.DEFAULT_ROBOT),
             config_path or os.path.join(HERE, "link_config.json"),
         )
 
@@ -125,6 +125,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         self.robot_check.clicked.connect(
             lambda on: self.session.set_robot(on, self.mapping_edit.text().strip())
         )
+        self.interval_spin.valueChanged.connect(self._on_interval)
         self._register_scene_callbacks()
         self.refresh_timer.start()
         self.refresh()
@@ -157,6 +158,17 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             column.addWidget(widget)
 
         self.robot_check = QtWidgets.QCheckBox("Send the rig's pose to the robot")
+        self.interval_spin = QtWidgets.QSpinBox()
+        self.interval_spin.setRange(0, 1000)
+        self.interval_spin.setSuffix(" ms")
+        self.interval_spin.setSpecialValueText("the robot's own")
+        self.interval_spin.setToolTip(
+            "Time between two motors: a pass over all 18 takes 18 times as long.\n"
+            "The robot refuses to go below the limit set on the Raspberry Pi."
+        )
+        interval_row = QtWidgets.QHBoxLayout()
+        interval_row.addWidget(QtWidgets.QLabel("Update interval"))
+        interval_row.addWidget(self.interval_spin, 1)
         self.robot_box = StatusBox()
         self.angle_table = QtWidgets.QTableWidget(len(LEGS), len(SEGMENTS))
         self.angle_table.setHorizontalHeaderLabels(["_%s_FS_jnt \u00b0" % s for s in SEGMENTS])
@@ -182,12 +194,16 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         column = QtWidgets.QVBoxLayout(robot)
         for widget in (
             self.robot_check,
+            interval_row,
             self.robot_box,
             self.angle_label,
             self.angle_table,
             self.stats_label,
         ):
-            column.addWidget(widget)
+            if isinstance(widget, QtWidgets.QLayout):
+                column.addLayout(widget)
+            else:
+                column.addWidget(widget)
 
         self.event_list = QtWidgets.QPlainTextEdit()
         self.event_list.setReadOnly(True)
@@ -212,8 +228,19 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         outer = QtWidgets.QVBoxLayout(self)
         outer.addWidget(self.overall_box)  # stays in view while the rest scrolls
         outer.addWidget(scroll, 1)
+        self.robot_edit.textChanged.connect(self._follow_destination)
         self.setMinimumWidth(440)
         self.resize(480, 940)
+
+    @staticmethod
+    def _default_mapping(endpoint):
+        return os.path.join(HERE, core.mapping_file(endpoint))
+
+    def _follow_destination(self, endpoint):
+        """Offer the mapping of the new destination, unless another file was chosen."""
+        offered = [self._default_mapping(e) for e in (core.DEFAULT_ROBOT, "")]
+        if self.mapping_edit.text().strip() in offered:
+            self.mapping_edit.setText(self._default_mapping(endpoint.strip()))
 
     def _load_addresses(self, path):
         """Fill in this workstation's addresses. A bad file leaves this machine's."""
@@ -256,6 +283,9 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             self.add_event("info", "Not connected: %s was not confirmed" % robot)
             return
         self.session.connect_links(joypad, robot, self.config_edit.text().strip())
+
+    def _on_interval(self, milliseconds):
+        self.session.write_interval_ms = milliseconds or None
 
     def confirm_physical(self, endpoint):
         """Poses leaving this machine move servos: ask first."""

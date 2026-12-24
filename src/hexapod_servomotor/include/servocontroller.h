@@ -32,9 +32,13 @@
 #define HEXAPOD_SERVO_CONTROLLER_H_
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
+#include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/u_int32.hpp>
 #include <string>
 #include <vector>
 
@@ -42,7 +46,10 @@
 #include <sol/sol.hpp>
 
 #include "PCA9685_driver.h"
+#include "motion_hold.h"
+#include "motion_limiter.h"
 #include "motor.h"
+#include "write_interval.h"
 
 namespace hexapod {
 
@@ -63,6 +70,12 @@ namespace hexapod {
  *
  * Editing either one changes the robot without a rebuild.
  *
+ * Nothing moves until `motion_enabled` says so. The outputs stay off from the
+ * start of the node to the first time it does; then every joint goes to its rest
+ * angle, and only afterwards towards the commanded pose, one motor per tick and
+ * never faster than `max_joint_speed_deg_s`. When `motion_enabled` turns false or
+ * goes silent the joints keep the last angles they were given.
+ *
  * @warning Startup sweeps every joint over its whole travel only when
  * `perform_startup_test` is enabled. It is off by default: an unexpected sweep
  * on a robot standing on its legs makes it fall over, and a joint that is
@@ -71,10 +84,10 @@ namespace hexapod {
 class ServoController : public rclcpp::Node {
  public:
   /**
-   * @brief Construct the node, open both boards and move the joints to rest.
+   * @brief Construct the node and open both boards. No joint moves.
    *
    * Reads the parameters, opens the two PCA9685 boards, registers the motors
-   * described by `motors.lua` and applies the homing position.
+   * described by `motors.lua` and reads their rest angles.
    *
    * @throws std::runtime_error if a Lua script is missing, fails to run or
    * describes a motor the homing table does not cover.
@@ -89,8 +102,8 @@ class ServoController : public rclcpp::Node {
   /**
    * @brief Move every motor to the angle `homing.lua` gives for its name.
    *
-   * The script is reloaded on every call, so the rest position can be retuned
-   * while the node is running.
+   * Blocks for `settle_time_ms` per motor and ignores the motion gate: it is
+   * part of the bench sweep only.
    *
    * @throws std::runtime_error if the script cannot be loaded or leaves a
    * motor without an angle.
@@ -125,18 +138,24 @@ class ServoController : public rclcpp::Node {
   /** @brief Build the motor table by running `motors.lua`. */
   void RegisterMotors();
 
+  /**
+   * @brief Ask `homing.lua` for the rest angle of every motor, in table order.
+   *
+   * @throws std::runtime_error if the script cannot be loaded or leaves a
+   * motor without an angle.
+   */
+  std::vector<double> ReadRestAngles();
+
   /** @brief Send one motor its current angle. */
   void WriteOnMotor(const Motor& t_motor);
 
   /**
-   * @brief Take in a commanded pose and remember it for the next write.
+   * @brief Take in a commanded pose as the new target of the limiter.
    *
-   * The message is not written to the boards here. Writing a whole pose costs
-   * `settle_time_ms` per motor, which is far longer than the interval between
-   * two commands, so a callback that wrote straight to the I2C bus would fall
-   * ever further behind the stream. The pose is stored instead and the timer
-   * writes whatever is current when it next runs; a pose that is overtaken
-   * before then is simply never written, which is the right answer for a robot.
+   * Nothing is written here: @ref Tick moves the joints, at its own pace. A pose
+   * that is overtaken before the joints get there is simply never reached, and
+   * one that arrives while the robot is held is dropped, so that it cannot be
+   * carried out later.
    *
    * A joint the motor table does not know is reported and skipped rather than
    * silently ignored: it means the sender and `motors.lua` disagree.
@@ -145,16 +164,28 @@ class ServoController : public rclcpp::Node {
    */
   void OnJointCommand(const sensor_msgs::msg::JointState& t_command);
 
-  /** @brief Write the pose stored by the last command, if there is a new one. */
-  void WritePendingPose();
+  /** @brief Take in the decision of the bridge on whether the robot may move. */
+  void OnMotionEnabled(const std_msgs::msg::Bool& t_message);
+
+  /** @brief Take in the update interval a sender asks for; zero asks for none. */
+  void OnWriteInterval(const std_msgs::msg::UInt32& t_message);
+
+  /** @brief Write at most one motor, or hold. */
+  void Tick();
+
+  /** @brief (Re)start the write timer with the given interval. */
+  void StartWriteTimer(std::chrono::milliseconds t_interval);
+
+  /** @brief Publish whether an order to move would be obeyed. */
+  void PublishReady();
 
   /**
    * @brief Find a motor by name.
    *
    * @param t_name motor name as it appears in `motors.lua`
-   * @return pointer to the motor, or nullptr when the name is unknown
+   * @return index of the motor, or nothing when the name is unknown
    */
-  [[nodiscard]] Motor* FindMotor(const std::string& t_name);
+  [[nodiscard]] std::optional<std::size_t> FindMotor(const std::string& t_name) const;
 
   /**
    * @brief Convert an angle into a value of the 12-bit PWM counter.
@@ -198,11 +229,17 @@ class ServoController : public rclcpp::Node {
   std::string homing_script_;              /**< File name of the rest position script. */
   std::string command_topic_;              /**< Topic the commanded poses arrive on. */
   std::vector<Motor> motors_;              /**< Motors described by the motor table script. */
-  std::vector<std::string> pending_names_; /**< Joints of the pose waiting to be written. */
-  std::vector<double> pending_degrees_;    /**< Angles of that pose, in degrees. */
+  std::optional<MotionLimiter> limiter_;   /**< Built once the motors are known. */
+  std::optional<WriteInterval> intervals_; /**< Built once the parameters are read. */
+  MotionHold hold_;                        /**< Whether a motor may be written at all. */
 
   /** @brief Commanded poses, kept at a depth of one so only the newest survives. */
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr command_subscriber_;
+
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr gate_subscriber_;
+  rclcpp::Subscription<std_msgs::msg::UInt32>::SharedPtr interval_subscriber_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr ready_publisher_;
+  rclcpp::TimerBase::SharedPtr ready_timer_; /**< Repeats `servo_ready`. */
 
   /** @brief Drives the writes, decoupling the I2C bus from the arrival rate. */
   rclcpp::TimerBase::SharedPtr write_timer_;
@@ -211,10 +248,14 @@ class ServoController : public rclcpp::Node {
   double frequency_{0.0};                    /**< Requested PWM frequency, in hertz. */
   double min_pulse_us_{0.0};                 /**< Pulse width for 0 degrees, in microseconds. */
   double max_pulse_us_{0.0};                 /**< Pulse width for 180 degrees, in microseconds. */
-  std::chrono::milliseconds settle_time_{0}; /**< Pause after each servo command. */
+  double max_joint_speed_{0.0};              /**< Speed limit, in degrees per second. */
+  std::chrono::milliseconds settle_time_{0}; /**< Time between two homing moves. */
+  std::chrono::milliseconds interval_{0};    /**< Time between two motor writes now. */
   int motors_per_side_{0};                   /**< Motors generated for each side of the robot. */
   std::uint8_t left_address_{0};             /**< Address of the left board. */
   std::uint8_t right_address_{0};            /**< Address of the right board. */
+  bool moving_{false};                       /**< Whether the last tick was allowed to move. */
+  bool ready_{false};                        /**< Last value published on `servo_ready`. */
   bool startup_test_{false};                 /**< Whether to sweep the joints at startup. */
 };
 

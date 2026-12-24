@@ -1,4 +1,7 @@
-"""Close the panel and open the version now on disk, with the test mapping.
+"""Close the panel and open the version now on disk.
+
+The panel chooses the mapping by itself: the test one while the robot address is
+this machine, the measured one for any other.
 
 In Maya's Script Editor (Python):
     import os
@@ -23,4 +26,4 @@ for _name in [
     del sys.modules[_name]
 import hexapod_maya_link  # noqa: E402
 
-hexapod_maya_link.show(mapping_path=os.path.join(_here, "rig_mapping.test.json"))
+hexapod_maya_link.show()

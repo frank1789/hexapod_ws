@@ -33,8 +33,6 @@
 #include <fmt/format.h>
 
 #include <chrono>
-#include <cmath>
-#include <functional>
 #include <stdexcept>
 #include <utility>
 
@@ -48,19 +46,28 @@ namespace {
 const std::string kDefaultEndpoint{"tcp://0.0.0.0:5556"};
 const std::string kDefaultJoypadEndpoint{"tcp://0.0.0.0:5557"};
 const std::string kDefaultOutputTopic{"joint_command"};
-const std::string kTopicJoypadButton{"joypad/button"};
-const std::string kTopicJoypadThumbstick{"joypad/thumbstick"};
 const std::string kTopicJoypadState{"joypad/state"};
+const std::string kTopicMotionEnabled{"motion_enabled"};
+const std::string kTopicServoReady{"servo_ready"};
+const std::string kTopicWriteInterval{"write_interval"};
 
 constexpr int kDefaultPollPeriodMs{5};
-constexpr int kDefaultOverrideTimeoutMs{1500};
-constexpr double kDefaultDeadzone{0.25};
+constexpr int kDefaultStreamTimeoutMs{500};
+
+/** @brief How often `motion_enabled` is repeated; the servo node waits 300 ms. */
+constexpr std::chrono::milliseconds kEnabledPeriod{100};
+
+/** @brief The joypad repeats its state at 20 Hz, so this long means it is gone. */
+constexpr std::chrono::milliseconds kJoypadTimeout{1000};
 
 /** @brief Depth of one: the newest pose is the only one worth keeping. */
 constexpr int kQueueDepth{1};
 
 /** @brief How often a repeated rejection may be logged, in milliseconds. */
 constexpr int kLogThrottleMs{2000};
+
+/** @brief A stop followed at once by a start must not be lost in the queue. */
+constexpr int kGateQueueDepth{10};
 
 /** @brief Joypad input is sparse, but a press must not be dropped under load. */
 constexpr int kJoypadQueueDepth{10};
@@ -74,27 +81,33 @@ BridgeNode::BridgeNode() : Node("hexapod_bridge"), context_{1} {
 
   joint_publisher_ = create_publisher<sensor_msgs::msg::JointState>(output_topic_, rclcpp::QoS(kQueueDepth));
 
-  button_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadButton>(
-      kTopicJoypadButton, rclcpp::QoS(kJoypadQueueDepth),
-      [this](const hexapod_msgs::msg::JoypadButton& message) { OnJoypadButton(message); });
+  enabled_publisher_ = create_publisher<std_msgs::msg::Bool>(kTopicMotionEnabled, rclcpp::QoS(kGateQueueDepth));
+  interval_publisher_ =
+      create_publisher<std_msgs::msg::UInt32>(kTopicWriteInterval, rclcpp::QoS(kQueueDepth).transient_local());
 
-  thumbstick_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadThumbstick>(
-      kTopicJoypadThumbstick, rclcpp::QoS(kJoypadQueueDepth),
-      [this](const hexapod_msgs::msg::JoypadThumbstick& message) { OnJoypadThumbstick(message); });
+  servo_subscriber_ =
+      create_subscription<std_msgs::msg::Bool>(kTopicServoReady, rclcpp::QoS(kGateQueueDepth),
+                                               [this](const std_msgs::msg::Bool& message) { OnServoReady(message); });
 
-  // Without the socket there is nobody to send the state to.
-  if (joypad_socket_) {
-    state_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadState>(
-        kTopicJoypadState, rclcpp::QoS(kQueueDepth),
-        [this](const hexapod_msgs::msg::JoypadState& message) { OnJoypadState(message); });
-  }
+  // Always subscribed, whether or not the state is also sent on: STOP is in it.
+  state_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadState>(
+      kTopicJoypadState, rclcpp::QoS(kJoypadQueueDepth),
+      [this](const hexapod_msgs::msg::JoypadState& message) { OnJoypadState(message); });
+
+  arm_service_ = create_service<std_srvs::srv::Trigger>(
+      "~/arm", [this](const std_srvs::srv::Trigger::Request::SharedPtr& /*request*/,
+                      const std_srvs::srv::Trigger::Response::SharedPtr& response) { HandleArm(*response); });
+  stop_service_ = create_service<std_srvs::srv::Trigger>(
+      "~/stop", [this](const std_srvs::srv::Trigger::Request::SharedPtr& /*request*/,
+                       const std_srvs::srv::Trigger::Response::SharedPtr& response) { HandleStop(*response); });
+
+  enabled_timer_ = create_wall_timer(kEnabledPeriod, [this]() { PublishMotionEnabled(); });
 
   const auto poll_period = std::chrono::milliseconds{get_parameter("poll_period_ms").as_int()};
   poll_timer_ = create_wall_timer(poll_period, [this]() { PollSocket(); });
 
   RCLCPP_INFO(get_logger(), "listening on %s, publishing %s", endpoint_.c_str(), output_topic_.c_str());
-  RCLCPP_INFO(get_logger(), "joypad overrides the stream and freezes the joints, releasing after %ld ms",
-              static_cast<long>(policy_->ReleaseAfter().count()));
+  RCLCPP_INFO(get_logger(), "stopped: press start, or call ~/arm, once poses are arriving; playstation stops");
 }
 
 BridgeNode::~BridgeNode() {
@@ -128,16 +141,11 @@ void BridgeNode::DeclareParameters() {
     throw std::invalid_argument("poll_period_ms must be greater than zero");
   }
 
-  const auto override_timeout_ms = declare_parameter<int>("override_timeout_ms", kDefaultOverrideTimeoutMs);
-  if (override_timeout_ms <= 0) {
-    throw std::invalid_argument("override_timeout_ms must be greater than zero");
+  const auto stream_timeout_ms = declare_parameter<int>("stream_timeout_ms", kDefaultStreamTimeoutMs);
+  if (stream_timeout_ms <= 0) {
+    throw std::invalid_argument("stream_timeout_ms must be greater than zero");
   }
-  policy_.emplace(std::chrono::milliseconds{override_timeout_ms});
-
-  thumbstick_deadzone_ = declare_parameter<double>("thumbstick_deadzone", kDefaultDeadzone);
-  if (thumbstick_deadzone_ < 0.0 || thumbstick_deadzone_ > 1.0) {
-    throw std::invalid_argument("thumbstick_deadzone must be between 0 and 1");
-  }
+  gate_.emplace(std::chrono::milliseconds{stream_timeout_ms});
 }
 
 void BridgeNode::OpenSocket() {
@@ -175,6 +183,13 @@ void BridgeNode::OpenJoypadSocket() {
 }
 
 void BridgeNode::PollSocket() {
+  DrainSocket();
+  const auto now = MotionGate::Clock::now();
+  ReportStop(gate_->Update(now));
+  WatchJoypad(now);
+}
+
+void BridgeNode::DrainSocket() {
   zmq::message_t message;
 
   // CONFLATE leaves at most one message waiting, but the loop costs nothing and
@@ -216,15 +231,12 @@ void BridgeNode::HandlePayload(const std::string_view t_payload) {
   last_sequence_ = pose.sequence;
   seen_sequence_ = true;
 
-  const auto now = OverridePolicy::Clock::now();
-  const auto stream_may_drive = policy_->StreamMayDrive(now);
-  ReportOwnership(stream_may_drive);
-
-  if (!stream_may_drive) {
-    // The joypad has the robot. Dropping the pose is the whole of the freeze:
-    // the servo node keeps the last angles it was given.
+  ReportStop(gate_->NotePose(MotionGate::Clock::now()));
+  if (!gate_->Armed()) {
+    // Dropped, not kept: a pose must never be carried out after the fact.
     return;
   }
+  ForwardWriteInterval(pose.write_interval_ms);
 
   sensor_msgs::msg::JointState command;
   command.header.stamp = this->now();
@@ -238,23 +250,26 @@ void BridgeNode::HandlePayload(const std::string_view t_payload) {
   ++forwarded_;
 }
 
-void BridgeNode::OnJoypadButton(const hexapod_msgs::msg::JoypadButton& t_message) {
-  // Any button going down is deliberate. A release is ignored, so letting go
-  // starts the release timeout rather than handing the robot back at once.
-  if (t_message.value != 0) {
-    policy_->NoteJoypadActivity(OverridePolicy::Clock::now());
-  }
-}
-
-void BridgeNode::OnJoypadThumbstick(const hexapod_msgs::msg::JoypadThumbstick& t_message) {
-  // A worn stick never rests exactly at zero. Only a deliberate push counts,
-  // or the robot would be frozen by noise and never driven again.
-  if (std::isfinite(t_message.vector_magnitute) && t_message.vector_magnitute > thumbstick_deadzone_) {
-    policy_->NoteJoypadActivity(OverridePolicy::Clock::now());
-  }
-}
-
 void BridgeNode::OnJoypadState(const hexapod_msgs::msg::JoypadState& t_message) {
+  const auto now = MotionGate::Clock::now();
+  last_joypad_ = now;
+  if (joypad_missed_) {
+    joypad_missed_ = false;
+    RCLCPP_INFO(get_logger(), "the joypad is back, playstation stops the robot again");
+  }
+
+  const auto outcome = gate_->NoteButtons(t_message.playstation, t_message.start, now);
+  ReportStop(outcome.stopped);
+  if (outcome.arm_requested) {
+    ReportArm(outcome.refusal);
+  }
+
+  if (joypad_socket_) {
+    SendJoypadState(t_message);
+  }
+}
+
+void BridgeNode::SendJoypadState(const hexapod_msgs::msg::JoypadState& t_message) {
   JoypadSnapshot snapshot;
   snapshot.sequence = joypad_sequence_;
   snapshot.left_stick = {.x = t_message.left_x, .y = t_message.left_y};
@@ -286,17 +301,67 @@ void BridgeNode::OnJoypadState(const hexapod_msgs::msg::JoypadState& t_message) 
   }
 }
 
-void BridgeNode::ReportOwnership(const bool t_stream_may_drive) {
-  if (t_stream_may_drive == stream_was_driving_) {
+void BridgeNode::OnServoReady(const std_msgs::msg::Bool& t_message) {
+  ReportStop(gate_->NoteServo(t_message.data, MotionGate::Clock::now()));
+}
+
+void BridgeNode::HandleArm(std_srvs::srv::Trigger::Response& t_response) {
+  const auto refusal = gate_->Arm(MotionGate::Clock::now());
+  ReportArm(refusal);
+  t_response.success = refusal == MotionGate::Refusal::kNone;
+  t_response.message = MotionGate::Describe(refusal);
+}
+
+void BridgeNode::HandleStop(std_srvs::srv::Trigger::Response& t_response) {
+  gate_->Stop();
+  PublishMotionEnabled();
+  RCLCPP_WARN(get_logger(), "stopped on request, arm again to move");
+  t_response.success = true;
+  t_response.message = "stopped";
+}
+
+void BridgeNode::ReportArm(const MotionGate::Refusal t_refusal) {
+  if (t_refusal != MotionGate::Refusal::kNone) {
+    RCLCPP_WARN(get_logger(), "not armed: %s", std::string{MotionGate::Describe(t_refusal)}.c_str());
     return;
   }
-  stream_was_driving_ = t_stream_may_drive;
+  RCLCPP_WARN(get_logger(), "ARMED: the streamed poses move the robot");
+  PublishMotionEnabled();
+}
 
-  if (t_stream_may_drive) {
-    RCLCPP_INFO(get_logger(), "joypad released, the streamed poses drive the joints again");
-  } else {
-    RCLCPP_WARN(get_logger(), "joypad took over, the joints are frozen at their last angles");
+void BridgeNode::ReportStop(const MotionGate::StopCause t_cause) {
+  if (t_cause == MotionGate::StopCause::kNone) {
+    return;
   }
+  PublishMotionEnabled();
+  RCLCPP_WARN(get_logger(), "stopped: %s. Arm again to move", std::string{MotionGate::Describe(t_cause)}.c_str());
+}
+
+void BridgeNode::PublishMotionEnabled() {
+  std_msgs::msg::Bool message;
+  message.data = gate_->Armed();
+  enabled_publisher_->publish(message);
+}
+
+void BridgeNode::WatchJoypad(const MotionGate::TimePoint t_now) {
+  if (joypad_missed_ || !gate_->Armed() || !last_joypad_.has_value() || t_now - *last_joypad_ <= kJoypadTimeout) {
+    return;
+  }
+  joypad_missed_ = true;
+  RCLCPP_WARN(get_logger(),
+              "the joypad is gone and STOP with it; the robot keeps following the poses. To stop it, stop the sender, "
+              "call ~/stop or cut the power");
+}
+
+void BridgeNode::ForwardWriteInterval(const std::optional<std::uint32_t> t_requested_ms) {
+  const auto requested = t_requested_ms.value_or(0);
+  if (requested == write_interval_ms_) {
+    return;
+  }
+  write_interval_ms_ = requested;
+  std_msgs::msg::UInt32 message;
+  message.data = requested;
+  interval_publisher_->publish(message);
 }
 
 std::uint64_t BridgeNode::RejectedCount() const noexcept { return rejected_; }

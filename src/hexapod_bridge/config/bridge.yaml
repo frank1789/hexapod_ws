@@ -30,11 +30,7 @@
     # throughput limit. 5 ms is far below the 20 ms PWM period.
     poll_period_ms: 5
 
-    # How long the joypad must stay quiet before the streamed poses are allowed
-    # to drive the joints again. Taking hold of the joypad freezes the robot;
-    # this is how long after letting go it starts moving once more.
-    override_timeout_ms: 1500
-
-    # Thumbstick magnitude below which a stick is treated as resting. A worn
-    # stick never returns exactly to zero, and noise must not freeze the robot.
-    thumbstick_deadzone: 0.25
+    # Silence of the pose stream, in milliseconds, after which the robot stops
+    # and has to be armed again. A sender must therefore keep sending even when
+    # nothing moves, well above 2 poses per second at the default.
+    stream_timeout_ms: 500

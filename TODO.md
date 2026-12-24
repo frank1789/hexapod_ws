@@ -13,15 +13,18 @@ the motion gate must be deployed together.
 - [x] Publish the joypad state on port 5557
 - [ ] Check with the real controller that button 9 is `start`, button 10 is
       `playstation`, and `/joy` goes silent when it disconnects
-- [ ] `MotionLimiter`, and one motor per timer tick in the servo node
-- [ ] `MotionGate` in the bridge, with its launch, compose and documentation
+- [x] `MotionLimiter`, and one motor per timer tick in the servo node
+- [x] `MotionGate` in the bridge, with its launch, compose and documentation
       changes
+- [ ] Rebuild the image of the robot, which still runs the old bridge
 - [ ] Loopback test with Maya, servos disabled
 - [ ] Choose the controller by name. With a second one plugged in, the joypad node reads
       whichever is number 0 and the other does nothing, without a warning
 - [ ] Try **Joypad → rig** of the Maya panel in the Maya window
 - [ ] Measure the sign and the references of the 18 joints for
-      `tools/maya/rig_mapping.json`
+      `tools/maya/rig_mapping.json`, with `tools/maya/calibrate_mapping.py`. Until then
+      the panel refuses to send to the robot
+- [ ] Make `make_mappings.py` refuse to overwrite measured values
 - [ ] Find out why Maya once paused sending for 453 ms: the design disarms the robot
       after 500 ms
 - [ ] Bench test, with the body supported and the power within reach
@@ -54,16 +57,16 @@ Tests, none of which needs the robot:
 
 ## Motor response and performance
 
-A pose takes 900 ms to write, because the servo node waits `settle_time_ms` (50 ms) after
-each of the 18 motors. The kinematics take about a microsecond, so the wait comes first.
-The servos report nothing back: what they really do can only be measured from outside.
+A pass over the 18 motors takes 18 update intervals, 900 ms at the default of 50 ms. The
+interval can be tuned on the robot and from Maya: see
+[the update speed](doc/servos.md#the-update-speed). The servos report nothing back: what
+they really do can only be measured from outside.
 
 Benchmark first, so that every later change has a number to beat:
 
 - [ ] Agree the targets. Proposal: 20 poses a second, no gap over 250 ms, and an agreed
       longest delay from Maya to the servo
-- [ ] Time to write one pose, against a simulated board, as a test that fails when it
-      gets slower
+- [x] Time to write one pose, against a simulated board: `tools/servo_bench/bench.py`
 - [ ] Delay and jitter from the ZeroMQ message to `joint_command`, and the poses that
       are overtaken before they are written
 - [ ] Rate and longest gap from Maya. So far: about 18 poses a second instead of 20,
@@ -76,7 +79,10 @@ Benchmark first, so that every later change has a number to beat:
 
 Ways to tune the response, from the safest:
 
-- [ ] `MotionLimiter` (above): a speed limit in degrees a second, and one motor per tick
+- [x] `MotionLimiter` (above): a speed limit in degrees a second, and one motor per tick
+- [ ] Find the end stops of one HXT12K. A database gives 1100-1900 µs, and the robot
+      commands 650-2350 µs: see [the servos](doc/servos.md#what-it-means-for-this-robot)
+- [ ] Note the maximum current of the power supply in [the servos](doc/servos.md)
 - [ ] A lower `stream_write_interval_ms`, one step at a time, with the current measured
       at each step
 - [ ] A speed limit for each kind of joint, if coxa, femur and tibia need different ones
@@ -84,8 +90,6 @@ Ways to tune the response, from the safest:
       All its servos then start together, so the power supply must be checked first
 
 The last three change what the servos physically do: bench only, with the body supported.
-Do not shorten `settle_time_ms` before the speed limit exists, because each pose is
-applied at once however far away it is.
 
 ## Camera and vision
 

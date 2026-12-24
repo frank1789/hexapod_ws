@@ -180,6 +180,20 @@ def main(scene):
         )
         panel.confirm_physical = lambda endpoint: True
         panel.connect_button.click()  # a documentation address: nobody answers
+        check(
+            "another machine as destination selects the measured mapping",
+            panel.mapping_edit.text() == real_mapping,
+            panel.mapping_edit.text(),
+        )
+        panel.robot_check.click()
+        check(
+            "while it is not measured, sending is refused and says how to measure it",
+            not session.robot_enabled
+            and "calibrate_mapping.py" in panel.robot_box.text()
+            and session.robot_stats.count == 0,
+            panel.robot_box.text(),
+        )
+        panel.mapping_edit.setText(test_mapping)
         panel.robot_check.click()
         check(
             "the invented test mapping is refused for a physical robot",
@@ -191,7 +205,20 @@ def main(scene):
             panel.robot_box.text(),
         )
         panel.connect_button.click()
+        panel.mapping_edit.setText("my_own.json")
         panel.robot_edit.setText("tcp://127.0.0.1:%d" % ROBOT_PORT)
+        check(
+            "a mapping chosen by hand is left alone",
+            panel.mapping_edit.text() == "my_own.json",
+        )
+        panel.mapping_edit.setText(real_mapping)
+        panel.robot_edit.setText("tcp://localhost:%d" % ROBOT_PORT)
+        panel.robot_edit.setText("tcp://127.0.0.1:%d" % ROBOT_PORT)
+        check(
+            "back on this machine the test mapping is selected again",
+            panel.mapping_edit.text() == test_mapping,
+            panel.mapping_edit.text(),
+        )
 
         # --- joypad -> rig
         panel.connect_button.click()
@@ -356,6 +383,21 @@ def main(scene):
             "simulated robot" in panel.overall_box.text()
             and "PHYSICAL" not in panel.overall_box.text(),
             panel.overall_box.text(),
+        )
+
+        def intervals():
+            with open(robot_log) as handle:
+                return [line for line in handle.read().splitlines() if line.startswith("INTERVAL")]
+
+        check("no update interval is asked for by default", intervals() == [], intervals())
+        panel.interval_spin.setValue(20)
+        pump(0.3)
+        panel.interval_spin.setValue(0)
+        pump(0.3)
+        check(
+            "the update interval reaches the robot while sending, and can be withdrawn",
+            intervals() == ["INTERVAL: 20", "INTERVAL: the robot's own"],
+            intervals(),
         )
         rows = [panel.angle_table.verticalHeaderItem(row).text() for row in range(6)]
         check(

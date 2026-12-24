@@ -366,6 +366,15 @@ def is_local(endpoint):
     return endpoint.split("://", 1)[-1].rsplit(":", 1)[0].strip().lower() in LOCAL_HOSTS
 
 
+def mapping_file(endpoint):
+    """Name of the mapping that belongs to a destination.
+
+    Invented values for the fake robot on this machine, measured ones for any
+    other: offering the first to a real robot could only end in a refusal.
+    """
+    return "rig_mapping.test.json" if is_local(endpoint) else "rig_mapping.json"
+
+
 def load_addresses(path):
     """Read the addresses this workstation uses, as ``(joypad, robot)``.
 
@@ -397,7 +406,7 @@ def check_destination(mapping, endpoint):
     if mapping.get("_local_only") and not is_local(endpoint):
         raise LinkError(
             "this mapping holds invented test values and may only be used "
-            "with 127.0.0.1, not with %s" % endpoint
+            "with 127.0.0.1, not with %s. Choose rig_mapping.json instead" % endpoint
         )
 
 

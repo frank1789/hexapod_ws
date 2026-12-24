@@ -35,6 +35,7 @@
 #include <cmath>
 #include <nlohmann/json.hpp>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 
 namespace hexapod::bridge {
@@ -51,6 +52,23 @@ constexpr std::string_view kFieldSchema{"schema"};
 constexpr std::string_view kFieldSequence{"seq"};
 constexpr std::string_view kFieldUnits{"units"};
 constexpr std::string_view kFieldJoints{"joints"};
+constexpr std::string_view kFieldWriteInterval{"write_interval_ms"};
+
+/** @brief Read the optional write interval, refusing one that cannot be used. */
+std::optional<std::uint32_t> ReadWriteInterval(const nlohmann::json& t_document) {
+  const auto interval = t_document.find(kFieldWriteInterval);
+  if (interval == t_document.end()) {
+    return std::nullopt;
+  }
+
+  // Read at full width: a value past 32 bits must be refused, not wrapped.
+  const auto value = interval->is_number_unsigned() ? interval->get<std::uint64_t>() : 0;
+  if (value == 0 || value > WireFormat::kMaxWriteIntervalMs) {
+    throw std::invalid_argument(fmt::format(R"(field "write_interval_ms" is not a whole number from 1 to {})",
+                                            WireFormat::kMaxWriteIntervalMs));
+  }
+  return static_cast<std::uint32_t>(value);
+}
 
 }  // namespace
 
@@ -95,6 +113,8 @@ JointPose WireFormat::Decode(const std::string_view t_payload) {
       sequence != document.end() && sequence->is_number_unsigned()) {
     pose.sequence = sequence->get<std::uint64_t>();
   }
+
+  pose.write_interval_ms = ReadWriteInterval(document);
 
   const auto joints = document.find(kFieldJoints);
   if (joints == document.end() || !joints->is_object()) {
@@ -141,10 +161,14 @@ std::string WireFormat::Encode(const JointPose& t_pose) {
     joints[t_pose.names[index]] = t_pose.degrees[index];
   }
 
-  const nlohmann::json document{{std::string{kFieldSchema}, kSchemaVersion},
-                                {std::string{kFieldSequence}, t_pose.sequence},
-                                {std::string{kFieldUnits}, std::string{kExpectedUnits}},
-                                {std::string{kFieldJoints}, joints}};
+  nlohmann::json document{{std::string{kFieldSchema}, kSchemaVersion},
+                          {std::string{kFieldSequence}, t_pose.sequence},
+                          {std::string{kFieldUnits}, std::string{kExpectedUnits}},
+                          {std::string{kFieldJoints}, joints}};
+
+  if (t_pose.write_interval_ms.has_value()) {
+    document[std::string{kFieldWriteInterval}] = *t_pose.write_interval_ms;
+  }
 
   return document.dump();
 }
