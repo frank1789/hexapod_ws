@@ -11,10 +11,10 @@ Both start switched off, and an error switches a direction off until somebody ti
 its box again. The message formats are in
 [The ZeroMQ bridge](../../doc/zeromq-bridge.md).
 
-> **Do not connect it to the powered robot yet.** `rig_mapping.json` holds no measured
-> values, so the panel refuses to send with it. `rig_mapping.test.json` holds invented
-> values and works with `127.0.0.1` only. The robot side has no speed limit yet: see
-> [TODO.md](../../TODO.md).
+> **The mapping of the real robot is not measured yet.** `rig_mapping.json` holds no
+> values, so the panel refuses to send to the robot until
+> [the 18 joints are measured](#measure-the-mapping). `rig_mapping.test.json` holds
+> invented values and works with this machine only.
 
 ## Install
 
@@ -56,6 +56,43 @@ mayapy fake_joypad.py --script demo
 What happened, with the rate, the longest gap and the largest step of each run, is
 written to `hexapod_link.log`.
 
+## Which mapping it uses
+
+The panel picks the mapping from the robot address, and changes it with the address:
+
+| Robot address | Mapping | Values |
+| --- | --- | --- |
+| this machine | `rig_mapping.test.json` | invented, for the simulator |
+| any other | `rig_mapping.json` | measured on the robot |
+
+A file chosen by hand is left alone, and the test mapping is still refused for another
+machine. Choosing it there would turn invented signs and offsets into real movements.
+
+## Measure the mapping
+
+`calibrate_mapping.py` moves one joint at a time, by at most 5° a step, and writes what it
+measures into `rig_mapping.json`. **It moves the robot**: support the body with the legs
+clear of the ground, and keep the joypad in hand.
+
+```sh
+python calibrate_mapping.py --endpoint tcp://raspberrypi.local:5556
+```
+
+It needs `pyzmq` and [`homing.lua`](../../src/hexapod_servomotor/config/homing.lua). Away
+from a copy of the repository, give the path of that file with `--homing`. For each joint:
+
+1. Bring the leg to the shape of the rig at rest, by typing degrees. `ok` accepts.
+2. The joint moves a little. Say whether it went the way the question describes.
+
+The values are saved after every joint, and the previous file is kept as `.bak`. Use
+`--motor L_femurA` to measure one again. Then copy `rig_mapping.json` next to the panel.
+
+## Change the update speed
+
+**Update interval** sets the time between two motors, also while sending. At
+"the robot's own" the panel asks for nothing. The robot does not go below the limit set on
+the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
+
 ## How it uses the rig
 
 - **Reads the `_FS_jnt` joints**, such as `L_Front_Leg_femur_FS_jnt`. The angle comes from
@@ -89,6 +126,7 @@ of the servos. The two have different zeros.
 | `hexapod_link_session.py` | sockets and timer |
 | `hexapod_rig.py` | everything read from or written to the scene |
 | `hexapod_link_core.py` | decoding, checks and angle conversion, without Maya |
+| `calibrate_mapping.py` | measures `rig_mapping.json` on the robot |
 | `make_mappings.py` | writes both mapping files. **It overwrites measured values** |
 
 ## Tests
@@ -97,7 +135,7 @@ The unit tests need only Python 3.11 or later:
 
 ```sh
 cd tools/maya
-python3 -m unittest test_hexapod_link_core test_hexapod_link_status
+python3 -m unittest test_hexapod_link_core test_hexapod_link_status test_calibrate_mapping
 ```
 
 `integration_test.py` presses the buttons of the real panel in Maya without a window,

@@ -369,6 +369,21 @@ class Addresses(unittest.TestCase):
         core.check_destination(complete_mapping(), "tcp://192.0.2.1:5556")
 
 
+class MappingByDestination(unittest.TestCase):
+    def test_invented_values_are_offered_for_this_machine_only(self):
+        self.assertEqual(core.mapping_file("tcp://127.0.0.1:5556"), "rig_mapping.test.json")
+        self.assertEqual(core.mapping_file("tcp://localhost:5556"), "rig_mapping.test.json")
+
+    def test_another_machine_gets_the_measured_mapping(self):
+        self.assertEqual(core.mapping_file("tcp://192.0.2.7:5556"), "rig_mapping.json")
+        self.assertEqual(core.mapping_file("robot.example:5556"), "rig_mapping.json")
+
+    def test_what_is_offered_is_never_refused_for_its_destination(self):
+        for endpoint in ("tcp://127.0.0.1:5556", "tcp://192.0.2.7:5556"):
+            mapping = core.load_json(os.path.join(HERE, core.mapping_file(endpoint)))
+            core.check_destination(mapping, endpoint)
+
+
 class LocalAddresses(unittest.TestCase):
     """link_local.json: the addresses of one workstation, kept out of git."""
 
