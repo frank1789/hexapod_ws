@@ -108,6 +108,54 @@ class DeadZone(unittest.TestCase):
         self.assertLessEqual(math.hypot(*core.apply_dead_zone(1.0, 1.0)), 1.0 + 1e-9)
 
 
+class StickCurve(unittest.TestCase):
+    """How far the stick leans is the multiplier of the speed, from 0 to 1."""
+
+    @staticmethod
+    def multiplier(lean, curve=2.0, angle=0.0):
+        x, y = lean * math.cos(angle), lean * math.sin(angle)
+        return math.hypot(*core.apply_dead_zone(x, y, 0.25, curve))
+
+    def test_almost_nothing_just_past_the_dead_zone(self):
+        self.assertGreater(self.multiplier(0.30), 0.0)
+        self.assertLess(self.multiplier(0.30), 0.01)
+
+    def test_a_quarter_half_way_and_one_at_the_rim(self):
+        self.assertAlmostEqual(self.multiplier(0.625), 0.25)
+        self.assertAlmostEqual(self.multiplier(1.0), 1.0)
+
+    def test_never_falls_as_the_stick_leans_further(self):
+        values = [round(self.multiplier(lean / 100), 12) for lean in range(0, 142)]
+        self.assertEqual(values, sorted(values))
+        self.assertEqual(values[-1], 1.0)
+
+    def test_same_in_every_direction_and_direction_kept(self):
+        for angle in (0.3, 1.0, 2.5, -2.0):
+            self.assertAlmostEqual(self.multiplier(0.7, angle=angle), self.multiplier(0.7))
+            x, y = core.apply_dead_zone(0.7 * math.cos(angle), 0.7 * math.sin(angle), 0.25, 2.0)
+            self.assertAlmostEqual(math.atan2(y, x), angle)
+
+    def test_the_shipped_settings_reach_the_rig(self):
+        config = core.load_json(os.path.join(HERE, "link_config.json"))
+        curve = core.stick_curve(config)
+        state = core.decode_joypad(json.dumps(joypad(sticks={"L3": [0.0, 0.625], "R3": [0, 0]})))
+        inputs = core.joypad_inputs(state, config["dead_zone"], curve)
+        self.assertAlmostEqual(inputs["L3.y"], 0.25)
+
+    def test_triggers_are_left_alone(self):
+        state = core.decode_joypad(json.dumps(joypad(triggers={"L2": 0.5, "R2": 0.0})))
+        self.assertAlmostEqual(core.joypad_inputs(state, 0.25, 2.0)["L2"], 0.5)
+
+    def test_unusable_curves_are_refused(self):
+        self.assertEqual(core.stick_curve({"stick_curve": 1}), 1.0)
+        for value in (0, 0.5, -2, 6, "2", None, True, float("nan")):
+            with self.assertRaises(core.LinkError):
+                core.stick_curve({"stick_curve": value})
+
+    def test_settings_from_before_the_curve_get_it_too(self):
+        self.assertEqual(core.stick_curve({}), 2.0)
+
+
 class Layout(unittest.TestCase):
     LAYOUT = {
         "reset_button": "Select",

@@ -134,20 +134,32 @@ def decode_joypad(payload, y_sign=1.0):
     return {"seq": seq, "sticks": sticks, "triggers": triggers, "buttons": buttons}
 
 
-def apply_dead_zone(x, y, dead_zone=0.25):
-    """Radial dead zone, rescaled so the output still reaches 1 at the rim."""
+def stick_curve(config):
+    """Read the exponent of the stick curve from the joypad settings, or refuse it."""
+    curve = config.get("stick_curve", 2.0)
+    if isinstance(curve, bool) or not isinstance(curve, (int, float)) or not 1 <= curve <= 5:
+        raise LinkError("stick_curve must be a number from 1 to 5, not %r" % (curve,))
+    return float(curve)
+
+
+def apply_dead_zone(x, y, dead_zone=0.25, curve=1.0):
+    """Radial dead zone, then the speed multiplier: 0 at its edge and 1 at the rim.
+
+    :param curve: exponent of the multiplier. 1 grows evenly; higher values stay
+        close to 0 for longer, for fine movements
+    """
     magnitude = math.hypot(x, y)
     if magnitude < dead_zone or magnitude == 0.0:
         return 0.0, 0.0
-    scale = min(1.0, (magnitude - dead_zone) / (1.0 - dead_zone)) / magnitude
+    scale = min(1.0, (magnitude - dead_zone) / (1.0 - dead_zone)) ** curve / magnitude
     return x * scale, y * scale
 
 
-def joypad_inputs(state, dead_zone=0.25):
+def joypad_inputs(state, dead_zone=0.25, curve=1.0):
     """Flatten a decoded state to ``{"L3.x": .., "L2": .., "Cross": ..}``."""
     inputs = {}
     for name, (x, y) in state["sticks"].items():
-        inputs[name + ".x"], inputs[name + ".y"] = apply_dead_zone(x, y, dead_zone)
+        inputs[name + ".x"], inputs[name + ".y"] = apply_dead_zone(x, y, dead_zone, curve)
     inputs.update(state["triggers"])
     inputs.update({name: float(v) for name, v in state["buttons"].items()})
     return inputs

@@ -79,7 +79,8 @@ python calibrate_mapping.py --endpoint tcp://raspberrypi.local:5556
 ```
 
 It needs `pyzmq` and [`homing.lua`](../../src/hexapod_servomotor/config/homing.lua). Away
-from a copy of the repository, give the path of that file with `--homing`. For each joint:
+from a copy of the repository, put that file next to the script or give its path with
+`--homing`. For each joint:
 
 1. Bring the leg to the shape of the rig at rest, by typing degrees. `ok` accepts.
 2. The joint moves a little. Say whether it went the way the question describes.
@@ -92,6 +93,27 @@ The values are saved after every joint, and the previous file is kept as `.bak`.
 **Update interval** sets the time between two motors, also while sending. At
 "the robot's own" the panel asks for nothing. The robot does not go below the limit set on
 the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
+
+## How the sticks set the speed
+
+How far a stick leans multiplies the speed of the rig. The speed at 1 is the `rate` of each
+control in `link_config.json`.
+
+| Stick leans | Multiplier |
+| --- | --- |
+| up to 25% | 0, the dead zone |
+| 30% | 0.004 |
+| 50% | 0.11 |
+| 62.5% | 0.25 |
+| 75% | 0.44 |
+| 100% | 1 |
+
+`stick_curve` in the same file changes the shape: 1 makes the speed grow evenly, and higher
+values, up to 5, keep it lower near the centre. Connect again after a change. The triggers
+and the buttons are not affected.
+
+This is the speed of the **rig**. The robot follows the rig within
+[limits of its own](../../doc/servos.md#the-update-speed), so it can be slower.
 
 ## How it uses the rig
 

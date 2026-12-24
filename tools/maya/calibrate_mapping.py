@@ -28,7 +28,10 @@ import threading
 import hexapod_link_core as core
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+#: In the repository, or a copy next to this file when installed for Maya.
 HOMING = os.path.join(HERE, "..", "..", "src", "hexapod_servomotor", "config", "homing.lua")
+if not os.path.exists(HOMING):
+    HOMING = os.path.join(HERE, "homing.lua")
 MAX_JOG = 5.0
 SEND_PERIOD = 0.05
 

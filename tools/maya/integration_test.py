@@ -285,6 +285,20 @@ def main(scene):
         stop(joypad)
         panel.joypad_check.click()
 
+        # --- how far the stick leans multiplies the speed: 0.625 is half way past the
+        # dead zone, so a quarter of the speed
+        zero_body()
+        pump(0.6)
+        joypad = spawn("fake_joypad.py", "--l3", "0", "0.625")
+        panel.joypad_check.click()
+        pump(0.9)
+        start, t0 = cmds.getAttr(tx), time.monotonic()
+        pump(0.8)
+        speed = abs(cmds.getAttr(tx) - start) / (time.monotonic() - t0)
+        check("a stick half way moves the rig slowly", 0.8 < speed < 1.2, "%.2f cm/s" % speed)
+        stop(joypad)
+        panel.joypad_check.click()
+
         # --- each input moves the body the way the robot faces: -X ahead, +Z left
         for args, attribute, sign in (
             (("--l3", "1", "0"), "translateZ", -1),
