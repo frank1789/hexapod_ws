@@ -201,26 +201,33 @@ Intended data flow:
 joy_node (/joy, sensor_msgs/msg/Joy)
     → hexapod_joypad/controller_node   remaps raw PS3 values to semantic messages
     → hexapod_msgs on  joypad/button, joypad/thumbstick, joypad/trigger, joypad/state
-    → hexapod_bridge/hexapod_bridge    joypad freezes the stream; otherwise it forwards;
+    → hexapod_bridge/hexapod_bridge    start arms, playstation stops; armed, it forwards;
                                        joypad/state goes out on ZeroMQ PUB (JSON) to Maya
     ↑
 Maya/Blender → ZeroMQ (JSON, degrees) → hexapod_bridge
-    → sensor_msgs/msg/JointState on joint_command (radians)
+    → sensor_msgs/msg/JointState on joint_command (radians), with motion_enabled
     → hexapod_servomotor/servomotors_node   → PCA9685 ×2 over /dev/i2c-1
 ```
 
 **The chain is connected, but only from the ZeroMQ side.** `ServoController` subscribes to
-`joint_command` and writes whatever pose arrives. The joypad can only *freeze* that stream — it
-commands no angles of its own, because there is still no gait engine in this workspace and nothing
-connects the inverse kinematics of `hexapod_model` to the servos. A node that turns a thumbstick into
-eighteen joint angles is unimplemented work, not a regression; when it exists it publishes onto
-`joint_command` and needs no change to the bridge.
+`joint_command` and approaches whatever pose arrives, while `motion_enabled` allows it. The
+joypad can only *arm* and *stop* — it commands no angles of its own, because there is still no
+gait engine in this workspace and nothing connects the inverse kinematics of `hexapod_model` to
+the servos. A node that turns a thumbstick into eighteen joint angles is unimplemented work, not
+a regression; when it exists it publishes onto `joint_command` and has to pass the same gate.
 
-Writing a pose is slow: `WriteOnMotor` sleeps `settle_time_ms` per motor, so eighteen joints take
-`18 × settle_time_ms` — 900 ms at the shipped default. The servo node therefore stores the newest
-pose and writes it on a `write_rate_hz` timer; a pose overtaken before the timer runs is never
-written. Any work on making the robot follow an animation smoothly starts there, not in the
-transport.
+**Nothing moves unless a person armed the robot, and nothing resumes by itself.** `MotionGate`
+(bridge) and `MotionHold` (servo node) enforce that from both ends, so the servo node does not
+move without the bridge: `hexapod_joypad.launch.py` alone starts the servos and leaves them off.
+Deploy the two packages together.
+
+The servo node writes **one motor per timer tick**, every `stream_write_interval_ms`, and
+`MotionLimiter` keeps every joint below `max_joint_speed_deg_s`. A pass over eighteen joints
+takes `18 × stream_write_interval_ms` — 900 ms at the shipped default. A sender may ask for
+another interval with `write_interval_ms` on the wire, never below `min_write_interval_ms`.
+Shortening it raises the current peak: that is a bench decision, see
+[doc/servos.md](doc/servos.md). `tools/servo_bench/bench.py` runs both real nodes against
+simulated boards; run it after any change to either.
 
 ### Packages
 
@@ -233,18 +240,20 @@ transport.
   controller from `/dev/input/js<N>` once it is paired over Bluetooth.
 - **`hexapod_bridge`** — `BridgeNode` receives JSON poses over a ZeroMQ `SUB` socket opened with
   `ZMQ_CONFLATE` (only the newest message survives, so a stalled link cannot make the robot replay
-  stale motion), validates every field, and republishes as `sensor_msgs/msg/JointState`. It also
-  subscribes to the joypad topics: any deliberate input freezes the stream until the joypad has been
-  quiet for `override_timeout_ms`. The wire format is degrees, `JointState` is radians — the
-  conversion happens here. Going the other way, it publishes every `joypad/state` as JSON on a
-  `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
-  `WireFormat`, `JoypadWire` and `OverridePolicy` are free of ROS and of ZeroMQ so the tests
+  stale motion), validates every field, and republishes as `sensor_msgs/msg/JointState` while
+  `MotionGate` is armed: `start` or `~/arm` opens it; `playstation`, `~/stop`, a stream silent
+  for `stream_timeout_ms` or a servo node that is not ready closes it. The wire format is
+  degrees, `JointState` is radians — the conversion happens here. Going the other way, it
+  publishes every `joypad/state` as JSON on a `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
+  `WireFormat`, `JoypadWire` and `MotionGate` are free of ROS and of ZeroMQ so the tests
   exercise them without opening a socket.
 - **`hexapod_servomotor`** — `ServoController` is an `rclcpp::Node` owning two
   `adafruit::PCA9685`: the `left_driver_address` board (default `0x40`) drives every motor whose name
   starts with `L`, `right_driver_address` (default `0x41`) drives the rest — `WriteOnMotor` dispatches
   purely on the name prefix. Angle→PWM: `map(angle, 0..180 → 650..2350 µs)` scaled by frequency × 4096.
-  Parameters: `i2c_bus`, `left_driver_address`, `right_driver_address`, `pwm_frequency`.
+  Parameters: `i2c_bus`, `left_driver_address`, `right_driver_address`, `pwm_frequency`,
+  and those of the update speed.
+  `MotionLimiter`, `MotionHold` and `WriteInterval` are free of ROS and of I²C.
 - **`hexapod_description`** — URDF + Blender/DAE meshes + the RViz configuration, all installed to
   the package share directory because the URDF refers to its meshes through `package://` URIs and
   `display.launch.py` resolves the RViz file the same way. Its joint names are

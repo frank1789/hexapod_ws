@@ -19,8 +19,17 @@ subjects.
 - Optional `link_local.json`, which gives the Maya panel the addresses of a workstation
 - Joypad state published as JSON on ZeroMQ port 5557, for the Maya rig to follow,
   with the `JoypadState` message and the `joypad_endpoint` parameter
-- `hexapod_bridge`, which drives the joints from Maya or Blender over ZeroMQ. Using
-  the joypad freezes the stream
+- Arming: the robot moves only after `start` on the joypad or the `~/arm` service, and
+  `playstation`, `~/stop`, silent poses or a restarted node stop it until it is armed again
+- Speed limit for every joint, `max_joint_speed_deg_s`: the robot approaches a pose
+  instead of jumping to it
+- Update speed that can be tuned: `stream_write_interval_ms` on the robot,
+  `write_interval_ms` in the ZeroMQ message, and **Update interval** in the Maya panel. The
+  robot keeps a floor of its own, `min_write_interval_ms`
+- `calibrate_mapping.py`, which measures on the robot the mapping the Maya panel needs
+- `tools/servo_bench`, which runs the real nodes against two simulated servo boards
+- What is known about the HXT12K servos, and a bench procedure, in `doc/servos.md`
+- `hexapod_bridge`, which drives the joints from Maya or Blender over ZeroMQ
 - Intel RealSense D455 support in `hexapod_perception`, with a permission check
 - Camera streaming over RTSP, HLS and WebRTC, with depth shown as a heatmap
 - `hexapod_model`, the forward and inverse kinematics of the six legs, configured in
@@ -39,6 +48,12 @@ subjects.
 
 - **Breaking:** the workspace runs on ROS 2 (Jazzy) instead of ROS 1 Noetic
 - **Breaking:** the generic `joy` node replaces the ROS 1 `ps3joy` driver
+- **Breaking:** the servo node no longer goes to rest when it starts. Its outputs stay
+  off until the robot is armed, so it needs the bridge
+- **Breaking:** using the joypad no longer freezes the stream. `override_timeout_ms`,
+  `thumbstick_deadzone`, `write_rate_hz` and their variables are gone; `stream_timeout_ms`
+  is new
+- `settle_time_ms` is the pace of the move to rest only
 - The servo node validates its configuration and stops with an error instead of
   continuing on a guess
 - vcpkg is the first source of the C++ dependencies, with their versions pinned
@@ -51,6 +66,10 @@ subjects.
 - Container access to the I²C, input and video devices of the host
 - Container health check, including on a loaded Raspberry Pi
 - Delay before the servo node restarts after an I²C failure
+- The Maya panel offered the invented test mapping for the real robot, and then refused it.
+  It now picks the mapping from the robot address
+- `hexapod_joypad.launch.py` waits before restarting the servo node, as the other launch
+  files do
 - Camera profile names that did not exist
 
 ## Before the changelog

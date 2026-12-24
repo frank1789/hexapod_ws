@@ -5,7 +5,7 @@
   <version>0.3.0</version>
   <description>
     Carries joint poses from an animation package into the ROS 2 graph over
-    ZeroMQ, and arbitrates between that stream and the joypad.
+    ZeroMQ, behind a gate that the joypad opens and closes.
   </description>
 
   <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
@@ -19,6 +19,8 @@
   <depend>hexapod_msgs</depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

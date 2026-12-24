@@ -23,7 +23,11 @@ All of them live under `/**: ros__parameters:` in
 | `pwm_frequency` | double | 50.0 | Refresh rate in hertz, 24 to 1526 |
 | `min_pulse_width_us` | double | 650.0 | Pulse that commands 0° |
 | `max_pulse_width_us` | double | 2350.0 | Pulse that commands 180° |
-| `settle_time_ms` | int | 50 | Pause after each servo command |
+| `stream_write_interval_ms` | int | 50 | Time between two motor writes, 1 to 1000: the [update speed](servos.md#the-update-speed) |
+| `min_write_interval_ms` | int | 0 | Shortest interval a sender may ask for; 0 means the value above |
+| `max_joint_speed_deg_s` | double | 30.0 | Fastest a joint moves towards a pose |
+| `settle_time_ms` | int | 50 | Time between two motors while the robot goes to rest |
+| `command_topic` | string | `joint_command` | Topic the poses arrive on |
 | `motors_per_side` | int | 9 | Motors generated per side |
 | `perform_startup_test` | bool | `false` | Sweep every joint at startup |
 | `motors_script` | string | `motors.lua` | Motor table script |
@@ -33,8 +37,12 @@ Override one without editing the file:
 
 ```sh
 ros2 run hexapod_servomotor hexapod_servomotor_node --ros-args \
-    -p pwm_frequency:=50.0 -p settle_time_ms:=20
+    -p pwm_frequency:=50.0 -p stream_write_interval_ms:=20
 ```
+
+The three values that set the speed can also come from the environment, through the launch
+file: `HEXAPOD_SERVO_WRITE_INTERVAL_MS`, `HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS` and
+`HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S`.
 
 The node validates every value at startup and refuses to run on a bad one,
 rather than driving the servos with it. Addresses must differ, the minimum pulse

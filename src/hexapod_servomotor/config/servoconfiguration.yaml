@@ -32,8 +32,24 @@
     max_pulse_width_us: 2350.0 # 180 degrees
 
     # --- Motion --------------------------------------------------------------
-    # Pause after every servo command, in milliseconds, so the joint has time to
-    # travel before the next one is written.
+    # Time between two motor writes, in milliseconds: this is the update speed of
+    # the robot. A pass over all 18 motors takes 18 times as long, 900 ms at 50.
+    # Shorter is smoother, and starts more servos close together: lower it on the
+    # bench, watching the current, never on a robot standing on its legs.
+    # HEXAPOD_SERVO_WRITE_INTERVAL_MS overrides it.
+    stream_write_interval_ms: 50
+
+    # Shortest interval a sender may ask for over ZeroMQ (write_interval_ms).
+    # 0 means the value above, so the network can only slow the robot down.
+    # HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS overrides it.
+    min_write_interval_ms: 0
+
+    # Fastest a joint is ever moved towards a pose, in degrees per second.
+    # HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S overrides it.
+    max_joint_speed_deg_s: 30.0
+
+    # Time between two motors while the robot goes to rest, the first time it is
+    # armed. Those moves run at full servo speed, so they keep a pace of their own.
     settle_time_ms: 50
 
     # Motors generated per side by motors.lua: three legs, three joints each.

@@ -32,6 +32,8 @@ find_package(ament_cmake REQUIRED)
 find_package(hexapod_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 
 # --- Third-party libraries --------------------------------------------------
 # vcpkg is the intended source: vcpkg.json at the root of the workspace pins
@@ -82,10 +84,10 @@ else()
 endif()
 
 # --- Libraries --------------------------------------------------------------
-# The message format and the override rule are free of ROS and of ZeroMQ, so the
+# The message format and the motion gate are free of ROS and of ZeroMQ, so the
 # tests exercise exactly the code the robot runs without opening a socket.
 add_library(bridge_core STATIC src/wire_format.cc src/joypad_wire.cc
-                               src/override_policy.cc)
+                               src/motion_gate.cc)
 target_include_directories(bridge_core PUBLIC include)
 target_link_libraries(bridge_core PUBLIC fmt::fmt nlohmann_json::nlohmann_json)
 
@@ -95,7 +97,8 @@ target_include_directories(${PROJECT_NAME}_node
 target_link_libraries(
   ${PROJECT_NAME}_node
   PRIVATE bridge_core rclcpp::rclcpp ${hexapod_msgs_TARGETS}
-          ${sensor_msgs_TARGETS} ${HEXAPOD_ZMQ_TARGET})
+          ${sensor_msgs_TARGETS} ${std_msgs_TARGETS} ${std_srvs_TARGETS}
+          ${HEXAPOD_ZMQ_TARGET})
 
 install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
@@ -103,9 +106,9 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   # No test opens a socket or spins a node: they cover the two message formats
-  # and the override rule, which is where the decisions are made.
+  # and the motion gate, which is where the decisions are made.
   ament_add_gtest(test_bridge test/test_wire_format.cpp
-                  test/test_joypad_wire.cpp test/test_override_policy.cpp)
+                  test/test_joypad_wire.cpp test/test_motion_gate.cpp)
   if(TARGET test_bridge)
     target_link_libraries(test_bridge bridge_core)
   endif()

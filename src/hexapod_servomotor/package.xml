@@ -20,6 +20,7 @@
   <depend>hexapod_msgs</depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
 
   <!--
     System dependencies: a Lua runtime, sol2 and the i2c userspace library.

@@ -155,4 +155,23 @@ TEST(WireFormat, ConvertsRadiansBackToDegrees) {
   EXPECT_NEAR(WireFormat::RadiansToDegrees(WireFormat::DegreesToRadians(37.25)), 37.25, 1e-9);
 }
 
+TEST(WireFormat, TheWriteIntervalIsOptional) {
+  EXPECT_FALSE(WireFormat::Decode(ValidPayload()).write_interval_ms.has_value());
+}
+
+TEST(WireFormat, CarriesTheRequestedWriteInterval) {
+  const auto pose =
+      WireFormat::Decode(R"({"schema":1,"units":"deg","write_interval_ms":20,"joints":{"L_coxaA":90.0}})");
+  EXPECT_EQ(pose.write_interval_ms, 20U);
+  EXPECT_EQ(WireFormat::Decode(WireFormat::Encode(pose)).write_interval_ms, 20U);
+}
+
+TEST(WireFormat, RejectsAWriteIntervalThatIsNotAWholeNumberInRange) {
+  for (const auto* value : {"0", "-5", "1001", "4294967297", "20.5", "\"20\"", "true", "null"}) {
+    const auto payload =
+        std::string{R"({"schema":1,"units":"deg","joints":{"L_coxaA":90.0},"write_interval_ms":)"} + value + "}";
+    EXPECT_THROW(static_cast<void>(WireFormat::Decode(payload)), std::invalid_argument) << value;
+  }
+}
+
 }  // namespace

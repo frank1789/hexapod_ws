@@ -74,13 +74,13 @@ other board, which is a poor trade for a workload measured in microseconds.
 
 ## The bottleneck is somewhere else entirely
 
-`ServoController::WriteOnMotor` sleeps `settle_time_ms` per motor, so writing one
-pose to eighteen joints takes `18 × settle_time_ms` — **900 ms** at the shipped
-default. A solve costs roughly a microsecond.
+The servo node writes one motor every `stream_write_interval_ms`, so a pass over eighteen
+joints takes `18 × stream_write_interval_ms` — **900 ms** at the shipped default. A solve
+costs roughly a microsecond.
 
 Tuning the arithmetic is therefore a change of about 0.0001 % to the loop the
 robot actually runs. Work on making the robot move smoothly belongs in the servo
-write path, as [the architecture notes](architecture.md) describe, not here.
+write path, as [the update speed](servos.md#the-update-speed) describes, not here.
 
 ## Reproducing it
 

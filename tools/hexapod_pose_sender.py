@@ -50,6 +50,9 @@ SCHEMA_VERSION = 1
 #: of its intended angle.
 UNITS = "deg"
 
+#: Longest time between two motors that may be asked for, in milliseconds.
+MAX_WRITE_INTERVAL_MS = 1000
+
 MIN_ANGLE_DEGREE = 0.0
 MAX_ANGLE_DEGREE = 180.0
 
@@ -167,32 +170,46 @@ class PoseSender:
                     f"[{MIN_ANGLE_DEGREE}, {MAX_ANGLE_DEGREE}]"
                 )
 
-    def encode(self, joints):
+    def encode(self, joints, write_interval_ms=None):
         """Build the payload for a pose, without sending it.
 
         Exposed so the format can be inspected, logged or tested on its own.
 
         :param joints: mapping of motor name to angle in degrees
+        :param write_interval_ms: update speed to ask for, as the whole number of
+            milliseconds the robot should leave between two motors. The robot has
+            a floor of its own; None leaves the choice to it.
         :return: the JSON payload as a string
         """
         self.validate(joints)
-        return json.dumps(
-            {
-                "schema": SCHEMA_VERSION,
-                "seq": self._sequence,
-                "units": UNITS,
-                "joints": {str(name): float(angle) for name, angle in joints.items()},
-            }
-        )
+        message = {
+            "schema": SCHEMA_VERSION,
+            "seq": self._sequence,
+            "units": UNITS,
+            "joints": {str(name): float(angle) for name, angle in joints.items()},
+        }
+        if write_interval_ms is not None:
+            if (
+                isinstance(write_interval_ms, bool)
+                or not isinstance(write_interval_ms, int)
+                or not 1 <= write_interval_ms <= MAX_WRITE_INTERVAL_MS
+            ):
+                raise ValueError(
+                    f"write_interval_ms is {write_interval_ms!r}, not a whole number "
+                    f"from 1 to {MAX_WRITE_INTERVAL_MS}"
+                )
+            message["write_interval_ms"] = write_interval_ms
+        return json.dumps(message)
 
-    def send(self, joints):
+    def send(self, joints, write_interval_ms=None):
         """Send one pose.
 
         :param joints: mapping of motor name to angle in degrees
+        :param write_interval_ms: see :meth:`encode`
         :return: the sequence number the pose was sent with
         :raises ValueError: if the pose does not pass :meth:`validate`
         """
-        payload = self.encode(joints)
+        payload = self.encode(joints, write_interval_ms)
         self._socket.send_string(payload)
         self._sequence += 1
         return self._sequence - 1
@@ -224,6 +241,12 @@ def main():
     parser.add_argument("--endpoint", default=None, help="where the bridge is listening")
     parser.add_argument("--rate", type=float, default=10.0, help="poses per second")
     parser.add_argument("--count", type=int, default=0, help="how many to send, 0 for forever")
+    parser.add_argument(
+        "--write-interval-ms",
+        type=int,
+        default=None,
+        help="update speed to ask for: milliseconds between two motors (default: the robot's own)",
+    )
     arguments = parser.parse_args()
 
     if arguments.rate <= 0:
@@ -241,7 +264,7 @@ def main():
         sent = 0
         try:
             while arguments.count == 0 or sent < arguments.count:
-                sender.send(pose)
+                sender.send(pose, write_interval_ms=arguments.write_interval_ms)
                 sent += 1
                 time.sleep(period)
         except KeyboardInterrupt:

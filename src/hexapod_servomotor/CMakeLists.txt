@@ -37,6 +37,7 @@ find_package(ament_index_cpp REQUIRED)
 find_package(hexapod_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 # --- Lua runtime ------------------------------------------------------------
 # LuaJIT is preferred; the reference interpreter is the fallback. Both are
 # reached through sol2 and neither changes a line of C++.
@@ -101,8 +102,10 @@ endif()
 
 # Hardware access and the motor model, without the ROS node around them, so the
 # tests can link the same code the robot runs.
-add_library(servomotor_core STATIC src/motor.cc src/i2c-peripheral.cc
-                                   src/PCA9685_driver.cc)
+add_library(
+  servomotor_core STATIC
+  src/motor.cc src/i2c-peripheral.cc src/PCA9685_driver.cc
+  src/motion_limiter.cc src/motion_hold.cc src/write_interval.cc)
 target_include_directories(servomotor_core PUBLIC include)
 target_link_libraries(servomotor_core PUBLIC rclcpp::rclcpp i2c)
 
@@ -132,7 +135,7 @@ endif()
 target_link_libraries(
   ${PROJECT_NAME}_node
   PRIVATE servomotor_core ament_index_cpp::ament_index_cpp
-          ${hexapod_msgs_TARGETS} ${sensor_msgs_TARGETS}
+          ${hexapod_msgs_TARGETS} ${sensor_msgs_TARGETS} ${std_msgs_TARGETS}
           ${HEXAPOD_LUA_LIBRARIES} ${HEXAPOD_SOL2_TARGET})
 
 install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
@@ -143,9 +146,11 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  # Neither test opens the I2C bus: they cover the motor model, the angle
-  # mapping and the argument validation, which all run before any transfer.
-  ament_add_gtest(test_servomotor test/test_motor.cpp test/test_pca9685.cpp)
+  # No test opens the I2C bus: they cover the motor model, the angle mapping, the
+  # argument validation and the rules that decide when and how far a joint moves.
+  ament_add_gtest(
+    test_servomotor test/test_motor.cpp test/test_pca9685.cpp
+    test/test_motion_limiter.cpp test/test_motion_hold.cpp)
   if(TARGET test_servomotor)
     target_link_libraries(test_servomotor servomotor_core)
   endif()

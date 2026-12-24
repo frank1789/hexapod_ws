@@ -303,6 +303,9 @@ words:
   - shiboken
   - USERPROFILE
   - USERSETUP
+  - Hextronik
+  - SIGSTOP
+  - SIGCONT
   - xform
   # camera, detection, SLAM and Gaussian splatting, see doc/vision.md
   - rtab

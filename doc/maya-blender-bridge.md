@@ -34,6 +34,11 @@ every individual servo command, and the pose loop calls it once per motor, so
 with the shipped `settle_time_ms: 50` the robot accepts roughly **1.1 poses per
 second**.
 
+> **Since 24 December 2026** the servo node writes one motor per timer tick, limits the
+> speed of each joint and has a tunable interval: see
+> [the update speed](servos.md#the-update-speed). The 900 ms below are now the length of a
+> pass at the default interval. The conclusion about the transport is unchanged.
+
 ### Where the time actually goes
 
 ```
@@ -367,21 +372,9 @@ interaction that is mostly discrete commands wanting deadlines and answers.
 
 **Do not choose on throughput or latency.** Neither is the constraint.
 
-## Fix this first
+## The write path
 
-No transport will make the robot follow a 24 fps animation while
-`WriteOnMotor` sleeps `settle_time_ms` after every one of the 18 motors. At the
-shipped default that is 900 ms per pose, so the link would be idle 99% of the
-time waiting for the servo node.
-
-Before any of this is worth building, the write path needs to deliver a whole
-pose without sleeping between motors — for example by writing all channels and
-settling once, or by exploiting the PCA9685's register auto-increment to update
-a board in a single transaction.
-
-That is a change to how the hardware is driven, not a refactor:
-`settle_time_ms` exists to give a servo time to reach its target and to spread
-the current draw of eighteen motors moving at once. Removing it makes all
-eighteen move together and pull peak current simultaneously, which is a decision
-about the power supply and the mechanics — to be made deliberately, on a bench,
-with the body supported.
+This page used to end by asking for a faster write path before any transport was built. The
+servo node no longer sleeps between motors: it writes one per tick, towards the newest
+pose, within a speed limit. How short the tick may be depends on the current that eighteen
+servos draw, which has to be measured on a bench: see [the servos](servos.md).

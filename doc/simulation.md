@@ -119,10 +119,11 @@ on a Windows host:
 | ✅ The URDF model in RViz | `hexapod_description` installs the model, its DAE meshes and the RViz configuration |
 | ✅ Moving all eighteen joints by hand | `joint_state_publisher_gui`, one slider per joint |
 | ✅ The ZeroMQ pose stream end to end | `hexapod_pose_sender.py` → `hexapod_bridge` → `joint_command` |
-| ✅ The joypad override logic | publish onto `joypad/button` by hand and watch the bridge freeze |
+| ✅ Arming and stopping | publish onto `joypad/state` by hand, or call the two services |
+| ✅ The servo node, against simulated boards | `tools/servo_bench/bench.py`, in the dev container |
 | ✅ The whole ROS graph | `ros2 topic list`, `ros2 topic echo`, `ros2 node info` |
 | ⚠️ The joypad itself | Docker Desktop cannot pass `/dev/input/js0` out of its virtual machine; a real PS3 pad is reachable only on a Linux host |
-| ⚠️ The servo node | it opens `/dev/i2c-1` at start-up, which no laptop has — always launch with `with_servos:=false` |
+| ⚠️ The servo node | it opens `/dev/i2c-1` at start-up, which no laptop has — launch with `with_servos:=false`, or use the simulated boards |
 | ❌ The streamed pose animating the RViz model | the bridge and the URDF use different joint names — see [the joint-name gap](#the-joint-name-gap) |
 | ❌ Physics, contact, gravity, falling over | there is no Gazebo/Ignition setup in this workspace, and the URDF carries no collision geometry to drive one |
 
@@ -330,23 +331,35 @@ No `--endpoint` is needed from the workspace root: `endpoint_from_configuration(
 `bridge.yaml` and rewrites the `0.0.0.0` the bridge *binds* into the `127.0.0.1` a client
 *connects* to.
 
-### Exercising the joypad override with no joypad
+### Arming and stopping with no joypad
 
-The bridge freezes the stream on any button press, or any thumbstick push past
-`thumbstick_deadzone`. Both are ordinary topics:
+The bridge drops every pose until it is armed. While the sender runs, in another terminal:
 
 ```sh
-ros2 topic pub --once /joypad/button hexapod_msgs/msg/JoypadButton '{value: 1}'
-# [WARN] [hexapod_bridge]: joypad took over, the joints are frozen at their last angles
-# ... and 1500 ms after the last input:
-# [INFO] [hexapod_bridge]: joypad released, the streamed poses drive the joints again
+ros2 service call /hexapod_bridge/arm std_srvs/srv/Trigger
+ros2 service call /hexapod_bridge/stop std_srvs/srv/Trigger
 ```
 
-The thumbstick path keys off `vector_magnitute` — the spelling is part of the message interface
-and is preserved deliberately:
+The buttons are fields of an ordinary topic, so they can be pressed by hand too. `start`
+arms only when it goes from released to pressed:
 
 ```sh
-ros2 topic pub --once /joypad/thumbstick hexapod_msgs/msg/JoypadThumbstick '{vector_magnitute: 0.9}'
+ros2 topic pub --once /joypad/state hexapod_msgs/msg/JoypadState '{start: false}'
+ros2 topic pub --once /joypad/state hexapod_msgs/msg/JoypadState '{start: true}'
+# [WARN] [hexapod_bridge]: ARMED: the streamed poses move the robot
+ros2 topic pub --once /joypad/state hexapod_msgs/msg/JoypadState '{playstation: true}'
+# [WARN] [hexapod_bridge]: stopped: STOP (playstation) was pressed. Arm again to move
+```
+
+### The servo node with no boards
+
+`tools/servo_bench/bench.py` runs the real bridge and the real servo node against two
+simulated boards. It checks arming, homing, every stop and the speed limit, and prints the
+timing at each update interval:
+
+```sh
+source install/setup.bash
+python3 tools/servo_bench/bench.py
 ```
 
 ## Where the dependencies come from

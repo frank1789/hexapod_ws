@@ -6,9 +6,9 @@ through two Adafruit PCA9685 boards on the I²C bus of a Raspberry Pi.
 
 ![How the nodes interact](doc/images/data-flow.svg)
 
-The joypad has the last word: touching it freezes the joints wherever the last
-pose left them, and the streamed poses resume once it has been quiet. See
-[the ZeroMQ bridge](doc/zeromq-bridge.md).
+The robot moves only after a person arms it: `start` on the joypad arms, `playstation`
+stops, and nothing resumes by itself. See [the ZeroMQ bridge](doc/zeromq-bridge.md), and
+[the servos](doc/servos.md) for how fast it follows.
 
 - [Requirements](#requirements)
 - [Build](#build)
@@ -233,6 +233,12 @@ python3 tools/hexapod_pose_sender.py --endpoint tcp://raspberrypi.local:5556
 ros2 topic echo /joint_command          # on the robot, to watch them arrive
 ```
 
+Nothing moves yet: the robot has to be armed, with `start` on the joypad or
+
+```sh
+ros2 service call /hexapod_bridge/arm std_srvs/srv/Trigger      # ~/stop stops it
+```
+
 Without the hardware, on a development machine:
 
 ```sh
@@ -291,7 +297,7 @@ unpowered instead of holding their last command.
 |---|---|
 | `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
-| `hexapod_bridge` | Receives poses over ZeroMQ, arbitrates with the joypad |
+| `hexapod_bridge` | Receives poses over ZeroMQ, and decides whether the robot may move |
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
 | `hexapod_perception` | The RealSense D455 and its RTSP streams |

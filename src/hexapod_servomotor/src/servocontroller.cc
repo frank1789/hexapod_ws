@@ -35,10 +35,10 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <utility>
 #include <vector>
 
 #include "PCA9685_register.h"
@@ -51,21 +51,35 @@ namespace {
 constexpr auto kDefaultPWMFreq{50.0};   /**< Refresh rate expected by hobby servos. */
 constexpr int kReservedMotors{32};      /**< Reserved space for motors. */
 constexpr int kDefaultMotorsPerSide{9}; /**< Three legs per side, three joints per leg. */
-constexpr int kDefaultSettleMs{50};     /**< Time given to a servo to reach its target. */
+constexpr int kDefaultSettleMs{50};     /**< Time between two homing moves. */
 constexpr int kTestStepDegree{5};       /**< Sweep granularity of the startup test. */
 
 const std::string kDefaultCommandTopic{"joint_command"}; /**< Where poses arrive. */
-constexpr double kDefaultWriteRateHz{10.0};              /**< How often a pose is written. */
+const std::string kTopicMotionEnabled{"motion_enabled"}; /**< Whether the robot may move. */
+const std::string kTopicWriteInterval{"write_interval"}; /**< Update interval a sender asks for. */
+const std::string kTopicServoReady{"servo_ready"};       /**< Whether this node would obey. */
+
+constexpr int kDefaultWriteIntervalMs{50};    /**< Time between two motor writes. */
+constexpr double kDefaultMaxJointSpeed{30.0}; /**< Speed limit, in degrees per second. */
+
+/** @brief Silence of `motion_enabled` after which the robot holds. */
+constexpr std::chrono::milliseconds kGateTimeout{300};
+
+/** @brief How often `servo_ready` is repeated. */
+constexpr std::chrono::milliseconds kReadyPeriod{100};
 
 /** @brief Only the newest pose matters, so the queue holds exactly one. */
 constexpr int kCommandQueueDepth{1};
+
+/** @brief A stop followed at once by a start must not be lost in the queue. */
+constexpr int kGateQueueDepth{10};
 
 /** @brief How often a repeated complaint about a command may be logged, in ms. */
 constexpr int kLogThrottleMs{2000};
 
 }  // namespace
 
-ServoController::ServoController() : rclcpp::Node("servomotors_node") {
+ServoController::ServoController() : rclcpp::Node("servomotors_node"), hold_{kGateTimeout} {
   motors_.reserve(kReservedMotors);
   lua_.open_libraries(sol::lib::base, sol::lib::package, sol::lib::string, sol::lib::table, sol::lib::debug);
 
@@ -75,20 +89,28 @@ ServoController::ServoController() : rclcpp::Node("servomotors_node") {
   DeclareParameters();
   OpenDrivers();
   RegisterMotors();
-  RestoreDefaultPosition();
 
-  // Subscribed only once the motors exist and the joints are at rest, so a pose
-  // arriving during start-up cannot be written against an empty motor table.
+  // Read now, so that a missing rest angle stops the node before anything moves.
+  limiter_.emplace(ReadRestAngles(), max_joint_speed_, settle_time_);
+
+  ready_publisher_ = create_publisher<std_msgs::msg::Bool>(kTopicServoReady, rclcpp::QoS(kCommandQueueDepth));
+  ready_timer_ = create_wall_timer(kReadyPeriod, [this]() { PublishReady(); });
+
   command_subscriber_ = create_subscription<sensor_msgs::msg::JointState>(
       command_topic_, rclcpp::QoS(kCommandQueueDepth),
       [this](const sensor_msgs::msg::JointState& command) { OnJointCommand(command); });
+  gate_subscriber_ = create_subscription<std_msgs::msg::Bool>(
+      kTopicMotionEnabled, rclcpp::QoS(kGateQueueDepth),
+      [this](const std_msgs::msg::Bool& message) { OnMotionEnabled(message); });
+  // Transient local: a node that restarts still learns the last request.
+  interval_subscriber_ = create_subscription<std_msgs::msg::UInt32>(
+      kTopicWriteInterval, rclcpp::QoS(kCommandQueueDepth).transient_local(),
+      [this](const std_msgs::msg::UInt32& message) { OnWriteInterval(message); });
 
-  const auto write_period = std::chrono::duration<double>{1.0 / get_parameter("write_rate_hz").as_double()};
-  write_timer_ = create_wall_timer(std::chrono::duration_cast<std::chrono::milliseconds>(write_period),
-                                   [this]() { WritePendingPose(); });
+  StartWriteTimer(intervals_->Select(0));
 
   RCLCPP_INFO(get_logger(), "listening for poses on %s", command_topic_.c_str());
-  RCLCPP_INFO(get_logger(), "servomotors node ready with %zu motors", motors_.size());
+  RCLCPP_INFO(get_logger(), "%zu motors registered, outputs off until the robot is armed", motors_.size());
   if (startup_test_) {
     RCLCPP_WARN(get_logger(),
                 "perform_startup_test is enabled: every joint will sweep its full travel, "
@@ -147,13 +169,11 @@ void ServoController::DeclareParameters() {
     throw std::invalid_argument("command_topic must not be empty");
   }
 
-  // Writing a pose costs settle_time_ms per motor, so asking for more writes
-  // per second than the bus can deliver only queues work. The rate is capped
-  // against the time a full pose actually takes.
-  const auto write_rate_hz = declare_parameter<double>("write_rate_hz", kDefaultWriteRateHz);
-  if (write_rate_hz <= 0.0) {
-    throw std::invalid_argument("write_rate_hz must be greater than zero");
-  }
+  // Range checks are WriteInterval's and MotionLimiter's own; both throw.
+  const auto interval_ms = declare_parameter<int>("stream_write_interval_ms", kDefaultWriteIntervalMs);
+  const auto floor_ms = declare_parameter<int>("min_write_interval_ms", 0);
+  intervals_.emplace(std::chrono::milliseconds{interval_ms}, std::chrono::milliseconds{floor_ms});
+  max_joint_speed_ = declare_parameter<double>("max_joint_speed_deg_s", kDefaultMaxJointSpeed);
 
   startup_test_ = declare_parameter<bool>("perform_startup_test", false);
   motors_script_ = declare_parameter<std::string>("motors_script", "motors.lua");
@@ -166,6 +186,8 @@ void ServoController::DeclareParameters() {
               min_pulse_us_, max_pulse_us_,
               // declare_parameter<int> hands back an int64_t.
               static_cast<int>(settle_ms));
+  RCLCPP_INFO(get_logger(), "motion: one motor every %ld ms (a sender may ask for %ld ms or more), at most %.1f deg/s",
+              static_cast<long>(interval_ms), static_cast<long>(intervals_->Floor().count()), max_joint_speed_);
 }
 
 void ServoController::OpenDrivers() {
@@ -209,6 +231,7 @@ sol::protected_function ServoController::LoadScript(const std::string& t_filenam
 
 void ServoController::PerformTest() {
   RCLCPP_WARN(get_logger(), "starting the joint sweep over %zu motors", motors_.size());
+  RestoreDefaultPosition();
 
   for (auto& motor : motors_) {
     RCLCPP_INFO_STREAM(get_logger(), "sweeping " << motor.GetNameMotor());
@@ -216,6 +239,7 @@ void ServoController::PerformTest() {
          angle += kTestStepDegree) {
       motor.SetAngle(angle);
       WriteOnMotor(motor);
+      std::this_thread::sleep_for(settle_time_);
     }
     RestoreDefaultPosition();
   }
@@ -224,10 +248,12 @@ void ServoController::PerformTest() {
   RestoreDefaultPosition();
 }
 
-void ServoController::RestoreDefaultPosition() {
+std::vector<double> ServoController::ReadRestAngles() {
   auto get_homing_angle = LoadScript(homing_script_, "homing");
 
-  for (auto& motor : motors_) {
+  std::vector<double> angles;
+  angles.reserve(motors_.size());
+  for (const auto& motor : motors_) {
     const sol::protected_function_result result = get_homing_angle(motor.GetNameMotor());
     if (!result.valid()) {
       const sol::error err = result;
@@ -239,9 +265,19 @@ void ServoController::RestoreDefaultPosition() {
       throw std::runtime_error("\"" + homing_script_ + "\" defines no angle for motor \"" + motor.GetNameMotor() +
                                "\"");
     }
+    angles.push_back(*angle);
+  }
+  return angles;
+}
 
-    motor.SetAngle(*angle);
+void ServoController::RestoreDefaultPosition() {
+  const auto angles = ReadRestAngles();
+  for (std::size_t index = 0; index < motors_.size(); ++index) {
+    auto& motor = motors_.at(index);
+    motor.SetAngle(angles.at(index));
     WriteOnMotor(motor);
+    std::this_thread::sleep_for(settle_time_);
+    limiter_->SetCommanded(index, motor.GetAngle());
   }
 
   RCLCPP_INFO(get_logger(), "all %zu motors moved to their rest position", motors_.size());
@@ -294,17 +330,16 @@ void ServoController::WriteOnMotor(const Motor& t_motor) {
   auto& driver = t_motor.GetNameMotor().starts_with("L") ? servo_driver_left_ : servo_driver_right_;
 
   driver.SetSinglePWM(t_motor.GetPinMotor(), 0, PulseWidth(t_motor.GetAngle()));
-  std::this_thread::sleep_for(settle_time_);
 }
 
-Motor* ServoController::FindMotor(const std::string& t_name) {
+std::optional<std::size_t> ServoController::FindMotor(const std::string& t_name) const {
   // Eighteen motors: a linear scan costs less than the map that would avoid it.
-  for (auto& motor : motors_) {
-    if (motor.GetNameMotor() == t_name) {
-      return &motor;
+  for (std::size_t index = 0; index < motors_.size(); ++index) {
+    if (motors_[index].GetNameMotor() == t_name) {
+      return index;
     }
   }
-  return nullptr;
+  return std::nullopt;
 }
 
 void ServoController::OnJointCommand(const sensor_msgs::msg::JointState& t_command) {
@@ -327,13 +362,10 @@ void ServoController::OnJointCommand(const sensor_msgs::msg::JointState& t_comma
     return;
   }
 
-  // Built into the pending buffers only after the whole message has been
-  // accepted, so a bad command never half-overwrites a good pose.
-  std::vector<std::string> names;
+  // The whole message is checked before any target changes, so a bad command
+  // never half-overwrites a good pose.
   std::vector<double> degrees;
-  names.reserve(t_command.name.size());
   degrees.reserve(t_command.position.size());
-
   for (std::size_t index = 0; index < t_command.name.size(); ++index) {
     const auto degree = t_command.position[index] * 180.0 / std::numbers::pi;
     if (!std::isfinite(degree)) {
@@ -343,41 +375,89 @@ void ServoController::OnJointCommand(const sensor_msgs::msg::JointState& t_comma
                             t_command.name[index].c_str(), static_cast<unsigned long>(rejected_commands_));
       return;
     }
-    names.push_back(t_command.name[index]);
     degrees.push_back(degree);
   }
 
-  pending_names_ = std::move(names);
-  pending_degrees_ = std::move(degrees);
-}
-
-void ServoController::WritePendingPose() {
-  if (pending_names_.empty()) {
+  if (!hold_.MayMove(MotionHold::Clock::now())) {
+    RCLCPP_DEBUG_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the robot is held, pose dropped");
     return;
   }
 
-  // Taken by move: a pose is written once. Holding it would make the timer
-  // rewrite the same angles for ever, keeping the I2C bus busy for nothing.
-  const auto names = std::move(pending_names_);
-  const auto degrees = std::move(pending_degrees_);
-  pending_names_.clear();
-  pending_degrees_.clear();
-
-  for (std::size_t index = 0; index < names.size(); ++index) {
-    auto* motor = FindMotor(names[index]);
-    if (motor == nullptr) {
+  for (std::size_t index = 0; index < degrees.size(); ++index) {
+    const auto motor = FindMotor(t_command.name[index]);
+    if (!motor.has_value()) {
       // The sender and motors.lua disagree. Say so rather than moving a joint
       // that happens to sit at the same position in some other ordering.
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
-                           "no motor is called %s, the command for it was ignored", names[index].c_str());
+                           "no motor is called %s, the command for it was ignored", t_command.name[index].c_str());
       continue;
     }
+    limiter_->SetTarget(*motor, std::clamp(degrees[index], kMinAngleDegree, kMaxAngleDegree));
+  }
+}
 
+void ServoController::OnMotionEnabled(const std_msgs::msg::Bool& t_message) {
+  hold_.NoteGate(t_message.data, MotionHold::Clock::now());
+  if (!t_message.data) {
+    limiter_->Hold();
+  }
+  if (hold_.Ready(MotionHold::Clock::now()) != ready_) {
+    PublishReady();
+  }
+}
+
+void ServoController::OnWriteInterval(const std_msgs::msg::UInt32& t_message) {
+  const auto interval = intervals_->Select(t_message.data);
+  if (t_message.data != 0 && interval != std::chrono::milliseconds{t_message.data}) {
+    RCLCPP_WARN(get_logger(), "a sender asked for one motor every %u ms, this robot allows %ld ms", t_message.data,
+                static_cast<long>(interval.count()));
+  }
+  if (interval != interval_) {
+    StartWriteTimer(interval);
+  }
+}
+
+void ServoController::StartWriteTimer(const std::chrono::milliseconds t_interval) {
+  interval_ = t_interval;
+  if (write_timer_ != nullptr) {
+    write_timer_->cancel();
+  }
+  write_timer_ = create_wall_timer(t_interval, [this]() { Tick(); });
+  RCLCPP_INFO(get_logger(), "writing one motor every %ld ms", static_cast<long>(t_interval.count()));
+}
+
+void ServoController::Tick() {
+  const auto now = MotionHold::Clock::now();
+  const auto may_move = hold_.MayMove(now);
+  if (may_move != moving_) {
+    moving_ = may_move;
+    if (may_move) {
+      RCLCPP_WARN(get_logger(), "the robot is armed%s", limiter_->Homed() ? "" : ": the joints go to rest first");
+    } else {
+      RCLCPP_WARN(get_logger(), "holding: the joints keep their last angles");
+    }
+  }
+
+  if (!may_move) {
+    // Also covers a gate that went silent, which no callback announces.
+    limiter_->Hold();
+    return;
+  }
+
+  if (const auto step = limiter_->Next(now); step.has_value()) {
     // SetAngle clamps to the mechanical range, and PulseWidth clamps again
     // before anything reaches the board.
-    motor->SetAngle(degrees[index]);
-    WriteOnMotor(*motor);
+    auto& motor = motors_.at(step->joint);
+    motor.SetAngle(step->angle);
+    WriteOnMotor(motor);
   }
+}
+
+void ServoController::PublishReady() {
+  ready_ = hold_.Ready(MotionHold::Clock::now());
+  std_msgs::msg::Bool message;
+  message.data = ready_;
+  ready_publisher_->publish(message);
 }
 
 std::uint16_t ServoController::PulseWidth(const double t_angle) const {

@@ -124,10 +124,17 @@ services:
       HEXAPOD_BRIDGE_OUTPUT_TOPIC: "joint_command"
       HEXAPOD_BRIDGE_POLL_PERIOD_MS: "5"
 
-      # How long after letting go of the joypad the streamed poses take over
-      # again. Holding the joypad freezes the joints.
-      HEXAPOD_BRIDGE_OVERRIDE_TIMEOUT_MS: "1500"
-      HEXAPOD_BRIDGE_THUMBSTICK_DEADZONE: "0.25"
+      # Silence of the poses after which the robot stops and must be armed again.
+      HEXAPOD_BRIDGE_STREAM_TIMEOUT_MS: "500"
+
+      # --- servos ----------------------------------------------------------
+      # Update speed: milliseconds between two motors, so a pass over all 18
+      # takes 18 times as long. MIN is the shortest interval a sender may ask
+      # for over ZeroMQ; 0 lets it only slow the robot down. Lower either one
+      # on the bench, watching the current: see doc/servos.md.
+      HEXAPOD_SERVO_WRITE_INTERVAL_MS: "${HEXAPOD_SERVO_WRITE_INTERVAL_MS:-50}"
+      HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS: "${HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS:-0}"
+      HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S: "${HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S:-30.0}"
 
       # --- camera streaming ------------------------------------------------
       # Read by the streaming node; see src/hexapod_perception/scripts/.
