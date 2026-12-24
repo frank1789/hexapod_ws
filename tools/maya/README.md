@@ -88,16 +88,19 @@ from a copy of the repository, put that file next to the script or give its path
 The values are saved after every joint, and the previous file is kept as `.bak`. Use
 `--motor L_femurA` to measure one again. Then copy `rig_mapping.json` next to the panel.
 
-## Change the update speed
+## Change the update speed of the robot
 
-**Update interval** sets the time between two motors, also while sending. At
+**Robot update interval**, in box 3, sets the time between two motors, also while sending. At
 "the robot's own" the panel asks for nothing. The robot does not go below the limit set on
 the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
 
 ## How the sticks set the speed
 
-How far a stick leans multiplies the speed of the rig. The speed at 1 is the `rate` of each
-control in `link_config.json`.
+**Rig speed**, in box 2, sets how fast the joypad moves the rig, from 5% to 200%, also while
+it is moving. 100% is the `rate` of each control in `link_config.json`. The panel starts at
+100% each time it opens.
+
+How far a stick leans multiplies that speed.
 
 | Stick leans | Multiplier |
 | --- | --- |

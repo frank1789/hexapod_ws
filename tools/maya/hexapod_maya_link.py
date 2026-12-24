@@ -126,6 +126,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             lambda on: self.session.set_robot(on, self.mapping_edit.text().strip())
         )
         self.interval_spin.valueChanged.connect(self._on_interval)
+        self.speed_spin.valueChanged.connect(self._on_speed)
         self._register_scene_callbacks()
         self.refresh_timer.start()
         self.refresh()
@@ -154,8 +155,22 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         self.input_label.setWordWrap(True)
         joypad = QtWidgets.QGroupBox("2. Joypad \u2192 rig")
         column = QtWidgets.QVBoxLayout(joypad)
-        for widget in (self.joypad_check, self.joypad_box, self.input_label):
-            column.addWidget(widget)
+        self.speed_spin = QtWidgets.QSpinBox()
+        self.speed_spin.setRange(5, 200)
+        self.speed_spin.setSingleStep(5)
+        self.speed_spin.setValue(100)
+        self.speed_spin.setSuffix(" %")
+        self.speed_spin.setToolTip(
+            "Speed of the rig when a stick is held all the way.\n"
+            "100 % is the rate of each control in the joypad settings."
+        )
+        speed_row = QtWidgets.QHBoxLayout()
+        speed_row.addWidget(QtWidgets.QLabel("Rig speed"))
+        speed_row.addWidget(self.speed_spin, 1)
+        column.addWidget(self.joypad_check)
+        column.addLayout(speed_row)
+        column.addWidget(self.joypad_box)
+        column.addWidget(self.input_label)
 
         self.robot_check = QtWidgets.QCheckBox("Send the rig's pose to the robot")
         self.interval_spin = QtWidgets.QSpinBox()
@@ -167,7 +182,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             "The robot refuses to go below the limit set on the Raspberry Pi."
         )
         interval_row = QtWidgets.QHBoxLayout()
-        interval_row.addWidget(QtWidgets.QLabel("Update interval"))
+        interval_row.addWidget(QtWidgets.QLabel("Robot update interval"))
         interval_row.addWidget(self.interval_spin, 1)
         self.robot_box = StatusBox()
         self.angle_table = QtWidgets.QTableWidget(len(LEGS), len(SEGMENTS))
@@ -286,6 +301,9 @@ class HexapodLinkPanel(QtWidgets.QWidget):
 
     def _on_interval(self, milliseconds):
         self.session.write_interval_ms = milliseconds or None
+
+    def _on_speed(self, percent):
+        self.session.rig_speed = percent / 100.0
 
     def confirm_physical(self, endpoint):
         """Poses leaving this machine move servos: ask first."""

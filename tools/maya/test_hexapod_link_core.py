@@ -178,6 +178,24 @@ class Layout(unittest.TestCase):
         config = core.load_json(os.path.join(HERE, "link_config.json"))
         self.assertEqual(core.validate_layout(config["layout"]), [])
 
+    def test_shipped_stick_directions(self):
+        # Both axes of L3 were reversed until the owner tried it with the real controller.
+        config = core.load_json(os.path.join(HERE, "link_config.json"))
+        body = {axis["attribute"]: 0.0 for axis in config["layout"]["axes"]}
+        for sticks, control, sign in (
+            ({"L3": [0, 1], "R3": [0, 0]}, "translateX", 1),
+            ({"L3": [1, 0], "R3": [0, 0]}, "translateZ", 1),
+            ({"L3": [0, 0], "R3": [0, 1]}, "rotateZ", 1),
+            ({"L3": [0, 0], "R3": [1, 0]}, "rotateX", -1),
+        ):
+            moved = core.integrate(config["layout"], self.inputs(sticks=sticks), body, 0.05)
+            self.assertEqual(list(moved), ["Body_01_ctrl." + control])
+            self.assertGreater(sign * moved["Body_01_ctrl." + control], 0.0)
+        for button, sign in (("L1", 1), ("R1", -1)):
+            moved = core.integrate(config["layout"], self.inputs(buttons={button: 1}), body, 0.05)
+            self.assertEqual(list(moved), ["Body_01_ctrl.rotateY"])
+            self.assertGreater(sign * moved["Body_01_ctrl.rotateY"], 0.0)
+
     def test_buttons_of_the_raspberry_pi_are_refused(self):
         for button in ("Playstation", "Start"):
             layout = {
@@ -205,6 +223,18 @@ class Layout(unittest.TestCase):
             ]
         self.assertAlmostEqual(once["Body.tx"], 0.2)
         self.assertAlmostEqual(value, 0.2)
+
+    def test_rig_speed_scales_the_movement_but_not_the_limits_or_the_reset(self):
+        inputs = self.inputs(sticks={"L3": [0.0, 1.0], "R3": [0, 0]})
+        rest = {"Body.tx": 0.0, "Body.ty": 0.0}
+        for speed, expected in ((0.5, 0.1), (1.0, 0.2), (2.0, 0.4)):
+            out = core.integrate(self.LAYOUT, inputs, rest, 0.05, speed)
+            self.assertAlmostEqual(out["Body.tx"], expected)
+        near = {"Body.tx": 2.95, "Body.ty": 0.0}
+        self.assertEqual(core.integrate(self.LAYOUT, inputs, near, 0.05, 2.0)["Body.tx"], 3)
+        reset = self.inputs(buttons={"Select": 1})
+        out = core.integrate(self.LAYOUT, reset, {"Body.tx": 2.0, "Body.ty": 0.0}, 0.01, 0.1)
+        self.assertEqual(out["Body.tx"], 0.0)
 
     def test_centred_stick_changes_nothing(self):
         inputs = self.inputs(sticks={"L3": [0.1, 0.2], "R3": [0, 0]})

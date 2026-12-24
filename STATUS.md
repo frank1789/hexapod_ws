@@ -71,8 +71,8 @@ entries. No test touches the hardware.
 | `hexapod_msgs` | 6 |
 | `hexapod_perception` | 0, and its style checks fail |
 
-The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 75 unit
-tests and its 60 checks in standalone Maya 2026 passed. `tools/servo_bench/bench.py`, which
+The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 77 unit
+tests and its 61 checks in standalone Maya 2026 passed. `tools/servo_bench/bench.py`, which
 runs both nodes against simulated boards, passed on the same day.
 
 ## Camera
