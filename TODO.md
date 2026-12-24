@@ -17,12 +17,75 @@ the motion gate must be deployed together.
 - [ ] `MotionGate` in the bridge, with its launch, compose and documentation
       changes
 - [ ] Loopback test with Maya, servos disabled
+- [ ] Choose the controller by name. With a second one plugged in, the joypad node reads
+      whichever is number 0 and the other does nothing, without a warning
 - [ ] Try **Joypad → rig** of the Maya panel in the Maya window
 - [ ] Measure the sign and the references of the 18 joints for
       `tools/maya/rig_mapping.json`
 - [ ] Find out why Maya once paused sending for 453 ms: the design disarms the robot
       after 500 ms
 - [ ] Bench test, with the body supported and the power within reach
+
+## Moving one leg at a time
+
+Today the joypad moves only the body (`Body_01_ctrl`). The rig already has what a single
+leg needs: `<leg>_ik_tip_ctrl` moves the foot, the `<leg>_fk_*_ctrl` controls turn each
+joint, and `<leg>_ik_fk_switch_ctrl` chooses between the two.
+
+Ways to do it, in the suggested order:
+
+- [ ] **Choose the leg in the panel.** A click on its row in the table of angles selects
+      its foot control, and the leg is moved with Maya's own tools. The least work
+- [ ] **Choose the leg with the joypad.** Left and Right go through the legs, one button
+      goes back to the body, and the sticks move the foot of the chosen leg. It needs a
+      second layout in `link_config.json`. `Start` and `Playstation` stay reserved
+- [ ] **Turn one joint at a time**, with the leg in FK. This is the way to measure the
+      signs and references in `rig_mapping.json`
+
+Tests, none of which needs the robot:
+
+- [ ] Choosing a leg moves nothing, and the panel always names the chosen leg
+- [ ] Moving a leg changes its three angles and leaves the other fifteen alone, for each
+      of the six legs in turn
+- [ ] A foot out of reach, or an angle outside 0-180°, stops that move and names the leg
+- [ ] Changing leg with a stick held does not make the new leg jump
+- [ ] A silent joypad, or a newly opened scene, stops the leg and goes back to the body
+- [ ] Moving between IK and FK does not make the leg jump
+
+## Motor response and performance
+
+A pose takes 900 ms to write, because the servo node waits `settle_time_ms` (50 ms) after
+each of the 18 motors. The kinematics take about a microsecond, so the wait comes first.
+The servos report nothing back: what they really do can only be measured from outside.
+
+Benchmark first, so that every later change has a number to beat:
+
+- [ ] Agree the targets. Proposal: 20 poses a second, no gap over 250 ms, and an agreed
+      longest delay from Maya to the servo
+- [ ] Time to write one pose, against a simulated board, as a test that fails when it
+      gets slower
+- [ ] Delay and jitter from the ZeroMQ message to `joint_command`, and the poses that
+      are overtaken before they are written
+- [ ] Rate and longest gap from Maya. So far: about 18 poses a second instead of 20,
+      with gaps of up to 453 ms
+- [ ] Load of the Raspberry Pi, with the camera on and off
+- [ ] On the bench: time per I²C write, the speed of one unloaded servo from a video, and
+      the current drawn
+- [ ] Record the results, with the date and the machine, next to
+      [what the kinematic model costs](doc/kinematics-performance.md)
+
+Ways to tune the response, from the safest:
+
+- [ ] `MotionLimiter` (above): a speed limit in degrees a second, and one motor per tick
+- [ ] A lower `stream_write_interval_ms`, one step at a time, with the current measured
+      at each step
+- [ ] A speed limit for each kind of joint, if coxa, femur and tibia need different ones
+- [ ] One I²C transaction for a whole board, using the auto-increment of the PCA9685.
+      All its servos then start together, so the power supply must be checked first
+
+The last three change what the servos physically do: bench only, with the body supported.
+Do not shorten `settle_time_ms` before the speed limit exists, because each pose is
+applied at once however far away it is.
 
 ## Defects and gaps
 
