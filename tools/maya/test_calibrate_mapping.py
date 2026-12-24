@@ -10,7 +10,6 @@ import calibrate_mapping as calibration
 import hexapod_link_core as core
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOMING = os.path.join(HERE, "..", "..", "src", "hexapod_servomotor", "config", "homing.lua")
 
 
 def session():
@@ -23,7 +22,7 @@ def session():
 
 class Homing(unittest.TestCase):
     def test_reads_the_angles_the_robot_rests_at(self):
-        with open(HOMING, encoding="utf-8") as handle:
+        with open(calibration.HOMING, encoding="utf-8") as handle:
             angles = calibration.read_homing(handle.read())
         self.assertEqual(set(angles), set(core.MOTORS))
         self.assertEqual(angles["L_coxaA"], 45.0)

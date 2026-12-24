@@ -1,7 +1,8 @@
 {
-  "_comment": "Joypad to rig settings. Rates are units per second at full deflection (cm or degrees). min and max are the travel limits: the rig has none, so these are provisional and can be tightened. The robot faces -X in the rig, with its left on +Z, so forward and right are negative axes. Playstation (STOP) and Start (arming) belong to the Raspberry Pi and may not appear here.",
+  "_comment": "Joypad to rig settings. Rates are units per second at full deflection (cm or degrees). stick_curve shapes the speed of the sticks, from 1 (even) to 5 (slowest near the centre). min and max are the travel limits: the rig has none, so these are provisional and can be tightened. The robot faces -X in the rig, with its left on +Z, so forward and right are negative axes. Playstation (STOP) and Start (arming) belong to the Raspberry Pi and may not appear here.",
   "y_sign": 1,
   "dead_zone": 0.25,
+  "stick_curve": 2.0,
   "silence_timeout_s": 0.5,
   "layout": {
     "reset_button": "Select",

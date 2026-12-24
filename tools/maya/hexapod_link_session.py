@@ -102,6 +102,7 @@ class LinkSession(QtCore.QObject):
             problems = core.validate_layout(config.get("layout", {}))
             if problems:
                 raise core.LinkError("joypad settings: " + "; ".join(problems))
+            core.stick_curve(config)  # refused now, not on the first message
             # CONFLATE and the empty subscription must be set before connecting.
             self._joypad_socket = zmq.Context.instance().socket(zmq.SUB)
             self._joypad_socket.setsockopt(zmq.CONFLATE, 1)
@@ -227,7 +228,9 @@ class LinkSession(QtCore.QObject):
         ):
             try:
                 inputs = core.joypad_inputs(
-                    self.joypad_state, float(self.config.get("dead_zone", 0.25))
+                    self.joypad_state,
+                    float(self.config.get("dead_zone", 0.25)),
+                    core.stick_curve(self.config),
                 )
                 self.blocked = self.rig.move(self.config["layout"], inputs, elapsed)
             except Exception as error:  # noqa: BLE001
