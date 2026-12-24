@@ -20,6 +20,9 @@ belong to the account that will run the robot.
 
 ## Which operating system
 
+This page is about the native installation. Raspberry Pi OS runs the robot too, but only
+[in a container](../README.md#raspberry-pi-os-in-a-container).
+
 **Ubuntu Server 24.04 LTS, 64-bit.** This is not a preference, it is where the
 packages exist:
 
