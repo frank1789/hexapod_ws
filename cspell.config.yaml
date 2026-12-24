@@ -304,6 +304,26 @@ words:
   - USERPROFILE
   - USERSETUP
   - xform
+  # camera, detection, SLAM and Gaussian splatting, see doc/vision.md
+  - rtab
+  - rtabmap
+  - lsusb
+  - rsusb
+  - dqbuf
+  - enodev
+  - mipi
+  - mediapipe
+  - yolox
+  - onnx
+  - ultralytics
+  - litert
+  - vins
+  - cuda
+  - spla
+  - colmap
+  - nerfstudio
+  - hailo
+  - dtoverlay
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod

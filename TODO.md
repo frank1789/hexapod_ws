@@ -87,6 +87,53 @@ The last three change what the servos physically do: bench only, with the body s
 Do not shorten `settle_time_ms` before the speed limit exists, because each pose is
 applied at once however far away it is.
 
+## Camera and vision
+
+The measurements, the options and the reasons are in [the vision notes](doc/vision.md).
+
+Make the camera dependable first:
+
+- [x] Check the D455 on the robot: 30 Hz for colour and depth on USB 3
+- [ ] Publish the IMU in ROS: build librealsense with the RSUSB backend in the image, and
+      check that colour and depth keep 30 Hz with it
+- [ ] Correct the two check scripts: they report no camera when there is one, and the one
+      for the host stops the running camera
+- [ ] Bring the camera node back on its own when the camera is lost. Today it stays up and
+      silent, and the container still reports itself healthy
+- [ ] Warn when the camera is on a USB 2 link, where the 848×480 depth profile at 30 Hz
+      does not exist
+- [ ] Update the camera firmware from 5.13.0.50 to 5.17.3.10, with the robot stopped, and
+      see whether the `Left MIPI error` comes back
+- [ ] Check the depth against a measured distance
+- [ ] Remove `dtoverlay=w1-gpio` from `/boot/firmware/config.txt` if nothing uses 1-Wire.
+      It finds devices that do not exist, and its kernel thread was seen using 8 to 60 % of
+      a core
+
+People and objects, in a ROS node on the Pi:
+
+- [ ] Agree what the robot does with a detection, then the labels it needs
+- [ ] Detection node with EfficientDet-Lite0 on LiteRT, 5 times a second, off by default
+- [ ] Distance of each object from the aligned depth, published as `Detection3DArray`
+- [ ] Tracking, so that one person keeps one identifier
+- [ ] Tests on recorded pictures, without the camera
+- [ ] Load of the Pi with detection, streaming and servos together
+- [ ] Pose with `mediapipe` 0.10.18 in its own container, for gestures or following. Do not
+      update it on a Pi 4: 1.5.0 does not start there
+- [ ] Optional: Frigate on another machine for recording and alerts
+
+Visual SLAM:
+
+- [ ] Record colour, aligned depth and IMU while the robot walks
+- [ ] RTAB-Map on the recording, on a workstation: does tracking survive the gait?
+- [ ] RTAB-Map on the Pi 4, about one map update a second: time, load and temperature
+- [ ] Decide from those numbers: on the Pi, on the workstation, or a Pi 5
+
+Places as Gaussian splats:
+
+- [ ] Convert RTAB-Map positions and pictures to the COLMAP or Nerfstudio layout
+- [ ] Train a first splat of one room with Brush, on a workstation with a graphics card
+- [ ] Store each splat with the map of the same place, sharing one origin
+
 ## Defects and gaps
 
 - [ ] Confirm on the controller whether the L3 and R3 button names are swapped in
@@ -95,8 +142,8 @@ applied at once however far away it is.
       the checks the git hooks already run: the two disagree on style
 - [ ] Give `hexapod_perception` tests of its behaviour. It only declares the
       `ament_lint` checks, so `CLAUDE.md` is wrong to say every package has tests
-- [ ] Add `hexapod_model` and `hexapod_perception` to the package lists in
-      `README.md` and `CLAUDE.md`, and `JoypadState` to the messages listed in `README.md`
+- [ ] Add `hexapod_model` to the package lists in `README.md` and `CLAUDE.md`,
+      `hexapod_perception` to the one in `CLAUDE.md`, and `JoypadState` to the messages listed in `README.md`
 - [ ] Correct the misspelt `vector_magnitute` field in `JoypadThumbstick.msg`. This
       changes the interface, so update every consumer with it
 

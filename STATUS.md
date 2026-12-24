@@ -19,6 +19,7 @@ Update the date and the counts in the change that alters them.
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
 | Packages with tests of their behaviour | `█████████░` | 6 of 7 |
 | Project files | `██████████` | 4 of 4 |
+| Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
 ## The chain
 
@@ -43,7 +44,11 @@ flowchart LR
 | Joypad to Maya | 🟡 | loopback passed; not checked with the real controller |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
 | Arming, stop and speed limit | 🔴 | designed; the robot follows a stream as soon as it arrives |
-| Camera and streaming | 🟡 | no tests of its behaviour |
+| Camera and streaming | 🟡 | 30 Hz colour and depth on USB 3; a lost camera needs a container restart; no tests of its behaviour |
+| IMU of the camera | 🟡 | works when read directly; not available in ROS yet |
+| People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
+| Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
+| Places as Gaussian splats | 🔴 | researched: record on the robot, train on a workstation |
 | URDF model | 🟢 | tests cover the model and its meshes |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
 | Gait engine | 🔴 | the joypad cannot walk the robot |
@@ -68,6 +73,17 @@ entries. No test touches the hardware.
 
 The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 56 unit
 tests and its 53 checks in standalone Maya 2026 passed.
+
+## Camera
+
+Measured on 24 December 2026 on the robot, with the D455 on a USB 3 port. Details and
+method are in [the vision notes](doc/vision.md).
+
+| Stream | Asked for | Delivered |
+| --- | --- | --- |
+| Colour, 640×480 | 30 Hz | `██████████` 30.0 Hz |
+| Depth, 848×480 | 30 Hz | `██████████` 29.8 Hz |
+| Depth aligned to colour | 30 Hz | `██████████` 29.8 Hz |
 
 ## Next
 

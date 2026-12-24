@@ -10,6 +10,7 @@
 | [The Maya panel](../tools/maya/README.md) | The window that links the Maya rig to the joypad and the robot: install, simulators, joint names, tests |
 | [Maya side: brief for Claude](maya-claude-brief.md) | Instructions for a Claude session on the Maya workstation: inspect the rig, write the Maya script, test it without the robot |
 | [Streaming the camera](camera-streaming.md) | The D455 topics as RTSP for Frigate and Home Assistant, why the depth stream is a heatmap, and what it costs |
+| [Seeing: camera, detection, SLAM and splats](vision.md) | What the D455 delivers, measured; which detectors a Pi 4 can run; the state of the art for visual SLAM and Gaussian splatting |
 | [The PCA9685 servo board](pca9685.md) | How the hardware generates PWM, its registers and timing, the wiring, and what the driver validates |
 | [Configuring the robot](configuration.md) | Every node parameter, the two Lua scripts, how to tune the pulse limits, and how to read the logs |
 | [Architecture](architecture.md) | The four packages, the topics between them, and how failures are handled |
