@@ -16,7 +16,8 @@ the motion gate must be deployed together.
 - [x] `MotionLimiter`, and one motor per timer tick in the servo node
 - [x] `MotionGate` in the bridge, with its launch, compose and documentation
       changes
-- [ ] Rebuild the image of the robot, which still runs the old bridge
+- [x] Rebuild the image of the robot. It runs since 24 December 2026, with the servos
+      switched off
 - [ ] Loopback test with Maya, servos disabled
 - [ ] Choose the controller by name. With a second one plugged in, the joypad node reads
       whichever is number 0 and the other does nothing, without a warning
