@@ -21,7 +21,7 @@ from PySide6 import QtCore, QtWidgets  # Maya 2025 and 2026 ship PySide6 only
 
 import hexapod_link_core as core
 import hexapod_link_status as status
-from hexapod_rig import LEGS, Rig
+from hexapod_rig import HINGE_AXES, LEGS, Rig
 
 try:
     import zmq  # noqa: F401 - checked before the session, whose import exits without it
@@ -45,7 +45,7 @@ COLOURS = {
     status.HELD: ("#6b4e12", "#fff4d6"),
     status.ERROR: ("#7a2626", "#ffecec"),
 }
-SEGMENTS = ("coxa", "femur", "tibia")
+SEGMENTS = tuple(HINGE_AXES)
 
 _panel = None
 
@@ -174,11 +174,19 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         self.angle_table.setFixedHeight(
             self.angle_table.horizontalHeader().sizeHint().height() + len(LEGS) * 20 + 4
         )
+        self.angle_label = QtWidgets.QLabel()
+        self.angle_label.setWordWrap(True)
         self.stats_label = QtWidgets.QLabel()
         self.stats_label.setWordWrap(True)
         robot = QtWidgets.QGroupBox("3. Rig \u2192 robot")
         column = QtWidgets.QVBoxLayout(robot)
-        for widget in (self.robot_check, self.robot_box, self.angle_table, self.stats_label):
+        for widget in (
+            self.robot_check,
+            self.robot_box,
+            self.angle_label,
+            self.angle_table,
+            self.stats_label,
+        ):
             column.addWidget(widget)
 
         self.event_list = QtWidgets.QPlainTextEdit()
@@ -308,11 +316,16 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         )
 
     def _show_robot(self, s):
-        angles = (
-            {core.rig_name(s.mapping, motor): value for motor, value in s.pose.items()}
-            if s.robot_enabled
-            else {}
-        )
+        if s.robot_enabled:
+            meaning = "Servo angles being sent"
+            angles = {core.rig_name(s.mapping, motor): value for motor, value in s.pose.items()}
+        else:
+            meaning = "Joint angles of the rig, not sent"
+            try:
+                angles = s.rig.read_joints()
+            except core.LinkError as error:  # no rig in this scene, for example
+                meaning, angles = "No angles to show: %s" % error, {}
+        self.angle_label.setText(meaning)
         for row, leg in enumerate(LEGS):
             for col, segment in enumerate(SEGMENTS):
                 value = angles.get("%s_%s_FS_jnt" % (leg, segment))

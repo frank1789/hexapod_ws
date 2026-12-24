@@ -67,7 +67,7 @@ entries. No test touches the hardware.
 | `hexapod_perception` | 0, and its style checks fail |
 
 The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 56 unit
-tests and its 50 checks in standalone Maya 2026 passed.
+tests and its 53 checks in standalone Maya 2026 passed.
 
 ## Next
 

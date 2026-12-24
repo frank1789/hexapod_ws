@@ -76,6 +76,10 @@ front, middle and back legs according to the owner of the robot (20 December 202
 | `R_…B` | `R_Mid_Leg` | middle right |
 | `R_…C` | `R_Back_Leg` | back right |
 
+The table of angles follows the rig from the moment the panel opens. Above it, the panel
+says which angles they are: those of the joints in the rig, or, while it is sending, those
+of the servos. The two have different zeros.
+
 ## Files
 
 | File | Contents |
