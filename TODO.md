@@ -105,16 +105,17 @@ The measurements, the options and the reasons are in [the vision notes](doc/visi
 Make the camera dependable first:
 
 - [x] Check the D455 on the robot: 30 Hz for colour and depth on USB 3
-- [ ] Publish the IMU in ROS: build librealsense with the RSUSB backend in the image, and
-      check that colour and depth keep 30 Hz with it
+- [ ] Find out why the IMU pauses for 2 seconds and sometimes reads double: try the camera
+      on another computer, then another cable or a powered hub. See `doc/vision.md`
+- [ ] Publish the IMU in ROS, once it is reliable: librealsense with the RSUSB backend
 - [ ] Correct the two check scripts: they report no camera when there is one, and the one
       for the host stops the running camera
 - [ ] Bring the camera node back on its own when the camera is lost. Today it stays up and
       silent, and the container still reports itself healthy
 - [ ] Warn when the camera is on a USB 2 link, where the 848×480 depth profile at 30 Hz
       does not exist
-- [ ] Update the camera firmware from 5.13.0.50 to 5.17.3.10, with the robot stopped, and
-      see whether the `Left MIPI error` comes back
+- [x] Update the camera firmware from 5.13.0.50 to 5.17.3.10
+- [ ] See whether the `Left MIPI error` comes back on the new firmware
 - [ ] Check the depth against a measured distance
 - [ ] Remove `dtoverlay=w1-gpio` from `/boot/firmware/config.txt` if nothing uses 1-Wire.
       It finds devices that do not exist, and its kernel thread was seen using 8 to 60 % of

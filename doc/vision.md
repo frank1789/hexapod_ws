@@ -97,16 +97,55 @@ for six seconds, with the robot still:
 `No HID info provided, IMU is disabled`. The packaged library reads the IMU through the
 kernel's HID sensor drivers, and the Raspberry Pi OS kernel is built without them
 (`CONFIG_HID_SENSOR_HUB` is not set). No parameter of the camera node changes that. The
-way round it is librealsense built with the RSUSB backend, as on the host; in the
-container that is not tested yet. Visual-inertial SLAM needs it first.
+way round it is librealsense built with the RSUSB backend, as on the host.
+
+**That was tested in the container, and it is not reliable enough to deploy.** The IMU
+arrives at 200 Hz next to colour and depth, but in 22 starts of the camera on firmware
+5.17.3.10, each recorded for 8 to 18 seconds:
+
+| Fault | Starts |
+|---|---|
+| The accelerometer reads 19.2 m/s² instead of 9.46, for the whole recording | 3 |
+| Accelerometer and gyroscope pause for 2 seconds, while colour and depth go on | 4 |
+| No colour image within 45 seconds | 1 |
+
+Two starts had both of the first two faults. The first two also happened on the old
+firmware, so the update did not cure them. What is known about the cause:
+
+- The raw topics show both faults, so the way the node combines them is not the cause.
+- librealsense read and wrote the same IMU settings in a start with the double reading and
+  in the good ones. The Pi sees no difference between them.
+- Not tested: the camera on another computer, another cable, a powered USB hub. The first
+  would tell a fault of the camera from one of the Pi.
+
+Do not use the IMU for SLAM or for balance until this is solved. Visual SLAM without an
+IMU does not depend on it.
 
 ### Firmware
 
-The camera runs firmware 5.13.0.50, from September 2022. The librealsense 2.59.1 release
-lists **5.17.3.10 or later** for the D455. One start on USB 3 logged a
-`Left MIPI error`; the next start did not. The maintainers relate that message to the
-cable or to a connection inside the camera, and no source says an update fixes it.
-Update the firmware with the robot stopped and the power stable, then watch for it.
+The camera runs firmware **5.17.3.10**, the version that the librealsense 2.59.1 release
+lists as the oldest for the D455. It replaced 5.13.0.50 on 24 December 2026. Colour and
+depth keep 29 to 30 Hz with it. To update again:
+
+1. Download the file from the RealSense site. The licence has to be accepted, and it does
+   not allow the file to be passed on, so do not add it to this repository.
+2. Stop the robot container, and leave the power and the USB cable alone.
+3. Save the flash of the camera, then write the new firmware:
+
+   ```sh
+   docker stop hexapod
+   rs-fw-update -l                              # serial number and version
+   rs-fw-update -b d455-flash-before.bin
+   rs-fw-update -s <serial> -f Signed_Image_UVC_5_17_3_10.bin
+   docker start hexapod
+   ```
+
+If the write is interrupted, the camera comes back in recovery mode, and
+`rs-fw-update -r -f <file>` writes it again. That was not needed here.
+
+One start on USB 3 with the old firmware logged a `Left MIPI error`; the next start did
+not. The maintainers relate that message to the cable or to a connection inside the
+camera, and no source says an update fixes it. Keep watching for it.
 
 ## Recognising people and objects
 
