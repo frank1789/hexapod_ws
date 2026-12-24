@@ -47,6 +47,30 @@ rosdep install --from-paths src --ignore-src -y
 
 ### On a Raspberry Pi
 
+The operating system on the card decides how to install:
+
+| Operating system | How |
+| --- | --- |
+| Raspberry Pi OS Bookworm, 64-bit | [in a container](#raspberry-pi-os-in-a-container) |
+| Ubuntu Server 24.04 LTS, 64-bit | [natively](#ubuntu-server-natively), or in a container |
+
+#### Raspberry Pi OS, in a container
+
+ROS 2 has no packages for Raspberry Pi OS, so the robot runs in a container that brings
+its own Ubuntu. Install [Docker Engine](https://docs.docker.com/engine/install/debian/)
+with the Compose plugin, and turn on I²C with `sudo raspi-config` under *Interface
+Options*. Then, from the root of the workspace:
+
+```sh
+HEXAPOD_WITH_SERVOS=false docker compose up -d --build   # first start, servos off
+docker compose up -d                                     # with the servos
+```
+
+The first build compiles the C++ libraries from source and takes a while; later ones
+reuse them. The switches and the configuration are under [Container](#container).
+
+#### Ubuntu Server, natively
+
 One command takes a freshly flashed Raspberry Pi 4 Model B or 5 to the point
 where the workspace builds — packages, ROS 2, `rosdep`, the I²C interface, and a
 build sized for the memory the board actually has:
@@ -58,7 +82,7 @@ build sized for the memory the board actually has:
 Run it as your normal user, not with `sudo`. It is idempotent, so re-running it
 after a failure or a reboot only does the work still missing.
 
-The robot must run **Ubuntu Server 24.04 LTS, 64-bit**. Raspberry Pi OS is
+The script needs **Ubuntu Server 24.04 LTS, 64-bit**. Raspberry Pi OS is
 Debian based and `packages.ros.org` publishes no suite for it, so ROS 2 cannot
 be installed from apt there at all — the script checks and stops rather than
 leaving a half-configured system. See
@@ -145,8 +169,8 @@ delivers, and the plan for recognising people and objects, visual SLAM and Gauss
 splats, are in [the vision notes](doc/vision.md).
 
 Configuration is environment variables in the compose file, turned into ROS
-parameters by the launch file, so changing the ZeroMQ endpoint or the joypad
-override timeout is an edit and a restart rather than a rebuild. Details in
+parameters by the launch file, so changing the ZeroMQ endpoint or the
+update speed is an edit and a restart rather than a rebuild. Details in
 [running in a container](doc/docker.md).
 
 ## Test

@@ -41,7 +41,7 @@ flowchart LR
 | --- | --- | --- |
 | Joypad remapping | 🟡 | L3 and R3 button names may be swapped |
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
-| Joypad to Maya | 🟡 | loopback passed; not checked with the real controller |
+| Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
 | Camera and streaming | 🟡 | 30 Hz colour and depth on USB 3; a lost camera needs a container restart; no tests of its behaviour |
 | IMU of the camera | 🟡 | works when read directly; not available in ROS yet |
@@ -49,6 +49,7 @@ flowchart LR
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched: record on the robot, train on a workstation |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
+| Raspberry Pi OS Bookworm | 🟡 | runs in the container with the joypad, bridge and camera; servos switched off |
 | URDF model | 🟢 | tests cover the model and its meshes |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
 | Gait engine | 🔴 | the joypad cannot walk the robot |

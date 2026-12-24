@@ -20,7 +20,10 @@ the motion gate must be deployed together.
 - [ ] Loopback test with Maya, servos disabled
 - [ ] Choose the controller by name. With a second one plugged in, the joypad node reads
       whichever is number 0 and the other does nothing, without a warning
-- [ ] Try **Joypad → rig** of the Maya panel in the Maya window
+- [x] Try **Joypad → rig** of the Maya panel in the Maya window
+- [ ] Confirm which end of the rig is the front. L3 was the wrong way round on both axes,
+      and the table that pairs motors with legs assumes the end of `R_Front_Leg`. Settle it
+      before measuring the mapping
 - [ ] Measure the sign and the references of the 18 joints for
       `tools/maya/rig_mapping.json`, with `tools/maya/calibrate_mapping.py`. Until then
       the panel refuses to send to the robot
@@ -72,6 +75,9 @@ Benchmark first, so that every later change has a number to beat:
 - [ ] Rate and longest gap from Maya. So far: about 18 poses a second instead of 20,
       with gaps of up to 453 ms
 - [ ] Load of the Raspberry Pi, with the camera on and off
+- [ ] Find out why the Raspberry Pi reset twice on 24 December 2026 while compiling. No
+      sign of heat, low voltage or lack of memory was logged; the supply is suspected,
+      not proven. Until then, compile on one or two cores
 - [ ] On the bench: time per I²C write, the speed of one unloaded servo from a video, and
       the current drawn
 - [ ] Record the results, with the date and the machine, next to

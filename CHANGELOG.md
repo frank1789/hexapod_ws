@@ -68,6 +68,8 @@ subjects.
 
 ### Fixed
 
+- The README said that the robot must run Ubuntu. Raspberry Pi OS Bookworm works too, in
+  the container, and the README now says how
 - Build without vcpkg: the fetched cppzmq header is on the include path
 - Container access to the I²C, input and video devices of the host
 - Container health check, including on a loaded Raspberry Pi
