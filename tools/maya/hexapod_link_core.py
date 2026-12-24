@@ -200,7 +200,7 @@ def validate_layout(layout):
     return problems
 
 
-def integrate(layout, inputs, current, elapsed):
+def integrate(layout, inputs, current, elapsed, speed=1.0):
     """Advance the driven attributes by ``elapsed`` seconds of joypad input.
 
     Motion is ``rate`` units per second at full deflection, so it depends on
@@ -208,6 +208,7 @@ def integrate(layout, inputs, current, elapsed):
     ``[min, max]``: those are the travel limits, since the rig has none.
 
     :param current: ``{attribute: value}`` read from the rig
+    :param speed: multiplies every ``rate``
     :return: ``{attribute: new_value}`` for the attributes that changed
     """
     step = max(0.0, min(float(elapsed), MAX_STEP_SECONDS))
@@ -220,7 +221,7 @@ def integrate(layout, inputs, current, elapsed):
             target = min(max(axis.get("rest", 0.0), axis["min"]), axis["max"])
         else:
             drive = sum(float(k) * inputs.get(name, 0.0) for name, k in axis["terms"].items())
-            target = value + drive * axis["rate"] * step
+            target = value + drive * axis["rate"] * speed * step
             target = min(max(target, axis["min"]), axis["max"])
         if abs(target - value) > 1e-9:
             changed[attribute] = target

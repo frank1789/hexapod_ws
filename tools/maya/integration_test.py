@@ -248,7 +248,7 @@ def main(scene):
             app.processEvents()
             durations.append(time.monotonic() - a)
             time.sleep(0.002)
-        moved = -cmds.getAttr(tx)  # forward is -X
+        moved = cmds.getAttr(tx)  # L3 forward is +X, see link_config.json
         check(
             "the stick moves the expected control",
             1.0 < moved < 2.2,
@@ -296,12 +296,18 @@ def main(scene):
         pump(0.8)
         speed = abs(cmds.getAttr(tx) - start) / (time.monotonic() - t0)
         check("a stick half way moves the rig slowly", 0.8 < speed < 1.2, "%.2f cm/s" % speed)
+        panel.speed_spin.setValue(50)
+        start, t0 = cmds.getAttr(tx), time.monotonic()
+        pump(0.8)
+        halved = abs(cmds.getAttr(tx) - start) / (time.monotonic() - t0)
+        panel.speed_spin.setValue(100)
+        check("the rig speed field halves the speed", 0.4 < halved < 0.6, "%.2f cm/s" % halved)
         stop(joypad)
         panel.joypad_check.click()
 
-        # --- each input moves the body the way the robot faces: -X ahead, +Z left
+        # --- each input moves the body the way link_config.json says
         for args, attribute, sign in (
-            (("--l3", "1", "0"), "translateZ", -1),
+            (("--l3", "1", "0"), "translateZ", 1),
             (("--r2", "1"), "translateY", 1),
             (("--r3", "1", "0"), "rotateY", -1),
             (("--r3", "0", "1"), "rotateZ", 1),
@@ -337,7 +343,7 @@ def main(scene):
             "rotateZ": 9.8,
         }.items():
             cmds.setAttr("Body_01_ctrl." + name, value)
-        push = {"L3.x": -1.0, "L3.y": 1.0, "R2": 1.0, "L1": 1.0, "R3.x": -1.0, "R3.y": 1.0}
+        push = {"L3.x": 1.0, "L3.y": -1.0, "R2": 1.0, "L1": 1.0, "R3.x": -1.0, "R3.y": 1.0}
         blocked = []
         for _ in range(60):
             blocked = blocked or move(push, 0.02)
@@ -349,7 +355,7 @@ def main(scene):
         )
         pump(0.6)
         joypad = spawn(
-            "fake_joypad.py", "--l3", "-1", "1", "--r2", "1", "--r3", "-1", "1", "--press", "L1"
+            "fake_joypad.py", "--l3", "1", "-1", "--r2", "1", "--r3", "-1", "1", "--press", "L1"
         )
         panel.joypad_check.click()
         pump(1.2)
@@ -365,7 +371,7 @@ def main(scene):
         x = cmds.getAttr(tx)
         check(
             "the rig can move back from the limit",
-            move({"L3.y": -1.0}, 0.1) == [] and cmds.getAttr(tx) > x,
+            move({"L3.y": 1.0}, 0.1) == [] and cmds.getAttr(tx) > x,
         )
         move({"Select": 1.0}, 0.02)
         check("Select returns the body to zero", all(abs(cmds.getAttr(a)) < 1e-9 for a in body))

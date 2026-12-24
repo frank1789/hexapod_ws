@@ -11,6 +11,7 @@ subjects.
 
 ### Added
 
+- **Rig speed** in the Maya panel: how fast the joypad moves the rig, from 5% to 200%
 - How far a stick leans now multiplies the speed of the Maya rig along a curve: almost 0
   just past the dead zone, 1 at full lean. `stick_curve` in `link_config.json` sets it
 - Vision notes: what the D455 delivers on the robot, which detectors a Pi 4 can run, and
@@ -26,8 +27,8 @@ subjects.
 - Speed limit for every joint, `max_joint_speed_deg_s`: the robot approaches a pose
   instead of jumping to it
 - Update speed that can be tuned: `stream_write_interval_ms` on the robot,
-  `write_interval_ms` in the ZeroMQ message, and **Update interval** in the Maya panel. The
-  robot keeps a floor of its own, `min_write_interval_ms`
+  `write_interval_ms` in the ZeroMQ message, and **Robot update interval** in the Maya
+  panel. The robot keeps a floor of its own, `min_write_interval_ms`
 - `calibrate_mapping.py`, which measures on the robot the mapping the Maya panel needs
 - `tools/servo_bench`, which runs the real nodes against two simulated servo boards
 - What is known about the HXT12K servos, and a bench procedure, in `doc/servos.md`
@@ -68,6 +69,7 @@ subjects.
 - Container access to the I²C, input and video devices of the host
 - Container health check, including on a loaded Raspberry Pi
 - Delay before the servo node restarts after an I²C failure
+- L3 moved the Maya rig the wrong way round, on both axes
 - The Maya panel offered the invented test mapping for the real robot, and then refused it.
   It now picks the mapping from the robot address
 - `hexapod_joypad.launch.py` waits before restarting the servo node, as the other launch

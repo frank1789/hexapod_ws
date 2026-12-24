@@ -80,7 +80,7 @@ robot follows a pose:
 | Raspberry Pi | `max_joint_speed_deg_s`, or `HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S` | 30°/s | The speed limit of a joint |
 | Sender | `write_interval_ms` in the [ZeroMQ message](zeromq-bridge.md#the-message-format) | absent | Asks for an interval, 1 to 1000 ms |
 
-In Maya the last one is **Update interval** in the panel. In Python it is an argument:
+In Maya the last one is **Robot update interval** in the panel. In Python it is an argument:
 
 ```python
 sender.send(pose, write_interval_ms=20)

@@ -42,6 +42,8 @@ class LinkSession(QtCore.QObject):
         self._joypad_socket = self._sender = None
         #: Milliseconds between two motors to ask the robot for; None leaves it to the robot.
         self.write_interval_ms = None
+        #: Multiplies the speed at which the joypad moves the rig.
+        self.rig_speed = 1.0
         self._pacer = core.Pacer(SEND_PERIOD)
         self._last_tick = time.monotonic()
         self._refusing = self._was_silent = False
@@ -232,7 +234,7 @@ class LinkSession(QtCore.QObject):
                     float(self.config.get("dead_zone", 0.25)),
                     core.stick_curve(self.config),
                 )
-                self.blocked = self.rig.move(self.config["layout"], inputs, elapsed)
+                self.blocked = self.rig.move(self.config["layout"], inputs, elapsed, self.rig_speed)
             except Exception as error:  # noqa: BLE001
                 self.set_joypad(False, error=str(error))
         if self.robot_enabled and self._pacer.due(now):

@@ -92,7 +92,7 @@ class Rig:
             errors[leg] = math.dist(a, b)
         return errors
 
-    def move(self, layout, inputs, elapsed):
+    def move(self, layout, inputs, elapsed, speed=1.0):
         """Move the body, or leave it alone. Returns the legs that blocked it."""
         import maya.cmds as cmds
 
@@ -101,7 +101,7 @@ class Rig:
         for axis in layout["axes"]:
             self._require(axis["attribute"])
             current[axis["attribute"]] = cmds.getAttr(axis["attribute"])
-        changed = core.integrate(layout, inputs, current, elapsed)
+        changed = core.integrate(layout, inputs, current, elapsed, speed)
         if not changed:
             return []
         before = self.reach_errors()
