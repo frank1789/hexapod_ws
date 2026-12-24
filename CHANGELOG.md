@@ -13,6 +13,7 @@ subjects.
 
 - Maya panel in `tools/maya`, which moves the rig with the joypad and sends the pose of
   the rig to the bridge, with simulators to try it without the robot
+- The Maya panel shows the joint angles of the rig before anything is sent
 - Optional `link_local.json`, which gives the Maya panel the addresses of a workstation
 - Joypad state published as JSON on ZeroMQ port 5557, for the Maya rig to follow,
   with the `JoypadState` message and the `joypad_endpoint` parameter

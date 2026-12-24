@@ -14,6 +14,8 @@ import hexapod_link_core as core
 LEGS = tuple(
     "%s_%s_Leg" % (side, position) for side in ("L", "R") for position in ("Front", "Mid", "Back")
 )
+#: The axis each segment turns about, in joint order.
+HINGE_AXES = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}
 
 
 class Rig:
@@ -38,21 +40,36 @@ class Rig:
                 "(Preferences > Settings > Working Units)" % (angle, length)
             )
 
-    def read_pose(self, mapping):
-        """Angles of the FS joints, as evaluated now, converted to servo angles."""
+    def _hinge(self, attribute):
+        """Angle of one FS joint, as evaluated now."""
         import maya.cmds as cmds
 
+        joint, axis = attribute.split(".")
+        self._require(joint)
+        try:
+            return core.hinge_angle(cmds.getAttr(joint + ".matrix"), axis)
+        except core.LinkError as error:
+            raise core.LinkError("%s: %s" % (joint, error))
+
+    def read_joints(self):
+        """Angles of the 18 FS joints in degrees, by name. Needs no mapping: for display."""
+        self.require_units()
+        return {
+            "%s_%s_FS_jnt" % (leg, segment): self._hinge("%s_%s_FS_jnt.%s" % (leg, segment, axis))
+            for leg in LEGS
+            for segment, axis in HINGE_AXES.items()
+        }
+
+    def read_pose(self, mapping):
+        """Angles of the FS joints, as evaluated now, converted to servo angles."""
         self.require_units()
         values = {}
         for motor in core.MOTORS:
             attribute = mapping[motor]["attribute"]
-            if not cmds.objExists(attribute):
-                raise core.LinkError("%s is not in this scene" % attribute, joint=motor)
-            joint, axis = attribute.split(".")
             try:
-                values[attribute] = core.hinge_angle(cmds.getAttr(joint + ".matrix"), axis)
+                values[attribute] = self._hinge(attribute)
             except core.LinkError as error:
-                raise core.LinkError("%s: %s" % (joint, error), joint=motor)
+                raise core.LinkError(str(error), joint=motor)
         return core.build_pose(mapping, values)
 
     def reach_errors(self):

@@ -136,6 +136,31 @@ def main(scene):
             "starts disconnected, and says so",
             panel.overall_box.text().startswith("Disconnected") and not session.connected,
         )
+        joints = session.rig.read_joints()
+        shown_angles = [
+            panel.angle_table.item(row, col).text() for row in range(6) for col in range(3)
+        ]
+        check(
+            "the angles of the rig are shown before anything is sent, and named as such",
+            shown_angles == ["%.1f" % angle for angle in joints.values()]
+            and len(joints) == 18
+            and "not sent" in panel.angle_label.text(),
+            shown_angles,
+        )
+        cmds.setAttr("Body_01_ctrl.rotateY", 5.0)
+        pump(0.3)
+        moved = session.rig.read_joints()
+        check(
+            "the angles shown follow the rig",
+            moved != joints
+            and panel.angle_table.item(0, 0).text() == "%.1f" % list(moved.values())[0],
+        )
+        cmds.setAttr("Body_01_ctrl.rotateY", 0.0)
+        cost = time.perf_counter()
+        for _ in range(100):
+            session.rig.read_joints()
+        cost = (time.perf_counter() - cost) * 10.0
+        check("reading the angles takes under 10 ms", cost < 10.0, "%.2f ms" % cost)
         panel.joypad_check.click()
         panel.robot_check.click()
         check(
@@ -342,7 +367,9 @@ def main(scene):
         shown = panel.angle_table.item(rows.index("L_Front_Leg"), 1).text()  # femur
         check(
             "the table shows the angle that is sent",
-            shown == "%.1f" % session.pose["L_femurC"],
+            shown == "%.1f" % session.pose["L_femurC"]
+            and "sent" in panel.angle_label.text()
+            and "not sent" not in panel.angle_label.text(),
             shown,
         )
         cmds.setAttr("L_Front_Leg_ik_tip_ctrl.translateY", 1.0)
