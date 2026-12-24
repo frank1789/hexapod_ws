@@ -44,7 +44,7 @@ flowchart LR
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
 | Camera and streaming | 🟡 | 30 Hz colour and depth on USB 3; a lost camera needs a container restart; no tests of its behaviour |
-| IMU of the camera | 🟡 | works when read directly; not available in ROS yet |
+| IMU of the camera | 🟡 | not in ROS: tested, but it pauses and sometimes reads double |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched: record on the robot, train on a workstation |
