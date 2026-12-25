@@ -17,7 +17,7 @@ Update the date and the counts in the change that alters them.
 | --- | --- | --- |
 | Maya link, steps of the design | `██████░░░░` | 3 of 5 |
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
-| Packages with tests of their behaviour | `█████████░` | 6 of 7 |
+| Packages with tests of their behaviour | `█████████░` | 7 of 8 |
 | Project files | `██████████` | 4 of 4 |
 | Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
@@ -31,8 +31,11 @@ flowchart LR
   BRIDGE -->|joypad, 5557| MAYA
   BRIDGE -->|joint_command, motion_enabled| SERVO[hexapod_servomotor]
   SERVO --> PWM[2 x PCA9685]
-  GAIT[Gait engine] -.->|not started| SERVO
-  MODEL[hexapod_model] -.->|not connected| GAIT
+  REMAP --> GAIT[hexapod_gait]
+  GAIT --> BRIDGE
+  BRIDGE -->|walk, 5558| MAYA
+  GAIT -.->|not connected| MODEL[hexapod_model]
+  MODEL -.->|not connected| SERVO
 ```
 
 ## Components
@@ -52,30 +55,33 @@ flowchart LR
 | Raspberry Pi OS Bookworm | 🟡 | runs in the container with the joypad, bridge and camera; servos switched off |
 | URDF model | 🟢 | tests cover the model and its meshes |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
-| Walking | 🟡 | the joypad walks the Maya rig; the robot cannot follow yet, and there is no gait engine without Maya |
+| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows; the real robot cannot follow yet |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
 
-On 25 December 2026 **all 82 test cases of the three packages that changed passed** in the dev
+On 25 December 2026 **all 119 test cases of the four packages that changed passed** in the dev
 container, and clang-tidy had nothing to say about the changed files. `hexapod_servomotor` last
-ran on 24 December and the others on 22 December, and passed. The style checks of `hexapod_perception` failed, so `colcon test-result`
-reports failures for the workspace; its totals also count style checks and CTest
+ran on 24 December and the others on 22 December, and passed. The style checks of
+`hexapod_perception` failed, so `colcon test-result` reports failures for the workspace; its totals also count style checks and CTest
 entries. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 43 |
+| `hexapod_bridge` | 47 |
+| `hexapod_gait` | 31 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 8 |
-| `hexapod_msgs` | 6 |
+| `hexapod_msgs` | 8 |
 | `hexapod_perception` | 0, and its style checks fail |
 
-The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 105 unit
-tests and its 89 checks in standalone Maya 2025 and 2026 passed. `tools/servo_bench/bench.py`, which
-runs both nodes against simulated boards, passed on 24 December.
+The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 98 unit
+tests and its 96 checks in standalone Maya 2025 and 2026 passed. The three gaits of the real
+engine were also played on the rig, in six directions: no leg was out of reach and no standing foot
+slid by more than 0.0003 cm. `tools/servo_bench/bench.py`, which runs both nodes against simulated
+boards, passed on 24 December.
 
 ## Camera
 

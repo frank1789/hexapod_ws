@@ -45,6 +45,8 @@
 #include <zmq.hpp>
 
 #include "hexapod_bridge/motion_gate.h"
+#include "hexapod_msgs/msg/gait_settings.hpp"
+#include "hexapod_msgs/msg/gait_state.hpp"
 #include "hexapod_msgs/msg/joypad_state.hpp"
 
 namespace hexapod::bridge {
@@ -64,7 +66,9 @@ namespace hexapod::bridge {
  * node also stops when this node dies.
  *
  * The joypad also travels the other way, on a second socket, so that it can
- * move the rig. That socket is optional and never blocks.
+ * move the rig. That socket is optional and never blocks. The walk goes out on
+ * a third one, and changes to it arrive on a fourth. None of these moves a
+ * servo: only the poses do.
  *
  * The socket is polled from a ROS timer rather than a thread of its own, so
  * everything the node does happens on the executor and no locking is needed.
@@ -113,8 +117,11 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Open the ZeroMQ socket and bind or connect it. */
   void OpenSocket();
 
-  /** @brief Bind the socket carrying the joypad, unless it is disabled. */
-  void OpenJoypadSocket();
+  /** @brief Bind a socket that sends only the newest message, unless it is disabled. */
+  void OpenPublisher(zmq::socket_t* t_socket, const std::string& t_endpoint, const char* t_what);
+
+  /** @brief Bind the socket that takes changes to the walk, unless it is disabled. */
+  void OpenGaitSettingsSocket();
 
   /** @brief Read the socket, then check everything the gate depends on. */
   void PollSocket();
@@ -130,6 +137,12 @@ class BridgeNode : public rclcpp::Node {
 
   /** @brief Send the complete joypad state to the animation package. */
   void SendJoypadState(const hexapod_msgs::msg::JoypadState& t_message);
+
+  /** @brief Send the walk to the animation package. */
+  void SendGaitState(const hexapod_msgs::msg::GaitState& t_message);
+
+  /** @brief Pass the newest change to the walk on to the gait node. */
+  void DrainGaitSettings();
 
   /** @brief Take in whether the servo node would obey. */
   void OnServoReady(const std_msgs::msg::Bool& t_message);
@@ -155,9 +168,11 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Pass on the update interval of a pose, when it changes. */
   void ForwardWriteInterval(std::optional<std::uint32_t> t_requested_ms);
 
-  zmq::context_t context_;      /**< One I/O context for the node. */
-  zmq::socket_t socket_;        /**< Subscriber carrying the pose stream. */
-  zmq::socket_t joypad_socket_; /**< Publisher carrying the joypad; closed when disabled. */
+  zmq::context_t context_;             /**< One I/O context for the node. */
+  zmq::socket_t socket_;               /**< Subscriber carrying the pose stream. */
+  zmq::socket_t joypad_socket_;        /**< Publisher carrying the joypad; closed when disabled. */
+  zmq::socket_t gait_socket_;          /**< Publisher carrying the walk; closed when disabled. */
+  zmq::socket_t gait_settings_socket_; /**< Subscriber for changes to the walk; closed when disabled. */
 
   std::optional<MotionGate> gate_; /**< Built once the timeout is known. */
 
@@ -168,6 +183,8 @@ class BridgeNode : public rclcpp::Node {
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr arm_service_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stop_service_;
   rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr state_subscriber_;
+  rclcpp::Subscription<hexapod_msgs::msg::GaitState>::SharedPtr gait_subscriber_;
+  rclcpp::Publisher<hexapod_msgs::msg::GaitSettings>::SharedPtr gait_settings_publisher_;
   rclcpp::TimerBase::SharedPtr poll_timer_;
   rclcpp::TimerBase::SharedPtr enabled_timer_; /**< Repeats `motion_enabled`. */
 
@@ -180,6 +197,7 @@ class BridgeNode : public rclcpp::Node {
   std::uint64_t last_sequence_{0}; /**< Last sender counter seen, for gap reporting. */
 
   std::uint64_t joypad_sequence_{0}; /**< Counter of the joypad messages sent. */
+  std::uint64_t gait_sequence_{0};   /**< Counter of the walk messages sent. */
 
   std::optional<MotionGate::TimePoint> last_joypad_; /**< Last joypad state; empty until one arrives. */
   std::uint32_t write_interval_ms_{0};               /**< Last interval passed on; zero asks for none. */

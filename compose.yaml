@@ -94,11 +94,14 @@ services:
       - "with_servos:=${HEXAPOD_WITH_SERVOS:-true}"
       - "with_joypad:=${HEXAPOD_WITH_JOYPAD:-true}"
       - "with_bridge:=${HEXAPOD_WITH_BRIDGE:-true}"
+      - "with_gait:=${HEXAPOD_WITH_GAIT:-true}"
       - "with_camera:=${HEXAPOD_WITH_CAMERA:-false}"
       - "with_streaming:=${HEXAPOD_WITH_STREAMING:-false}"
 
     # 5556 is the ZeroMQ endpoint the bridge binds for the animation package,
-    # and 5557 is where it publishes the joypad for the rig to follow.
+    # and 5557 is where it publishes the joypad for the rig to follow. The walk
+    # goes out on 5558, and a change of gait or speed arrives on 5559. The Maya
+    # panel looks for these two on the ports after the joypad's.
     # The other three are the camera, and they listen whether or not anything is
     # streaming: MediaMTX encodes on demand, so an unused port here costs a
     # listening socket and nothing else.
@@ -109,6 +112,8 @@ services:
     ports:
       - "${HEXAPOD_BRIDGE_PORT:-5556}:5556"
       - "${HEXAPOD_JOYPAD_PORT:-5557}:5557"
+      - "${HEXAPOD_GAIT_PORT:-5558}:5558"
+      - "${HEXAPOD_GAIT_SETTINGS_PORT:-5559}:5559"
       - "${HEXAPOD_RTSP_PORT:-8554}:8554"
       - "${HEXAPOD_HLS_PORT:-8888}:8888"
       - "${HEXAPOD_WEBRTC_PORT:-8889}:8889"
@@ -120,6 +125,8 @@ services:
       # the one outside it.
       HEXAPOD_BRIDGE_ENDPOINT: "tcp://0.0.0.0:5556"
       HEXAPOD_BRIDGE_JOYPAD_ENDPOINT: "tcp://0.0.0.0:5557"
+      HEXAPOD_BRIDGE_GAIT_ENDPOINT: "tcp://0.0.0.0:5558"
+      HEXAPOD_BRIDGE_GAIT_SETTINGS_ENDPOINT: "tcp://0.0.0.0:5559"
       HEXAPOD_BRIDGE_BIND: "true"
       HEXAPOD_BRIDGE_OUTPUT_TOPIC: "joint_command"
       HEXAPOD_BRIDGE_POLL_PERIOD_MS: "5"

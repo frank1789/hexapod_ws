@@ -1,4 +1,4 @@
-"""Bring up the whole robot: joystick, remapper, ZeroMQ bridge and servos.
+"""Bring up the whole robot: joystick, remapper, walking cycle, ZeroMQ bridge and servos.
 
 This is the launch file the container runs. The chain it starts is:
 
@@ -7,10 +7,11 @@ This is the launch file the container runs. The chain it starts is:
     Maya / Blender ──ZeroMQ───────┘        (start arms, playstation stops)
 
 Every part can be left out, because every part depends on hardware that may not
-be attached: `with_servos:=false` drops the I2C boards, `with_joypad:=false` the
-joystick, `with_camera:=false` the depth camera, and `with_bridge:=false` the
-animation link. Nothing here fails because a device is missing — a node that
-needs one either is not started or exits and is respawned.
+be attached or wanted: `with_servos:=false` drops the I2C boards,
+`with_joypad:=false` the joystick, `with_camera:=false` the depth camera,
+`with_gait:=false` the walking cycle, and `with_bridge:=false` the animation
+link. Nothing here fails because a device is missing — a node that needs one
+either is not started or exits and is respawned.
 
 The camera defaults to off. It is the only part whose absence is the normal
 case rather than the exception, and starting it costs USB bandwidth and CPU
@@ -44,6 +45,7 @@ def generate_launch_description():
     with_servos = LaunchConfiguration("with_servos")
     with_joypad = LaunchConfiguration("with_joypad")
     with_bridge = LaunchConfiguration("with_bridge")
+    with_gait = LaunchConfiguration("with_gait")
     with_camera = LaunchConfiguration("with_camera")
     with_streaming = LaunchConfiguration("with_streaming")
 
@@ -61,6 +63,11 @@ def generate_launch_description():
         get_package_share_directory("hexapod_bridge"),
         "launch",
         "hexapod_bridge.launch.py",
+    )
+    gait_launch = os.path.join(
+        get_package_share_directory("hexapod_gait"),
+        "launch",
+        "hexapod_gait.launch.py",
     )
     servo_launch = os.path.join(
         get_package_share_directory("hexapod_servomotor"),
@@ -94,6 +101,11 @@ def generate_launch_description():
                 "with_bridge",
                 default_value="true",
                 description="start the ZeroMQ bridge that receives animation poses",
+            ),
+            DeclareLaunchArgument(
+                "with_gait",
+                default_value="true",
+                description="start the walking cycle, which moves the rig and no servo",
             ),
             DeclareLaunchArgument(
                 "with_camera",
@@ -131,6 +143,10 @@ def generate_launch_description():
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(bridge_launch),
                 condition=IfCondition(with_bridge),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(gait_launch),
+                condition=IfCondition(with_gait),
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(servo_launch),

@@ -1,20 +1,11 @@
 {
-  "_comment": "Joypad to rig settings. Rates are units per second at full deflection (cm or degrees). stick_curve shapes the speed of the sticks, from 1 (even) to 5 (slowest near the centre). min and max are the travel limits: the rig has none, so these are provisional and can be tightened. The robot faces -X in the rig, with its left on +Z, but the owner tried the controller and asked for forward to be +X and right +Z: the arrows and the walk both follow that. walk sets the walking cycle: speed in cm/s, turn_speed in degrees/s, step_length and step_height in cm. Playstation (STOP) and Start (arming) belong to the Raspberry Pi and may not appear here.",
+  "_comment": "Joypad to rig settings. Rates are units per second at full deflection (cm or degrees). stick_curve shapes the speed of the sticks, from 1 (even) to 5 (slowest near the centre). min and max are the travel limits: the rig has none, so these are provisional and can be tightened. The robot faces -X in the rig, with its left on +Z, but the owner tried the controller and asked for forward to be +X and right +Z: the arrows and the walk both follow that. Playstation (STOP) and Start (arming) belong to the Raspberry Pi and may not appear here, nor may L3, Square and Circle: they walk the robot, and the Raspberry Pi says how in src/hexapod_gait/config/gait.yaml.",
   "y_sign": 1,
   "dead_zone": 0.25,
   "stick_curve": 2.0,
   "silence_timeout_s": 0.5,
   "layout": {
     "reset_button": "Select",
-    "walk": {
-      "forward": {"L3.y": 1.0},
-      "sideways": {"Circle": 1.0, "Square": -1.0},
-      "turn": {"L3.x": -1.0},
-      "speed": 6.0,
-      "turn_speed": 17.0,
-      "step_length": 6.0,
-      "step_height": 3.0
-    },
     "axes": [
       {"attribute": "Body_01_ctrl.translateZ", "terms": {"Right": 1.0, "Left": -1.0}, "rate": 4.0, "min": -3.0, "max": 3.0},
       {"attribute": "Body_01_ctrl.translateX", "terms": {"Up": 1.0, "Down": -1.0}, "rate": 4.0, "min": -3.0, "max": 3.0},

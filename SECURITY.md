@@ -28,12 +28,14 @@ ports to the internet.**
 | --- | --- | --- |
 | 5556 | poses, ZeroMQ | move the robot while it is armed |
 | 5557 | joypad state, ZeroMQ | read every joypad input |
+| 5558 | walk, ZeroMQ | read the gait and the place of the robot |
+| 5559 | gait and speed of the walk, ZeroMQ | change how the Maya rig walks, and the robot if it is following the rig |
 | 8554 | camera, RTSP | watch the camera while streaming is on |
 | 8888 | camera, HLS | watch the camera while streaming is on |
 | 8889 | camera, WebRTC | watch the camera while streaming is on |
 
 - **No authentication or encryption** on any of them.
-- **`compose.yaml` publishes all five** on every interface of the host, whichever
+- **`compose.yaml` publishes all seven** on every interface of the host, whichever
   parts are switched on.
 - **ROS 2 topics are open too.** The container keeps discovery to itself with
   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`. A native build does not set it, so

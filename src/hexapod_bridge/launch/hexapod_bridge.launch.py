@@ -27,6 +27,8 @@ def _as_bool(text):
 _ENVIRONMENT_OVERRIDES = {
     "HEXAPOD_BRIDGE_ENDPOINT": ("endpoint", str),
     "HEXAPOD_BRIDGE_JOYPAD_ENDPOINT": ("joypad_endpoint", str),
+    "HEXAPOD_BRIDGE_GAIT_ENDPOINT": ("gait_endpoint", str),
+    "HEXAPOD_BRIDGE_GAIT_SETTINGS_ENDPOINT": ("gait_settings_endpoint", str),
     "HEXAPOD_BRIDGE_BIND": ("bind", _as_bool),
     "HEXAPOD_BRIDGE_OUTPUT_TOPIC": ("output_topic", str),
     "HEXAPOD_BRIDGE_POLL_PERIOD_MS": ("poll_period_ms", int),

@@ -228,45 +228,15 @@ class Layout(unittest.TestCase):
         for name in ("L3.x", "L3.y", "Square", "Circle"):
             self.assertEqual(core.integrate(layout, {name: 1.0}, current, 0.1), {}, name)
 
-    def test_shipped_walking_directions(self):
-        layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
-        self.assertEqual(
-            {way: layout["walk"][way] for way in ("forward", "sideways", "turn")},
-            {
-                "forward": {"L3.y": 1.0},
-                "sideways": {"Circle": 1.0, "Square": -1.0},
-                "turn": {"L3.x": -1.0},  # rotateY counts to the left
-            },
-        )
-
-    def test_unusable_walking_settings_are_refused(self):
-        def problems(**changes):
-            layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
-            layout["walk"].update(changes)
-            return core.validate_layout(layout)
-
-        self.assertEqual(problems(), [])
-        for changes in (
-            {"forward": {"Start": 1.0}},
-            {"turn": {"L9": 1.0}},
-            {"turn": {"L3.x": "fast"}},
-            {"sideways": None},
-            {"sideways": {"Left": 1.0}},  # already moves the body
-            {"speed": 0},
-            {"step_length": -1.0},
-            {"step_height": True},
-            {"turn_speed": float("nan")},
-        ):
-            self.assertTrue(problems(**changes), changes)
-        self.assertTrue(core.validate_layout(dict(self.LAYOUT, walk=[])))
-
-    def test_a_layout_without_walking_is_still_valid(self):
-        layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
-        del layout["walk"]
-        self.assertEqual(core.validate_layout(layout), [])
+    def test_the_stick_that_walks_the_robot_is_refused(self):
+        for name in ("L3.x", "L3.y"):
+            axis = {"attribute": "a_ctrl.b", "terms": {name: 1}, "rate": 1, "min": 0, "max": 1}
+            problems = core.validate_layout({"axes": [axis]})
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn(name + " is reserved for walking", problems[0])
 
     def test_buttons_of_the_raspberry_pi_are_refused(self):
-        for button in ("Playstation", "Start"):
+        for button in ("Playstation", "Start", "L3", "Square", "Circle"):
             layout = {
                 "axes": [{"attribute": "a.b", "terms": {button: 1}, "rate": 1, "min": 0, "max": 1}]
             }
@@ -396,7 +366,7 @@ class Mapping(unittest.TestCase):
             self.assertEqual([motor for motor, _ in core.validate_mapping(mapping)], ["L_tibiaA"])
 
     def test_only_controls_are_written(self):
-        axis = {"terms": {"L3.x": 1.0}, "rate": 1.0, "min": -1.0, "max": 1.0}
+        axis = {"terms": {"R3.x": 1.0}, "rate": 1.0, "min": -1.0, "max": 1.0}
         self.assertEqual(
             core.validate_layout({"axes": [dict(axis, attribute="Body_01_ctrl.translateX")]}), []
         )

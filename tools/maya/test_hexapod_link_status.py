@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """The panel must never say something other than what is happening."""
 
+import collections
 import itertools
 import unittest
 
@@ -24,6 +25,25 @@ class Joypad(unittest.TestCase):
     def test_a_blocked_leg_and_an_error_are_named(self):
         self.assertIn("R_Back_Leg", status.joypad_status(True, True, 0.1, ["R_Back_Leg"]).detail)
         self.assertIn("boom", status.joypad_status(True, False, 0.1, stopped="boom").detail)
+
+
+class Walk(unittest.TestCase):
+    Message = collections.namedtuple("Message", "gait selected walking")
+
+    def test_each_state(self):
+        stands = self.Message("tripod", "tripod", False)
+        walks = self.Message("tripod", "tripod", True)
+        changes = self.Message("tripod", "wave", True)
+        for arguments, expected in (
+            ((False, None, None, False), "Not connected"),
+            ((True, None, None, False), "does not send its walk"),
+            ((True, walks, 3.0, False), "stopped sending"),
+            ((True, walks, 0.1, True), "Let go of L3"),
+            ((True, changes, 0.1, False), "from tripod to wave"),
+            ((True, walks, 0.1, False), "The robot walks"),
+            ((True, stands, 0.1, False), "The robot stands"),
+        ):
+            self.assertIn(expected, status.walk_text(*arguments))
 
 
 class Robot(unittest.TestCase):

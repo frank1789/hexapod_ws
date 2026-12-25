@@ -36,6 +36,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "hexapod_bridge/gait_wire.h"
 #include "hexapod_bridge/joypad_wire.h"
 #include "hexapod_bridge/wire_format.h"
 
@@ -45,8 +46,12 @@ namespace {
 
 const std::string kDefaultEndpoint{"tcp://0.0.0.0:5556"};
 const std::string kDefaultJoypadEndpoint{"tcp://0.0.0.0:5557"};
+const std::string kDefaultGaitEndpoint{"tcp://0.0.0.0:5558"};
+const std::string kDefaultGaitSettingsEndpoint{"tcp://0.0.0.0:5559"};
 const std::string kDefaultOutputTopic{"joint_command"};
 const std::string kTopicJoypadState{"joypad/state"};
+const std::string kTopicGaitState{"gait/state"};
+const std::string kTopicGaitSettings{"gait/settings"};
 const std::string kTopicMotionEnabled{"motion_enabled"};
 const std::string kTopicServoReady{"servo_ready"};
 const std::string kTopicWriteInterval{"write_interval"};
@@ -77,7 +82,9 @@ constexpr int kJoypadQueueDepth{10};
 BridgeNode::BridgeNode() : Node("hexapod_bridge"), context_{1} {
   DeclareParameters();
   OpenSocket();
-  OpenJoypadSocket();
+  OpenPublisher(&joypad_socket_, joypad_endpoint_, "joypad");
+  OpenPublisher(&gait_socket_, get_parameter("gait_endpoint").as_string(), "walk");
+  OpenGaitSettingsSocket();
 
   joint_publisher_ = create_publisher<sensor_msgs::msg::JointState>(output_topic_, rclcpp::QoS(kQueueDepth));
 
@@ -93,6 +100,14 @@ BridgeNode::BridgeNode() : Node("hexapod_bridge"), context_{1} {
   state_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadState>(
       kTopicJoypadState, rclcpp::QoS(kJoypadQueueDepth),
       [this](const hexapod_msgs::msg::JoypadState& message) { OnJoypadState(message); });
+
+  if (gait_socket_) {
+    gait_subscriber_ = create_subscription<hexapod_msgs::msg::GaitState>(
+        kTopicGaitState, rclcpp::QoS(kQueueDepth),
+        [this](const hexapod_msgs::msg::GaitState& message) { SendGaitState(message); });
+  }
+  gait_settings_publisher_ =
+      create_publisher<hexapod_msgs::msg::GaitSettings>(kTopicGaitSettings, rclcpp::QoS(kGateQueueDepth));
 
   arm_service_ = create_service<std_srvs::srv::Trigger>(
       "~/arm", [this](const std_srvs::srv::Trigger::Request::SharedPtr& /*request*/,
@@ -116,6 +131,8 @@ BridgeNode::~BridgeNode() {
   try {
     socket_.close();
     joypad_socket_.close();
+    gait_socket_.close();
+    gait_settings_socket_.close();
   } catch (const zmq::error_t& error) {
     RCLCPP_ERROR(get_logger(), "closing the socket failed: %s", error.what());
   }
@@ -128,6 +145,9 @@ void BridgeNode::DeclareParameters() {
   }
 
   joypad_endpoint_ = declare_parameter<std::string>("joypad_endpoint", kDefaultJoypadEndpoint);
+
+  declare_parameter<std::string>("gait_endpoint", kDefaultGaitEndpoint);
+  declare_parameter<std::string>("gait_settings_endpoint", kDefaultGaitSettingsEndpoint);
 
   output_topic_ = declare_parameter<std::string>("output_topic", kDefaultOutputTopic);
   if (output_topic_.empty()) {
@@ -165,25 +185,39 @@ void BridgeNode::OpenSocket() {
   }
 }
 
-void BridgeNode::OpenJoypadSocket() {
-  if (joypad_endpoint_.empty()) {
-    RCLCPP_INFO(get_logger(), "joypad_endpoint is empty, the joypad is not sent to the animation package");
+void BridgeNode::OpenPublisher(zmq::socket_t* t_socket, const std::string& t_endpoint, const char* t_what) {
+  if (t_endpoint.empty()) {
+    RCLCPP_INFO(get_logger(), "no endpoint for the %s, it is not sent to the animation package", t_what);
     return;
   }
 
-  joypad_socket_ = zmq::socket_t{context_, zmq::socket_type::pub};
+  *t_socket = zmq::socket_t{context_, zmq::socket_type::pub};
 
   // Only the newest state matters to a rig, as with the poses. No linger, so
   // an absent peer cannot delay the shutdown.
-  joypad_socket_.set(zmq::sockopt::conflate, 1);
-  joypad_socket_.set(zmq::sockopt::linger, 0);
-  joypad_socket_.bind(joypad_endpoint_);
+  t_socket->set(zmq::sockopt::conflate, 1);
+  t_socket->set(zmq::sockopt::linger, 0);
+  t_socket->bind(t_endpoint);
 
-  RCLCPP_INFO(get_logger(), "sending the joypad on %s", joypad_endpoint_.c_str());
+  RCLCPP_INFO(get_logger(), "sending the %s on %s", t_what, t_endpoint.c_str());
+}
+
+void BridgeNode::OpenGaitSettingsSocket() {
+  const auto endpoint = get_parameter("gait_settings_endpoint").as_string();
+  if (endpoint.empty()) {
+    RCLCPP_INFO(get_logger(), "gait_settings_endpoint is empty, the walk is changed with the joypad only");
+    return;
+  }
+  gait_settings_socket_ = zmq::socket_t{context_, zmq::socket_type::sub};
+  gait_settings_socket_.set(zmq::sockopt::conflate, 1);
+  gait_settings_socket_.set(zmq::sockopt::subscribe, "");
+  gait_settings_socket_.bind(endpoint);
+  RCLCPP_INFO(get_logger(), "taking changes to the walk on %s", endpoint.c_str());
 }
 
 void BridgeNode::PollSocket() {
   DrainSocket();
+  DrainGaitSettings();
   const auto now = MotionGate::Clock::now();
   ReportStop(gate_->Update(now));
   WatchJoypad(now);
@@ -300,6 +334,43 @@ void BridgeNode::SendJoypadState(const hexapod_msgs::msg::JoypadState& t_message
   } catch (const std::exception& error) {
     RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the joypad state was not sent: %s",
                           error.what());
+  }
+}
+
+void BridgeNode::SendGaitState(const hexapod_msgs::msg::GaitState& t_message) {
+  GaitSnapshot snapshot;
+  snapshot.sequence = gait_sequence_;
+  snapshot.gait = t_message.gait;
+  snapshot.selected = t_message.selected;
+  snapshot.speed = t_message.speed;
+  snapshot.walking = t_message.walking;
+  snapshot.base = {t_message.base_x, t_message.base_y, t_message.base_yaw};
+  for (std::size_t leg = 0; leg < GaitSnapshot::kLegCount; ++leg) {
+    snapshot.feet.at(leg) = {t_message.foot_x.at(leg), t_message.foot_y.at(leg), t_message.foot_z.at(leg)};
+  }
+  try {
+    gait_socket_.send(zmq::buffer(GaitWire::Encode(snapshot)), zmq::send_flags::dontwait);
+    ++gait_sequence_;
+  } catch (const std::exception& error) {
+    RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the walk was not sent: %s", error.what());
+  }
+}
+
+void BridgeNode::DrainGaitSettings() {
+  if (!gait_settings_socket_) {
+    return;
+  }
+  zmq::message_t message;
+  try {
+    while (gait_settings_socket_.recv(message, zmq::recv_flags::dontwait).has_value()) {
+      const auto request = GaitWire::DecodeSettings(message.to_string_view());
+      hexapod_msgs::msg::GaitSettings settings;
+      settings.gait = request.gait;
+      settings.speed = request.speed;
+      gait_settings_publisher_->publish(settings);
+    }
+  } catch (const std::exception& error) {
+    RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "refused a change to the walk: %s", error.what());
   }
 }
 

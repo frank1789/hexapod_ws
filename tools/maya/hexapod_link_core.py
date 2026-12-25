@@ -33,8 +33,16 @@ BUTTONS = (
     "Right",
 )
 #: Handled by the Raspberry Pi itself. Never bound to anything here: Start would
-#: energise the robot at the same time as it moved the rig.
-RESERVED_BUTTONS = {"Playstation": "STOP", "Start": "arming the robot"}
+#: energise the robot at the same time as it moved the rig, and the rest walks it.
+RESERVED = {
+    "Playstation": "STOP",
+    "Start": "arming the robot",
+    "L3": "changing the gait",
+    "L3.x": "walking",
+    "L3.y": "walking",
+    "Circle": "walking",
+    "Square": "walking",
+}
 
 #: How far a foot may be from its IK target, in cm, before the leg counts as
 #: out of reach. At rest the error is 0.0; solver noise stays near 0.0001.
@@ -62,7 +70,8 @@ class LinkError(ValueError):
         self.joint = joint
 
 
-def _number(value, what):
+def number(value, what):
+    """``value`` as a finite float, or a refusal that says what it was."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise LinkError("%s is %r, not a number" % (what, value))
     if not math.isfinite(value):
@@ -113,13 +122,13 @@ def decode_joypad(payload, y_sign=1.0):
         pair = sticks_in.get(name)
         if not isinstance(pair, (list, tuple)) or len(pair) != 2:
             raise LinkError("stick %s must be [x, y]" % name)
-        x, y = _number(pair[0], name + ".x"), _number(pair[1], name + ".y")
+        x, y = number(pair[0], name + ".x"), number(pair[1], name + ".y")
         if abs(x) > 1.0 or abs(y) > 1.0:
             raise LinkError("stick %s is outside -1..1" % name)
         sticks[name] = (x, y * float(y_sign))
     triggers = {}
     for name in TRIGGERS:
-        value = _number(triggers_in.get(name), "trigger " + name)
+        value = number(triggers_in.get(name), "trigger " + name)
         if not 0.0 <= value <= 1.0:
             raise LinkError("trigger %s is outside 0..1" % name)
         triggers[name] = value
@@ -167,36 +176,6 @@ def joypad_inputs(state, dead_zone=0.25, curve=1.0):
     return inputs
 
 
-#: What the joypad asks of the walking cycle, and the numbers that shape it.
-WALK_WAYS = ("forward", "sideways", "turn")
-WALK_NUMBERS = ("speed", "turn_speed", "step_length", "step_height")
-
-
-def _walk_problems(walk, known, taken):
-    if not isinstance(walk, dict):
-        return ["walk must be a JSON object"]
-    problems = []
-    for way in WALK_WAYS:
-        terms = walk.get(way)
-        if not isinstance(terms, dict):
-            problems.append("walk: %s must name its inputs" % way)
-            continue
-        for name, factor in terms.items():
-            if name in RESERVED_BUTTONS:
-                problems.append("walk: %s is reserved for %s" % (name, RESERVED_BUTTONS[name]))
-            elif name not in known:
-                problems.append("walk: unknown input %r" % name)
-            elif name in taken:
-                problems.append("walk: %s already moves a control" % name)
-            if isinstance(factor, bool) or not isinstance(factor, (int, float)):
-                problems.append("walk: the factor of %s must be a number" % name)
-    for key in WALK_NUMBERS:
-        value = walk.get(key)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1000:
-            problems.append("walk: %s must be a number above 0" % key)
-    return problems
-
-
 def validate_layout(layout):
     """Check a joypad layout. Returns a list of problems, empty when usable."""
     problems = []
@@ -215,8 +194,8 @@ def validate_layout(layout):
             problems.append(label + ": no input terms")
             continue
         for name in terms:
-            if name in RESERVED_BUTTONS:
-                problems.append(label + ": %s is reserved for %s" % (name, RESERVED_BUTTONS[name]))
+            if name in RESERVED:
+                problems.append(label + ": %s is reserved for %s" % (name, RESERVED[name]))
             elif name not in known:
                 problems.append(label + ": unknown input %r" % name)
         for key in ("rate", "min", "max"):
@@ -224,12 +203,9 @@ def validate_layout(layout):
                 problems.append(label + ": %s must be a number" % key)
         if not problems and axis["min"] > axis["max"]:
             problems.append(label + ": min is above max")
-    if "walk" in layout:
-        taken = {name for axis in axes for name in axis.get("terms") or ()}
-        problems += _walk_problems(layout["walk"], known, taken)
     reset = layout.get("reset_button")
-    if reset in RESERVED_BUTTONS:
-        problems.append("reset_button: %s is reserved for %s" % (reset, RESERVED_BUTTONS[reset]))
+    if reset in RESERVED:
+        problems.append("reset_button: %s is reserved for %s" % (reset, RESERVED[reset]))
     elif reset is not None and reset not in BUTTONS:
         problems.append("reset_button: unknown button %r" % (reset,))
     return problems

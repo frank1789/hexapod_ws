@@ -1,39 +1,44 @@
 # -*- coding: utf-8 -*-
-"""The walking cycle: which feet move, where to, and how far the base goes. No Maya.
+"""Follows the walk of the robot. No Maya.
 
-Three feet carry the robot while the other three step, then they change over. A foot
-on the ground keeps its place in the world: the base moves over it.
+The walking cycle runs on the Raspberry Pi, in ``src/hexapod_gait``: it chooses the
+gait and says where the base and the six feet are. This module reads its messages and
+says how to move a rig that may stand somewhere else.
 
 Lengths are cm. Places on the ground are ``(x, z, heading)``, the heading in degrees as
 Maya's rotateY counts it: positive to the left, seen from above. Feet are
-``(x, height, z)`` offsets from their rest position, along the axes of the base, whose
-+X is ahead.
+``(x, height, z)`` seen from the base, whose +X is ahead.
 """
 
 from __future__ import annotations
 
+import json
 import math
+import re
 from collections import namedtuple
 
 import hexapod_link_core as core
 
-#: Feet that step together: the two ends of one side and the middle of the other.
-#: By the names of the rig, whose left legs have front and back swapped.
-TRIPODS = (
-    ("L_Front_Leg", "L_Back_Leg", "R_Mid_Leg"),
-    ("R_Front_Leg", "R_Back_Leg", "L_Mid_Leg"),
-)
+GAIT_SCHEMA = 1
+#: In the order in which L3 pressed in goes through them.
+GAITS = ("tripod", "ripple", "wave")
+#: Which leg of the walk each leg of the rig follows: the one that stands in its place when
+#: ahead is +X and the left is -Z. It says nothing about the motors.
+ROBOT_LEGS = {
+    "R_Back_Leg": "L_front",
+    "R_Mid_Leg": "L_mid",
+    "R_Front_Leg": "L_back",
+    "L_Front_Leg": "R_front",
+    "L_Mid_Leg": "R_mid",
+    "L_Back_Leg": "R_back",
+}
+#: How fast a foot in the air gives up the place where a person had put it, in cm/s.
+RETURN_SPEED = 10.0
 
-#: ``progress`` runs from 0 to 1 while ``tripod`` steps; ``heights`` is where it started.
-State = namedtuple("State", "walking tripod progress heights")
-IDLE = State(False, 0, 0.0, {})
-
-#: A step lasts between half and twice its time at full speed.
-QUICKEST, SLOWEST = 2.0, 0.5
-#: Fastest a stepping foot crosses the ground, in multiples of the walking speed. It
-#: matters when the stick is reversed late in a step: the foot then lands short.
-FOOT_SPEED = 4.0
-AT_REST = 1e-6
+#: One decoded message. ``feet`` go by the names of the rig.
+Walk = namedtuple("Walk", "seq gait selected speed walking base feet")
+#: What to do to the rig: how far the base goes, and where the feet are after it.
+Step = namedtuple("Step", "moved feet")
 
 
 def compose(place, moved):
@@ -52,104 +57,111 @@ def relative(start, place):
     return x * c - z * s, x * s + z * c, math.remainder(place[2] - start[2], 360.0)
 
 
-def _time_inside(x, z, vx, vz, radius):
-    """Seconds before a foot moving over the ground leaves the circle of its step."""
-    a = vx * vx + vz * vz
-    if a == 0.0:
-        return math.inf
-    b = x * vx + z * vz
-    root = b * b - a * (x * x + z * z - radius * radius)
-    return max(0.0, (math.sqrt(root) - b) / a) if root > 0.0 else 0.0
+def endpoints(joypad):
+    """Where the walk arrives and where its settings go: the two ports after the joypad's."""
+    match = re.fullmatch(r"(tcp://.+):(\d+)", joypad)
+    if not match or not 1 <= int(match.group(2)) <= 65533:
+        raise core.LinkError("%r is not tcp://host:port" % (joypad,))
+    host, port = match.group(1), int(match.group(2))
+    return "%s:%d" % (host, port + 1), "%s:%d" % (host, port + 2)
 
 
-def _movement(ahead, aside, turn, seconds):
-    """Movement of the base along the arc of constant speeds (cm/s) and turn (rad/s)."""
-    angle = turn * seconds
-    if abs(angle) < 1e-9:
-        return ahead * seconds, aside * seconds, math.degrees(angle)
-    along, across = math.sin(angle) / turn, (1.0 - math.cos(angle)) / turn
-    return ahead * along + aside * across, aside * along - ahead * across, math.degrees(angle)
+def encode_settings(gait, speed):
+    """Ask for a gait, or leave it with ``None``, and for the speed of the steps."""
+    message = {"schema": GAIT_SCHEMA, "type": "gait_settings", "speed": speed}
+    if gait is not None:
+        message["gait"] = gait
+    return json.dumps(message)
 
 
-def _drive(terms, inputs):
-    total = sum(float(k) * inputs.get(name, 0.0) for name, k in terms.items())
-    return min(max(total, -1.0), 1.0)
+def _numbers(values, count, what):
+    if not isinstance(values, list) or len(values) != count:
+        raise core.LinkError("%s must be %d numbers" % (what, count))
+    return [core.number(value, what) for value in values]
 
 
-def advance(state, feet, rests, settings, inputs, elapsed, pace=1.0):
-    """Walk for ``elapsed`` seconds. Changes nothing it is given.
+def decode_gait(payload):
+    """Decode one message of the walk, refusing anything malformed."""
+    try:
+        text = payload.decode("utf-8") if isinstance(payload, bytes) else payload
+        message = json.loads(text)
+    except ValueError:
+        raise core.LinkError("the walk is not JSON")
+    if not isinstance(message, dict) or message.get("type") != "gait":
+        raise core.LinkError("the walk is not a gait message")
+    if message.get("schema") != GAIT_SCHEMA:
+        raise core.LinkError("unknown gait schema %r" % (message.get("schema"),))
+    seq, walking, feet = message.get("seq"), message.get("walking"), message.get("feet")
+    if isinstance(seq, bool) or not isinstance(seq, int):
+        raise core.LinkError("seq is not an integer")
+    for key in ("gait", "selected"):
+        if message.get(key) not in GAITS:
+            raise core.LinkError("%s is %r, not a known gait" % (key, message.get(key)))
+    speed = core.number(message.get("speed"), "speed")
+    if speed <= 0.0:
+        raise core.LinkError("speed is not above zero")
+    if not isinstance(walking, bool) or not isinstance(feet, dict):
+        raise core.LinkError("walking must be true or false, and feet a JSON object")
+    ahead, left, yaw = _numbers(message.get("base"), 3, "base")
+    placed = {}
+    for leg, name in ROBOT_LEGS.items():
+        x, y, z = _numbers(feet.get(name), 3, "foot " + name)
+        placed[leg] = (100.0 * x, 100.0 * z, -100.0 * y)
+    base = (100.0 * ahead, -100.0 * left, math.degrees(yaw))
+    return Walk(seq, message["gait"], message["selected"], speed, walking, base, placed)
 
-    Without input a walk that has begun goes on until every foot is down at rest.
 
-    :param feet: ``{leg: (x, height, z)}`` from the rest position
-    :param rests: ``{leg: (x, z)}``, the rest positions seen from the base
-    :param settings: the ``walk`` section of the joypad settings
-    :param pace: the rig speed. It changes how fast the steps are, not how long
-    :return: ``(state, feet, movement of the base)``
+class Follower:
+    """Turns the walk of the robot into movements of a rig that stands anywhere.
+
+    It joins a walk only at its beginning: a rig that is switched on, or that could not
+    follow, waits until the robot stands.
     """
-    speed, aside = (_drive(settings[way], inputs) for way in ("forward", "sideways"))
-    top = settings["speed"] * pace / max(1.0, math.hypot(speed, aside))
-    speed, aside = speed * top, aside * top
-    turn = _drive(settings["turn"], inputs) * math.radians(settings["turn_speed"]) * pace
-    moving = bool(speed or aside or turn)
-    base = (0.0, 0.0, 0.0)
-    if not (moving or state.walking):
-        return state, feet, base
-    feet = dict(feet)
-    _, tripod, progress, heights = state
-    if not state.walking:
-        tripod, progress = 0, 0.0
-        heights = {leg: feet[leg][1] for leg in TRIPODS[tripod]}
 
-    length, normal = settings["step_length"], settings["speed"] / settings["step_length"] * pace
-    # How the ground runs under each foot, seen from the base.
-    ground = {leg: (-speed - turn * z, -aside + turn * x) for leg, (x, z) in rests.items()}
-    fastest = max(math.hypot(*v) for v in ground.values())
-    # Feet come down half a stride ahead, to pass their rest position half way.
-    ahead = min(length / fastest, 1.0 / (SLOWEST * normal)) / 2.0 if moving else 0.0
+    def __init__(self):
+        self._last, self._by_hand = None, {}
+        #: True while the robot walks and the rig does not follow.
+        self.waiting = False
 
-    left = max(0.0, min(float(elapsed), core.MAX_STEP_SECONDS))
-    while left > 1e-12:
-        swinging = TRIPODS[tripod]
-        rate, slowed = normal, 1.0
-        if moving:  # step in time for the feet on the ground, or make the base wait
-            inside = min(
-                _time_inside(feet[leg][0], feet[leg][2], *ground[leg], length / 2.0)
-                for leg in TRIPODS[1 - tripod]
-            )
-            needed = (1.0 - progress) / inside if inside > 0.0 else math.inf
-            rate = min(max(needed, SLOWEST * normal), QUICKEST * normal)
-            slowed = min(1.0, rate / needed)
-        seconds = min(left, (1.0 - progress) / rate)
-        left -= seconds
-        after = min(1.0, progress + rate * seconds)
-        landing = after > 1.0 - 1e-9
+    @property
+    def following(self):
+        """True in the middle of a walk."""
+        return self._last is not None and self._last.walking
 
-        moved = _movement(speed * slowed, aside * slowed, turn * slowed, seconds)
-        base = compose(base, moved)
-        for leg in TRIPODS[1 - tripod]:
-            x, height, z = feet[leg]
-            here = (rests[leg][0] + x, rests[leg][1] + z, 0.0)
-            x, z, _ = relative(moved, here)
-            feet[leg] = (x - rests[leg][0], height, z - rests[leg][1])
+    def forget(self):
+        self._last, self._by_hand, self.waiting = None, {}, False
 
-        eased, eased_after = (p * p * (3.0 - 2.0 * p) for p in (progress, after))
-        # The share of the way still to go, so that a new target never makes a foot jump.
-        share = 1.0 if landing else (eased_after - eased) / (1.0 - eased)
-        for leg in swinging:
-            x, _, z = feet[leg]
-            to_x, to_z = -ground[leg][0] * ahead, -ground[leg][1] * ahead
-            way_x, way_z = (to_x - x) * share, (to_z - z) * share
-            way, longest = math.hypot(way_x, way_z), FOOT_SPEED * settings["speed"] * pace * seconds
-            if way > longest:
-                way_x, way_z = way_x * longest / way, way_z * longest / way
-            height = heights[leg] * (1.0 - eased_after)
-            height += settings["step_height"] * math.sin(math.pi * after) ** 2
-            feet[leg] = (x + way_x, 0.0 if landing else height, z + way_z)
-        progress = after
-        if landing:
-            tripod, progress = 1 - tripod, 0.0
-            heights = {leg: feet[leg][1] for leg in TRIPODS[tripod]}
-            if not moving and all(math.hypot(*foot) < AT_REST for foot in feet.values()):
-                return IDLE, feet, base
-    return State(True, tripod, progress, heights), feet, base
+    def follow(self, walk, feet, elapsed):
+        """Follow one message.
+
+        :param feet: ``{leg: (x, height, z)}`` of the rig now, seen from its base
+        :return: a :class:`Step`, or ``None`` when the rig stays as it is
+        """
+        last = self._last
+        if last is not None and walk.seq < last.seq:  # the robot started again, from zero
+            last = None
+        if last is None or not (last.walking or walk.walking):
+            self.waiting = last is None and walk.walking
+            self._last, self._by_hand = None if self.waiting else walk, {}
+            return None
+        if not last.walking:
+            self._by_hand = {
+                leg: tuple(a - b for a, b in zip(feet[leg], last.feet[leg])) for leg in walk.feet
+            }
+        moved = relative(last.base, walk.base)
+        for leg, (x, height, z) in self._by_hand.items():
+            if walk.feet[leg][1] > 0.0:  # in the air: give the difference up
+                size = math.hypot(x, height, z)
+                keep = max(0.0, 1.0 - RETURN_SPEED * elapsed / size) if size else 0.0
+                self._by_hand[leg] = (x * keep, height * keep, z * keep)
+            else:  # it stands: the difference stays put too
+                x, z, _ = relative((0.0, 0.0, moved[2]), (x, z, 0.0))
+                self._by_hand[leg] = (x, height, z)
+        self._last = walk
+        return Step(
+            moved,
+            {
+                leg: tuple(a + b for a, b in zip(foot, self._by_hand[leg]))
+                for leg, foot in walk.feet.items()
+            },
+        )

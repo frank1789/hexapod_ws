@@ -202,7 +202,7 @@ WORKDIR /opt/hexapod
 
 # The two ZeroMQ endpoints the bridge binds, and the three ways the camera streams
 # leave the container. Publishing any of them is compose's business.
-EXPOSE 5556 5557 8554 8888 8889
+EXPOSE 5556 5557 5558 5559 8554 8888 8889
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["ros2", "launch", "hexapod_bridge", "hexapod.launch.py"]

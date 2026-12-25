@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 """Unit tests for hexapod_link_gait. Run: python -m unittest -v test_hexapod_link_gait"""
 
+import json
 import math
 import unittest
 
+import fake_gait
+import hexapod_link_core as core
 import hexapod_link_gait as gait
 
 #: Where the feet of the rig rest around Base_main_secondary_ctrl, in cm.
@@ -15,225 +18,223 @@ RESTS = {
     "R_Mid_Leg": (0.0, -17.181),
     "R_Back_Leg": (13.856, -13.888),
 }
-SETTINGS = {
-    "forward": {"L3.y": 1.0},
-    "sideways": {"Circle": 1.0, "Square": -1.0},
-    "turn": {"L3.x": -1.0},
-    "speed": 6.0,
-    "turn_speed": 17.0,
-    "step_length": 6.0,
-    "step_height": 3.0,
-}
-TICK = 0.02
+STANDING = {leg: (x, 0.0, z) for leg, (x, z) in RESTS.items()}
 
 
-class Walker:
-    """The rig in numbers: where the base is, and the feet around it."""
+def message(**changes):
+    state = fake_gait.FakeGait().message()
+    state.update(changes)
+    return {key: value for key, value in state.items() if value is not ...}
 
-    def __init__(self, pace=1.0):
-        self.state, self.pace = gait.IDLE, pace
-        self.base = (0.0, 0.0, 0.0)
-        self.feet = {leg: (0.0, 0.0, 0.0) for leg in RESTS}
 
-    def tick(self, forward=0.0, turn=0.0, elapsed=TICK, sideways=0.0):
-        inputs = {"L3.y": forward, "L3.x": -turn, "Circle": sideways}
-        self.state, self.feet, moved = gait.advance(
-            self.state, self.feet, RESTS, SETTINGS, inputs, elapsed, self.pace
+class Decoding(unittest.TestCase):
+    def test_metres_ahead_and_left_become_the_centimetres_of_the_rig(self):
+        feet = message()["feet"]
+        feet["L_front"] = [0.14, 0.13, 0.02]
+        walk = gait.decode_gait(
+            json.dumps(message(feet=feet, base=[0.1, 0.2, math.pi / 2], walking=True))
         )
-        self.base = gait.compose(self.base, moved)
+        # Ahead is +X and the left is -Z, where the rig keeps R_Back_Leg.
+        for value, expected in zip(walk.feet["R_Back_Leg"], (14.0, 2.0, -13.0)):
+            self.assertAlmostEqual(value, expected)
+        for value, expected in zip(walk.base, (10.0, -20.0, 90.0)):
+            self.assertAlmostEqual(value, expected)
+        self.assertTrue(walk.walking)
 
-    def run(self, seconds, forward=0.0, turn=0.0, sideways=0.0):
-        for _ in range(round(seconds / TICK)):
-            self.tick(forward, turn, sideways=sideways)
+    def test_each_foot_goes_to_the_leg_that_rests_there(self):
+        walk = gait.decode_gait(json.dumps(message()))
+        self.assertEqual(sorted(walk.feet), sorted(RESTS))
+        for leg, (x, height, z) in walk.feet.items():
+            self.assertLess(math.dist((x, height, z), STANDING[leg]), 0.05, leg)
+
+    def test_a_malformed_message_is_refused(self):
+        feet = message()["feet"]
+        for payload in (
+            b"\xff",
+            "walk",
+            "[1]",
+            json.dumps(message(schema=2)),
+            json.dumps(message(type="joypad")),
+            json.dumps(message(seq=...)),
+            json.dumps(message(seq=1.5)),
+            json.dumps(message(gait="gallop")),
+            json.dumps(message(selected=...)),
+            json.dumps(message(speed="fast")),
+            json.dumps(message(speed=0)),
+            json.dumps(message(walking=1)),
+            json.dumps(message(base=[0, 0])),
+            json.dumps(message(base=[0, 0, float("nan")])),
+            json.dumps(message(feet=[])),
+            json.dumps(message(feet=dict(feet, L_mid=[0, 1]))),
+            json.dumps(message(feet={"L_mid": [0, 1, 2]})),
+        ):
+            with self.assertRaises(core.LinkError, msg=payload):
+                gait.decode_gait(payload)
+
+
+class Asking(unittest.TestCase):
+    def test_only_what_changes_is_asked_for(self):
+        self.assertEqual(
+            json.loads(gait.encode_settings("wave", 0.5)),
+            {"schema": 1, "type": "gait_settings", "gait": "wave", "speed": 0.5},
+        )
+        self.assertEqual(
+            json.loads(gait.encode_settings(None, 0.5)),
+            {"schema": 1, "type": "gait_settings", "speed": 0.5},
+        )
+
+    def test_the_walk_is_on_the_two_ports_after_the_joypad(self):
+        self.assertEqual(
+            gait.endpoints("tcp://192.0.2.1:5557"), ("tcp://192.0.2.1:5558", "tcp://192.0.2.1:5559")
+        )
+        for bad in ("tcp://192.0.2.1", "tcp://192.0.2.1:65534", "tcp://host:port"):
+            with self.assertRaises(core.LinkError):
+                gait.endpoints(bad)
+
+
+class Follower:
+    """The rig in numbers, moved by the real follower."""
+
+    def __init__(self):
+        self.robot, self.follower = fake_gait.FakeGait(), gait.Follower()
+        self.base, self.feet = (0.0, 0.0, 0.0), dict(STANDING)
+
+    def tick(self, ahead=0.0, left=0.0, turn=0.0, elapsed=0.02, held=False):
+        self.robot.advance(ahead, left, turn, elapsed)
+        walk = gait.decode_gait(json.dumps(self.robot.message()))
+        step = self.follower.follow(walk, self.feet, elapsed)
+        if step and held:
+            self.follower.forget()
+        elif step:
+            self.feet = step.feet
+            self.base = gait.compose(self.base, step.moved)
+        return step
+
+    def run(self, seconds, **way):
+        for _ in range(round(seconds / 0.02)):
+            self.tick(**way)
 
     def world(self, leg):
         x, height, z = self.feet[leg]
-        place = gait.compose(self.base, (RESTS[leg][0] + x, RESTS[leg][1] + z, 0.0))
+        place = gait.compose(self.base, (x, z, 0.0))
         return place[0], height, place[1]
 
-    def reach(self):
-        return max(math.hypot(x, z) for x, _, z in self.feet.values())
 
+class Following(unittest.TestCase):
+    def test_a_robot_that_stands_moves_nothing(self):
+        rig = Follower()
+        rig.feet["L_Mid_Leg"] = (1.0, 2.0, 19.0)  # placed by hand
+        for _ in range(20):
+            self.assertIsNone(rig.tick())
+        self.assertEqual(rig.feet["L_Mid_Leg"], (1.0, 2.0, 19.0))
 
-class Tripods(unittest.TestCase):
-    def test_each_leg_is_in_one_tripod(self):
-        self.assertEqual(sorted(sum(gait.TRIPODS, ())), sorted(RESTS))
-
-    def test_the_centre_stays_over_the_three_feet_on_the_ground(self):
-        for legs in gait.TRIPODS:
-            corners = [RESTS[leg] for leg in legs]
-            sides = [a[0] * b[1] - a[1] * b[0] for a, b in zip(corners, corners[1:] + corners[:1])]
-            self.assertTrue(all(s > 0 for s in sides) or all(s < 0 for s in sides), legs)
-
-
-class Walking(unittest.TestCase):
-    def test_a_centred_stick_moves_nothing(self):
-        walker = Walker()
-        walker.run(1.0)
-        self.assertEqual(walker.base, (0.0, 0.0, 0.0))
-        self.assertFalse(walker.state.walking)
-
-    def test_forward_goes_towards_plus_x_at_the_speed_of_the_settings(self):
-        walker = Walker()
-        walker.run(2.0, forward=1.0)
-        x = walker.base[0]
-        walker.run(5.0, forward=1.0)
-        self.assertAlmostEqual(walker.base[0] - x, 30.0, delta=0.3)
-        self.assertAlmostEqual(walker.base[1], 0.0)
-        self.assertAlmostEqual(walker.base[2], 0.0)
-
-    def test_backward_is_the_other_way(self):
-        walker = Walker()
-        walker.run(3.0, forward=-1.0)
-        self.assertLess(walker.base[0], -10.0)
-
-    def test_the_stick_to_the_right_turns_to_the_right_on_the_spot(self):
-        walker = Walker()
-        for _ in range(100):
-            walker.state, walker.feet, moved = gait.advance(
-                walker.state, walker.feet, RESTS, SETTINGS, {"L3.x": 1.0}, TICK
-            )
-            walker.base = gait.compose(walker.base, moved)
-        self.assertLess(walker.base[2], -20.0)  # clockwise from above, as rotateY counts
-        self.assertAlmostEqual(math.hypot(*walker.base[:2]), 0.0)
-
-    def test_circle_and_square_walk_sideways_without_turning(self):
-        for button, sign in (("Circle", 1), ("Square", -1)):  # +Z is the right when facing +X
-            walker = Walker()
-            for _ in range(150):
-                walker.state, walker.feet, moved = gait.advance(
-                    walker.state, walker.feet, RESTS, SETTINGS, {button: 1.0}, TICK
-                )
-                walker.base = gait.compose(walker.base, moved)
-            self.assertGreater(walker.base[1] * sign, 10.0, button)
-            self.assertAlmostEqual(walker.base[0], 0.0)
-            self.assertAlmostEqual(walker.base[2], 0.0)
-
-    def test_sideways_follows_the_heading(self):
-        walker = Walker()
-        walker.base = (0.0, 0.0, -90.0)  # turned right: the right is now -X
-        walker.run(3.0, sideways=1.0)
-        self.assertLess(walker.base[0], -10.0)
-        self.assertAlmostEqual(walker.base[1], 0.0)
-
-    def test_a_slanting_walk_is_not_faster(self):
-        walker = Walker()
-        walker.run(2.0, forward=1.0, sideways=1.0)
-        start = walker.base
-        walker.run(4.0, forward=1.0, sideways=1.0)
-        self.assertAlmostEqual(math.dist(start, walker.base), 24.0, delta=0.3)
-
-    def test_forward_follows_the_heading(self):
-        walker = Walker()
-        walker.base = (0.0, 0.0, -90.0)  # turned right: ahead is now +Z
-        walker.run(3.0, forward=1.0)
-        self.assertAlmostEqual(walker.base[0], 0.0)
-        self.assertGreater(walker.base[1], 10.0)
-
-    def test_a_foot_on_the_ground_never_slides(self):
-        for forward, turn, sideways in (
-            (1.0, 0.0, 0.0),
-            (0.0, 1.0, 0.0),
-            (0.7, -0.7, 0.0),
-            (0.02, 0.0, 0.0),
-            (0.5, 0.5, -1.0),
+    def test_the_rig_goes_where_the_robot_goes(self):
+        for way, expected in (
+            ({"ahead": 1.0}, (1, 0, 0)),
+            ({"ahead": -1.0}, (-1, 0, 0)),
+            ({"left": 1.0}, (0, -1, 0)),
+            ({"left": -1.0}, (0, 1, 0)),
+            ({"turn": 1.0}, (0, 0, 1)),
+            ({"turn": -1.0}, (0, 0, -1)),
         ):
-            walker = Walker()
-            for _ in range(400):
-                swinging = set(gait.TRIPODS[walker.state.tripod])
-                before = {leg: walker.world(leg) for leg in RESTS}
-                tripod = walker.state.tripod
-                walker.tick(forward, turn, sideways=sideways)
-                if walker.state.tripod != tripod:
-                    continue  # the feet changed over within this tick
-                for leg in set(RESTS) - swinging:
-                    self.assertLess(math.dist(before[leg], walker.world(leg)), 1e-9)
+            rig = Follower()
+            rig.tick()
+            rig.run(4.0, **way)
+            for value, sign in zip(rig.base, expected):
+                if sign:
+                    self.assertGreater(value * sign, 5.0, way)
+                else:
+                    self.assertAlmostEqual(value, 0.0, places=6, msg=way)
 
-    def test_three_feet_are_always_down(self):
-        walker = Walker()
-        highest = 0.0
-        for _ in range(400):
-            walker.tick(1.0, 0.5)
-            heights = [foot[1] for foot in walker.feet.values()]
-            self.assertLessEqual(sum(h > 1e-9 for h in heights), 3)
-            self.assertGreaterEqual(min(heights), 0.0)
-            highest = max(highest, *heights)
-        self.assertAlmostEqual(highest, 3.0, delta=0.1)
+    def test_the_rig_starts_from_where_it_is(self):
+        rig = Follower()
+        rig.robot.base = (3.0, -2.0, 1.0)  # the robot walked before the panel listened
+        rig.base = (50.0, 20.0, 90.0)
+        rig.tick()
+        rig.run(4.0, ahead=1.0)
+        self.assertAlmostEqual(rig.base[0], 50.0, places=6)  # facing -Z
+        self.assertLess(rig.base[1], 15.0)
 
-    def test_no_foot_leaves_its_step_even_when_the_stick_jumps_about(self):
-        sticks = ((1, 0), (-1, 1), (0, -1), (1, 1), (0.1, 0), (-1, -1), (0, 0), (0, 1), (1, -1))
-        for pace in (0.05, 1.0, 2.0):
-            walker = Walker(pace)
-            for number in range(1200):
-                walker.tick(*sticks[number // 17 % len(sticks)])
-                self.assertLess(walker.reach(), 3.1)  # half a step, and a little for the arc
+    def test_feet_on_the_ground_stay_put_even_when_messages_are_lost(self):
+        for way in ({"ahead": 1.0}, {"turn": 1.0}, {"ahead": 0.5, "left": 0.5, "turn": -0.5}):
+            rig = Follower()
+            rig.feet["R_Mid_Leg"] = (0.5, 0.0, -16.5)  # not quite where the robot rests
+            rig.tick()
+            for number in range(300):
+                for _ in range(number % 4):  # these never arrive
+                    rig.robot.advance(elapsed=0.02, **{"ahead": 0, "left": 0, "turn": 0, **way})
+                before = {leg: rig.world(leg) for leg in RESTS}
+                was = set(rig.robot.in_the_air)
+                rig.tick(**way)
+                if number % 4 == 0:
+                    for leg in RESTS:
+                        name = gait.ROBOT_LEGS[leg]
+                        if name not in was and name not in rig.robot.in_the_air:
+                            self.assertLess(math.dist(before[leg], rig.world(leg)), 1e-6)
 
-    def test_feet_never_jump(self):
-        walker = Walker()
-        for number in range(1200):
-            before = dict(walker.feet)
-            walker.tick(*((1, 0), (0, 0), (-1, 1))[number // 13 % 3])
-            step = max(math.dist(before[leg], walker.feet[leg]) for leg in RESTS)
-            self.assertLess(step, 0.8)  # 40 cm/s
+    def test_a_foot_placed_by_hand_is_walked_back_without_a_jump(self):
+        rig = Follower()
+        rig.tick()
+        rig.feet["L_Mid_Leg"] = (1.0, 2.0, 19.0)
+        for _ in range(300):
+            before = dict(rig.feet)
+            rig.tick(ahead=1.0)
+            self.assertLess(max(math.dist(before[k], rig.feet[k]) for k in RESTS), 0.8)
+        rig.run(4.0)
+        self.assertLess(math.dist(rig.feet["L_Mid_Leg"], STANDING["L_Mid_Leg"]), 0.05)
 
-    def test_letting_go_puts_every_foot_down_at_rest(self):
-        for seconds in (0.1, 0.5, 1.3, 2.7):
-            walker = Walker()
-            walker.run(seconds, forward=1.0, turn=0.4)
-            place = walker.base
-            walker.run(2.5)
-            self.assertFalse(walker.state.walking)
-            self.assertEqual(walker.base, place)
-            for foot in walker.feet.values():
-                self.assertLess(math.hypot(*foot), 1e-6)
+    def test_a_walk_that_has_already_begun_is_not_joined(self):
+        rig = Follower()
+        for _ in range(50):
+            self.assertIsNone(rig.tick(ahead=1.0))
+        self.assertTrue(rig.follower.waiting)
+        rig.run(3.0)  # let go: the feet go down
+        self.assertFalse(rig.follower.waiting)
+        rig.run(2.0, ahead=1.0)
+        self.assertGreater(rig.base[0], 2.0)
 
-    def test_rig_speed_changes_the_pace_and_not_the_length_of_the_steps(self):
-        places = {}
-        for pace in (0.5, 1.0, 2.0):
-            walker = Walker(pace)
-            walker.run(2.0, forward=1.0)
-            start, longest = walker.base[0], 0.0
-            for _ in range(200):
-                walker.tick(1.0)
-                longest = max(longest, walker.reach())
-            places[pace] = walker.base[0] - start
-            self.assertAlmostEqual(longest, 3.0, delta=0.15)
-        self.assertAlmostEqual(places[2.0], 2 * places[1.0], delta=0.5)
-        self.assertAlmostEqual(places[0.5], places[1.0] / 2, delta=0.5)
+    def test_a_rig_that_could_not_follow_waits_for_the_next_walk(self):
+        rig = Follower()
+        rig.tick()
+        rig.run(1.0, ahead=1.0)
+        rig.tick(ahead=1.0, held=True)
+        base, feet = rig.base, dict(rig.feet)
+        rig.run(1.0, ahead=1.0)
+        self.assertEqual((rig.base, rig.feet), (base, feet))
+        rig.run(4.0)
+        rig.run(4.0, ahead=1.0)
+        self.assertGreater(rig.base[0], base[0] + 5.0)
+        rig.run(4.0)
+        for leg, foot in rig.feet.items():
+            self.assertLess(math.dist(foot, STANDING[leg]), 0.05)
 
-    def test_the_way_walked_does_not_depend_on_the_ticks(self):
-        ends = []
-        for elapsed in (0.01, 0.05):
-            walker = Walker()
-            for _ in range(round(4.0 / elapsed)):
-                walker.tick(1.0, 0.0, elapsed)
-            ends.append(walker.base[0])
-        self.assertAlmostEqual(*ends, delta=0.1)
-
-    def test_a_stalled_maya_does_not_become_a_long_jump(self):
-        walker = Walker()
-        walker.tick(1.0, elapsed=30.0)
-        self.assertLessEqual(walker.base[0], 0.6 + 1e-9)
-
-    def test_a_foot_moved_by_hand_is_walked_back_to_rest(self):
-        walker = Walker()
-        walker.feet["L_Mid_Leg"] = (1.0, 2.0, -1.0)
-        walker.run(1.0)
-        self.assertEqual(walker.feet["L_Mid_Leg"], (1.0, 2.0, -1.0))  # not before it walks
-        walker.run(2.0, forward=1.0)
-        walker.run(2.5)
-        self.assertLess(math.hypot(*walker.feet["L_Mid_Leg"]), 1e-6)
+    def test_a_restarted_robot_does_not_throw_the_rig_back(self):
+        rig = Follower()
+        rig.tick()
+        rig.run(4.0, ahead=1.0)
+        rig.run(4.0)
+        place = rig.base
+        rig.robot = fake_gait.FakeGait()  # counts from zero again
+        rig.run(0.5)
+        self.assertEqual(rig.base, place)
+        rig.run(4.0, ahead=1.0)
+        self.assertGreater(rig.base[0], place[0] + 5.0)
 
 
 class Place(unittest.TestCase):
-    def test_relative_undoes_compose(self):
-        start, moved = (3.0, -4.0, 30.0), (10.0, 2.0, -75.0)
-        back = gait.relative(start, gait.compose(start, moved))
-        for got, wanted in zip(back, moved):
-            self.assertAlmostEqual(got, wanted)
+    def test_compose_and_relative_are_opposites(self):
+        start = (12.0, -7.0, 130.0)
+        place = (3.0, 5.0, -100.0)
+        back = gait.compose(start, gait.relative(start, place))
+        self.assertAlmostEqual(back[0], place[0])
+        self.assertAlmostEqual(back[1], place[1])
+        self.assertAlmostEqual(math.remainder(back[2] - place[2], 360.0), 0.0)
 
-    def test_the_heading_goes_the_short_way_round(self):
-        self.assertAlmostEqual(gait.relative((0, 0, 170.0), (0, 0, -170.0))[2], 20.0)
+    def test_heading_is_positive_to_the_left(self):
+        x, z, heading = gait.compose((0.0, 0.0, 90.0), (10.0, 0.0, 0.0))
+        self.assertAlmostEqual(x, 0.0)
+        self.assertAlmostEqual(z, -10.0)
+        self.assertEqual(heading, 90.0)
 
 
 if __name__ == "__main__":

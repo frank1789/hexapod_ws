@@ -179,13 +179,14 @@ The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
 - [ ] Check on the robot that the `A`, `B` and `C` motors are the front, middle and back
       legs, as `tools/maya/README.md` records
 - [ ] Map the URDF joint names and angles onto the motor names and the 0-180° range
-- [x] Walking cycle in the Maya panel, which moves the rig through the world
+- [x] Walking cycle in ROS, with three gaits, which the Maya rig follows
 - [ ] Settle which end is the front: the walk goes towards +X, and the table of the legs in
       `tools/maya/README.md` says that the robot faces -X
-- [ ] Make the robot able to follow the walk. At 100% the joints turn at up to 142°/s, and the
+- [ ] Make the robot able to follow the walk. At 100% the joints turn at up to 112°/s, and the
       robot allows 30°/s and updates its servos every 0.9 s. Choose on the bench between a slower
-      walk and a faster robot, then make the panel refuse a walk that the robot cannot follow
+      walk and a faster robot, then limit the walk to what the robot can follow
 - [ ] First walk with the body supported and the feet clear of the ground
 - [ ] Correct the place of the robot with the camera and the IMU, by moving `Base_main_ctrl`:
       the steps alone do not see a slip. It needs a reliable IMU and visual SLAM
-- [ ] Walk without Maya: a gait engine that publishes onto `joint_command`
+- [ ] Walk without Maya: feed `gait/state` to the inverse kinematics of `hexapod_model` and
+      publish onto `joint_command`, through the same gate as the poses

@@ -1,0 +1,67 @@
+/**
+ * @file gait_node.h
+ * @brief Walks with the joypad and publishes the walk.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#ifndef HEXAPOD_GAIT_GAIT_NODE_H_
+#define HEXAPOD_GAIT_GAIT_NODE_H_
+
+#include <chrono>
+#include <optional>
+#include <rclcpp/rclcpp.hpp>
+#include <string>
+
+#include "hexapod_gait/gait_engine.h"
+#include "hexapod_gait/joypad_drive.h"
+#include "hexapod_msgs/msg/gait_settings.hpp"
+#include "hexapod_msgs/msg/gait_state.hpp"
+#include "hexapod_msgs/msg/joypad_state.hpp"
+
+namespace hexapod::gait {
+
+/**
+ * @brief The walking cycle as a node.
+ *
+ * ```
+ * joypad/state, gait/settings -> gait/state
+ * ```
+ *
+ * It says where the feet go and moves no joint: nothing here reaches the
+ * servos. L3 pressed in goes to the next gait.
+ */
+class GaitNode : public rclcpp::Node {
+ public:
+  /**
+   * @throws std::invalid_argument if a parameter is out of range
+   */
+  GaitNode();
+
+ private:
+  using Clock = std::chrono::steady_clock;
+
+  [[nodiscard]] WalkSettings ReadWalkSettings();
+  void OnJoypad(const hexapod_msgs::msg::JoypadState& t_message);
+  void OnSettings(const hexapod_msgs::msg::GaitSettings& t_message);
+  void Select(std::size_t t_gait);
+  void Tick();
+  void Publish();
+
+  GaitEngine engine_;
+  JoypadDrive joypad_;
+  PressDetector next_gait_;
+  Drive wanted_{};
+  std::optional<Clock::time_point> last_joypad_;
+  Clock::time_point last_tick_{Clock::now()};
+  std::chrono::milliseconds joypad_timeout_{};
+
+  rclcpp::Publisher<hexapod_msgs::msg::GaitState>::SharedPtr state_publisher_;
+  rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr joypad_subscriber_;
+  rclcpp::Subscription<hexapod_msgs::msg::GaitSettings>::SharedPtr settings_subscriber_;
+  rclcpp::TimerBase::SharedPtr timer_;
+};
+
+}  // namespace hexapod::gait
+
+#endif  // HEXAPOD_GAIT_GAIT_NODE_H_
