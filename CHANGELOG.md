@@ -63,8 +63,9 @@ subjects.
 ### Changed
 
 - The Maya rig follows the walk of the Raspberry Pi instead of making its own, so it needs
-  the new image of the robot to walk. Full speed is now 4 cm/s instead of 6; **Rig speed**
-  raises it
+  the new image of the robot to walk. The walk starts with ripple. At
+  full speed ripple does 10 cm/s, tripod 13 and wave 4, instead of 6; **Rig speed** can double it.
+  The arrows move the body at 12 cm/s instead of 4
 - The walk starts, stops and turns back gradually
 - **Breaking:** the workspace runs on ROS 2 (Jazzy) instead of ROS 1 Noetic
 - **Breaking:** the generic `joy` node replaces the ROS 1 `ps3joy` driver
