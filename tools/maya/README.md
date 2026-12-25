@@ -121,13 +121,15 @@ directions are those of the robot: after a turn, forward is where it now faces.
 
 - **Gait**, in box 2, is tripod, ripple or wave. **L3 pressed in goes to the next one**, and
   the box follows. While walking, the feet in the air come down before it changes.
-- **Rig speed** makes the steps quicker or slower, not longer. At 100% the tripod does 4 cm/s,
-  the ripple 3 and the wave 1.2. The lengths are in
+- **Rig speed** makes the steps quicker or slower, not longer. At 100% the tripod does 40 cm/s,
+  the ripple, which is the default, 30 and the wave 12. The lengths are in
   [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml), on the Raspberry Pi.
 - **Letting go**, or a joypad that falls silent, puts every foot down at rest. The robot
-  stops within a second, and the feet follow in turn: up to 7 s in the wave.
+  stops within 0.15 s, and the feet follow in turn: up to 1 s in the wave.
 - **The rig joins a walk only at its beginning.** If the box is ticked while the robot walks,
   or a leg could not reach, let go of L3: it follows from the next walk.
+- **With the body fully raised and pushed into a corner**, a leg may not reach a step to the side.
+  The panel names it and the rig stops: press Select to recentre the body.
 - **A leg in FK cannot walk.** The panel names it and stops.
 - **A foot moved by hand** goes back to rest as the robot walks.
 
@@ -147,8 +149,8 @@ correction that sensors will give one day.
 
 ### The robot cannot follow this walk yet
 
-At 100% the joints of the rig turn at up to 87°/s in a straight line and 112°/s sideways. The
-robot stops at 30°/s and takes 0.9 s to update its 18 servos, while a step lasts 1 s: its feet would not
+At 100% the joints of the rig turn at up to about 750°/s in a straight line and 960°/s sideways. The
+robot stops at 30°/s and takes 0.9 s to update its 18 servos, while a step lasts 0.13 s: its feet would not
 leave the ground in time. Before the first walk, see [the tasks](../../TODO.md#walking).
 
 ## How the sticks set the speed

@@ -19,17 +19,17 @@ flowchart LR
 | L3 forward, back | walks. How far it leans sets the speed |
 | L3 left, right | turns. Together with forward it walks along a curve |
 | Square, Circle | walks sideways, to the left, to the right |
-| L3 pressed in | goes to the next gait: tripod, ripple, wave, tripod |
+| L3 pressed in | goes to the next gait: ripple, wave, tripod, ripple. It starts with ripple |
 
 ## The gaits
 
 | Gait | Feet on the ground | Full speed | Use |
 |---|---|---|---|
-| tripod | 3 to 6 | 4 cm/s | the fastest |
-| ripple | 4 | 3 cm/s | steadier |
-| wave | 5 | 1.2 cm/s | the steadiest |
+| tripod | 3 to 6 | 40 cm/s | the fastest |
+| ripple | 4 | 30 cm/s | steadier; the default |
+| wave | 5 | 12 cm/s | the steadiest |
 
-A step lasts the same time in all three, and is 6 cm long. In the tripod each leg is in the
+A step lasts 0.13 s in all three, and is 8 cm long. In the tripod each leg is in the
 air for 40% of the cycle, so all six feet stand for a moment between two steps. In the ripple
 and the wave the legs of a side step from the back to the front, half a cycle apart from the
 other side, as insects do. The table is in `gait_table.h`.
@@ -45,8 +45,8 @@ The tests in `src/hexapod_gait/test` check each of these, for every gait:
 - **A foot never jumps**, not even when the stick does.
 - **A new gait begins with all feet down**, and only then lifts one.
 - **Letting go puts every foot down at rest.** So does a joypad that is silent for 0.5 s. The
-  base stops within a second. The feet then come down in turn: up to 3.3 s after letting go in
-  the tripod, 4.3 s in the ripple and 7.3 s in the wave.
+  base stops within 0.15 s. The feet then come down in turn: up to 0.5 s after letting go in the
+  tripod, 0.6 s in the ripple and 1 s in the wave.
 
 If a foot would reach the end of its step before the cycle lifts it, the base waits.
 
@@ -60,7 +60,7 @@ somewhere else.
 
 ## Before the real robot walks
 
-- At 100% the joints of the rig turn at up to 87°/s straight ahead and 112°/s sideways. The
+- At 100% the joints of the rig turn at up to about 750°/s straight ahead and 960°/s sideways. The
   robot allows 30°/s and takes 0.9 s to update its 18 servos: it cannot follow yet.
 - Nothing connects `gait/state` to the inverse kinematics of `hexapod_model`, and the angles
   of the real joints are not measured. See [the tasks](../TODO.md#walking).
