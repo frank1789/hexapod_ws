@@ -285,6 +285,8 @@ void BridgeNode::SendJoypadState(const hexapod_msgs::msg::JoypadState& t_message
   snapshot.select = t_message.select;
   snapshot.start = t_message.start;
   snapshot.playstation = t_message.playstation;
+  snapshot.l3 = t_message.l3;
+  snapshot.r3 = t_message.r3;
   snapshot.up = t_message.up;
   snapshot.down = t_message.down;
   snapshot.left = t_message.left;

@@ -58,6 +58,8 @@ struct JoypadSnapshot {
   bool select{false};
   bool start{false};
   bool playstation{false};
+  bool l3{false}; /**< The left stick pressed in. */
+  bool r3{false}; /**< The right stick pressed in. */
   bool up{false};
   bool down{false};
   bool left{false};

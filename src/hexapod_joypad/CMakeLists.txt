@@ -38,8 +38,9 @@ find_package(sensor_msgs REQUIRED)
 
 # The value remapping is plain arithmetic with no ROS in it, so it lives in its
 # own library that both the node and the tests link against.
-add_library(joypad_input STATIC src/joypad_button.cc src/joypad_thumbstick.cc
-                                src/joypad_trigger.cc)
+add_library(
+  joypad_input STATIC src/button_table.cc src/joypad_button.cc
+                      src/joypad_thumbstick.cc src/joypad_trigger.cc)
 target_include_directories(joypad_input PUBLIC src)
 
 # Separate from joypad_input because it needs the generated message headers.

@@ -20,6 +20,8 @@ BUTTONS = (
     "Square",
     "L1",
     "R1",
+    "L3",  # the sticks pressed in
+    "R3",
     "Select",
     "Start",
     "Playstation",

@@ -66,6 +66,8 @@ std::string JoypadWire::Encode(const JoypadSnapshot& t_snapshot) {
   buttons["Select"] = as_number(t_snapshot.select);
   buttons["Start"] = as_number(t_snapshot.start);
   buttons["Playstation"] = as_number(t_snapshot.playstation);
+  buttons["L3"] = as_number(t_snapshot.l3);
+  buttons["R3"] = as_number(t_snapshot.r3);
   buttons["Up"] = as_number(t_snapshot.up);
   buttons["Down"] = as_number(t_snapshot.down);
   buttons["Left"] = as_number(t_snapshot.left);

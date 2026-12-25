@@ -13,7 +13,10 @@
 #include <cmath>
 #include <numbers>
 #include <sstream>
+#include <string>
+#include <vector>
 
+#include "button_table.h"
 #include "joypad_button.h"
 #include "joypad_thumbstick.h"
 #include "joypad_trigger.h"
@@ -62,6 +65,19 @@ TEST(Button, StreamsItsState) {
 // --- Trigger ----------------------------------------------------------------
 // The driver reports a trigger as an axis running from 1.0 (released) to -1.0
 // (fully pressed). The remap turns that into 0.0 to 1.0.
+
+// The order in which the Linux driver of the controller lists its keys
+// (JSIOCGBTNMAP), written out: a name in the wrong place has to fail here.
+TEST(Button, EveryIndexOfTheControllerHasItsName) {
+  const std::vector<std::string> names{"Cross", "Circle", "Triangle", "Square", "L1",          "R1",
+                                       "L2",    "R2",     "Select",   "Start",  "Playstation", "L3",
+                                       "R3",    "Up",     "Down",     "Left",   "Right"};
+  auto buttons = makeButtons();
+  ASSERT_EQ(buttons.size(), names.size());
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    EXPECT_EQ(buttons.at(static_cast<int>(i)).getName(), names[i]) << "button " << i;
+  }
+}
 
 TEST(Trigger, ReleasedAxisBecomesZero) {
   Trigger trigger{"L2"};

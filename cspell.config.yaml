@@ -308,6 +308,8 @@ words:
   - SIGSTOP
   - SIGCONT
   - xform
+  # the joystick driver, which gives the order of the buttons
+  - JSIOCGBTNMAP
   # camera, detection, SLAM and Gaussian splatting, see doc/vision.md
   - rtab
   - rtabmap

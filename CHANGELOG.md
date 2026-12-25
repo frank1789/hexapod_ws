@@ -11,6 +11,8 @@ subjects.
 
 ### Added
 
+- The joypad sends L3 and R3 pressed in, in `joypad/state` and on port 5557. They were the
+  only two buttons missing
 - The Maya rig walks: L3 walks and turns, Square and Circle walk sideways. The walk moves
   `Base_main_secondary_ctrl`, and the panel shows how far the robot is from its start. The
   arrows now move the body, as L3 did
@@ -73,6 +75,8 @@ subjects.
 
 ### Fixed
 
+- Left and Right of the arrows were swapped in every joypad message, so the arrows moved the
+  Maya rig the wrong way sideways. `joypad/button` also swapped L3 with R3 and L2 with R2
 - The README said that the robot must run Ubuntu. Raspberry Pi OS Bookworm works too, in
   the container, and the README now says how
 - Build without vcpkg: the fetched cppzmq header is on the include path

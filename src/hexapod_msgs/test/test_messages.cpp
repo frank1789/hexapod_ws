@@ -43,6 +43,8 @@ TEST(JoypadState, DefaultsToAnUntouchedJoypad) {
   EXPECT_DOUBLE_EQ(message.r2, 0.0);
   EXPECT_FALSE(message.start);
   EXPECT_FALSE(message.playstation);
+  EXPECT_FALSE(message.l3);
+  EXPECT_FALSE(message.r3);
 }
 
 TEST(JoypadTrigger, CarriesNameAndTravel) {

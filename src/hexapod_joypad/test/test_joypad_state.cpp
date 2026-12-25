@@ -32,9 +32,9 @@ JoypadState StateWith(const std::vector<std::int32_t>& t_buttons) {
 /** @brief How many buttons the state reports as held. */
 int HeldCount(const JoypadState& t_state) {
   int held{0};
-  for (const bool value :
-       {t_state.cross, t_state.circle, t_state.triangle, t_state.square, t_state.l1, t_state.r1, t_state.select,
-        t_state.start, t_state.playstation, t_state.up, t_state.down, t_state.left, t_state.right}) {
+  for (const bool value : {t_state.cross, t_state.circle, t_state.triangle, t_state.square, t_state.l1, t_state.r1,
+                           t_state.select, t_state.start, t_state.playstation, t_state.l3, t_state.r3, t_state.up,
+                           t_state.down, t_state.left, t_state.right}) {
     held += value ? 1 : 0;
   }
   return held;
@@ -60,14 +60,17 @@ TEST_P(EachButton, SetsItsOwnFieldAndNoOther) {
 
 // The indices are written out rather than taken from buttonsmap_ps3joy.h: a
 // slip in that file would move STOP to another button, and has to fail here.
+// They are the order in which the Linux driver of the controller lists its keys
+// (JSIOCGBTNMAP), checked on the robot on 25 December 2026.
 INSTANTIATE_TEST_SUITE_P(Ps3, EachButton,
                          testing::Values(ButtonCase{0, &JoypadState::cross}, ButtonCase{1, &JoypadState::circle},
                                          ButtonCase{2, &JoypadState::triangle}, ButtonCase{3, &JoypadState::square},
                                          ButtonCase{4, &JoypadState::l1}, ButtonCase{5, &JoypadState::r1},
                                          ButtonCase{8, &JoypadState::select}, ButtonCase{9, &JoypadState::start},
-                                         ButtonCase{10, &JoypadState::playstation}, ButtonCase{13, &JoypadState::up},
-                                         ButtonCase{14, &JoypadState::down}, ButtonCase{15, &JoypadState::right},
-                                         ButtonCase{16, &JoypadState::left}));
+                                         ButtonCase{10, &JoypadState::playstation}, ButtonCase{11, &JoypadState::l3},
+                                         ButtonCase{12, &JoypadState::r3}, ButtonCase{13, &JoypadState::up},
+                                         ButtonCase{14, &JoypadState::down}, ButtonCase{15, &JoypadState::left},
+                                         ButtonCase{16, &JoypadState::right}));
 
 TEST(JoypadStateFactory, ReportsAReleaseAsFalse) {
   EXPECT_EQ(HeldCount(StateWith(std::vector<std::int32_t>(kButtonCount, 0))), 0);

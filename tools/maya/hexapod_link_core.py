@@ -22,6 +22,8 @@ BUTTONS = (
     "Square",
     "L1",
     "R1",
+    "L3",  # the sticks pressed in; how they lean is L3.x, L3.y, R3.x and R3.y
+    "R3",
     "Select",
     "Start",
     "Playstation",

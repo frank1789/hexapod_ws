@@ -6,6 +6,7 @@
 #include <string>
 #include <tuple>
 
+#include "button_table.h"
 #include "buttonsmap_ps3joy.h"
 #include "buttonsname.h"
 #include "joypad_state.h"
@@ -30,30 +31,11 @@ constexpr double radiantToDeg(double angle) { return (angle * kDegreesPerHalfTur
 
 }  // namespace
 
-Joypad::Joypad() : rclcpp::Node("controller_node") {
+Joypad::Joypad() : rclcpp::Node("controller_node"), buttons_(makeButtons()) {
   L3_thumbstick_.setName(thumbstick::kL3);
   R3_thumbstick_.setName(thumbstick::kR3);
   L2_triggers_.setName(trigger::kL2);
   R2_triggers_.setName(trigger::kR2);
-  // init buttons
-  buttons_[PS3_BUTTON_ACTION_CROSS] = Button(button::kCross);
-  buttons_[PS3_BUTTON_ACTION_CIRCLE] = Button(button::kCircle);
-  buttons_[PS3_BUTTON_ACTION_TRIANGLE] = Button(button::kTriangle);
-  buttons_[PS3_BUTTON_ACTION_SQUARE] = Button(button::kSquare);
-  buttons_[PS3_BUTTON_L1] = Button(button::kL1);
-  buttons_[PS3_BUTTON_R1] = Button(button::KR1);
-  buttons_[PS3_BUTTON_CROSS_UP] = Button(button::kUp);
-  buttons_[PS3_BUTTON_CROSS_DOWN] = Button(button::kDown);
-  buttons_[PS3_BUTTON_CROSS_RIGHT] = Button(button::kRight);
-  buttons_[PS3_BUTTON_CROSS_LEFT] = Button(button::kLeft);
-  buttons_[PS3_BUTTON_SELECT] = Button(button::kSelect);
-  buttons_[PS3_BUTTON_START] = Button(button::kStart);
-  buttons_[PS3_BUTTON_PAIRING] = Button(button::kPlaystation);
-  buttons_[PS3_BUTTON_R3] = Button(thumbstick::kL3);
-  buttons_[PS3_BUTTON_L3] = Button(thumbstick::kR3);
-  buttons_[PS3_BUTTON_R2] = Button(trigger::kL2);
-  buttons_[PS3_BUTTON_L2] = Button(trigger::kR2);
-
   // Subscribe to the /joy topic for input from joystick
   joy_subscriber_ = create_subscription<sensor_msgs::msg::Joy>(
       "joy", kQueueDepth, [this](const sensor_msgs::msg::Joy::ConstSharedPtr& msg) { controllerCallback(msg); });

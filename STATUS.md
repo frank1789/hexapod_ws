@@ -1,6 +1,6 @@
 # Status
 
-Last updated: **24 December 2026**.
+Last updated: **25 December 2026**.
 
 Every bar counts finished items out of the total beside it; none is an estimate.
 Update the date and the counts in the change that alters them.
@@ -39,7 +39,7 @@ flowchart LR
 
 | Component | State | Note |
 | --- | --- | --- |
-| Joypad remapping | 🟡 | L3 and R3 button names may be swapped |
+| Joypad remapping | 🟡 | every button is mapped, in the order of the driver; not all pressed yet to check |
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
@@ -57,22 +57,23 @@ flowchart LR
 
 ## Tests
 
-On 24 December 2026 **all 87 test cases of the two packages that changed passed**, built with
-clang-tidy in the dev container. The other packages last ran on 22 December, and passed. The style checks of `hexapod_perception` failed, so `colcon test-result`
+On 25 December 2026 **all 82 test cases of the three packages that changed passed** in the dev
+container, and clang-tidy had nothing to say about the changed files. `hexapod_servomotor` last
+ran on 24 December and the others on 22 December, and passed. The style checks of `hexapod_perception` failed, so `colcon test-result`
 reports failures for the workspace; its totals also count style checks and CTest
 entries. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
 | `hexapod_bridge` | 43 |
-| `hexapod_joypad` | 30 |
+| `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 8 |
 | `hexapod_msgs` | 6 |
 | `hexapod_perception` | 0, and its style checks fail |
 
-The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 102 unit
+The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 105 unit
 tests and its 89 checks in standalone Maya 2025 and 2026 passed. `tools/servo_bench/bench.py`, which
 runs both nodes against simulated boards, passed on 24 December.
 
