@@ -64,7 +64,7 @@ subjects.
 
 - The Maya rig follows the walk of the Raspberry Pi instead of making its own, so it needs
   the new image of the robot to walk. The walk starts with ripple. At
-  full speed ripple does 10 cm/s, tripod 13 and wave 4, instead of 6; **Rig speed** can double it.
+  full speed ripple does 30 cm/s, tripod 40 and wave 12, instead of 6; **Rig speed** can double it.
   The arrows move the body at 12 cm/s instead of 4
 - The walk starts, stops and turns back gradually
 - **Breaking:** the workspace runs on ROS 2 (Jazzy) instead of ROS 1 Noetic
