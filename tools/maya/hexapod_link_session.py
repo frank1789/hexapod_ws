@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""The link itself: two sockets, one timer, no widgets.
+"""The link itself: four sockets, one timer, no widgets.
 
     joypad (Raspberry Pi, PUB, binds 5557)  ->  session (SUB, connects)  ->  rig
+    walk (Raspberry Pi, PUB, binds 5558)  ->  session (SUB, connects)  ->  rig
+    gait and speed  ->  session (PUB, connects)  ->  Raspberry Pi (SUB, binds 5559)
     rig  ->  session (PUB, connects)  ->  bridge (SUB, binds 5556)
 
 Everything runs on Maya's main thread from one QTimer: maya.cmds is only safe
@@ -23,6 +25,8 @@ from hexapod_pose_sender import PoseSender
 
 TICK_MS = 20  # joypad polling and rig motion
 SEND_PERIOD = 0.05  # rig to robot at 20 Hz
+ASK_PERIOD = 0.1  # between two requests for a gait or a speed, until the robot has it
+ASK_SECONDS = 2.0  # after which a gait that was not taken is given up
 ORIGIN = (0.0, 0.0, 0.0)
 
 
@@ -41,10 +45,15 @@ class LinkSession(QtCore.QObject):
         self.joypad_error = self.robot_error = None  # why a direction stopped
         self.joypad_state, self.joypad_time, self.blocked = None, None, []
         self.joypad_stats, self.robot_stats = core.StreamStats(), core.StreamStats()
-        self._joypad_socket = self._sender = None
+        self._joypad_socket = self._sender = self._walk_socket = self._settings_socket = None
+        #: The walk of the robot: its last message, when it came, and who follows it.
+        self.walk, self.walk_time, self.follower = None, None, gait.Follower()
+        self._asked, self._asked_until, self._ask_pacer = None, 0.0, core.Pacer(ASK_PERIOD)
+        self._walk_refused, self._followed = False, 0.0
+        self._body_blocked, self._walk_blocked = [], []
         #: Milliseconds between two motors to ask the robot for; None leaves it to the robot.
         self.write_interval_ms = None
-        #: Multiplies the speed at which the joypad moves the rig.
+        #: Multiplies the speed at which the joypad moves the body, and that of the steps.
         self.rig_speed = 1.0
         #: Where the robot started, in the world: the panel counts the way walked from here.
         self.start_place = ORIGIN
@@ -96,6 +105,56 @@ class LinkSession(QtCore.QObject):
         name = self.robot_stats.largest_step_name
         return core.rig_name(self.mapping, name) if name else None
 
+    # --------------------------------------------------------------- walk
+    def walk_age(self):
+        return None if self.walk_time is None else time.monotonic() - self.walk_time
+
+    def walk_text(self):
+        return status.walk_text(self.connected, self.walk, self.walk_age(), self.follower.waiting)
+
+    @property
+    def gait(self):
+        """The gait to show: the one just asked for, else the robot's."""
+        return self._asked or (self.walk.selected if self.walk else None)
+
+    def ask_gait(self, name):
+        """Ask the robot to walk with another gait."""
+        if name not in gait.GAITS:
+            raise core.LinkError("unknown gait %r" % (name,))
+        self._asked, self._asked_until = name, time.monotonic() + ASK_SECONDS
+
+    def _ask(self, now):
+        """Repeat what the robot does not have yet: a single message may be lost."""
+        if self.walk is None or now - self.walk_time > self.silence:
+            self._asked = None if now > self._asked_until else self._asked
+            return
+        if self._asked == self.walk.selected:
+            self._asked = None
+        if self._asked and now > self._asked_until:
+            self.message.emit("error", "The robot did not take the gait %s" % self._asked)
+            self._asked = None
+        same_speed = abs(self.walk.speed - self.rig_speed) < 1e-6
+        if (self._asked or not same_speed) and self._ask_pacer.due(now):
+            self._settings_socket.send_string(gait.encode_settings(self._asked, self.rig_speed))
+
+    def _receive_walk(self, now):
+        """Take the newest message. Returns whether there was one."""
+        try:
+            walk = gait.decode_gait(self._walk_socket.recv(zmq.NOBLOCK))
+        except zmq.Again:
+            return False
+        except core.LinkError as error:
+            if not self._walk_refused:
+                self.message.emit("error", "Walk message refused: %s" % error)
+            self._walk_refused = True
+            return False
+        if self.walk is None:
+            self.message.emit("info", "The robot sends its walk: %s" % walk.selected)
+        elif walk.selected != self.walk.selected:
+            self.message.emit("info", "Gait: %s" % walk.selected)
+        self.walk, self.walk_time, self._walk_refused = walk, now, False
+        return True
+
     # -------------------------------------------------------------- place
     def place(self):
         """Where the robot is, as ``(x, z, heading)`` seen from where it started."""
@@ -127,11 +186,13 @@ class LinkSession(QtCore.QObject):
                 raise core.LinkError("joypad settings: " + "; ".join(problems))
             core.stick_curve(config)  # refused now, not on the first message
             # CONFLATE and the empty subscription must be set before connecting.
-            self._joypad_socket = zmq.Context.instance().socket(zmq.SUB)
-            self._joypad_socket.setsockopt(zmq.CONFLATE, 1)
-            self._joypad_socket.setsockopt(zmq.LINGER, 0)
-            self._joypad_socket.setsockopt(zmq.SUBSCRIBE, b"")
-            self._joypad_socket.connect(joypad)
+            walk, settings = gait.endpoints(joypad)
+            self._joypad_socket = self._listen(joypad)
+            self._walk_socket = self._listen(walk)
+            self._settings_socket = zmq.Context.instance().socket(zmq.PUB)
+            self._settings_socket.setsockopt(zmq.CONFLATE, 1)
+            self._settings_socket.setsockopt(zmq.LINGER, 0)
+            self._settings_socket.connect(settings)
             self._sender = PoseSender(endpoint=robot)  # endpoint always explicit
         except Exception as error:  # noqa: BLE001 - shown in the panel
             self._close_sockets()
@@ -151,6 +212,15 @@ class LinkSession(QtCore.QObject):
         self.changed.emit()
         return True
 
+    @staticmethod
+    def _listen(endpoint):
+        socket = zmq.Context.instance().socket(zmq.SUB)
+        socket.setsockopt(zmq.CONFLATE, 1)
+        socket.setsockopt(zmq.LINGER, 0)
+        socket.setsockopt(zmq.SUBSCRIBE, b"")
+        socket.connect(endpoint)
+        return socket
+
     def disconnect_links(self):
         """Close everything. Both directions go off: nothing resumes by itself."""
         was_connected = self.connected
@@ -165,11 +235,14 @@ class LinkSession(QtCore.QObject):
         self.changed.emit()
 
     def _close_sockets(self):
-        if self._joypad_socket is not None:
-            self._joypad_socket.close(0)
+        for socket in (self._joypad_socket, self._walk_socket, self._settings_socket):
+            if socket is not None:
+                socket.close(0)
         if self._sender is not None:
             self._sender.close()
-        self._joypad_socket = self._sender = None
+        self._joypad_socket = self._sender = self._walk_socket = self._settings_socket = None
+        self.walk = self.walk_time = self._asked = None
+        self.follower.forget()
 
     # --------------------------------------------------------- directions
     def set_joypad(self, on, error=None):
@@ -181,6 +254,8 @@ class LinkSession(QtCore.QObject):
                 "Joypad \u2192 rig %s%s" % ("on" if on else "off", ": " + error if error else ""),
             )
         self.joypad_enabled, self.joypad_error, self.blocked = on, error, []
+        self.follower.forget()
+        self._body_blocked, self._walk_blocked = [], []
         self.changed.emit()
 
     def set_robot(self, on, mapping_path=None, error=None):
@@ -233,7 +308,7 @@ class LinkSession(QtCore.QObject):
 
     def scene_changed(self):
         """Another scene may hold another rig: never carry on by itself."""
-        self.rig.forget_walk()
+        self.follower.forget()
         self.start_place = ORIGIN
         reason = "another scene was opened"
         if self.robot_enabled:
@@ -247,17 +322,27 @@ class LinkSession(QtCore.QObject):
         elapsed, self._last_tick = now - self._last_tick, now
         self._receive(now)
         fresh = self.joypad_state is not None and now - self.joypad_time <= self.silence
-        # A joypad that goes silent leaves a step to finish: put the feet down.
-        if self.joypad_enabled and (fresh or self.rig.walking):
+        walked = self._receive_walk(now)
+        self._ask(now)
+        if self.joypad_enabled:
             try:
-                inputs = {}
                 if fresh:
                     inputs = core.joypad_inputs(
                         self.joypad_state,
                         float(self.config.get("dead_zone", 0.25)),
                         core.stick_curve(self.config),
                     )
-                self.blocked = self.rig.move(self.config["layout"], inputs, elapsed, self.rig_speed)
+                    self._body_blocked = self.rig.move(
+                        self.config["layout"], inputs, elapsed, self.rig_speed
+                    )
+                if walked:
+                    blocked = self.rig.follow(self.follower, self.walk, now - self._followed)
+                    self._followed = now
+                    if blocked:
+                        self._walk_blocked = blocked
+                    elif not self.follower.waiting:
+                        self._walk_blocked = []
+                self.blocked = sorted(set(self._body_blocked + self._walk_blocked))
             except Exception as error:  # noqa: BLE001
                 self.set_joypad(False, error=str(error))
         if self.robot_enabled and self._pacer.due(now):

@@ -73,8 +73,8 @@ def main():
                 break
             if arguments.script == "demo":
                 phase = int(elapsed // 2) % 4
-                l3 = ((0.0, 1.0), (0.0, 0.0), (0.0, -1.0), (0.0, 0.0))[phase]
-                payload = message(seq, l3=l3)
+                r3 = ((0.0, 1.0), (0.0, 0.0), (0.0, -1.0), (0.0, 0.0))[phase]
+                payload = message(seq, r3=r3)
             else:
                 payload = message(
                     seq, arguments.l3, arguments.r3, arguments.l2, arguments.r2, arguments.press

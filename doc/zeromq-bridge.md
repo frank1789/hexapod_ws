@@ -24,6 +24,8 @@ flowchart LR
   M["Maya / Blender<br/>hexapod_pose_sender.py"] -->|"ZeroMQ PUB/SUB<br/>JSON, degrees"| B
   J["joy_node"] --> R["hexapod_joypad"]
   R -->|"joypad/state"| B
+  R -->|"joypad/state"| G["hexapod_gait"]
+  G -->|"gait/state"| B
   B["hexapod_bridge"] -->|"joint_command<br/>sensor_msgs/JointState, radians"| S
   B -->|"motion_enabled<br/>write_interval"| S
   S -->|"servo_ready"| B
@@ -128,6 +130,41 @@ button as released: a bridge from before 25 December 2026 does not send those tw
 **Silence means the joypad is gone.** Nothing is repeated to fill a gap, so a
 receiver that hears nothing for half a second must stop moving the rig.
 
+## The walk
+
+[`hexapod_gait`](gait.md) decides how the robot walks. The bridge sends its walk out on
+port 5558, fifty times a second, and every message is complete:
+
+```json
+{
+  "schema": 1,
+  "type": "gait",
+  "seq": 42,
+  "gait": "tripod",
+  "selected": "wave",
+  "speed": 1.0,
+  "walking": true,
+  "base": [0.12, 0.0, 0.0],
+  "feet": {"L_front": [0.14, 0.139, 0.0], "L_mid": [0.0, 0.172, 0.03], "L_back": [-0.13, 0.139, 0.0],
+           "R_front": [0.13, -0.139, 0.02], "R_mid": [0.01, -0.172, 0.0], "R_back": [-0.14, -0.139, 0.03]}
+}
+```
+
+Metres and radians, x ahead, y to the left, z up. `base` is x, y and yaw from where the node
+started. `feet` are seen from the base. `gait` differs from `selected` until the feet in the
+air are down.
+
+A change arrives on port 5559. Either field can be left out:
+
+```json
+{"schema": 1, "type": "gait_settings", "gait": "wave", "speed": 0.5}
+```
+
+There is no reply: the change is in the next messages of the walk. A sender should repeat it
+until then, because ZeroMQ may lose a single message.
+
+**Neither port moves a servo.** Only a pose on port 5556 does, once the robot is armed.
+
 ## Parameters
 
 Defaults live in `src/hexapod_bridge/config/bridge.yaml`, which is ordinary ROS
@@ -137,6 +174,8 @@ parameter YAML, so `ros2 param` and launch-time overrides work on it as usual.
 |---|---|---|---|
 | `endpoint` | string | `tcp://0.0.0.0:5556` | Where the pose stream arrives |
 | `joypad_endpoint` | string | `tcp://0.0.0.0:5557` | Where the joypad is published; empty disables it |
+| `gait_endpoint` | string | `tcp://0.0.0.0:5558` | Where the walk is published; empty disables it |
+| `gait_settings_endpoint` | string | `tcp://0.0.0.0:5559` | Where changes to the walk arrive; empty disables it |
 | `bind` | bool | `true` | Bind the endpoint; the robot binds, the workstation connects |
 | `output_topic` | string | `joint_command` | Topic the decoded poses are published on |
 | `poll_period_ms` | int | 5 | How often the socket is drained |
@@ -239,7 +278,7 @@ radians is what lets the same topic drive RViz and the real joints.
 
 ## What this does not do
 
-- **No gait, no inverse kinematics.** The bridge carries poses; it does not
+- **No gait, no inverse kinematics.** The bridge carries poses and the walk; it does not
   invent them.
 - **No authentication or encryption.** The link is unicast TCP on a trusted LAN.
   Anyone who can reach the port can move the robot — do not forward it.

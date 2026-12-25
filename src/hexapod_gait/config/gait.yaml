@@ -1,0 +1,22 @@
+# How the robot walks. Metres and seconds.
+#
+# The resting places of the feet were measured on the Maya rig on 25 December 2026, from
+# Base_main_secondary_ctrl: x ahead, y to the left. The rig follows this walk, so its feet
+# move to these places when it starts.
+/**:
+  ros__parameters:
+    gait: "tripod"        # tripod, ripple or wave: L3 pressed in goes to the next one
+
+    step_length: 0.06     # how far the base goes while a foot stands
+    step_height: 0.03
+    swing_time: 1.0       # how long a foot is in the air at full speed
+
+    # L_front, L_mid, L_back, R_front, R_mid, R_back
+    rest_x: [0.1386, 0.0, -0.1386, 0.1386, 0.0, -0.1386]
+    rest_y: [0.1389, 0.1718, 0.1389, -0.1389, -0.1718, -0.1389]
+
+    dead_zone: 0.25       # how far L3 leans before it counts
+    stick_curve: 2.0      # from 1 (even) to 5 (slowest near the centre)
+    joypad_timeout_ms: 500  # without joypad messages the feet go down
+
+    rate_hz: 50.0

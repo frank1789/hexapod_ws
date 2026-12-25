@@ -49,15 +49,34 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
         return Status(
             HELD,
             "Rig held: leg out of reach",
-            "%s cannot reach further. Move the other way, or press Select to recentre."
+            "%s cannot reach further. Let go of L3, or press Select to recentre the body."
             % ", ".join(blocked),
         )
     return Status(
         ACTIVE,
         "The joypad is driving the rig",
-        "L3 walks and turns, Square and Circle walk sideways. The arrows move the body, "
-        "and Select recentres it.",
+        "L3 walks and turns, and pressed in it changes the gait. Square and Circle walk "
+        "sideways, the arrows move the body and Select recentres it.",
     )
+
+
+def walk_text(connected, walk, age, waiting, silence=0.5):
+    """What the robot says of its walk, for the line under the choice of the gait.
+
+    :param walk: its last message, ``None`` if there was none
+    :param waiting: it walks and the rig does not follow
+    """
+    if not connected:
+        return "Not connected"
+    if walk is None:
+        return "The robot does not send its walk. Is its software up to date?"
+    if age > silence:
+        return "The robot stopped sending its walk %.0f s ago" % max(1.0, age)
+    if waiting:
+        return "The robot is already walking. Let go of L3: the rig follows from its next walk"
+    if walk.gait != walk.selected:
+        return "Changing from %s to %s" % (walk.gait, walk.selected)
+    return "The robot walks" if walk.walking else "The robot stands"
 
 
 def robot_status(connected, sending, local, rate=0.0, stopped=None):

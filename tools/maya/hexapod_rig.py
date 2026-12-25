@@ -21,21 +21,11 @@ HINGE_AXES = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}
 WALK_CONTROL = "Base_main_secondary_ctrl"
 #: Follows it: where the robot is in the world.
 BASE_JOINT = "Base_main_FS_jnt"
+#: How far apart, in cm, the rig and the robot may rest the same foot.
+SAME_REST = 0.5
 
 
 class Rig:
-    def __init__(self):
-        self.walk = gait.IDLE
-
-    @property
-    def walking(self):
-        """True while a walk has not put every foot down at rest yet."""
-        return self.walk.walking
-
-    def forget_walk(self):
-        """Another scene: its feet are not in the middle of our step."""
-        self.walk = gait.IDLE
-
     @staticmethod
     def _require(node):
         import maya.cmds as cmds
@@ -119,15 +109,12 @@ class Rig:
         return errors
 
     def move(self, layout, inputs, elapsed, speed=1.0):
-        """Move the body and walk. Each is left alone if a leg cannot reach that far.
+        """Move the body. It stays where it is if a leg cannot reach that far.
 
-        Returns the legs that blocked either.
+        Returns the legs that blocked it.
         """
         self.require_units()
-        blocked = self._move_body(layout, inputs, elapsed, speed)
-        if "walk" in layout:
-            blocked = blocked + self._walk(layout["walk"], inputs, elapsed, speed)
-        return sorted(set(blocked))
+        return self._move_body(layout, inputs, elapsed, speed)
 
     def _move_body(self, layout, inputs, elapsed, speed):
         import maya.cmds as cmds
@@ -139,10 +126,15 @@ class Rig:
         changed = core.integrate(layout, inputs, current, elapsed, speed)
         return self._write(changed, current) if changed else []
 
-    def _walk(self, settings, inputs, elapsed, speed):
+    def follow(self, follower, walk, elapsed):
+        """Walk as the robot does. The rig stays as it is if a leg cannot reach that far.
+
+        Returns the legs that blocked it.
+        """
         import maya.api.OpenMaya as om
         import maya.cmds as cmds
 
+        self.require_units()
         place = [WALK_CONTROL + channel for channel in (".translateX", ".translateZ", ".rotateY")]
         self._require(WALK_CONTROL)
         to_base = om.MMatrix(cmds.getAttr(WALK_CONTROL + ".worldInverseMatrix[0]"))
@@ -153,28 +145,39 @@ class Rig:
             self._require(control)
             frame = om.MMatrix(cmds.getAttr(control + ".parentMatrix[0]")) * to_base
             axes[leg] = [[frame.getElement(row, col) for col in range(3)] for row in range(3)]
-            rests[leg] = frame.getElement(3, 0), frame.getElement(3, 2)
+            rests[leg] = frame.getElement(3, 0), 0.0, frame.getElement(3, 2)
             local = cmds.getAttr(control + ".translate")[0]
             current.update(zip((control + ".translate" + c for c in "XYZ"), local))
-            feet[leg] = tuple(sum(local[r] * axes[leg][r][c] for r in range(3)) for c in range(3))
+            feet[leg] = tuple(
+                rests[leg][c] + sum(local[r] * axes[leg][r][c] for r in range(3)) for c in range(3)
+            )
+        if not walk.walking:
+            for leg, foot in walk.feet.items():
+                if math.dist(foot, rests[leg]) > SAME_REST:
+                    raise core.LinkError(
+                        "%s rests at (%.1f, %.1f) cm in the rig and at (%.1f, %.1f) on the robot. "
+                        "Correct rest_x and rest_y in gait.yaml"
+                        % (leg, rests[leg][0], rests[leg][2], foot[0], foot[2])
+                    )
 
-        state, feet, moved = gait.advance(self.walk, feet, rests, settings, inputs, elapsed, speed)
-        if not (state.walking or self.walk.walking):
+        step = follower.follow(walk, feet, elapsed)
+        if step is None:
             return []
         for leg in LEGS:
             switch = leg + "_ik_fk_switch_ctrl.ik_fk_switch"
             self._require(switch)
             if cmds.getAttr(switch) > 0.0:
                 raise core.LinkError("%s is in FK. Set %s to 0 to walk" % (leg, switch))
-        changed = dict(zip(place, gait.compose(tuple(current[a] for a in place), moved)))
-        for leg, foot in feet.items():
+        changed = dict(zip(place, gait.compose(tuple(current[a] for a in place), step.moved)))
+        for leg, foot in step.feet.items():
+            offset = [a - b for a, b in zip(foot, rests[leg])]
             for axis, name in zip(axes[leg], "XYZ"):
                 changed["%s_ik_tip_ctrl.translate%s" % (leg, name)] = sum(
-                    a * b for a, b in zip(axis, foot)
+                    a * b for a, b in zip(axis, offset)
                 )
         blocked = self._write(changed, current)
-        if not blocked:
-            self.walk = state
+        if blocked:  # joined again at the next walk: half a step cannot be skipped
+            follower.forget()
         return blocked
 
     def _write(self, changed, current):

@@ -1,0 +1,59 @@
+cmake_minimum_required(VERSION 3.16)
+project(hexapod_gait)
+
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 20)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+endif()
+# Strict ISO C++20: no GNU extensions, so the code stays portable across
+# compilers (-std=c++20 rather than -std=gnu++20).
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# --- Static analysis --------------------------------------------------------
+# clang-tidy runs as part of the compilation, never as a git hook: a check that
+# needs the full include path belongs where the include path exists. Disable it
+# with -DHEXAPOD_ENABLE_CLANG_TIDY=OFF for a quick build.
+option(HEXAPOD_ENABLE_CLANG_TIDY "Run clang-tidy while compiling" ON)
+if(HEXAPOD_ENABLE_CLANG_TIDY)
+  find_program(CLANG_TIDY_EXE NAMES clang-tidy)
+  if(CLANG_TIDY_EXE)
+    set(CMAKE_CXX_CLANG_TIDY "${CLANG_TIDY_EXE}")
+  else()
+    message(STATUS "clang-tidy not found: static analysis is disabled")
+  endif()
+endif()
+
+# One compile_commands.json per package; scripts/merge-compile-commands.sh joins
+# them into a single file at the root of the workspace for clangd.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_package(ament_cmake REQUIRED)
+find_package(hexapod_msgs REQUIRED)
+find_package(rclcpp REQUIRED)
+
+# The walk is plain geometry with no ROS in it, so the tests walk it in numbers.
+add_library(gait_core STATIC src/gait_engine.cc src/gait_table.cc
+                             src/joypad_drive.cc src/planar.cc)
+target_include_directories(gait_core PUBLIC include)
+
+add_executable(${PROJECT_NAME}_node src/main.cc src/gait_node.cc)
+target_link_libraries(${PROJECT_NAME}_node PRIVATE gait_core rclcpp::rclcpp
+                                                   ${hexapod_msgs_TARGETS})
+
+install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_gait test/test_gait_engine.cpp
+                  test/test_joypad_drive.cpp)
+  if(TARGET test_gait)
+    target_link_libraries(test_gait gait_core)
+  endif()
+endif()
+
+ament_package()

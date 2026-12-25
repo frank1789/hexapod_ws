@@ -10,6 +10,7 @@ It does not prove anything about the Maya window: see the checklist.
 """
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -20,6 +21,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROBOT_PORT, JOYPAD_PORT = 5656, 5657  # not 5556 and 5557: a Maya already open may be using them
+PORTS = {
+    "fake_robot.py": ROBOT_PORT,
+    "fake_joypad.py": JOYPAD_PORT,
+    "fake_gait.py": JOYPAD_PORT + 1,
+}
 RESULTS = []
 
 
@@ -38,6 +44,7 @@ def main(scene):
 
     maya.standalone.initialize(name="python")
     import maya.cmds as cmds
+    import fake_gait
     import hexapod_link_gait as gait
     import hexapod_maya_link as link
 
@@ -51,7 +58,7 @@ def main(scene):
 
     def spawn(script, *args, log=None):
         out = open(log, "w") if log else subprocess.DEVNULL
-        port = ROBOT_PORT if script == "fake_robot.py" else JOYPAD_PORT
+        port = PORTS[script]
         child = subprocess.Popen(
             [sys.executable, os.path.join(HERE, script), "--port", str(port)] + list(args),
             stdout=out,
@@ -396,50 +403,58 @@ def main(scene):
         feet = [leg + "_ik_tip_ctrl.translate" + c for leg in legs for c in "XYZ"]
 
         def zero_walk():
-            session.rig.forget_walk()
+            session.follower.forget()
             for attr in base + feet:
                 cmds.setAttr(attr, 0.0)
+
+        def at_rest():
+            return all(abs(cmds.getAttr(a)) < 0.01 for a in feet)
 
         def in_world(leg):
             return cmds.xform(leg + "_tip_jnt", query=True, worldSpace=True, translation=True)
 
-        def walk(inputs, seconds):
-            """Walk without the clock. Returns the slide, the most feet up, and the cost."""
-            slide, raised, spent = 0.0, 0, 0.0
-            for _ in range(round(seconds / 0.02)):
-                tripod = session.rig.walk.tripod
+        def walk(robot, seconds, **way):
+            """Follow the robot without sockets or clock. Returns the slide, feet up, and cost."""
+            slide, raised, spent, ticks = 0.0, 0, 0.0, round(seconds / 0.02)
+            for _ in range(ticks):
+                was = set(robot.in_the_air)
                 before = {leg: in_world(leg) for leg in legs}
+                robot.advance(**dict({"ahead": 0, "left": 0, "turn": 0, "elapsed": 0.02}, **way))
+                message = gait.decode_gait(json.dumps(robot.message()))
                 begun = time.perf_counter()
-                held_by = move(inputs, 0.02)
+                held_by = session.rig.follow(session.follower, message, 0.02)
                 spent += time.perf_counter() - begun
                 assert not held_by, held_by
                 after = {leg: in_world(leg) for leg in legs}
-                raised = max(raised, sum(after[leg][1] > before_y + 0.01 for leg in legs))
-                if session.rig.walk.tripod == tripod:
-                    for leg in gait.TRIPODS[1 - tripod]:
-                        slide = max(slide, max(abs(a - b) for a, b in zip(before[leg], after[leg])))
-            return slide, raised, spent / round(seconds / 0.02) * 1000.0
+                raised = max(raised, sum(after[leg][1] > ground + 0.01 for leg in legs))
+                for leg in legs:
+                    name = gait.ROBOT_LEGS[leg]
+                    if name not in was and name not in robot.in_the_air:
+                        slide = max(slide, math.dist(before[leg], after[leg]))
+            return slide, raised, spent / ticks * 1000.0
 
-        before_y = max(in_world(leg)[1] for leg in legs)
-        for inputs, name in (
-            ({"L3.y": 1.0}, "forward"),
-            ({"L3.y": -1.0}, "backward"),
-            ({"L3.x": 1.0}, "turn right"),
-            ({"L3.x": -1.0}, "turn left"),
-            ({"Circle": 1.0}, "right"),
-            ({"Square": 1.0}, "left"),
+        ground = max(in_world(leg)[1] for leg in legs)
+        for way, name in (
+            ({"ahead": 1.0}, "forward"),
+            ({"ahead": -1.0}, "backward"),
+            ({"turn": -1.0}, "turn right"),
+            ({"turn": 1.0}, "turn left"),
+            ({"left": -1.0}, "right"),
+            ({"left": 1.0}, "left"),
         ):
             zero_walk()
             session.start_place = (0.0, 0.0, 0.0)
-            slide, raised, cost = walk(inputs, 3.0)
+            robot_walk = fake_gait.FakeGait()
+            walk(robot_walk, 0.02)
+            slide, raised, cost = walk(robot_walk, 3.0, **way)
             x, z, heading = place = session.place()
             wanted = {
-                "forward": x > 15 and abs(z) < 0.01 and abs(heading) < 0.01,
-                "backward": x < -15 and abs(z) < 0.01 and abs(heading) < 0.01,
-                "turn right": heading < -40 and abs(x) + abs(z) < 0.01,
-                "turn left": heading > 40 and abs(x) + abs(z) < 0.01,
-                "right": z > 15 and abs(x) < 0.01 and abs(heading) < 0.01,
-                "left": z < -15 and abs(x) < 0.01 and abs(heading) < 0.01,
+                "forward": x > 10 and abs(z) < 0.01 and abs(heading) < 0.01,
+                "backward": x < -10 and abs(z) < 0.01 and abs(heading) < 0.01,
+                "turn right": heading < -30 and abs(x) + abs(z) < 0.01,
+                "turn left": heading > 30 and abs(x) + abs(z) < 0.01,
+                "right": z > 10 and abs(x) < 0.01 and abs(heading) < 0.01,
+                "left": z < -10 and abs(x) < 0.01 and abs(heading) < 0.01,
             }[name]
             check(
                 "walk %s: Base_main_FS_jnt goes that way, feet on the ground stay put" % name,
@@ -447,54 +462,136 @@ def main(scene):
                 "%s, slide %.4f cm, %d up, %.1f ms a tick" % (place, slide, raised, cost),
             )
             check("  and a tick leaves time for Maya", cost < 10.0, "%.1f ms" % cost)
-            walk({}, 2.5)
+            walk(robot_walk, 3.0)
             check(
-                "  and letting go puts the feet down",
-                not session.rig.walking and all(abs(cmds.getAttr(a)) < 1e-6 for a in feet),
+                "  and when the robot stands so does the rig",
+                not session.follower.following and at_rest(),
             )
         check("walking leaves the body control alone", all(cmds.getAttr(a) == 0.0 for a in body))
+
+        def refusal(robot, **way):
+            try:
+                walk(robot, 0.1, **way)
+            except link.core.LinkError as error:
+                return str(error)
+            return ""
+
         cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 1)
+        zero_walk()
+        robot_walk = fake_gait.FakeGait()
+        walk(robot_walk, 0.02)
+        refused = refusal(robot_walk, ahead=1.0)
+        cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 0)
+        check("a leg in FK is refused by name", "L_Mid_Leg is in FK" in refused, refused)
+        zero_walk()
+        robot_walk = fake_gait.FakeGait()
+        robot_walk.feet["L_mid"] = (0.0, 0.2, 0.0)
+        still = gait.decode_gait(json.dumps(dict(robot_walk.message(), walking=False)))
         try:
-            move({"L3.y": 1.0}, 0.02)
+            session.rig.follow(session.follower, still, 0.02)
             refused = ""
         except link.core.LinkError as error:
             refused = str(error)
-        cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 0)
-        check("a leg in FK is refused by name", "L_Mid_Leg is in FK" in refused, refused)
+        check(
+            "a robot whose feet rest elsewhere is refused, naming the leg",
+            "R_Mid_Leg rests at" in refused,
+            refused,
+        )
 
         zero_walk()
         for name, value in (("translateX", 3.0), ("translateY", 2.0), ("translateZ", 3.0)):
             cmds.setAttr("Body_01_ctrl." + name, value)
         holds = {}
-        for name in ("L3.y", "L3.x", "Circle", "Square"):
-            for sign in (1.0, -1.0) if name.startswith("L3") else (1.0,):
+        for way in ("ahead", "left", "turn"):
+            for sign in (1.0, -1.0):
                 zero_walk()
-                for _ in range(150):
-                    for leg in move({name: sign}, 0.02):
-                        holds.setdefault("%s %+d" % (name, sign), set()).add(leg)
+                robot_walk = fake_gait.FakeGait()
+                walk(robot_walk, 0.02)
+                try:
+                    walk(robot_walk, 2.0, **{way: sign})
+                except AssertionError as held_by:
+                    holds["%s %+d" % (way, sign)] = str(held_by)
         check("it walks with the body at its furthest corner", not holds, holds)
-        zero_body()
 
         zero_walk()
+        zero_body()
+        robot_walk = fake_gait.FakeGait()
+        walk(robot_walk, 0.02)
+        height = 0.0  # as high as standing feet still reach: the first step is too far
+        while max(session.rig.reach_errors().values()) < link.core.REACH_TOLERANCE:
+            height += 0.1
+            cmds.setAttr("Body_01_ctrl.translateY", height)
+        cmds.setAttr("Body_01_ctrl.translateY", height - 0.1)
+        kept = [cmds.getAttr(a) for a in base + feet]
+        held_by = []
+        for _ in range(100):
+            robot_walk.advance(1.0, 0, 0, 0.02)
+            message = gait.decode_gait(json.dumps(robot_walk.message()))
+            held_by += session.rig.follow(session.follower, message, 0.02)
+            if held_by:
+                break
+            kept = [cmds.getAttr(a) for a in base + feet]
+        check(
+            "a leg that cannot reach stops the rig whole, and it waits for the next walk",
+            held_by
+            and kept == [cmds.getAttr(a) for a in base + feet]
+            and not session.follower.following,
+            held_by,
+        )
+        zero_body()
+
+        # --- the same through the sockets and the panel
+        zero_walk()
         pump(0.6)
-        joypad = spawn("fake_joypad.py", "--l3", "0", "1")
+        check("without a robot there is no gait to choose", not panel.gait_combo.isEnabled())
+        walker = spawn("fake_gait.py", "--ahead", "1", "--wait", "3", "--walk", "2")
+        joypad = spawn("fake_joypad.py")
         panel.joypad_check.click()
-        pump(2.0)
-        session_x = session.place()[0]
-        stop(joypad)
+        until = time.monotonic() + 10
+        while session.walk is None and time.monotonic() < until:
+            pump(0.05)
+        panel.refresh()
+        check(
+            "the panel shows the gait of the robot",
+            panel.gait_combo.isEnabled()
+            and panel.gait_combo.currentData() == "tripod"
+            and "stands" in panel.walk_label.text(),
+            panel.walk_label.text(),
+        )
+        panel.gait_combo.setCurrentIndex(2)
+        panel.gait_combo.activated.emit(2)
+        panel.speed_spin.setValue(150)
+        pump(1.0)
+        check(
+            "the gait and the speed chosen in the panel reach the robot",
+            session.walk.selected == "wave"
+            and session.walk.speed == 1.5
+            and panel.gait_combo.currentData() == "wave"
+            and "Gait: wave" in events(),
+            session.walk,
+        )
+        panel.speed_spin.setValue(100)
+        while not session.walk.walking and time.monotonic() < until:
+            pump(0.05)
+        pump(1.0)
+        panel.refresh()
+        check(
+            "the panel says that the robot walks",
+            "The robot walks" == panel.walk_label.text(),
+            panel.walk_label.text(),
+        )
+        picture("7_walk")
+        pump(3.5)
         panel.refresh()
         shown = panel.place_label.text()
         check(
-            "the panel walks with the joypad and shows how far",
-            session_x > 3 and "X +%.1f" % session.place()[0] in shown,
+            "the rig walked with it, stands again, and the panel shows how far",
+            session.place()[0] > 4
+            and "X +%.1f" % session.place()[0] in shown
+            and not session.follower.following
+            and at_rest(),
             shown,
         )
-        pump(3.0)
-        check(
-            "a joypad that goes silent leaves no foot in the air",
-            not session.rig.walking and all(abs(cmds.getAttr(a)) < 1e-6 for a in feet),
-        )
-        picture("7_walk")
         walked = [cmds.getAttr(a) for a in base]
         panel.start_button.click()
         check(
@@ -504,6 +601,24 @@ def main(scene):
             and "Start set at" in events(),
             panel.place_label.text(),
         )
+        stop(walker)
+        pump(0.8)
+        panel.refresh()
+        check(
+            "a robot that goes silent is named",
+            "stopped sending" in panel.walk_label.text(),
+            panel.walk_label.text(),
+        )
+        walker = spawn("fake_gait.py", "--ahead", "1")  # walks from the start: not joined
+        pump(2.5)
+        panel.refresh()
+        check(
+            "the rig does not join a walk half way",
+            walked == [cmds.getAttr(a) for a in base] and "Let go of L3" in panel.walk_label.text(),
+            panel.walk_label.text(),
+        )
+        stop(walker)
+        stop(joypad)
         check("walking leaves the undo queue empty", not cmds.undoInfo(q=True, undoName=True))
         panel.joypad_check.click()
         zero_walk()
@@ -620,7 +735,6 @@ def main(scene):
         picture("5_both")
         panel.joypad_check.click()
         stop(joypad)
-        zero_walk()  # the box went off in the middle of a step
 
         # --- FS joints against the module joints, a chain the link never reads
         axis_of = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}

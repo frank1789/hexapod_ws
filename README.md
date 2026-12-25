@@ -242,8 +242,8 @@ Everything at once — joystick driver, remapper, ZeroMQ bridge and servos:
 ros2 launch hexapod_bridge hexapod.launch.py
 ```
 
-Each part can be left out with `with_servos:=false`, `with_joypad:=false` or
-`with_bridge:=false`. The older joypad-only launch still exists:
+Each part can be left out with `with_servos:=false`, `with_joypad:=false`,
+`with_gait:=false` or `with_bridge:=false`. The older joypad-only launch still exists:
 
 ```sh
 ros2 launch hexapod_joypad hexapod_joypad.launch.py
@@ -319,8 +319,9 @@ unpowered instead of holding their last command.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState` |
+| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
+| `hexapod_gait` | Turns the joypad into steps, with three gaits. It moves no servo |
 | `hexapod_bridge` | Receives poses over ZeroMQ, and decides whether the robot may move |
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
@@ -350,6 +351,7 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [Running in a container](doc/docker.md) | The multistage image, compose, vcpkg, what the container is given |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |
+| [How the robot walks](doc/gait.md) | The gaits, the controls, what the walk guarantees, its settings |
 | [The Maya panel](tools/maya/README.md) | The window that links the Maya rig to the joypad and the robot |
 | [The PCA9685 servo board](doc/pca9685.md) | PWM generation, registers, timing, wiring, driver validation |
 | [Configuring the robot](doc/configuration.md) | Node parameters, the Lua scripts, tuning, reading the logs |

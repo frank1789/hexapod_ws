@@ -20,6 +20,7 @@ import time
 from PySide6 import QtCore, QtWidgets  # Maya 2025 and 2026 ship PySide6 only
 
 import hexapod_link_core as core
+import hexapod_link_gait as gait
 import hexapod_link_status as status
 from hexapod_rig import HINGE_AXES, LEGS, Rig
 
@@ -46,6 +47,11 @@ COLOURS = {
     status.ERROR: ("#7a2626", "#ffecec"),
 }
 SEGMENTS = tuple(HINGE_AXES)
+GAIT_LABELS = {
+    "tripod": "Tripod: 3 legs step, fastest",
+    "ripple": "Ripple: 2 legs step, steadier",
+    "wave": "Wave: 1 leg steps, slowest",
+}
 
 _panel = None
 
@@ -128,6 +134,9 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         )
         self.interval_spin.valueChanged.connect(self._on_interval)
         self.speed_spin.valueChanged.connect(self._on_speed)
+        self.gait_combo.activated.connect(
+            lambda _: self.session.ask_gait(self.gait_combo.currentData())
+        )
         self.start_button.clicked.connect(lambda _: self.session.set_start())
         self._register_scene_callbacks()
         self.refresh_timer.start()
@@ -169,6 +178,18 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         speed_row = QtWidgets.QHBoxLayout()
         speed_row.addWidget(QtWidgets.QLabel("Rig speed"))
         speed_row.addWidget(self.speed_spin, 1)
+        self.gait_combo = QtWidgets.QComboBox()
+        for name in gait.GAITS:
+            self.gait_combo.addItem(GAIT_LABELS[name], name)
+        self.gait_combo.setToolTip(
+            "How the robot walks. L3 pressed in goes to the next one.\n"
+            "While walking, the feet in the air come down before it changes."
+        )
+        gait_row = QtWidgets.QHBoxLayout()
+        gait_row.addWidget(QtWidgets.QLabel("Gait"))
+        gait_row.addWidget(self.gait_combo, 1)
+        self.walk_label = QtWidgets.QLabel()
+        self.walk_label.setWordWrap(True)
         self.place_label = QtWidgets.QLabel()
         self.place_label.setWordWrap(True)
         self.place_label.setToolTip(
@@ -182,6 +203,8 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         place_row.addWidget(self.start_button)
         column.addWidget(self.joypad_check)
         column.addLayout(speed_row)
+        column.addLayout(gait_row)
+        column.addWidget(self.walk_label)
         column.addWidget(self.joypad_box)
         column.addLayout(place_row)
         column.addWidget(self.input_label)
@@ -354,6 +377,9 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         for box, on in ((self.joypad_check, s.joypad_enabled), (self.robot_check, s.robot_enabled)):
             box.setEnabled(s.connected)
             box.setChecked(on)
+        self.gait_combo.setEnabled(s.gait is not None)
+        self.gait_combo.setCurrentIndex(self.gait_combo.findData(s.gait))
+        self.walk_label.setText(s.walk_text())
         self._show_place(s)
         self._show_inputs(s)
         self._show_robot(s)

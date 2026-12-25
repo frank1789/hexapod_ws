@@ -13,6 +13,8 @@
 
 #include <gtest/gtest.h>
 
+#include "hexapod_msgs/msg/gait_settings.hpp"
+#include "hexapod_msgs/msg/gait_state.hpp"
 #include "hexapod_msgs/msg/joypad_button.hpp"
 #include "hexapod_msgs/msg/joypad_state.hpp"
 #include "hexapod_msgs/msg/joypad_thumbstick.hpp"
@@ -78,4 +80,23 @@ TEST(JoypadThumbstick, CarriesTheWholeVector) {
   EXPECT_EQ(message.thumbstick_name, "L3");
   EXPECT_DOUBLE_EQ(message.x_axis, 1.0);
   EXPECT_DOUBLE_EQ(message.vector_magnitute, 1.0);
+}
+
+TEST(GaitState, DefaultsToARobotStandingAtItsStart) {
+  const hexapod_msgs::msg::GaitState message;
+  EXPECT_TRUE(message.gait.empty());
+  EXPECT_TRUE(message.selected.empty());
+  EXPECT_FALSE(message.walking);
+  EXPECT_DOUBLE_EQ(message.base_x, 0.0);
+  EXPECT_DOUBLE_EQ(message.base_y, 0.0);
+  EXPECT_DOUBLE_EQ(message.base_yaw, 0.0);
+  EXPECT_EQ(message.foot_x.size(), 6U);
+  EXPECT_EQ(message.foot_y.size(), 6U);
+  EXPECT_EQ(message.foot_z.size(), 6U);
+}
+
+TEST(GaitSettings, DefaultsToChangingNothing) {
+  const hexapod_msgs::msg::GaitSettings message;
+  EXPECT_TRUE(message.gait.empty());
+  EXPECT_DOUBLE_EQ(message.speed, 0.0);
 }

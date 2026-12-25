@@ -11,6 +11,9 @@ subjects.
 
 ### Added
 
+- `hexapod_gait`, the walking cycle in ROS, with three gaits: tripod, ripple and wave. L3
+  pressed in goes to the next one, and so does **Gait** in the Maya panel. See `doc/gait.md`
+- The walk goes out on ZeroMQ port 5558, and a change of gait or speed arrives on 5559
 - The joypad sends L3 and R3 pressed in, in `joypad/state` and on port 5557. They were the
   only two buttons missing
 - The Maya rig walks: L3 walks and turns, Square and Circle walk sideways. The walk moves
@@ -59,6 +62,10 @@ subjects.
 
 ### Changed
 
+- The Maya rig follows the walk of the Raspberry Pi instead of making its own, so it needs
+  the new image of the robot to walk. Full speed is now 4 cm/s instead of 6; **Rig speed**
+  raises it
+- The walk starts, stops and turns back gradually
 - **Breaking:** the workspace runs on ROS 2 (Jazzy) instead of ROS 1 Noetic
 - **Breaking:** the generic `joy` node replaces the ROS 1 `ps3joy` driver
 - **Breaking:** the servo node no longer goes to rest when it starts. Its outputs stay
@@ -75,6 +82,7 @@ subjects.
 
 ### Fixed
 
+- A foot no longer drags as it lands or lifts: it was about 16 mm in every step of the Maya rig
 - Left and Right of the arrows were swapped in every joypad message, so the arrows moved the
   Maya rig the wrong way sideways. `joypad/button` also swapped L3 with R3 and L2 with R2
 - The README said that the robot must run Ubuntu. Raspberry Pi OS Bookworm works too, in

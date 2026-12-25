@@ -4,7 +4,7 @@ A window for Maya 2025 or 2026 that links the rig to the robot in both direction
 
 | Direction | What it does |
 | --- | --- |
-| Joypad → rig | the joypad, received on port 5557, walks the rig and moves its body |
+| Joypad → rig | the joypad moves the body of the rig, and the rig walks as the Raspberry Pi says |
 | Rig → robot | the 18 leg angles of the rig go to the bridge on port 5556, 20 times a second |
 
 Both start switched off, and an error switches a direction off until somebody ticks
@@ -46,11 +46,12 @@ panel does not change it. The panel never connects by itself.
 
 ## Try it without the robot
 
-Start both simulators with `mayapy`, press **Connect** in the panel and tick a box:
+Start the simulators with `mayapy`, press **Connect** in the panel and tick a box:
 
 ```sh
 mayapy fake_robot.py --changes
 mayapy fake_joypad.py --script demo
+mayapy fake_gait.py --ahead 1 --wait 20 --walk 5
 ```
 
 What happened, with the rate, the longest gap and the largest step of each run, is
@@ -106,24 +107,33 @@ the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
 | L1, R1 | twist the body to the left, right |
 | R3 | tilts the body |
 | Select | recentres the body. It does not move the robot back to its start |
+| L3 pressed in | goes to the next gait |
 
-Playstation (stop) and Start (arming) belong to the Raspberry Pi. Everything can be
-changed in `link_config.json`.
+Playstation (stop), Start (arming) and everything that walks belong to the Raspberry Pi. The
+rest can be changed in `link_config.json`. Triangle, Cross and R3 pressed in are free.
 
 ## Walk
 
-Three feet carry the robot while the other three step. The walk moves
-`Base_main_secondary_ctrl`, which carries the whole robot through the world, and the six
-`<leg>_ik_tip_ctrl`, so that a foot on the ground does not slide. The directions are those of
-the robot: after a turn, forward is where it now faces.
+The Raspberry Pi decides how the robot walks, in [`hexapod_gait`](../../doc/gait.md), and the
+rig follows. It moves `Base_main_secondary_ctrl`, which carries the whole robot through the
+world, and the six `<leg>_ik_tip_ctrl`, so that a foot on the ground does not slide. The
+directions are those of the robot: after a turn, forward is where it now faces.
 
-- **Speed:** 6 cm/s and 17°/s at 100%. **Rig speed** makes the steps quicker or slower, not
-  longer: `speed`, `turn_speed`, `step_length` and `step_height` are in the `walk` section of
-  `link_config.json`.
-- **Letting go**, or a joypad that falls silent, puts every foot down at rest. Unticking the
-  box stops at once, even in the middle of a step. The next tick of the box finishes it.
+- **Gait**, in box 2, is tripod, ripple or wave. **L3 pressed in goes to the next one**, and
+  the box follows. While walking, the feet in the air come down before it changes.
+- **Rig speed** makes the steps quicker or slower, not longer. At 100% the tripod does 4 cm/s,
+  the ripple 3 and the wave 1.2. The lengths are in
+  [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml), on the Raspberry Pi.
+- **Letting go**, or a joypad that falls silent, puts every foot down at rest. The robot
+  stops within a second, and the feet follow in turn: up to 7 s in the wave.
+- **The rig joins a walk only at its beginning.** If the box is ticked while the robot walks,
+  or a leg could not reach, let go of L3: it follows from the next walk.
 - **A leg in FK cannot walk.** The panel names it and stops.
 - **A foot moved by hand** goes back to rest as the robot walks.
+
+The walk arrives on the port after the joypad's, 5558, and the panel asks for a gait on the
+next, 5559. Without a Raspberry Pi that sends it, the rest of the panel works and the rig
+does not walk.
 
 ### Where the robot is
 
@@ -137,10 +147,9 @@ correction that sensors will give one day.
 
 ### The robot cannot follow this walk yet
 
-At 100% the joints of the rig turn at up to 102°/s in a straight line and 142°/s when
-walking and turning together. The robot stops at 30°/s and takes 0.9 s to update its 18
-servos, while a step lasts 1 s: its feet would not leave the ground in time. Before the first
-walk, see [the tasks](../../TODO.md#walking).
+At 100% the joints of the rig turn at up to 87°/s in a straight line and 112°/s sideways. The
+robot stops at 30°/s and takes 0.9 s to update its 18 servos, while a step lasts 1 s: its feet would not
+leave the ground in time. Before the first walk, see [the tasks](../../TODO.md#walking).
 
 ## How the sticks set the speed
 
@@ -199,7 +208,8 @@ of the servos. The two have different zeros.
 | `hexapod_link_session.py` | sockets and timer |
 | `hexapod_rig.py` | everything read from or written to the scene |
 | `hexapod_link_core.py` | decoding, checks and angle conversion, without Maya |
-| `hexapod_link_gait.py` | the walking cycle, without Maya |
+| `hexapod_link_gait.py` | follows the walk of the robot, without Maya |
+| `fake_joypad.py`, `fake_gait.py`, `fake_robot.py` | the simulators, on this machine only |
 | `calibrate_mapping.py` | measures `rig_mapping.json` on the robot |
 | `make_mappings.py` | writes both mapping files. **It overwrites measured values** |
 
@@ -213,8 +223,8 @@ python3 -m unittest test_hexapod_link_core test_hexapod_link_status test_calibra
 ```
 
 `integration_test.py` presses the buttons of the real panel in Maya without a window,
-against a copy of the scene, which is not in this repository. It uses ports 5656 and
-5657, so an open Maya is not disturbed. Standalone Maya needs an empty profile:
+against a copy of the scene, which is not in this repository. It uses ports 5656 to
+5659, so an open Maya is not disturbed. Standalone Maya needs an empty profile:
 
 ```bat
 set MAYA_APP_DIR=%TEMP%\maya_clean

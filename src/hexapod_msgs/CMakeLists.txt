@@ -9,8 +9,13 @@ find_package(rosidl_default_generators REQUIRED)
 # The messages use primitive field types only, so no interface dependencies are
 # declared.
 rosidl_generate_interfaces(
-  ${PROJECT_NAME} msg/JoypadButton.msg msg/JoypadState.msg
-  msg/JoypadThumbstick.msg msg/JoypadTrigger.msg)
+  ${PROJECT_NAME}
+  msg/GaitSettings.msg
+  msg/GaitState.msg
+  msg/JoypadButton.msg
+  msg/JoypadState.msg
+  msg/JoypadThumbstick.msg
+  msg/JoypadTrigger.msg)
 
 ament_export_dependencies(rosidl_default_runtime)
 

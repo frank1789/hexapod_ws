@@ -203,6 +203,7 @@ joy_node (/joy, sensor_msgs/msg/Joy)
     → hexapod_msgs on  joypad/button, joypad/thumbstick, joypad/trigger, joypad/state
     → hexapod_bridge/hexapod_bridge    start arms, playstation stops; armed, it forwards;
                                        joypad/state goes out on ZeroMQ PUB (JSON) to Maya
+    → hexapod_gait/hexapod_gait       steps and gaits: gait/state, which the bridge sends to Maya
     ↑
 Maya/Blender → ZeroMQ (JSON, degrees) → hexapod_bridge
     → sensor_msgs/msg/JointState on joint_command (radians), with motion_enabled
@@ -211,10 +212,10 @@ Maya/Blender → ZeroMQ (JSON, degrees) → hexapod_bridge
 
 **The chain is connected, but only from the ZeroMQ side.** `ServoController` subscribes to
 `joint_command` and approaches whatever pose arrives, while `motion_enabled` allows it. The
-joypad can only *arm* and *stop* — it commands no angles of its own, because there is still no
-gait engine in this workspace and nothing connects the inverse kinematics of `hexapod_model` to
-the servos. A node that turns a thumbstick into eighteen joint angles is unimplemented work, not
-a regression; when it exists it publishes onto `joint_command` and has to pass the same gate.
+joypad can only *arm* and *stop* — it commands no angles of its own. `hexapod_gait` says where the
+feet go, but nothing connects it to the inverse kinematics of `hexapod_model`, nor those to the
+servos: the robot walks only by following the Maya rig. A node that turns `gait/state` into
+eighteen joint angles is unimplemented work, not a regression; when it exists it publishes onto `joint_command` and has to pass the same gate.
 
 **Nothing moves unless a person armed the robot, and nothing resumes by itself.** `MotionGate`
 (bridge) and `MotionHold` (servo node) enforce that from both ends, so the servo node does not
@@ -231,8 +232,8 @@ simulated boards; run it after any change to either.
 
 ### Packages
 
-- **`hexapod_msgs`** — four messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, and
-  `JoypadState`, the whole controller in one message), all primitive fields, generated with `rosidl`. Changing a `.msg` requires rebuilding both consumers.
+- **`hexapod_msgs`** — six messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
+  `JoypadState`, the whole controller in one message, `GaitState` and `GaitSettings`), all primitive fields, generated with `rosidl`. Changing a `.msg` requires rebuilding every consumer.
 - **`hexapod_joypad`** — the `Joypad` node subscribes `/joy` and republishes. Raw PS3 axis/button
   indices live in `buttonsmap_ps3joy.h`, human names in `buttonsname.h`; the remap normalizes
   triggers to 0..1 and thumbsticks to Cartesian −1..1, adding magnitude/angle. The ROS 1
@@ -245,8 +246,13 @@ simulated boards; run it after any change to either.
   for `stream_timeout_ms` or a servo node that is not ready closes it. The wire format is
   degrees, `JointState` is radians — the conversion happens here. Going the other way, it
   publishes every `joypad/state` as JSON on a `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
+  The walk goes out on `gait_endpoint` (5558) and changes to it arrive on `gait_settings_endpoint` (5559).
   `WireFormat`, `JoypadWire` and `MotionGate` are free of ROS and of ZeroMQ so the tests
   exercise them without opening a socket.
+- **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
+  `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
+  It reaches no servo. The Maya panel follows it and must not grow a cycle of its own. "Ahead"
+  is where the robot walks to; which motors that end has is still unsettled, see `TODO.md`.
 - **`hexapod_servomotor`** — `ServoController` is an `rclcpp::Node` owning two
   `adafruit::PCA9685`: the `left_driver_address` board (default `0x40`) drives every motor whose name
   starts with `L`, `right_driver_address` (default `0x41`) drives the rest — `WriteOnMotor` dispatches
