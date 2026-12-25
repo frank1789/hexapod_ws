@@ -38,7 +38,7 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
             return Status(
                 WAITING, headline, "Is it switched on? The box is off, so it does not move the rig."
             )
-        return Status(HELD, headline, "The rig holds its position until the joypad comes back.")
+        return Status(HELD, headline, "The rig puts its feet down and waits for the joypad.")
     if not enabled:
         return Status(
             WAITING,
@@ -52,7 +52,12 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
             "%s cannot reach further. Move the other way, or press Select to recentre."
             % ", ".join(blocked),
         )
-    return Status(ACTIVE, "The joypad is driving the rig", "Select recentres the body.")
+    return Status(
+        ACTIVE,
+        "The joypad is driving the rig",
+        "L3 walks and turns, Square and Circle walk sideways. The arrows move the body, "
+        "and Select recentres it.",
+    )
 
 
 def robot_status(connected, sending, local, rate=0.0, stopped=None):

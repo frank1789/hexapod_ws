@@ -35,7 +35,7 @@ the motion gate must be deployed together.
 
 ## Moving one leg at a time
 
-Today the joypad moves only the body (`Body_01_ctrl`). The rig already has what a single
+Today the joypad walks the rig and moves its body, but not a single leg. The rig already has what a single
 leg needs: `<leg>_ik_tip_ctrl` moves the foot, the `<leg>_fk_*_ctrl` controls turn each
 joint, and `<leg>_ik_fk_switch_ctrl` chooses between the two.
 
@@ -43,7 +43,7 @@ Ways to do it, in the suggested order:
 
 - [ ] **Choose the leg in the panel.** A click on its row in the table of angles selects
       its foot control, and the leg is moved with Maya's own tools. The least work
-- [ ] **Choose the leg with the joypad.** Left and Right go through the legs, one button
+- [ ] **Choose the leg with the joypad.** Two free buttons go through the legs, one
       goes back to the body, and the sticks move the foot of the chosen leg. It needs a
       second layout in `link_config.json`. `Start` and `Playstation` stay reserved
 - [ ] **Turn one joint at a time**, with the leg in FK. This is the way to measure the
@@ -179,4 +179,13 @@ The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
 - [ ] Check on the robot that the `A`, `B` and `C` motors are the front, middle and back
       legs, as `tools/maya/README.md` records
 - [ ] Map the URDF joint names and angles onto the motor names and the 0-180° range
-- [ ] Gait engine that publishes onto `joint_command`
+- [x] Walking cycle in the Maya panel, which moves the rig through the world
+- [ ] Settle which end is the front: the walk goes towards +X, and the table of the legs in
+      `tools/maya/README.md` says that the robot faces -X
+- [ ] Make the robot able to follow the walk. At 100% the joints turn at up to 142°/s, and the
+      robot allows 30°/s and updates its servos every 0.9 s. Choose on the bench between a slower
+      walk and a faster robot, then make the panel refuse a walk that the robot cannot follow
+- [ ] First walk with the body supported and the feet clear of the ground
+- [ ] Correct the place of the robot with the camera and the IMU, by moving `Base_main_ctrl`:
+      the steps alone do not see a slip. It needs a reliable IMU and visual SLAM
+- [ ] Walk without Maya: a gait engine that publishes onto `joint_command`

@@ -182,6 +182,7 @@ words:
   - swapon
   # transports and clients evaluated for the Maya/Blender bridge
   - rclpy
+  - PYTHONIOENCODING
   - pyzmq
   - libzmq
   - cppzmq

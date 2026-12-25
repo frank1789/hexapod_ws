@@ -165,6 +165,36 @@ def joypad_inputs(state, dead_zone=0.25, curve=1.0):
     return inputs
 
 
+#: What the joypad asks of the walking cycle, and the numbers that shape it.
+WALK_WAYS = ("forward", "sideways", "turn")
+WALK_NUMBERS = ("speed", "turn_speed", "step_length", "step_height")
+
+
+def _walk_problems(walk, known, taken):
+    if not isinstance(walk, dict):
+        return ["walk must be a JSON object"]
+    problems = []
+    for way in WALK_WAYS:
+        terms = walk.get(way)
+        if not isinstance(terms, dict):
+            problems.append("walk: %s must name its inputs" % way)
+            continue
+        for name, factor in terms.items():
+            if name in RESERVED_BUTTONS:
+                problems.append("walk: %s is reserved for %s" % (name, RESERVED_BUTTONS[name]))
+            elif name not in known:
+                problems.append("walk: unknown input %r" % name)
+            elif name in taken:
+                problems.append("walk: %s already moves a control" % name)
+            if isinstance(factor, bool) or not isinstance(factor, (int, float)):
+                problems.append("walk: the factor of %s must be a number" % name)
+    for key in WALK_NUMBERS:
+        value = walk.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1000:
+            problems.append("walk: %s must be a number above 0" % key)
+    return problems
+
+
 def validate_layout(layout):
     """Check a joypad layout. Returns a list of problems, empty when usable."""
     problems = []
@@ -192,6 +222,9 @@ def validate_layout(layout):
                 problems.append(label + ": %s must be a number" % key)
         if not problems and axis["min"] > axis["max"]:
             problems.append(label + ": min is above max")
+    if "walk" in layout:
+        taken = {name for axis in axes for name in axis.get("terms") or ()}
+        problems += _walk_problems(layout["walk"], known, taken)
     reset = layout.get("reset_button")
     if reset in RESERVED_BUTTONS:
         problems.append("reset_button: %s is reserved for %s" % (reset, RESERVED_BUTTONS[reset]))

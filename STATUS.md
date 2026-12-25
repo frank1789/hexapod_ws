@@ -52,7 +52,7 @@ flowchart LR
 | Raspberry Pi OS Bookworm | 🟡 | runs in the container with the joypad, bridge and camera; servos switched off |
 | URDF model | 🟢 | tests cover the model and its meshes |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
-| Gait engine | 🔴 | the joypad cannot walk the robot |
+| Walking | 🟡 | the joypad walks the Maya rig; the robot cannot follow yet, and there is no gait engine without Maya |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
@@ -72,9 +72,9 @@ entries. No test touches the hardware.
 | `hexapod_msgs` | 6 |
 | `hexapod_perception` | 0, and its style checks fail |
 
-The Maya panel has its own tests, outside `colcon test`: on 24 December 2026 its 77 unit
-tests and its 61 checks in standalone Maya 2026 passed. `tools/servo_bench/bench.py`, which
-runs both nodes against simulated boards, passed on the same day.
+The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 102 unit
+tests and its 89 checks in standalone Maya 2025 and 2026 passed. `tools/servo_bench/bench.py`, which
+runs both nodes against simulated boards, passed on 24 December.
 
 ## Camera
 
