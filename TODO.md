@@ -76,9 +76,6 @@ Benchmark first, so that every later change has a number to beat:
 - [ ] Rate and longest gap from Maya. So far: about 18 poses a second instead of 20,
       with gaps of up to 453 ms
 - [ ] Load of the Raspberry Pi, with the camera on and off
-- [ ] Find out why the Raspberry Pi reset twice on 24 December 2026 while compiling. No
-      sign of heat, low voltage or lack of memory was logged; the supply is suspected,
-      not proven. Until then, compile on one or two cores
 - [ ] On the bench: time per I²C write, the speed of one unloaded servo from a video, and
       the current drawn
 - [ ] Record the results, with the date and the machine, next to
