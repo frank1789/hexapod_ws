@@ -11,6 +11,9 @@ subjects.
 
 ### Added
 
+- The Maya rig walks: L3 walks and turns, Square and Circle walk sideways. The walk moves
+  `Base_main_secondary_ctrl`, and the panel shows how far the robot is from its start. The
+  arrows now move the body, as L3 did
 - L1 and R1 now turn the Maya rig, and R3 left and right tilts it sideways: they were the
   other way round
 - **Rig speed** in the Maya panel: how fast the joypad moves the rig, from 5% to 200%. 100% is

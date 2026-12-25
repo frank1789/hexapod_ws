@@ -38,6 +38,7 @@ def main(scene):
 
     maya.standalone.initialize(name="python")
     import maya.cmds as cmds
+    import hexapod_link_gait as gait
     import hexapod_maya_link as link
 
     def pump(seconds):
@@ -100,7 +101,7 @@ def main(scene):
     addresses = os.path.join(folder.name, "link_local.json")
     real_mapping = os.path.join(HERE, "rig_mapping.json")
     robot_log = os.path.join(HERE, "integration_fake_robot.log")
-    tx = "Body_01_ctrl.translateX"
+    tx, tilt = "Body_01_ctrl.translateX", "Body_01_ctrl.rotateZ"
     try:
         open_scene()
 
@@ -229,7 +230,7 @@ def main(scene):
             and panel.connect_button.text() == "Disconnect"
             and not panel.robot_edit.isEnabled(),
         )
-        joypad = spawn("fake_joypad.py", "--l3", "0", "1", "--press", "Cross")
+        joypad = spawn("fake_joypad.py", "--r3", "0", "1", "--press", "Cross")
         pump(0.9)
         check(
             "joypad received, and its inputs are shown",
@@ -239,7 +240,7 @@ def main(scene):
             panel.input_label.text(),
         )
         body = [a["attribute"] for a in session.config["layout"]["axes"]]
-        check("box off: the stick does not move the rig", cmds.getAttr(tx) == 0.0)
+        check("box off: the stick does not move the rig", cmds.getAttr(tilt) == 0.0)
         picture("2_received")
         panel.joypad_check.click()
         durations, t0 = [], time.monotonic()
@@ -248,13 +249,13 @@ def main(scene):
             app.processEvents()
             durations.append(time.monotonic() - a)
             time.sleep(0.002)
-        moved = cmds.getAttr(tx)  # L3 forward is +X, see link_config.json
+        moved = cmds.getAttr(tilt)  # R3 forward, see link_config.json
         check(
             "the stick moves the expected control",
-            1.4 < moved < 2.9,
-            "0.15 s at 12 cm/s -> %.2f cm" % moved,
+            5.2 < moved < 9.9,
+            "0.15 s at 45 deg/s -> %.2f deg" % moved,
         )
-        check("no other control moved", all(abs(cmds.getAttr(o)) < 1e-9 for o in body if o != tx))
+        check("no other control moved", all(abs(cmds.getAttr(o)) < 1e-9 for o in body if o != tilt))
         check("undo queue stays empty", not cmds.undoInfo(q=True, undoName=True))
         check(
             "says only the rig moves",
@@ -262,27 +263,27 @@ def main(scene):
             panel.overall_box.text(),
         )
 
-        panel.speed_spin.setValue(10)  # 1.2 cm/s: the travel limit must not be what stops it
-        cmds.setAttr(tx, 0.0)
+        panel.speed_spin.setValue(10)  # 4.5 deg/s: the travel limit must not be what stops it
+        cmds.setAttr(tilt, 0.0)
         stop(joypad)
-        at_kill = cmds.getAttr(tx)
+        at_kill = cmds.getAttr(tilt)
         pump(0.7)
-        after_timeout = cmds.getAttr(tx)
+        after_timeout = cmds.getAttr(tilt)
         pump(0.6)
         check(
             "a silent joypad stops the rig within about 0.5 s, and the panel says so",
-            cmds.getAttr(tx) == after_timeout
-            and 0.0 < after_timeout - at_kill <= 1.2 * 0.6 + 1e-6
+            cmds.getAttr(tilt) == after_timeout
+            and 0.0 < after_timeout - at_kill <= 4.5 * 0.6 + 1e-6
             and "silent" in panel.joypad_box.text(),
             panel.joypad_box.text(),
         )
         joypad = spawn("fake_joypad.py")  # centred stick
         pump(0.9)
-        centred = cmds.getAttr(tx)
+        centred = cmds.getAttr(tilt)
         pump(0.4)
         check(
             "a centred stick moves nothing",
-            cmds.getAttr(tx) == centred and "driving the rig" in panel.joypad_box.text(),
+            cmds.getAttr(tilt) == centred and "driving the rig" in panel.joypad_box.text(),
         )
         stop(joypad)
         panel.joypad_check.click()
@@ -290,28 +291,31 @@ def main(scene):
         # --- how far the stick leans multiplies the speed: 0.625 is half way past the
         # dead zone, so a quarter of the speed
         zero_body()
-        panel.speed_spin.setValue(34)  # 4 cm/s, slow enough to stay inside the limits
+        panel.speed_spin.setValue(34)  # 15 deg/s, slow enough to stay inside the limits
         pump(0.6)
-        joypad = spawn("fake_joypad.py", "--l3", "0", "0.625")
+        joypad = spawn("fake_joypad.py", "--r3", "0", "0.625")
         panel.joypad_check.click()
         pump(0.9)
-        cmds.setAttr(tx, -2.0)
-        start, t0 = cmds.getAttr(tx), time.monotonic()
+        cmds.setAttr(tilt, -8.0)
+        start, t0 = cmds.getAttr(tilt), time.monotonic()
         pump(0.8)
-        speed = abs(cmds.getAttr(tx) - start) / (time.monotonic() - t0)
-        check("a stick half way moves the rig slowly", 0.8 < speed < 1.2, "%.2f cm/s" % speed)
+        speed = abs(cmds.getAttr(tilt) - start) / (time.monotonic() - t0)
+        check("a stick half way moves the rig slowly", 3.1 < speed < 4.6, "%.2f deg/s" % speed)
         panel.speed_spin.setValue(17)
-        start, t0 = cmds.getAttr(tx), time.monotonic()
+        start, t0 = cmds.getAttr(tilt), time.monotonic()
         pump(0.8)
-        halved = abs(cmds.getAttr(tx) - start) / (time.monotonic() - t0)
+        halved = abs(cmds.getAttr(tilt) - start) / (time.monotonic() - t0)
         panel.speed_spin.setValue(100)
-        check("the rig speed field halves the speed", 0.4 < halved < 0.6, "%.2f cm/s" % halved)
+        check("the rig speed field halves the speed", 1.5 < halved < 2.3, "%.2f deg/s" % halved)
         stop(joypad)
         panel.joypad_check.click()
 
         # --- each input moves the body the way link_config.json says
         for args, attribute, sign in (
-            (("--l3", "1", "0"), "translateZ", 1),
+            (("--press", "Right"), "translateZ", 1),
+            (("--press", "Left"), "translateZ", -1),
+            (("--press", "Up"), "translateX", 1),
+            (("--press", "Down"), "translateX", -1),
             (("--r2", "1"), "translateY", 1),
             (("--r3", "1", "0"), "rotateX", -1),
             (("--r3", "0", "1"), "rotateZ", 1),
@@ -347,7 +351,7 @@ def main(scene):
             "rotateZ": 9.8,
         }.items():
             cmds.setAttr("Body_01_ctrl." + name, value)
-        push = {"L3.x": 1.0, "L3.y": -1.0, "R2": 1.0, "L1": 1.0, "R3.x": -1.0, "R3.y": 1.0}
+        push = {"Right": 1.0, "Down": 1.0, "R2": 1.0, "L1": 1.0, "R3.x": -1.0, "R3.y": 1.0}
         blocked = []
         for _ in range(60):
             blocked = blocked or move(push, 0.02)
@@ -358,9 +362,8 @@ def main(scene):
             "%s, %.4f cm" % (blocked, worst),
         )
         pump(0.6)
-        joypad = spawn(
-            "fake_joypad.py", "--l3", "1", "-1", "--r2", "1", "--r3", "-1", "1", "--press", "L1"
-        )
+        held = ("--r2", "1", "--r3", "-1", "1", "--press", "L1", "Right", "Down")
+        joypad = spawn("fake_joypad.py", *held)
         panel.joypad_check.click()
         pump(1.2)
         check(
@@ -375,7 +378,7 @@ def main(scene):
         x = cmds.getAttr(tx)
         check(
             "the rig can move back from the limit",
-            move({"L3.y": 1.0}, 0.1) == [] and cmds.getAttr(tx) > x,
+            move({"Up": 1.0}, 0.1) == [] and cmds.getAttr(tx) > x,
         )
         move({"Select": 1.0}, 0.02)
         check("Select returns the body to zero", all(abs(cmds.getAttr(a)) < 1e-9 for a in body))
@@ -386,6 +389,124 @@ def main(scene):
             cmds.getAttr("Body_01_ctrl.translateY") < 8.0,
         )
         zero_body()
+
+        # --- walking: the secondary control of the base goes over feet that stay put
+        legs = link.LEGS
+        base = ["Base_main_secondary_ctrl." + c for c in ("translateX", "translateZ", "rotateY")]
+        feet = [leg + "_ik_tip_ctrl.translate" + c for leg in legs for c in "XYZ"]
+
+        def zero_walk():
+            session.rig.forget_walk()
+            for attr in base + feet:
+                cmds.setAttr(attr, 0.0)
+
+        def in_world(leg):
+            return cmds.xform(leg + "_tip_jnt", query=True, worldSpace=True, translation=True)
+
+        def walk(inputs, seconds):
+            """Walk without the clock. Returns the slide, the most feet up, and the cost."""
+            slide, raised, spent = 0.0, 0, 0.0
+            for _ in range(round(seconds / 0.02)):
+                tripod = session.rig.walk.tripod
+                before = {leg: in_world(leg) for leg in legs}
+                begun = time.perf_counter()
+                held_by = move(inputs, 0.02)
+                spent += time.perf_counter() - begun
+                assert not held_by, held_by
+                after = {leg: in_world(leg) for leg in legs}
+                raised = max(raised, sum(after[leg][1] > before_y + 0.01 for leg in legs))
+                if session.rig.walk.tripod == tripod:
+                    for leg in gait.TRIPODS[1 - tripod]:
+                        slide = max(slide, max(abs(a - b) for a, b in zip(before[leg], after[leg])))
+            return slide, raised, spent / round(seconds / 0.02) * 1000.0
+
+        before_y = max(in_world(leg)[1] for leg in legs)
+        for inputs, name in (
+            ({"L3.y": 1.0}, "forward"),
+            ({"L3.y": -1.0}, "backward"),
+            ({"L3.x": 1.0}, "turn right"),
+            ({"L3.x": -1.0}, "turn left"),
+            ({"Circle": 1.0}, "right"),
+            ({"Square": 1.0}, "left"),
+        ):
+            zero_walk()
+            session.start_place = (0.0, 0.0, 0.0)
+            slide, raised, cost = walk(inputs, 3.0)
+            x, z, heading = place = session.place()
+            wanted = {
+                "forward": x > 15 and abs(z) < 0.01 and abs(heading) < 0.01,
+                "backward": x < -15 and abs(z) < 0.01 and abs(heading) < 0.01,
+                "turn right": heading < -40 and abs(x) + abs(z) < 0.01,
+                "turn left": heading > 40 and abs(x) + abs(z) < 0.01,
+                "right": z > 15 and abs(x) < 0.01 and abs(heading) < 0.01,
+                "left": z < -15 and abs(x) < 0.01 and abs(heading) < 0.01,
+            }[name]
+            check(
+                "walk %s: Base_main_FS_jnt goes that way, feet on the ground stay put" % name,
+                wanted and slide < 0.01 and raised == 3,
+                "%s, slide %.4f cm, %d up, %.1f ms a tick" % (place, slide, raised, cost),
+            )
+            check("  and a tick leaves time for Maya", cost < 10.0, "%.1f ms" % cost)
+            walk({}, 2.5)
+            check(
+                "  and letting go puts the feet down",
+                not session.rig.walking and all(abs(cmds.getAttr(a)) < 1e-6 for a in feet),
+            )
+        check("walking leaves the body control alone", all(cmds.getAttr(a) == 0.0 for a in body))
+        cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 1)
+        try:
+            move({"L3.y": 1.0}, 0.02)
+            refused = ""
+        except link.core.LinkError as error:
+            refused = str(error)
+        cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 0)
+        check("a leg in FK is refused by name", "L_Mid_Leg is in FK" in refused, refused)
+
+        zero_walk()
+        for name, value in (("translateX", 3.0), ("translateY", 2.0), ("translateZ", 3.0)):
+            cmds.setAttr("Body_01_ctrl." + name, value)
+        holds = {}
+        for name in ("L3.y", "L3.x", "Circle", "Square"):
+            for sign in (1.0, -1.0) if name.startswith("L3") else (1.0,):
+                zero_walk()
+                for _ in range(150):
+                    for leg in move({name: sign}, 0.02):
+                        holds.setdefault("%s %+d" % (name, sign), set()).add(leg)
+        check("it walks with the body at its furthest corner", not holds, holds)
+        zero_body()
+
+        zero_walk()
+        pump(0.6)
+        joypad = spawn("fake_joypad.py", "--l3", "0", "1")
+        panel.joypad_check.click()
+        pump(2.0)
+        session_x = session.place()[0]
+        stop(joypad)
+        panel.refresh()
+        shown = panel.place_label.text()
+        check(
+            "the panel walks with the joypad and shows how far",
+            session_x > 3 and "X +%.1f" % session.place()[0] in shown,
+            shown,
+        )
+        pump(3.0)
+        check(
+            "a joypad that goes silent leaves no foot in the air",
+            not session.rig.walking and all(abs(cmds.getAttr(a)) < 1e-6 for a in feet),
+        )
+        picture("7_walk")
+        walked = [cmds.getAttr(a) for a in base]
+        panel.start_button.click()
+        check(
+            "Set start here counts from here and moves nothing",
+            "X +0.0 cm   Z +0.0 cm" in panel.place_label.text()
+            and walked == [cmds.getAttr(a) for a in base]
+            and "Start set at" in events(),
+            panel.place_label.text(),
+        )
+        check("walking leaves the undo queue empty", not cmds.undoInfo(q=True, undoName=True))
+        panel.joypad_check.click()
+        zero_walk()
 
         # --- rig -> robot, invented test mapping, simulated robot
         panel.robot_check.click()
@@ -499,6 +620,7 @@ def main(scene):
         picture("5_both")
         panel.joypad_check.click()
         stop(joypad)
+        zero_walk()  # the box went off in the middle of a step
 
         # --- FS joints against the module joints, a chain the link never reads
         axis_of = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}

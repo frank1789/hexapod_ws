@@ -17,11 +17,13 @@ import zmq
 from PySide6 import QtCore
 
 import hexapod_link_core as core
+import hexapod_link_gait as gait
 import hexapod_link_status as status
 from hexapod_pose_sender import PoseSender
 
 TICK_MS = 20  # joypad polling and rig motion
 SEND_PERIOD = 0.05  # rig to robot at 20 Hz
+ORIGIN = (0.0, 0.0, 0.0)
 
 
 class LinkSession(QtCore.QObject):
@@ -44,6 +46,8 @@ class LinkSession(QtCore.QObject):
         self.write_interval_ms = None
         #: Multiplies the speed at which the joypad moves the rig.
         self.rig_speed = 1.0
+        #: Where the robot started, in the world: the panel counts the way walked from here.
+        self.start_place = ORIGIN
         self._pacer = core.Pacer(SEND_PERIOD)
         self._last_tick = time.monotonic()
         self._refusing = self._was_silent = False
@@ -91,6 +95,23 @@ class LinkSession(QtCore.QObject):
         """Rig name of the joint that made the largest step, None if none moved."""
         name = self.robot_stats.largest_step_name
         return core.rig_name(self.mapping, name) if name else None
+
+    # -------------------------------------------------------------- place
+    def place(self):
+        """Where the robot is, as ``(x, z, heading)`` seen from where it started."""
+        return gait.relative(self.start_place, self.rig.read_place())
+
+    def set_start(self):
+        """Count the way walked from here on. The rig does not move."""
+        try:
+            self.start_place = self.rig.read_place()
+        except core.LinkError as error:
+            self.message.emit("error", "Start not set: %s" % error)
+            return
+        self.message.emit(
+            "info", "Start set at X %.1f cm, Z %.1f cm, heading %.1f\u00b0" % self.start_place
+        )
+        self.changed.emit()
 
     # --------------------------------------------------------- connection
     def connect_links(self, joypad, robot, config_path):
@@ -212,6 +233,8 @@ class LinkSession(QtCore.QObject):
 
     def scene_changed(self):
         """Another scene may hold another rig: never carry on by itself."""
+        self.rig.forget_walk()
+        self.start_place = ORIGIN
         reason = "another scene was opened"
         if self.robot_enabled:
             self.set_robot(False, error=reason)
@@ -223,17 +246,17 @@ class LinkSession(QtCore.QObject):
         now = time.monotonic()
         elapsed, self._last_tick = now - self._last_tick, now
         self._receive(now)
-        if (
-            self.joypad_enabled
-            and self.joypad_state is not None
-            and now - self.joypad_time <= self.silence
-        ):
+        fresh = self.joypad_state is not None and now - self.joypad_time <= self.silence
+        # A joypad that goes silent leaves a step to finish: put the feet down.
+        if self.joypad_enabled and (fresh or self.rig.walking):
             try:
-                inputs = core.joypad_inputs(
-                    self.joypad_state,
-                    float(self.config.get("dead_zone", 0.25)),
-                    core.stick_curve(self.config),
-                )
+                inputs = {}
+                if fresh:
+                    inputs = core.joypad_inputs(
+                        self.joypad_state,
+                        float(self.config.get("dead_zone", 0.25)),
+                        core.stick_curve(self.config),
+                    )
                 self.blocked = self.rig.move(self.config["layout"], inputs, elapsed, self.rig_speed)
             except Exception as error:  # noqa: BLE001
                 self.set_joypad(False, error=str(error))

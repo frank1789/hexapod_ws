@@ -112,6 +112,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         self.session = None
         if ZMQ_ERROR:
             self.connect_button.setEnabled(False)
+            self.start_button.setEnabled(False)
             self.add_event("error", ZMQ_ERROR)
             self.overall_box.show_status(
                 status.Status(status.ERROR, "The link cannot start", ZMQ_ERROR)
@@ -127,6 +128,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         )
         self.interval_spin.valueChanged.connect(self._on_interval)
         self.speed_spin.valueChanged.connect(self._on_speed)
+        self.start_button.clicked.connect(lambda _: self.session.set_start())
         self._register_scene_callbacks()
         self.refresh_timer.start()
         self.refresh()
@@ -167,9 +169,21 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         speed_row = QtWidgets.QHBoxLayout()
         speed_row.addWidget(QtWidgets.QLabel("Rig speed"))
         speed_row.addWidget(self.speed_spin, 1)
+        self.place_label = QtWidgets.QLabel()
+        self.place_label.setWordWrap(True)
+        self.place_label.setToolTip(
+            "Base_main_FS_jnt in the world, seen from the start. Heading: positive to the left.\n"
+            "Counted from the steps of the rig: a robot that slips is somewhere else."
+        )
+        self.start_button = QtWidgets.QPushButton("Set start here")
+        self.start_button.setToolTip("Count the way walked from here. The rig does not move.")
+        place_row = QtWidgets.QHBoxLayout()
+        place_row.addWidget(self.place_label, 1)
+        place_row.addWidget(self.start_button)
         column.addWidget(self.joypad_check)
         column.addLayout(speed_row)
         column.addWidget(self.joypad_box)
+        column.addLayout(place_row)
         column.addWidget(self.input_label)
 
         self.robot_check = QtWidgets.QCheckBox("Send the rig's pose to the robot")
@@ -340,8 +354,18 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         for box, on in ((self.joypad_check, s.joypad_enabled), (self.robot_check, s.robot_enabled)):
             box.setEnabled(s.connected)
             box.setChecked(on)
+        self._show_place(s)
         self._show_inputs(s)
         self._show_robot(s)
+
+    def _show_place(self, s):
+        try:
+            text = "X %+.1f cm   Z %+.1f cm   heading %+.1f\u00b0" % tuple(
+                round(value, 1) + 0.0 for value in s.place()  # no "-0.0"
+            )
+        except core.LinkError as error:
+            text = "unknown: %s" % error
+        self.place_label.setText("From the start: " + text)
 
     def _show_inputs(self, s):
         if s.joypad_state is None or s.joypad_age() > s.silence:

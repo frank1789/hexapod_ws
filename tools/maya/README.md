@@ -4,7 +4,7 @@ A window for Maya 2025 or 2026 that links the rig to the robot in both direction
 
 | Direction | What it does |
 | --- | --- |
-| Joypad → rig | the joypad, received on port 5557, moves the body control of the rig |
+| Joypad → rig | the joypad, received on port 5557, walks the rig and moves its body |
 | Rig → robot | the 18 leg angles of the rig go to the bridge on port 5556, 20 times a second |
 
 Both start switched off, and an error switches a direction off until somebody ticks
@@ -94,6 +94,54 @@ The values are saved after every joint, and the previous file is kept as `.bak`.
 "the robot's own" the panel asks for nothing. The robot does not go below the limit set on
 the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
 
+## What the joypad does
+
+| Input | Effect on the rig |
+| --- | --- |
+| L3 up, down | walks forward, backward |
+| L3 left, right | turns left, right. With up or down it walks along a curve |
+| Square, Circle | walks sideways, to the left, to the right, without turning |
+| Arrows | move the body over feet that stay put, up to 3 cm each way |
+| R2, L2 | raise, lower the body |
+| L1, R1 | twist the body to the left, right |
+| R3 | tilts the body |
+| Select | recentres the body. It does not move the robot back to its start |
+
+Playstation (stop) and Start (arming) belong to the Raspberry Pi. Everything can be
+changed in `link_config.json`.
+
+## Walk
+
+Three feet carry the robot while the other three step. The walk moves
+`Base_main_secondary_ctrl`, which carries the whole robot through the world, and the six
+`<leg>_ik_tip_ctrl`, so that a foot on the ground does not slide. The directions are those of
+the robot: after a turn, forward is where it now faces.
+
+- **Speed:** 6 cm/s and 17°/s at 100%. **Rig speed** makes the steps quicker or slower, not
+  longer: `speed`, `turn_speed`, `step_length` and `step_height` are in the `walk` section of
+  `link_config.json`.
+- **Letting go**, or a joypad that falls silent, puts every foot down at rest. Unticking the
+  box stops at once, even in the middle of a step. The next tick of the box finishes it.
+- **A leg in FK cannot walk.** The panel names it and stops.
+- **A foot moved by hand** goes back to rest as the robot walks.
+
+### Where the robot is
+
+Box 2 shows where `Base_main_FS_jnt` is in the world, seen from the start: X, Z, and the
+heading, positive to the left. The start is the origin of the scene until **Set start here**
+moves it. It is not saved: opening the panel or another scene goes back to the origin.
+
+**This place is counted from the steps, not measured.** A robot that slips is somewhere
+else. `Base_main_ctrl`, the parent of the control the walk moves, is left free for the
+correction that sensors will give one day.
+
+### The robot cannot follow this walk yet
+
+At 100% the joints of the rig turn at up to 102°/s in a straight line and 142°/s when
+walking and turning together. The robot stops at 30°/s and takes 0.9 s to update its 18
+servos, while a step lasts 1 s: its feet would not leave the ground in time. Before the first
+walk, see [the tasks](../../TODO.md#walking).
+
 ## How the sticks set the speed
 
 **Rig speed**, in box 2, sets how fast the joypad moves the rig, from 5% to 200%, also while
@@ -151,6 +199,7 @@ of the servos. The two have different zeros.
 | `hexapod_link_session.py` | sockets and timer |
 | `hexapod_rig.py` | everything read from or written to the scene |
 | `hexapod_link_core.py` | decoding, checks and angle conversion, without Maya |
+| `hexapod_link_gait.py` | the walking cycle, without Maya |
 | `calibrate_mapping.py` | measures `rig_mapping.json` on the robot |
 | `make_mappings.py` | writes both mapping files. **It overwrites measured values** |
 
@@ -160,7 +209,7 @@ The unit tests need only Python 3.11 or later:
 
 ```sh
 cd tools/maya
-python3 -m unittest test_hexapod_link_core test_hexapod_link_status test_calibrate_mapping
+python3 -m unittest test_hexapod_link_core test_hexapod_link_status test_calibrate_mapping test_hexapod_link_gait
 ```
 
 `integration_test.py` presses the buttons of the real panel in Maya without a window,
@@ -170,5 +219,6 @@ against a copy of the scene, which is not in this repository. It uses ports 5656
 ```bat
 set MAYA_APP_DIR=%TEMP%\maya_clean
 set MAYA_SKIP_USERSETUP_PY=1
+set PYTHONIOENCODING=utf-8
 mayapy integration_test.py path\to\scene_copy.ma
 ```

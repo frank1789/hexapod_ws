@@ -183,8 +183,6 @@ class Layout(unittest.TestCase):
         config = core.load_json(os.path.join(HERE, "link_config.json"))
         body = {axis["attribute"]: 0.0 for axis in config["layout"]["axes"]}
         for sticks, control, sign in (
-            ({"L3": [0, 1], "R3": [0, 0]}, "translateX", 1),
-            ({"L3": [1, 0], "R3": [0, 0]}, "translateZ", 1),
             ({"L3": [0, 0], "R3": [0, 1]}, "rotateZ", 1),
             ({"L3": [0, 0], "R3": [1, 0]}, "rotateX", -1),
         ):
@@ -195,6 +193,58 @@ class Layout(unittest.TestCase):
             moved = core.integrate(config["layout"], self.inputs(buttons={button: 1}), body, 0.05)
             self.assertEqual(list(moved), ["Body_01_ctrl.rotateY"])
             self.assertGreater(sign * moved["Body_01_ctrl.rotateY"], 0.0)
+
+    def test_the_arrows_move_the_body_and_the_walking_inputs_do_not(self):
+        layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
+        current = {axis["attribute"]: 0.0 for axis in layout["axes"]}
+        for inputs, attribute, sign in (
+            ({"Up": 1.0}, "translateX", 1),
+            ({"Down": 1.0}, "translateX", -1),
+            ({"Right": 1.0}, "translateZ", 1),
+            ({"Left": 1.0}, "translateZ", -1),
+        ):
+            changed = core.integrate(layout, inputs, current, 0.1)
+            self.assertEqual(list(changed), ["Body_01_ctrl." + attribute])
+            self.assertGreater(changed["Body_01_ctrl." + attribute] * sign, 0.0)
+        for name in ("L3.x", "L3.y", "Square", "Circle"):
+            self.assertEqual(core.integrate(layout, {name: 1.0}, current, 0.1), {}, name)
+
+    def test_shipped_walking_directions(self):
+        layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
+        self.assertEqual(
+            {way: layout["walk"][way] for way in ("forward", "sideways", "turn")},
+            {
+                "forward": {"L3.y": 1.0},
+                "sideways": {"Circle": 1.0, "Square": -1.0},
+                "turn": {"L3.x": -1.0},  # rotateY counts to the left
+            },
+        )
+
+    def test_unusable_walking_settings_are_refused(self):
+        def problems(**changes):
+            layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
+            layout["walk"].update(changes)
+            return core.validate_layout(layout)
+
+        self.assertEqual(problems(), [])
+        for changes in (
+            {"forward": {"Start": 1.0}},
+            {"turn": {"L9": 1.0}},
+            {"turn": {"L3.x": "fast"}},
+            {"sideways": None},
+            {"sideways": {"Left": 1.0}},  # already moves the body
+            {"speed": 0},
+            {"step_length": -1.0},
+            {"step_height": True},
+            {"turn_speed": float("nan")},
+        ):
+            self.assertTrue(problems(**changes), changes)
+        self.assertTrue(core.validate_layout(dict(self.LAYOUT, walk=[])))
+
+    def test_a_layout_without_walking_is_still_valid(self):
+        layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
+        del layout["walk"]
+        self.assertEqual(core.validate_layout(layout), [])
 
     def test_buttons_of_the_raspberry_pi_are_refused(self):
         for button in ("Playstation", "Start"):
