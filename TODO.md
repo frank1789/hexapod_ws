@@ -11,8 +11,9 @@ The order of work comes from
 the motion gate must be deployed together.
 
 - [x] Publish the joypad state on port 5557
-- [ ] Check with the real controller that button 9 is `start`, button 10 is
-      `playstation`, and `/joy` goes silent when it disconnects
+- [ ] Press every button of the real controller once and compare with the table in
+      `doc/architecture.md`. The order comes from its driver; nobody has pressed them all.
+      Check too that `/joy` goes silent when it disconnects
 - [x] `MotionLimiter`, and one motor per timer tick in the servo node
 - [x] `MotionGate` in the bridge, with its launch, compose and documentation
       changes
@@ -145,14 +146,13 @@ Places as Gaussian splats:
 
 ## Defects and gaps
 
-- [ ] Confirm on the controller whether the L3 and R3 button names are swapped in
-      `src/hexapod_joypad/src/joypad.cc`, then fix them with a test
+- [x] Correct the swapped names of the L3, R3, L2, R2, Left and Right buttons, with a test
 - [ ] Make the `ament_lint` checks of `hexapod_perception` pass, or replace them with
       the checks the git hooks already run: the two disagree on style
 - [ ] Give `hexapod_perception` tests of its behaviour. It only declares the
       `ament_lint` checks, so `CLAUDE.md` is wrong to say every package has tests
 - [ ] Add `hexapod_model` to the package lists in `README.md` and `CLAUDE.md`,
-      `hexapod_perception` to the one in `CLAUDE.md`, and `JoypadState` to the messages listed in `README.md`
+      `hexapod_perception` to the one in `CLAUDE.md`
 - [ ] Correct the misspelt `vector_magnitute` field in `JoypadThumbstick.msg`. This
       changes the interface, so update every consumer with it
 

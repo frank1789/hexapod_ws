@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 
+import fake_joypad
 import hexapod_link_core as core
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -90,6 +91,24 @@ class DecodeJoypad(unittest.TestCase):
     def test_bad_y_sign(self):
         with self.assertRaises(core.LinkError):
             core.decode_joypad(json.dumps(joypad()), y_sign=0)
+
+
+class Buttons(unittest.TestCase):
+    def test_every_button_the_bridge_sends_is_known(self):
+        # L2 and R2 are not here: they arrive as triggers.
+        self.assertEqual(
+            set(core.BUTTONS),
+            set("Cross Circle Triangle Square L1 R1 L3 R3 Select Start Playstation".split())
+            | set("Up Down Left Right".split()),
+        )
+
+    def test_a_stick_pressed_in_is_not_a_stick_that_leans(self):
+        inputs = core.joypad_inputs(core.decode_joypad(json.dumps(joypad(buttons={"L3": 1}))))
+        self.assertEqual((inputs["L3"], inputs["L3.x"], inputs["L3.y"]), (1.0, 0.0, 0.0))
+        self.assertEqual(inputs["R3"], 0.0)
+
+    def test_the_simulator_sends_the_same_buttons(self):
+        self.assertEqual(fake_joypad.BUTTONS, core.BUTTONS)
 
 
 class DeadZone(unittest.TestCase):

@@ -4,7 +4,7 @@
 // ros msgs form ps3joypad need maps
 // axes: [-0.0, -0.0, 1.0, -0.0, -0.0, 1.0]
 // buttons: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-//           X, O, T, Q,L1,R1,L2,R2,SE,ST,PS,L3,R3,UP,DW,RT,LT
+//           X, O, T, Q,L1,R1,L2,R2,SE,ST,PS,L3,R3,UP,DW,LT,RT
 
 // X  -> cross button
 // X  -> circle button

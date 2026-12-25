@@ -23,6 +23,8 @@ bool r1
 bool select
 bool start
 bool playstation
+bool l3  # the left stick pressed in
+bool r3  # the right stick pressed in
 bool up
 bool down
 bool left

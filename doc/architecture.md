@@ -34,6 +34,18 @@ The remap normalises triggers to 0…1 and thumbsticks to −1…1 with the usua
 Cartesian sign convention, and adds the magnitude and angle of the stick vector
 so consumers do not each recompute them.
 
+All seventeen buttons have a name and are in `joypad/state`, except that L2 and R2 are
+there as triggers only. This is the order of the driver of the controller:
+
+| Index | Button | Index | Button | Index | Button |
+|---|---|---|---|---|---|
+| 0 | Cross | 6 | L2 | 12 | R3 pressed in |
+| 1 | Circle | 7 | R2 | 13 | Up |
+| 2 | Triangle | 8 | Select | 14 | Down |
+| 3 | Square | 9 | Start | 15 | Left |
+| 4 | L1 | 10 | Playstation | 16 | Right |
+| 5 | R1 | 11 | L3 pressed in | | |
+
 The PS3 axis and button indices live in `buttonsmap_ps3joy.h`, the human names
 in `buttonsname.h`. The ROS 1 `ps3joy` driver has no ROS 2 release, so the
 generic `joy` node reads the controller from `/dev/input/js<N>` once it is

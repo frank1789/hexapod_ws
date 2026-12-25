@@ -115,13 +115,15 @@ and the workstation connects to:
   "triggers": {"L2": 0.0, "R2": 0.0},
   "buttons": {"Cross": 0, "Circle": 0, "Triangle": 0, "Square": 0,
               "L1": 0, "R1": 0, "Select": 0, "Start": 0, "Playstation": 0,
+              "L3": 0, "R3": 0,
               "Up": 0, "Down": 0, "Left": 0, "Right": 0}
 }
 ```
 
 Each message is the complete state, sent about twenty times a second, so a lost
 one does no harm. Sticks run from -1 to 1 with x positive to the right; triggers
-from 0 to 1. `seq` restarts from zero with the bridge.
+from 0 to 1. `L3` and `R3` among the buttons are the sticks pressed in. Treat a missing
+button as released: a bridge from before 25 December 2026 does not send those two. `seq` restarts from zero with the bridge.
 
 **Silence means the joypad is gone.** Nothing is repeated to fill a gap, so a
 receiver that hears nothing for half a second must stop moving the rig.

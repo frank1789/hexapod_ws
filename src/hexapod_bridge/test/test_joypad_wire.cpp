@@ -32,6 +32,7 @@ TEST(JoypadWire, AnUntouchedJoypadMatchesTheContract) {
     "triggers": {"L2": 0.0, "R2": 0.0},
     "buttons": {"Cross": 0, "Circle": 0, "Triangle": 0, "Square": 0,
                 "L1": 0, "R1": 0, "Select": 0, "Start": 0, "Playstation": 0,
+                "L3": 0, "R3": 0,
                 "Up": 0, "Down": 0, "Left": 0, "Right": 0}})");
   EXPECT_EQ(json::parse(JoypadWire::Encode(snapshot)), expected);
 }
@@ -59,6 +60,8 @@ TEST(JoypadWire, EachButtonSetsOnlyItsOwnName) {
       {&JoypadSnapshot::select, "Select"},
       {&JoypadSnapshot::start, "Start"},
       {&JoypadSnapshot::playstation, "Playstation"},
+      {&JoypadSnapshot::l3, "L3"},
+      {&JoypadSnapshot::r3, "R3"},
       {&JoypadSnapshot::up, "Up"},
       {&JoypadSnapshot::down, "Down"},
       {&JoypadSnapshot::left, "Left"},

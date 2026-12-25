@@ -13,8 +13,9 @@ namespace {
 /** @brief One more than the highest button index the state reads. */
 constexpr std::size_t kRequiredButtons{
     std::max({PS3_BUTTON_ACTION_CROSS, PS3_BUTTON_ACTION_CIRCLE, PS3_BUTTON_ACTION_TRIANGLE, PS3_BUTTON_ACTION_SQUARE,
-              PS3_BUTTON_L1, PS3_BUTTON_R1, PS3_BUTTON_SELECT, PS3_BUTTON_START, PS3_BUTTON_PAIRING,
-              PS3_BUTTON_CROSS_UP, PS3_BUTTON_CROSS_DOWN, PS3_BUTTON_CROSS_LEFT, PS3_BUTTON_CROSS_RIGHT}) +
+              PS3_BUTTON_L1, PS3_BUTTON_R1, PS3_BUTTON_SELECT, PS3_BUTTON_START, PS3_BUTTON_PAIRING, PS3_BUTTON_L3,
+              PS3_BUTTON_R3, PS3_BUTTON_CROSS_UP, PS3_BUTTON_CROSS_DOWN, PS3_BUTTON_CROSS_LEFT,
+              PS3_BUTTON_CROSS_RIGHT}) +
     1};
 
 }  // namespace
@@ -43,6 +44,8 @@ hexapod_msgs::msg::JoypadState makeJoypadState(const ThumbStick& left, const Thu
   state.select = pressed(PS3_BUTTON_SELECT);
   state.start = pressed(PS3_BUTTON_START);
   state.playstation = pressed(PS3_BUTTON_PAIRING);
+  state.l3 = pressed(PS3_BUTTON_L3);
+  state.r3 = pressed(PS3_BUTTON_R3);
   state.up = pressed(PS3_BUTTON_CROSS_UP);
   state.down = pressed(PS3_BUTTON_CROSS_DOWN);
   state.left = pressed(PS3_BUTTON_CROSS_LEFT);

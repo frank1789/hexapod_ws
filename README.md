@@ -319,7 +319,7 @@ unpowered instead of holding their last command.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger` |
+| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
 | `hexapod_bridge` | Receives poses over ZeroMQ, and decides whether the robot may move |
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
