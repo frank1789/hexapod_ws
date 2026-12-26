@@ -21,6 +21,10 @@ that the rest of the stack would rather have.
 Home Assistant or a browser. It is off by default and it needs the camera: on
 its own it serves paths whose topics nobody publishes.
 
+`with_dashboard:=true` serves the robot to Foxglove on port 8765: the model,
+its joints, an overlay for the picture of the camera, and a read-only bridge.
+It is off by default, and without the camera it shows everything but pictures.
+
 The bridge and the servos are included from their own launch files rather than
 declared again here, so the environment overrides docker compose relies on are
 defined in one place only.
@@ -48,6 +52,7 @@ def generate_launch_description():
     with_gait = LaunchConfiguration("with_gait")
     with_camera = LaunchConfiguration("with_camera")
     with_streaming = LaunchConfiguration("with_streaming")
+    with_dashboard = LaunchConfiguration("with_dashboard")
 
     # Resolved when the include runs rather than now, unlike the two paths
     # below: with with_camera:=false the condition is false, the substitution
@@ -57,6 +62,10 @@ def generate_launch_description():
     )
     streaming_launch = PathJoinSubstitution(
         [FindPackageShare("hexapod_perception"), "launch", "camera_streaming.launch.py"]
+    )
+
+    dashboard_launch = PathJoinSubstitution(
+        [FindPackageShare("hexapod_dashboard"), "launch", "hexapod_dashboard.launch.py"]
     )
 
     bridge_launch = os.path.join(
@@ -117,6 +126,11 @@ def generate_launch_description():
                 default_value="false",
                 description="serve the camera topics over RTSP (needs with_camera)",
             ),
+            DeclareLaunchArgument(
+                "with_dashboard",
+                default_value="false",
+                description="serve the robot to Foxglove, read-only, on port 8765",
+            ),
             Node(
                 package="joy",
                 executable="joy_node",
@@ -159,6 +173,10 @@ def generate_launch_description():
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(streaming_launch),
                 condition=IfCondition(with_streaming),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(dashboard_launch),
+                condition=IfCondition(with_dashboard),
             ),
         ]
     )

@@ -10,6 +10,8 @@ ignorePaths:
   - "install/**"
   - "log/**"
   - ".git/**"
+  # The research is written in Italian.
+  - "docs/research/**"
 
 # Domain vocabulary: robotics, ROS 2, the PCA9685 datasheet and the toolchain.
 words:
@@ -336,15 +338,19 @@ words:
   # hexapod_convert: libraries, formats and the files its documents point at
   - assimp
   - eigvalsh
+  - fovy
   - hexy
   - kubazip
+  - Lichtblick
   - linalg
+  - mjlab
   - pugi
   - pugixml
   - ufbx
   - usdcat
   # USD and Eigen names in the USD writer and its check
   - coeffs
+  - colormap
   - cwise
   - diag
   - prims

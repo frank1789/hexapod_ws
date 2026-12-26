@@ -17,7 +17,7 @@ Update the date and the counts in the change that alters them.
 | --- | --- | --- |
 | Maya link, steps of the design | `██████░░░░` | 3 of 5 |
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
-| Packages with tests of their behaviour | `█████████░` | 7 of 8 |
+| Packages with tests of their behaviour | `█████████░` | 9 of 10 |
 | Project files | `██████████` | 4 of 4 |
 | Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
@@ -75,6 +75,7 @@ entries. No test touches the hardware.
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 9 |
 | `hexapod_convert` | 73 |
+| `hexapod_dashboard` | 18 |
 | `hexapod_msgs` | 8 |
 | `hexapod_perception` | 0, and its style checks fail |
 
@@ -82,6 +83,10 @@ entries. No test touches the hardware.
 container, `hexapod_convert` against its system libraries. The USD file it writes for this
 robot was also read back with OpenUSD 26.11: 218 comparisons with the URDF, none off, and no
 finding from OpenUSD's own validators. No physics engine has loaded it.
+
+`hexapod_dashboard` ran the same day. Its bridge was read by a WebSocket client standing in
+for Foxglove; the layout was never opened in Foxglove itself, and the overlay was never seen
+over a picture.
 
 The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 98 unit
 tests and its 96 checks in standalone Maya 2025 and 2026 passed. The three gaits of the real

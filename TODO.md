@@ -29,43 +29,74 @@ change that completes it, and remove it once that change is in the
 - [ ] The URDF still has seven `floating` joints and feet hanging from `root_jnt`: decide
       what they should be before any simulator loads it
 
-## Autonomy research: what the owner has to supply
+## Autonomy research: what the owner supplied, and what is still open
 
-The research for an autonomous robot is on the branch `docs/autonomy-research`, and its
-documents go to `docs/research/`. These answers change its conclusions. Until one is given,
-the section that depends on it states its conclusion for each plausible case.
+The research is in `docs/research/`. The owner answered on 26 December 2026, on the decision
+page `docs/research/decisioni/index.html`; the sections of the research still state their
+conclusion for each plausible case and are not rewritten for these answers yet.
 
-- [ ] **Mass and size**: the total mass of the robot, a kitchen scale will do, and the
-      length, width and height of the body. The masses in the URDF look like placeholders
-- [ ] **Steps to climb**: the rise and the going of the stairs. A domestic rise of 16 to
-      19 cm is almost the length of a stretched leg, about 226 mm, so this number decides
-      whether these legs can climb them at all
-- [ ] **Servos**: whether the HXT12K may be replaced with serial servos that report their
-      position, or modified to read their potentiometer, and the budget for it
-- [ ] **Battery**: type, voltage, capacity and the running time expected, or that the robot
-      runs from a mains supply today
-- [ ] **On-board computer**: which LattePanda is owned or would be bought (Alpha m3-8100Y,
-      Delta N4100, 3 Delta N5105), with how much RAM, and whether the Pi 4 stays the base
-- [ ] **Remote graphics card**: model and memory, the operating system of its host (Linux,
-      or Windows with WSL2), and whether that machine is always on
-- [ ] **Network**: Wi-Fi 5 or 6, and whether robot and host share one LAN or talk through
-      Tailscale
-- [ ] **Paid cloud services**: accepted or not. It decides whether Jev can be considered,
-      or everything has to run locally
-- [ ] **ROS 2**: whether Jazzy is a choice or only what is installed today, and which
-      distribution the host of the graphics card has, if any
-- [ ] **Camera mounting**: its height above the ground and the angle it points down at
-- [ ] **Commercial use**: planned, possible later, or none. It decides whether the GPL
-      candidates stay on the table
-- [ ] **Browser and tablet** for the dashboard: a requirement, or only a wish
-- [ ] **Where the true geometry lives**: Maya, Blender, a CAD file, or only the DAE meshes
+| Asked | Answer |
+|---|---|
+| Mass | 1.8 kg |
+| Body, length × width × height | 20 × 15 × 5.4 cm |
+| Stairs | rise 16 cm, going 16 cm |
+| Camera | 20 cm above the ground |
+| Battery | LiPo, 2 cells, 7.4 V, 8000 mAh, 30C |
+| Remote graphics card | RTX 2080 Super, on Linux |
+| Network | Wi-Fi 5; robot and host talk through Tailscale |
+| LattePanda | a 3 Delta is owned |
+| Budget for servos | none given |
+| Commercial use | none, a personal project |
+| Where the true geometry lives | Maya |
+| Browser and tablet for the dashboard | a requirement |
 
-The answers can also be given on the decision page made with the research, which keeps them:
-its file is `docs/research/decisioni/index.html`.
+| Decision | Chosen | The owner's note |
+|---|---|---|
+| How far to go | the stairs of the house, 16 to 19 cm | the robot may lean, raise its body and push on the back legs to reach the step |
+| Servos | the HXT12K stay | |
+| On-board computer | the Pi 4 stays | nodes may be split, with part of the work on the LattePanda or on the machine with the RTX 2080 Super |
+| Microcontroller, contacts, external IMU | none, the camera alone | the IMU is the one in the D455 |
+| ROS 2 | Jazzy at both ends | |
+| Learned locomotion | Isaac Lab 3.1 on Newton | check that it is feasible, keep `hexapod_gait` if not, and try mjlab too |
+| Decision layer | not decided | skipped for now, or find open-source alternatives |
+| Dashboard | Foxglove now | |
+| Single source of the description | URDF from xacro, USD derived | not sure yet |
+| Tilt of the camera | decided with two recordings | |
+| Documents in the repository | committed, with `docs/research` left out of the spell check | |
+
+- [x] Mass and size, stairs, servos, battery, on-board computer, graphics card, network,
+      ROS 2, commercial use, browser and tablet, where the geometry lives
+- [ ] **Whether the 1.8 kg was weighed.** The mass derived from the meshes is 2.03 kg and the
+      URDF was scaled to 1.9 kg as an estimate. If 1.8 kg is a weighing, set `total.mass_kg`
+      and `total.measured` in `src/hexapod_convert/config/hexy_mass.json` and run
+      `hexapod_convert inertia` again
+- [ ] **Still not given**: the RAM of the LattePanda, whether the machine with the graphics
+      card is always on, the running time expected from the battery, and whether paid cloud
+      services are accepted
+- [ ] **Tilt of the camera**: make the two recordings and choose
+- [ ] **Decision layer**: choose one, or the open-source alternative
+- [ ] Bring the research up to date with these answers: a rise of 16 cm against a leg of about
+      226 mm, with the Pi 4, the HXT12K and no contact sensor
 
 Already found in the repository, so not asked: the servos and how they are driven, the
 lengths of the leg segments, the Pi 4 with 8 GB that the robot runs on today, and the
 state of the IMU.
+
+## Dashboard
+
+Foxglove with a read-only bridge, see [the dashboard](doc/dashboard.md).
+
+- [x] `joint_states` under the names of the URDF, the overlay, the bridge and a layout
+- [ ] Open `tools/foxglove/hexy.json` in Foxglove and correct what does not load: it was
+      written from the documentation and never opened
+- [ ] Look at the overlay over the picture of the camera, and at the compressed picture: the
+      camera was not attached when the package was written
+- [ ] Measure which way each servo turns its joint and set `joint_signs`: all eighteen are +1
+- [ ] Browser and tablet: a web page served over HTTPS may not open `ws://` to the robot.
+      Either give the bridge a certificate, or serve Lichtblick from the robot over HTTP
+- [ ] Build the robot image with the dashboard and run it on the Pi with the camera: what it
+      costs in CPU and bandwidth is not measured
+- [ ] Record a bag in MCAP and open it in Foxglove
 
 ## Maya link
 

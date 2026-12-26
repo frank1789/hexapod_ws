@@ -11,6 +11,11 @@ subjects.
 
 ### Added
 
+- `hexapod_dashboard`: the robot in Foxglove. `joint_states` under the names of the URDF, so
+  the model moves with the pose asked of the servos; an overlay for the picture of the camera
+  with the heading, the gait, the sticks and whether the robot may move; and a bridge on port
+  8765 that a viewer can read and cannot write to. Off by default, `HEXAPOD_WITH_DASHBOARD=true`
+  starts it. The layout is `tools/foxglove/hexy.json`. See `doc/dashboard.md`
 - `hexapod_convert`, a command-line tool that will convert the description of the robot
   between URDF, USD and FBX. `inertia` derives the mass, centre of mass and inertia of every
   link from its meshes, and `usd` writes the URDF as one USD text file with the UsdPhysics

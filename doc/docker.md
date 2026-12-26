@@ -109,7 +109,7 @@ Changing one is an edit and a restart, not a rebuild. The defaults behind them
 live in `bridge.yaml` and `servoconfiguration.yaml`, which are the single source of
 truth — the compose file only overrides what varies between deployments.
 
-Four more variables decide which hardware is used at all, so a board that is
+Five more variables decide which hardware is used at all, so a board that is
 not wired or a camera that is not plugged in is a choice rather than a wall of
 respawn errors:
 
@@ -119,6 +119,7 @@ respawn errors:
 | `HEXAPOD_WITH_JOYPAD` | The joystick driver and the remapper | `true` |
 | `HEXAPOD_WITH_BRIDGE` | The ZeroMQ bridge | `true` |
 | `HEXAPOD_WITH_CAMERA` | The RealSense D455 | `false` |
+| `HEXAPOD_WITH_DASHBOARD` | The model, the overlay and the Foxglove bridge on port 8765, see [the dashboard](dashboard.md) | `false` |
 
 ```sh
 HEXAPOD_WITH_SERVOS=false docker compose up -d   # boards not wired yet

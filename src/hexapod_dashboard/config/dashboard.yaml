@@ -1,0 +1,18 @@
+# What the dashboard node needs to know.
+hexapod_dashboard:
+  ros__parameters:
+    # The picture the overlay is drawn for: its size is read from here.
+    camera_info_topic: "/d455/color/camera_info"
+
+    # Which way each servo turns its joint in the URDF, +1.0 or -1.0. Not
+    # measured yet: a joint that bends the wrong way in the model needs -1.0.
+    # Order: left front, middle, back, then right front, middle, back, and for
+    # each leg coxa, femur, tibia.
+    joint_signs: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+                  1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+
+    joint_rate_hz: 20.0
+    hud_rate_hz: 10.0
+
+    # A topic that said nothing for this long is drawn as silent.
+    silence_ms: 1000
