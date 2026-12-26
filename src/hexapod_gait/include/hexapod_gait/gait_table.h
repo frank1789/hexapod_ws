@@ -52,6 +52,9 @@ inline constexpr std::array<Gait, 3> kGaits{{
     {.name = "wave", .swing = 1.0 / 6.0, .lifts = {5.0 / 6.0, 2.0 / 3.0, 0.5, 1.0 / 3.0, 1.0 / 6.0, 0.0}},
 }};
 
+/** @brief The gait a walk starts with when no setting names one. */
+inline constexpr std::string_view kDefaultGait{"ripple"};
+
 /** @brief The place of a gait in @ref kGaits, or nothing for an unknown name. */
 [[nodiscard]] std::optional<std::size_t> FindGait(std::string_view t_name) noexcept;
 

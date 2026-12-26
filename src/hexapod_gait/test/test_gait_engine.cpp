@@ -146,6 +146,10 @@ TEST(GaitTable, AreFoundByNameAndGoRound) {
   EXPECT_EQ(hexapod::gait::FollowingGait(kWave), kTripod);
 }
 
+TEST(GaitTable, AWalkWithNoGaitNamedStartsInRipple) {
+  EXPECT_EQ(hexapod::gait::FindGait(hexapod::gait::kDefaultGait), kRipple);
+}
+
 TEST(GaitTable, TripodLiftsTheEndsOfOneSideWithTheMiddleOfTheOther) {
   const auto& lifts = kGaits.at(kTripod).lifts;
   EXPECT_EQ(lifts, (std::array<double, kLegCount>{0.5, 0.0, 0.5, 0.0, 0.5, 0.0}));

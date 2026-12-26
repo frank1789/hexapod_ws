@@ -7,9 +7,9 @@
   ros__parameters:
     gait: "ripple"        # tripod, ripple or wave: L3 pressed in goes to the next one
 
-    step_length: 0.08     # how far the base goes while a foot stands
+    step_length: 0.10     # how far the base goes while a foot stands
     step_height: 0.03
-    swing_time: 0.1333    # how long a foot is in the air at full speed
+    swing_time: 0.3333    # how long a foot is in the air at full speed
 
     # L_front, L_mid, L_back, R_front, R_mid, R_back
     rest_x: [0.1386, 0.0, -0.1386, 0.1386, 0.0, -0.1386]
