@@ -327,6 +327,7 @@ unpowered instead of holding their last command.
 | `hexapod_description` | URDF model and meshes |
 | `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
 | `hexapod_perception` | The RealSense D455 and its RTSP streams |
+| `hexapod_dashboard` | Serves the robot to Foxglove: joints under the names of the URDF, an overlay for the camera, a read-only bridge |
 
 Subscribing to the remapped topics:
 

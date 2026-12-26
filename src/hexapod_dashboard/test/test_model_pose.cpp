@@ -1,0 +1,115 @@
+/**
+ * @file test_model_pose.cpp
+ * @brief The pose asked of the servos, under the names of the URDF.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <numbers>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "hexapod_dashboard/model_pose.h"
+
+namespace {
+
+using hexapod::dashboard::kJointCount;
+using hexapod::dashboard::kModelJoints;
+using hexapod::dashboard::ModelPose;
+
+constexpr double kRest{std::numbers::pi / 2.0};
+constexpr double kQuarter{std::numbers::pi / 4.0};
+constexpr double kTolerance{1e-12};
+constexpr double kFirst{0.1};
+constexpr double kSecond{0.2};
+constexpr double kThird{0.3};
+constexpr double kNoSign{0.5};
+
+std::array<double, kJointCount> Signs(const double t_sign) {
+  std::array<double, kJointCount> signs{};
+  signs.fill(t_sign);
+  return signs;
+}
+
+std::size_t IndexOf(const std::string& t_joint) {
+  const auto* const found = std::ranges::find(kModelJoints, t_joint, &hexapod::dashboard::ModelJoint::joint);
+  EXPECT_NE(found, kModelJoints.end()) << t_joint;
+  return static_cast<std::size_t>(found - kModelJoints.begin());
+}
+
+TEST(ModelJoints, EveryMotorHasItsOwnJoint) {
+  std::set<std::string_view> motors;
+  std::set<std::string_view> joints;
+  for (const auto& joint : kModelJoints) {
+    motors.insert(joint.motor);
+    joints.insert(joint.joint);
+  }
+  EXPECT_EQ(motors.size(), kJointCount);
+  EXPECT_EQ(joints.size(), kJointCount);
+}
+
+TEST(ModelJoints, AIsTheFrontLegAndCTheBackOne) {
+  const ModelPose rest{Signs(1.0)};
+  ModelPose pose{Signs(1.0)};
+  pose.Update(std::vector<std::string>{"L_coxaA", "R_tibiaC", "R_femurB"},
+              std::vector<double>{kRest + kFirst, kRest + kSecond, kRest + kThird});
+  EXPECT_NEAR(pose.angles().at(IndexOf("L_front_coxa_jnt")), kFirst, kTolerance);
+  EXPECT_NEAR(pose.angles().at(IndexOf("R_back_tibia_jnt")), kSecond, kTolerance);
+  EXPECT_NEAR(pose.angles().at(IndexOf("R_mid_femur_jnt")), kThird, kTolerance);
+  EXPECT_EQ(pose.angles().at(IndexOf("L_back_coxa_jnt")), rest.angles().at(IndexOf("L_back_coxa_jnt")));
+}
+
+TEST(ModelPose, StandsAtRestUntilAPoseArrives) {
+  const ModelPose pose{Signs(1.0)};
+  for (const double angle : pose.angles()) {
+    EXPECT_EQ(angle, 0.0);
+  }
+}
+
+TEST(ModelPose, CentresTheAngleAndTurnsItByItsSign) {
+  auto signs = Signs(1.0);
+  signs.at(IndexOf("L_front_femur_jnt")) = -1.0;
+  ModelPose pose{signs};
+  pose.Update(std::vector<std::string>{"L_coxaA", "L_femurA", "L_tibiaA"},
+              std::vector<double>{kRest, kRest + kQuarter, 0.0});
+  EXPECT_NEAR(pose.angles().at(IndexOf("L_front_coxa_jnt")), 0.0, kTolerance);
+  EXPECT_NEAR(pose.angles().at(IndexOf("L_front_femur_jnt")), -kQuarter, kTolerance);
+  EXPECT_NEAR(pose.angles().at(IndexOf("L_front_tibia_jnt")), -kRest, kTolerance);
+}
+
+TEST(ModelPose, KeepsTheJointsAMessageDoesNotName) {
+  ModelPose pose{Signs(1.0)};
+  pose.Update(std::vector<std::string>{"R_coxaB"}, std::vector<double>{kRest + kQuarter});
+  pose.Update(std::vector<std::string>{"R_femurB"}, std::vector<double>{kRest - kQuarter});
+  EXPECT_NEAR(pose.angles().at(IndexOf("R_mid_coxa_jnt")), kQuarter, kTolerance);
+  EXPECT_NEAR(pose.angles().at(IndexOf("R_mid_femur_jnt")), -kQuarter, kTolerance);
+}
+
+TEST(ModelPose, AWrongMessageChangesNothing) {
+  ModelPose pose{Signs(1.0)};
+  const std::vector<std::string> unknown{"L_coxaA", "L_coxaD"};
+  EXPECT_THROW(pose.Update(unknown, std::vector<double>{0.0, 0.0}), std::invalid_argument);
+  const std::vector<std::string> known{"L_coxaA", "L_femurA"};
+  EXPECT_THROW(pose.Update(known, std::vector<double>{0.0}), std::invalid_argument);
+  EXPECT_THROW(pose.Update(known, std::vector<double>{0.0, std::numeric_limits<double>::quiet_NaN()}),
+               std::invalid_argument);
+  for (const double angle : pose.angles()) {
+    EXPECT_EQ(angle, 0.0);
+  }
+}
+
+TEST(ModelPose, RefusesSignsThatAreNotEighteenOnes) {
+  EXPECT_THROW((ModelPose{std::vector<double>{1.0, -1.0}}), std::invalid_argument);
+  auto signs = Signs(1.0);
+  signs.back() = kNoSign;
+  EXPECT_THROW((ModelPose{signs}), std::invalid_argument);
+}
+
+}  // namespace

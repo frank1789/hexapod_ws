@@ -1,0 +1,359 @@
+{
+  "configById": {
+    "Image!camera": {
+      "foxglovePanelTitle": "Camera",
+      "imageMode": {
+        "imageTopic": "/d455/color/image_raw/compressed",
+        "calibrationTopic": "/d455/color/camera_info",
+        "synchronize": false,
+        "annotations": {
+          "/dashboard/hud": {
+            "visible": true
+          }
+        }
+      }
+    },
+    "Image!depth": {
+      "foxglovePanelTitle": "Depth",
+      "imageMode": {
+        "imageTopic": "/d455/aligned_depth_to_color/image_raw",
+        "calibrationTopic": "/d455/aligned_depth_to_color/camera_info",
+        "synchronize": false,
+        "colorMode": "colormap",
+        "colorMap": "turbo",
+        "minValue": 300,
+        "maxValue": 4000
+      }
+    },
+    "3D!model": {
+      "foxglovePanelTitle": "Model",
+      "followTf": "root_jnt",
+      "followMode": "follow-pose",
+      "scene": {
+        "enableStats": false
+      },
+      "topics": {
+        "/robot_description": {
+          "visible": true
+        }
+      },
+      "cameraState": {
+        "distance": 0.9,
+        "phi": 60,
+        "thetaOffset": 45,
+        "perspective": true,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.01,
+        "far": 100
+      }
+    },
+    "Plot!coxa": {
+      "paths": [
+        {
+          "value": "/joint_states.position[0]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L front"
+        },
+        {
+          "value": "/joint_states.position[3]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L mid"
+        },
+        {
+          "value": "/joint_states.position[6]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L back"
+        },
+        {
+          "value": "/joint_states.position[9]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R front"
+        },
+        {
+          "value": "/joint_states.position[12]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R mid"
+        },
+        {
+          "value": "/joint_states.position[15]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R back"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "foxglovePanelTitle": "Coxa asked for (rad)"
+    },
+    "Plot!femur": {
+      "paths": [
+        {
+          "value": "/joint_states.position[1]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L front"
+        },
+        {
+          "value": "/joint_states.position[4]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L mid"
+        },
+        {
+          "value": "/joint_states.position[7]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L back"
+        },
+        {
+          "value": "/joint_states.position[10]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R front"
+        },
+        {
+          "value": "/joint_states.position[13]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R mid"
+        },
+        {
+          "value": "/joint_states.position[16]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R back"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "foxglovePanelTitle": "Femur asked for (rad)"
+    },
+    "Plot!tibia": {
+      "paths": [
+        {
+          "value": "/joint_states.position[2]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L front"
+        },
+        {
+          "value": "/joint_states.position[5]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L mid"
+        },
+        {
+          "value": "/joint_states.position[8]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L back"
+        },
+        {
+          "value": "/joint_states.position[11]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R front"
+        },
+        {
+          "value": "/joint_states.position[14]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R mid"
+        },
+        {
+          "value": "/joint_states.position[17]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "R back"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "foxglovePanelTitle": "Tibia asked for (rad)"
+    },
+    "Plot!feet": {
+      "paths": [
+        {
+          "value": "/gait/state.foot_z[0]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 0"
+        },
+        {
+          "value": "/gait/state.foot_z[1]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 1"
+        },
+        {
+          "value": "/gait/state.foot_z[2]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 2"
+        },
+        {
+          "value": "/gait/state.foot_z[3]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 3"
+        },
+        {
+          "value": "/gait/state.foot_z[4]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 4"
+        },
+        {
+          "value": "/gait/state.foot_z[5]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 5"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "foxglovePanelTitle": "Feet above the ground (m)"
+    },
+    "Plot!walk": {
+      "paths": [
+        {
+          "value": "/gait/state.speed",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "speed"
+        },
+        {
+          "value": "/gait/state.base_yaw",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "yaw (rad)"
+        },
+        {
+          "value": "/joypad/state.left_x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L3 x"
+        },
+        {
+          "value": "/joypad/state.left_y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L3 y"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "foxglovePanelTitle": "Walk and left stick"
+    },
+    "RawMessages!joypad": {
+      "foxglovePanelTitle": "Joypad",
+      "topicPath": "/joypad/state",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false
+    },
+    "RawMessages!gait": {
+      "foxglovePanelTitle": "Walk",
+      "topicPath": "/gait/state",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false
+    },
+    "Tab!data": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "Joints",
+          "layout": {
+            "direction": "column",
+            "first": "Plot!coxa",
+            "second": {
+              "direction": "column",
+              "first": "Plot!femur",
+              "second": "Plot!tibia",
+              "splitPercentage": 50
+            },
+            "splitPercentage": 33
+          }
+        },
+        {
+          "title": "Walk",
+          "layout": {
+            "direction": "column",
+            "first": "Plot!walk",
+            "second": "Plot!feet",
+            "splitPercentage": 50
+          }
+        },
+        {
+          "title": "Messages",
+          "layout": {
+            "direction": "row",
+            "first": "RawMessages!joypad",
+            "second": "RawMessages!gait",
+            "splitPercentage": 50
+          }
+        }
+      ]
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "direction": "row",
+    "splitPercentage": 55,
+    "first": {
+      "direction": "column",
+      "first": "Image!camera",
+      "second": "Image!depth",
+      "splitPercentage": 62
+    },
+    "second": {
+      "direction": "column",
+      "first": "3D!model",
+      "second": "Tab!data",
+      "splitPercentage": 45
+    }
+  }
+}
