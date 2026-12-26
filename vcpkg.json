@@ -5,12 +5,20 @@
   "homepage": "https://github.com/frank1789/hexapod_ws",
   "license": "MIT",
   "dependencies": [
+    "assimp",
     "cppzmq",
     "eigen3",
     "fmt",
     "luajit",
     "nlohmann-json",
+    "pugixml",
     "sol2",
     "zeromq"
+  ],
+  "overrides": [
+    {
+      "name": "kubazip",
+      "version": "0.3.16"
+    }
   ]
 }

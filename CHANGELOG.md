@@ -11,6 +11,12 @@ subjects.
 
 ### Added
 
+- `hexapod_convert`, a command-line tool that will convert the description of the robot
+  between URDF, USD and FBX. `inertia` derives the mass, centre of mass and inertia of every
+  link from its meshes, and `usd` writes the URDF as one USD text file with the UsdPhysics
+  schema, for a walking robot or one on a stand. See `doc/convert.md`
+- `assimp` and `pugixml` in `vcpkg.json`, with `kubazip` held at 0.3.16: the archive of the
+  0.3.14 in the baseline no longer matches its hash
 - `hexapod_gait`, the walking cycle in ROS, with three gaits: tripod, ripple and wave. L3
   pressed in goes to the next one, and so does **Gait** in the Maya panel. See `doc/gait.md`
 - The walk goes out on ZeroMQ port 5558, and a change of gait or speed arrives on 5559
@@ -62,6 +68,11 @@ subjects.
 
 ### Changed
 
+- The walk is half as fast and its steps are longer: 10 cm in 0.33 s instead of 8 cm in
+  0.13 s. At full speed ripple does 15 cm/s, tripod 20 and wave 6. A node started without a
+  `gait` setting now walks in ripple, as `gait.yaml` already asked
+- In the Maya panel R2 and L2 raise the body by up to 5 cm and lower it by up to 6, instead of
+  2 cm each way. Lowered fully, 3 cm stay between the body and the ground
 - The Maya rig follows the walk of the Raspberry Pi instead of making its own, so it needs
   the new image of the robot to walk. The walk starts with ripple. At
   full speed ripple does 30 cm/s, tripod 40 and wave 12, instead of 6; **Rig speed** can double it.

@@ -69,13 +69,19 @@ entries. No test touches the hardware.
 | Package | Cases |
 | --- | --- |
 | `hexapod_bridge` | 47 |
-| `hexapod_gait` | 31 |
+| `hexapod_gait` | 32 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
 | `hexapod_servomotor` | 44 |
-| `hexapod_description` | 8 |
+| `hexapod_description` | 9 |
+| `hexapod_convert` | 73 |
 | `hexapod_msgs` | 8 |
 | `hexapod_perception` | 0, and its style checks fail |
+
+`hexapod_convert`, `hexapod_gait` and `hexapod_description` ran on 26 December 2026 in the dev
+container, `hexapod_convert` against its system libraries. The USD file it writes for this
+robot was also read back with OpenUSD 26.11: 218 comparisons with the URDF, none off, and no
+finding from OpenUSD's own validators. No physics engine has loaded it.
 
 The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 98 unit
 tests and its 96 checks in standalone Maya 2025 and 2026 passed. The three gaits of the real

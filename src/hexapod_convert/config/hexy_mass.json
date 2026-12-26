@@ -1,0 +1,19 @@
+{
+  "_comment": "What the masses in Hexapod.urdf are derived from. Run `hexapod_convert inertia` again after changing a value or a mesh. The structure is the owner's answer of 25 December 2026; the servo's weight and case are the published figures for the HXT12K, not measured here; open_edges_allowed is what the two coxa meshes need, each having two holes of a few millimetres; the total is an estimate until the robot is weighed.",
+  "structure": {
+    "material": "aluminium",
+    "density_kg_m3": 2700.0,
+    "open_edges_allowed": 27
+  },
+  "actuators": {
+    "model": "Hextronik HXT12K",
+    "mass_kg": 0.055,
+    "size_m": [0.0407, 0.0197, 0.0429],
+    "joint_types": ["revolute", "continuous", "prismatic"]
+  },
+  "total": {
+    "mass_kg": 1.9,
+    "measured": false,
+    "remainder_link": "body_jnt"
+  }
+}

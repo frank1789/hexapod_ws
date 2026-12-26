@@ -12,6 +12,7 @@ Copyright (c) 2021-2026 Francesco Argentieri
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
+import numpy
 import yaml
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
@@ -96,3 +97,36 @@ def test_rviz_configuration_matches_the_model():
     root = ElementTree.parse(URDF).getroot()
     links = {link.get("name") for link in root.findall("link")}
     assert fixed_frame in links, f"Fixed Frame {fixed_frame!r} is not a link of the model"
+
+
+def test_every_link_has_a_mass_a_real_body_can_have():
+    """No link may carry an inertia that no distribution of mass produces.
+
+    Twelve of them did: the tensors were typed in as placeholders, and their largest
+    principal moment exceeded the sum of the other two. A physics engine either refuses such a
+    model or integrates it into nonsense. The values are now derived from the meshes by
+    ``hexapod_convert inertia``; this keeps a hand edit from undoing that.
+    """
+    root = ElementTree.parse(URDF).getroot()
+    impossible = []
+
+    for link in root.findall("link"):
+        name = link.get("name")
+        inertial = link.find("inertial")
+        assert inertial is not None, f"link {name} has no inertial"
+        if float(inertial.find("mass").get("value")) <= 0.0:
+            impossible.append(f"{name}: mass is not positive")
+            continue
+        entry = {key: float(value) for key, value in inertial.find("inertia").attrib.items()}
+        tensor = numpy.array(
+            [
+                [entry["ixx"], entry["ixy"], entry["ixz"]],
+                [entry["ixy"], entry["iyy"], entry["iyz"]],
+                [entry["ixz"], entry["iyz"], entry["izz"]],
+            ]
+        )
+        smallest, middle, largest = numpy.linalg.eigvalsh(tensor)
+        if smallest <= 0.0 or smallest + middle < largest * (1.0 - 1e-9):
+            impossible.append(f"{name}: principal moments {smallest}, {middle}, {largest}")
+
+    assert not impossible, f"links no real body can be: {impossible}"
