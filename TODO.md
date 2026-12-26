@@ -4,6 +4,69 @@ Outstanding work, most important first within each section. Tick an item in the
 change that completes it, and remove it once that change is in the
 [changelog](CHANGELOG.md). The state at a glance is in [STATUS.md](STATUS.md).
 
+## Converting the description: URDF, USD, FBX
+
+`hexapod_convert` derives the masses of the URDF from its meshes. See
+[doc/convert.md](doc/convert.md).
+
+- [ ] **Weigh the robot**, and one coxa bracket. Aluminium structure and eighteen servos
+      already come to 2.03 kg, above the 1.9 kg estimated for everything. Then set
+      `total.mass_kg` and `total.measured` in `src/hexapod_convert/config/hexy_mass.json` and
+      run `hexapod_convert inertia` again
+- [ ] Close the two holes in `L_coxa_shape.dae` and `R_coxa_shape.dae`, then set
+      `open_edges_allowed` back to 0
+- [ ] Build the dev image with `assimp` and `pugixml` from `vcpkg.json`: the robot image was
+      built with them on 26 December 2026, the running dev container still uses the system
+      libraries
+- [ ] Drop the `kubazip` override from `vcpkg.json` at the next change of the baseline in
+      `vcpkg-configuration.json`, see `doc/convert.md`
+- [x] URDF to USD text, with the UsdPhysics schema
+- [ ] Load the USD file in a simulator: it was read back with OpenUSD, and by no physics engine
+- [ ] Carry the normals of the meshes into USD: without them a renderer shades them flat
+- [ ] USD text back to URDF
+- [ ] FBX in through `ufbx`, with the rules file that turns the Maya rig into links
+- [ ] FBX out, then open the result in Maya and read the user properties back
+- [ ] The URDF still has seven `floating` joints and feet hanging from `root_jnt`: decide
+      what they should be before any simulator loads it
+
+## Autonomy research: what the owner has to supply
+
+The research for an autonomous robot is on the branch `docs/autonomy-research`, and its
+documents go to `docs/research/`. These answers change its conclusions. Until one is given,
+the section that depends on it states its conclusion for each plausible case.
+
+- [ ] **Mass and size**: the total mass of the robot, a kitchen scale will do, and the
+      length, width and height of the body. The masses in the URDF look like placeholders
+- [ ] **Steps to climb**: the rise and the going of the stairs. A domestic rise of 16 to
+      19 cm is almost the length of a stretched leg, about 226 mm, so this number decides
+      whether these legs can climb them at all
+- [ ] **Servos**: whether the HXT12K may be replaced with serial servos that report their
+      position, or modified to read their potentiometer, and the budget for it
+- [ ] **Battery**: type, voltage, capacity and the running time expected, or that the robot
+      runs from a mains supply today
+- [ ] **On-board computer**: which LattePanda is owned or would be bought (Alpha m3-8100Y,
+      Delta N4100, 3 Delta N5105), with how much RAM, and whether the Pi 4 stays the base
+- [ ] **Remote graphics card**: model and memory, the operating system of its host (Linux,
+      or Windows with WSL2), and whether that machine is always on
+- [ ] **Network**: Wi-Fi 5 or 6, and whether robot and host share one LAN or talk through
+      Tailscale
+- [ ] **Paid cloud services**: accepted or not. It decides whether Jev can be considered,
+      or everything has to run locally
+- [ ] **ROS 2**: whether Jazzy is a choice or only what is installed today, and which
+      distribution the host of the graphics card has, if any
+- [ ] **Camera mounting**: its height above the ground and the angle it points down at
+- [ ] **Commercial use**: planned, possible later, or none. It decides whether the GPL
+      candidates stay on the table
+- [ ] **Browser and tablet** for the dashboard: a requirement, or only a wish
+- [ ] **Where the true geometry lives**: Maya, Blender, a CAD file, or only the DAE meshes
+
+The answers can also be given on the decision page made with the research, which keeps them:
+its file is `docs/research/decisioni/index.html`.
+
+Already found in the repository, so not asked: the servos and how they are driven, the
+lengths of the leg segments, the Pi 4 with 8 GB that the robot runs on today, and the
+state of the IMU.
+
 ## Maya link
 
 The order of work comes from
@@ -182,7 +245,7 @@ The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
 - [x] Walking cycle in ROS, with three gaits, which the Maya rig follows
 - [ ] Settle which end is the front: the walk goes towards +X, and the table of the legs in
       `tools/maya/README.md` says that the robot faces -X
-- [ ] Make the robot able to follow the walk. At 100% the joints turn at up to about 960°/s, and the
+- [ ] Make the robot able to follow the walk. At 100% the joints turn at up to about 500°/s, and the
       robot allows 30°/s and updates its servos every 0.9 s. Choose on the bench between a slower
       walk and a faster robot, then limit the walk to what the robot can follow
 - [ ] First walk with the body supported and the feet clear of the ground

@@ -325,6 +325,7 @@ unpowered instead of holding their last command.
 | `hexapod_bridge` | Receives poses over ZeroMQ, and decides whether the robot may move |
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
+| `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
 | `hexapod_perception` | The RealSense D455 and its RTSP streams |
 
 Subscribing to the remapped topics:

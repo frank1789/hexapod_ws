@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>hexapod_convert</name>
+  <version>0.1.0</version>
+  <description>
+    Converts the description of the robot between URDF, USD and FBX, and
+    derives what a format lacks. Today it derives the mass, centre of mass and
+    inertia of every link of a URDF from its meshes.
+  </description>
+  <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
+
+  <author email="francesco.argentieri89@gmail.com">Francesco Argentieri</author>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <!--
+    assimp, Eigen, nlohmann-json and pugixml come from vcpkg (see vcpkg.json at
+    the root of the workspace) or, on a native build, from apt. They are
+    deliberately not listed as dependencies here: they are not rosdep keys, and
+    an unresolvable key would make `rosdep install` fail for the whole workspace.
+  -->
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

@@ -4,9 +4,10 @@
 
     <link name="L_back_coxa_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="4e-05" ixy="1e-05" ixz="0" iyy="5e-05" iyz="0" izz="5e-05"/>
+        <!-- hexapod_convert inertia: aluminium 90.5 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00914941 0.00492717 0.00297003" rpy="0 0 0"/>
+        <mass value="0.145475"/>
+        <inertia ixx="4.99386e-05" ixy="-1.53308e-06" ixz="-7.21122e-06" iyy="5.68967e-05" iyz="-5.06983e-07" izz="5.63559e-05"/>
       </inertial>
       <visual name="L_back_coxa">
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -25,9 +26,10 @@
 
     <link name="L_back_femur_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="0.00015" ixy="7e-05" ixz="3e-05" iyy="7e-05" iyz="-5e-05" izz="0.00022"/>
+        <!-- hexapod_convert inertia: aluminium 8.3 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="-0.00280305 -0.000233138 0.00525529" rpy="0 0 0"/>
+        <mass value="0.063319"/>
+        <inertia ixx="3.01993e-05" ixy="-2.73573e-07" ixz="6.16676e-06" iyy="3.31583e-05" iyz="5.12086e-07" izz="1.33201e-05"/>
       </inertial>
       <visual name="L_back_femur">
         <origin xyz="0 0 0" rpy="3.14159 -1.5708 0"/>
@@ -54,9 +56,10 @@
 
     <link name="L_back_tibia_jnt">
       <inertial>
-        <origin xyz="0.00047 -0.00372 -0.0585" rpy="0 0 0"/>
-        <mass value="0.2"/>
-        <inertia ixx="6e-05" ixy="4e-05" ixz="0" iyy="6e-05" iyz="0" izz="3e-05"/>
+        <!-- hexapod_convert inertia: aluminium 45.2 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="-0.00121218 0.000680176 -0.000777858" rpy="0 0 0"/>
+        <mass value="0.100243"/>
+        <inertia ixx="6.372e-05" ixy="-1.50937e-07" ixz="2.23835e-06" iyy="6.71052e-05" iyz="3.23778e-07" izz="1.86191e-05"/>
       </inertial>
       <visual name="L_back_foot">
         <origin xyz="0.00094 -0.00744 -0.117" rpy="0 1.5708 0"/>
@@ -82,9 +85,10 @@
 
     <link name="L_front_coxa_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="6e-05" ixy="0" ixz="0" iyy="3e-05" iyz="0" izz="5e-05"/>
+        <!-- hexapod_convert inertia: aluminium 90.5 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00914941 0.00492717 0.00297003" rpy="0 0 0"/>
+        <mass value="0.145475"/>
+        <inertia ixx="4.99386e-05" ixy="-1.53308e-06" ixz="-7.21122e-06" iyy="5.68967e-05" iyz="-5.06983e-07" izz="5.63559e-05"/>
       </inertial>
       <visual name="L_front_coxa">
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -103,9 +107,10 @@
 
     <link name="L_front_femur_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="0.00016" ixy="-7e-05" ixz="-3e-05" iyy="7e-05" iyz="-5e-05" izz="0.00022"/>
+        <!-- hexapod_convert inertia: aluminium 8.3 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="-0.00280305 -0.000233153 0.00525529" rpy="0 0 0"/>
+        <mass value="0.063319"/>
+        <inertia ixx="3.01993e-05" ixy="-2.73588e-07" ixz="6.16676e-06" iyy="3.31583e-05" iyz="5.12119e-07" izz="1.33201e-05"/>
       </inertial>
       <visual name="L_front_femur">
         <origin xyz="0 0 0" rpy="-3.14159 -1.5708 0"/>
@@ -132,9 +137,10 @@
 
     <link name="L_front_tibia_jnt">
       <inertial>
-        <origin xyz="0.00047 -0.00372 -0.0585" rpy="0 0 0"/>
-        <mass value="0.2"/>
-        <inertia ixx="6e-05" ixy="4e-05" ixz="0" iyy="6e-05" iyz="0" izz="3e-05"/>
+        <!-- hexapod_convert inertia: aluminium 45.2 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="-0.00121218 0.000680176 -0.000777858" rpy="0 0 0"/>
+        <mass value="0.100243"/>
+        <inertia ixx="6.372e-05" ixy="-1.50937e-07" ixz="2.23835e-06" iyy="6.71052e-05" iyz="3.23778e-07" izz="1.86191e-05"/>
       </inertial>
       <visual name="L_front_foot">
         <origin xyz="0.00094 -0.00744 -0.117" rpy="0 1.5708 0"/>
@@ -160,9 +166,10 @@
 
     <link name="L_mid_coxa_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="5e-05" ixy="0" ixz="0" iyy="3e-05" iyz="0" izz="5e-05"/>
+        <!-- hexapod_convert inertia: aluminium 90.5 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00914941 0.00492717 0.00297003" rpy="0 0 0"/>
+        <mass value="0.145475"/>
+        <inertia ixx="4.99386e-05" ixy="-1.53308e-06" ixz="-7.21122e-06" iyy="5.68967e-05" iyz="-5.06983e-07" izz="5.63559e-05"/>
       </inertial>
       <visual name="L_mid_coxa">
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -181,9 +188,10 @@
 
     <link name="L_mid_femur_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="0.00019" ixy="0" ixz="0" iyy="3e-05" iyz="-6e-05" izz="0.00022"/>
+        <!-- hexapod_convert inertia: aluminium 8.3 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="-0.00280305 -0.000233153 0.00525529" rpy="0 0 0"/>
+        <mass value="0.063319"/>
+        <inertia ixx="3.01993e-05" ixy="-2.73588e-07" ixz="6.16676e-06" iyy="3.31583e-05" iyz="5.12119e-07" izz="1.33201e-05"/>
       </inertial>
       <visual name="L_mid_femur">
         <origin xyz="0 0 0" rpy="-3.14159 -1.5708 0"/>
@@ -210,9 +218,10 @@
 
     <link name="L_mid_tibia_jnt">
       <inertial>
-        <origin xyz="0.00047 -0.00372 -0.0585" rpy="0 0 0"/>
-        <mass value="0.2"/>
-        <inertia ixx="6e-05" ixy="4e-05" ixz="0" iyy="7e-05" iyz="0" izz="3e-05"/>
+        <!-- hexapod_convert inertia: aluminium 45.2 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="-0.00121218 0.000680176 -0.000777858" rpy="0 0 0"/>
+        <mass value="0.100243"/>
+        <inertia ixx="6.372e-05" ixy="-1.50937e-07" ixz="2.23835e-06" iyy="6.71052e-05" iyz="3.23778e-07" izz="1.86191e-05"/>
       </inertial>
       <visual name="L_mid_foot">
         <origin xyz="0.00094 -0.00744 -0.117" rpy="0 1.5708 0"/>
@@ -238,9 +247,10 @@
 
     <link name="R_back_coxa_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="6e-05" ixy="0" ixz="0" iyy="3e-05" iyz="0" izz="5e-05"/>
+        <!-- hexapod_convert inertia: aluminium 90.5 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00914941 -0.00492717 0.00297003" rpy="0 0 0"/>
+        <mass value="0.145475"/>
+        <inertia ixx="4.99386e-05" ixy="1.53308e-06" ixz="-7.21122e-06" iyy="5.68967e-05" iyz="5.06983e-07" izz="5.63559e-05"/>
       </inertial>
       <visual name="R_back_coxa">
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -259,9 +269,10 @@
 
     <link name="R_back_femur_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="0.00016" ixy="-7e-05" ixz="-3e-05" iyy="7e-05" iyz="-5e-05" izz="0.00022"/>
+        <!-- hexapod_convert inertia: aluminium 8.3 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00280301 -0.000233153 0.00525531" rpy="0 0 0"/>
+        <mass value="0.063319"/>
+        <inertia ixx="3.01994e-05" ixy="2.73585e-07" ixz="-6.16663e-06" iyy="3.31583e-05" iyz="5.12121e-07" izz="1.332e-05"/>
       </inertial>
       <visual name="R_back_femur">
         <origin xyz="0 0 0" rpy="3.14159 -1.5708 0"/>
@@ -288,9 +299,10 @@
 
     <link name="R_back_tibia_jnt">
       <inertial>
-        <origin xyz="-0.00049 -0.0037 -0.0585" rpy="0 0 0"/>
-        <mass value="0.2"/>
-        <inertia ixx="6e-05" ixy="4e-05" ixz="0" iyy="6e-05" iyz="-1e-05" izz="3e-05"/>
+        <!-- hexapod_convert inertia: aluminium 45.2 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00121131 0.000680877 -0.000777867" rpy="0 0 0"/>
+        <mass value="0.100243"/>
+        <inertia ixx="6.37193e-05" ixy="1.50636e-07" ixz="-2.24781e-06" iyy="6.71056e-05" iyz="3.31221e-07" izz="1.86187e-05"/>
       </inertial>
       <visual name="R_back_foot">
         <origin xyz="-0.00099 -0.0074 -0.117" rpy="0 1.5708 0"/>
@@ -316,9 +328,10 @@
 
     <link name="R_front_coxa_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="4e-05" ixy="0" ixz="1e-05" iyy="5e-05" iyz="0" izz="5e-05"/>
+        <!-- hexapod_convert inertia: aluminium 90.5 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00914941 -0.00492717 0.00297003" rpy="0 0 0"/>
+        <mass value="0.145475"/>
+        <inertia ixx="4.99386e-05" ixy="1.53308e-06" ixz="-7.21122e-06" iyy="5.68967e-05" iyz="5.06983e-07" izz="5.63559e-05"/>
       </inertial>
       <visual name="R_front_coxa">
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -337,9 +350,10 @@
 
     <link name="R_front_femur_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="0.00015" ixy="7e-05" ixz="3e-05" iyy="7e-05" iyz="-5e-05" izz="0.00022"/>
+        <!-- hexapod_convert inertia: aluminium 8.3 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00280301 -0.000233153 0.00525531" rpy="0 0 0"/>
+        <mass value="0.063319"/>
+        <inertia ixx="3.01994e-05" ixy="2.73585e-07" ixz="-6.16663e-06" iyy="3.31583e-05" iyz="5.12121e-07" izz="1.332e-05"/>
       </inertial>
       <visual name="R_front_femur">
         <origin xyz="0 0 0" rpy="3.14159 -1.5708 0"/>
@@ -366,9 +380,10 @@
 
     <link name="R_front_tibia_jnt">
       <inertial>
-        <origin xyz="-0.00049 -0.0037 -0.0585" rpy="0 0 0"/>
-        <mass value="0.2"/>
-        <inertia ixx="6e-05" ixy="4e-05" ixz="0" iyy="6e-05" iyz="0" izz="3e-05"/>
+        <!-- hexapod_convert inertia: aluminium 45.2 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00121131 0.000680877 -0.000777867" rpy="0 0 0"/>
+        <mass value="0.100243"/>
+        <inertia ixx="6.37193e-05" ixy="1.50636e-07" ixz="-2.24781e-06" iyy="6.71056e-05" iyz="3.31221e-07" izz="1.86187e-05"/>
       </inertial>
       <visual name="R_front_foot">
         <origin xyz="-0.00099 -0.0074 -0.117" rpy="0 1.5708 0"/>
@@ -394,9 +409,10 @@
 
     <link name="R_mid_coxa_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="5e-05" ixy="0" ixz="0" iyy="3e-05" iyz="0" izz="5e-05"/>
+        <!-- hexapod_convert inertia: aluminium 90.5 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00914941 -0.00492717 0.00297003" rpy="0 0 0"/>
+        <mass value="0.145475"/>
+        <inertia ixx="4.99386e-05" ixy="1.53308e-06" ixz="-7.21122e-06" iyy="5.68967e-05" iyz="5.06983e-07" izz="5.63559e-05"/>
       </inertial>
       <visual name="R_mid_coxa">
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -415,9 +431,10 @@
 
     <link name="R_mid_femur_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.1"/>
-        <inertia ixx="0.00019" ixy="0" ixz="0" iyy="3e-05" iyz="-6e-05" izz="0.00022"/>
+        <!-- hexapod_convert inertia: aluminium 8.3 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00280301 -0.000233138 0.00525531" rpy="0 0 0"/>
+        <mass value="0.063319"/>
+        <inertia ixx="3.01994e-05" ixy="2.73569e-07" ixz="-6.16663e-06" iyy="3.31583e-05" iyz="5.12088e-07" izz="1.332e-05"/>
       </inertial>
       <visual name="R_mid_femur">
         <origin xyz="0 0 0" rpy="-3.14159 -1.5708 0"/>
@@ -444,9 +461,10 @@
 
     <link name="R_mid_tibia_jnt">
       <inertial>
-        <origin xyz="-0.00049 -0.0037 -0.0585" rpy="0 0 0"/>
-        <mass value="0.2"/>
-        <inertia ixx="6e-05" ixy="4e-05" ixz="0" iyy="7e-05" iyz="-1e-05" izz="3e-05"/>
+        <!-- hexapod_convert inertia: aluminium 45.2 g, motors 55.0 g, rest 0.0 g -->
+        <origin xyz="0.00121131 0.000680877 -0.000777867" rpy="0 0 0"/>
+        <mass value="0.100243"/>
+        <inertia ixx="6.37193e-05" ixy="1.50636e-07" ixz="-2.24781e-06" iyy="6.71056e-05" iyz="3.31221e-07" izz="1.86187e-05"/>
       </inertial>
       <visual name="R_mid_foot">
         <origin xyz="-0.00099 -0.0074 -0.117" rpy="0 1.5708 0"/>
@@ -472,9 +490,10 @@
 
     <link name="body_jnt">
       <inertial>
-        <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="0.2"/>
-        <inertia ixx="0.00024" ixy="0" ixz="0" iyy="0.00047" iyz="0" izz="0.00055"/>
+        <!-- hexapod_convert inertia: aluminium 167.0 g, motors 0.0 g, rest 0.0 g -->
+        <origin xyz="0.000137302 5.94453e-06 0.00240515" rpy="0 0 0"/>
+        <mass value="0.16704"/>
+        <inertia ixx="0.000322236" ixy="7.0121e-09" ixz="-5.70965e-07" iyy="0.000609183" iyz="-2.47269e-08" izz="0.000716397"/>
       </inertial>
       <visual name="thorax">
         <origin xyz="0 0 0" rpy="0 0 0"/>
