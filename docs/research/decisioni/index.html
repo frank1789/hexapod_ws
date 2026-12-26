@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hexy, le scelte da fare</title>
+<meta name="claude:search" content="Pagina di decisione per un robot esapode autonomo. Si inseriscono le misure del robot, si provano massa e altezza del gradino in un calcolatore di coppia, e si sceglie tra le opzioni per servo, computer di bordo, dashboard, simulazione e formati. Contiene grafici, tabelle comparative, uno schema dell'architettura, un mockup della dashboard e una roadmap per fasi. Scheda decisionale, decision board, confronto tecnico.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: colonna di lettura larga 1080px, navigazione fissa in alto, ogni sezione una scheda di lavoro.
+   Le scelte vivono in schede con opzioni cliccabili; i numeri in grafici SVG disegnati da script. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --surface-2: #eef1f4; --ink: #171a1e; --muted: #5a636e;
+  --line: #d9dee4; --accent: #1b64be; --accent-soft: #e3eefb;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d; --good-ink: #006c10; --crit-ink: #a8191a; --warn-ink: #7a5200;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #101214; --surface: #191919; --surface-2: #222528; --ink: #eceef0; --muted: #9aa3ad;
+    --line: #33383e; --accent: #6aabf1; --accent-soft: #17293d;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --good-ink: #4fd363; --crit-ink: #f08a8b; --warn-ink: #fbb315;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101214; --surface: #191919; --surface-2: #222528; --ink: #eceef0; --muted: #9aa3ad;
+  --line: #33383e; --accent: #6aabf1; --accent-soft: #17293d;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --good-ink: #4fd363; --crit-ink: #f08a8b; --warn-ink: #fbb315;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: 2.3rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.65rem; }
+h3 { font-size: 1.15rem; }
+p { margin: 0; max-width: 68ch; }
+a { color: var(--accent); }
+code, .num { font-family: var(--mono); font-size: 0.92em; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+header.top { padding: 36px 0 20px; }
+header.top .lead { margin-top: 12px; color: var(--muted); font-size: 1.05rem; }
+nav.bar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+nav.bar .wrap { display: flex; gap: 4px; align-items: center; overflow-x: auto; padding-top: 8px; padding-bottom: 8px; }
+nav.bar a { flex: none; padding: 6px 10px; border-radius: 6px; text-decoration: none; color: var(--muted); font-size: 0.9rem; font-weight: 500; }
+nav.bar a:hover { background: var(--surface-2); color: var(--ink); }
+#save { flex: none; margin-left: auto; font-size: 0.82rem; color: var(--muted); padding-left: 12px; white-space: nowrap; }
+section { padding: 34px 0 6px; display: flex; flex-direction: column; gap: 16px; }
+section > .sub { color: var(--muted); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.grid { display: grid; gap: 16px; }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.tile .big { font: 600 2.1rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.tile .cap { color: var(--muted); font-size: 0.9rem; }
+.lv { display: inline-block; font: 500 0.7rem/1 var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; color: var(--muted); vertical-align: 1px; }
+.note { font-size: 0.88rem; color: var(--muted); }
+.callout { border-left: 4px solid var(--crit); background: var(--surface); padding: 14px 16px; border-radius: 0 10px 10px 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.callout strong { font-weight: 600; }
+/* stato */
+.state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; }
+.state i { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 12px/1 var(--body); color: #fff; font-style: normal; }
+.state.ok i { background: var(--good); } .state.ok { color: var(--good-ink); }
+.state.mid i { background: var(--warn); color: #3a2a00; } .state.mid { color: var(--warn-ink); }
+.state.no i { background: var(--crit); } .state.no { color: var(--crit-ink); }
+/* campi */
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; color: var(--muted); font-weight: 500; }
+label.f input, label.f select, textarea { font: 400 1rem var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; }
+label.f input[type=range] { padding: 0; accent-color: var(--accent); }
+label.f .val { font: 500 1rem var(--mono); color: var(--ink); }
+textarea { min-height: 44px; resize: vertical; font-size: 0.92rem; }
+/* scelte */
+.dec { gap: 10px; }
+.dec .why { color: var(--muted); font-size: 0.93rem; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.opt { text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.opt:hover { border-color: var(--accent); }
+.opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.opt .t { font-weight: 600; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.opt .d { font-size: 0.86rem; color: var(--muted); }
+.rec { font: 500 0.68rem/1 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 2px 5px; }
+.dec .head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.dec .doc { font: 400 0.78rem var(--mono); color: var(--muted); }
+/* grafici */
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font: 400 12px var(--body); fill: var(--muted); }
+.chart text.v { fill: var(--ink); font-family: var(--mono); font-size: 11.5px; }
+.chart text.l { fill: var(--ink); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.84rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.legend span.ln::before { height: 2px; width: 16px; vertical-align: middle; border-radius: 0; }
+#tip { position: fixed; z-index: 50; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 0.82rem; padding: 6px 9px; border-radius: 6px; max-width: 280px; display: none; }
+/* tabelle */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.pick td:first-child { box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button, .seg button { font: 500 0.88rem var(--body); color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.tabs button[aria-selected="true"], .seg button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+/* architettura */
+.arch { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.node { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.node .where { font: 500 0.7rem var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.node ul { margin: 0; padding-left: 18px; font-size: 0.88rem; color: var(--muted); }
+.node.core { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.links { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; }
+.links div { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.links b { font: 500 0.85rem var(--mono); }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; counter-reset: s; }
+.steps div { border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 0.86rem; background: var(--surface); }
+.steps div b { display: block; font: 500 0.9rem var(--mono); color: var(--accent); }
+/* mockup */
+.mock { background: #14171a; color: #dfe3e8; border-radius: 10px; padding: 10px; display: grid; gap: 10px; grid-template-columns: 1.5fr 1fr; border: 1px solid var(--line); }
+.mock .p { background: #1d2126; border: 1px solid #2c3238; border-radius: 6px; padding: 8px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mock .ph { font: 500 0.72rem var(--mono); color: #8d97a2; display: flex; justify-content: space-between; gap: 8px; }
+.mock svg { display: block; width: 100%; height: auto; }
+.mock .joints { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; font: 400 0.68rem var(--mono); color: #8d97a2; }
+.mock .joints i { display: block; height: 5px; background: #2c3238; border-radius: 3px; overflow: hidden; }
+.mock .joints i b { display: block; height: 100%; background: #338ced; border-radius: 3px; }
+.mock .tele { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font: 400 0.74rem var(--mono); }
+.mock .tele div { background: #14171a; border-radius: 4px; padding: 6px; }
+.mock .tele span { display: block; color: #8d97a2; font-size: 0.66rem; }
+.mock .wide { grid-column: 1 / -1; }
+@media (max-width: 720px) { .mock { grid-template-columns: 1fr; } h1 { font-size: 1.8rem; } }
+/* riepilogo */
+#summary { font: 400 0.86rem/1.6 var(--mono); white-space: pre-wrap; background: var(--surface-2); border-radius: 8px; padding: 14px; margin: 0; overflow-x: auto; }
+.btn { font: 600 0.92rem var(--body); background: var(--accent); color: var(--surface); border: 0; border-radius: 6px; padding: 9px 16px; cursor: pointer; align-self: flex-start; }
+ul.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 76ch; }
+footer { padding: 30px 0 50px; color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<div id="tip" role="status"></div>
+<header class="top"><div class="wrap">
+  <h1>Hexy, le scelte da fare</h1>
+  <p class="lead">Quello che la ricerca del 25 dicembre 2026 ha trovato, messo in forma di decisioni. Inserisci le misure, prova i numeri, scegli un'opzione per scheda: le scelte si salvano da sole e Claude le rilegge da qui.</p>
+  <p class="note" style="margin-top:10px">Accanto ai fatti: <span class="lv">V</span> verificato sulla fonte primaria, <span class="lv">R</span> riportato da terzi, <span class="lv">S</span> stima. Il dettaglio e le 396 fonti stanno in <code>docs/research/</code>.</p>
+</div></header>
+<nav class="bar" aria-label="Sezioni"><div class="wrap">
+  <a href="#verdetto">Verdetto</a><a href="#gradino">Gradino</a><a href="#scelte">Scelte</a><a href="#architettura">Architettura</a><a href="#computer">Computer</a><a href="#cruscotto">Dashboard</a><a href="#roadmap">Roadmap</a><a href="#confronti">Confronti</a><a href="#rischi">Rischi</a><a href="#riepilogo">Riepilogo</a>
+  <span id="save" aria-live="polite">Caricamento…</span>
+</div></nav>
+<main class="wrap">
+
+<section id="verdetto">
+  <h2>Il verdetto in breve</h2>
+  <div class="callout"><p><strong>Con i 18 servo HXT12K e queste zampe una scala di casa (alzata 16-19 cm) è quasi certamente fuori portata</strong>, per coppia e per geometria <span class="lv">S</span>. Realistico oggi: camminare in piano, superare asperità di 2-4 cm, forse un gradino basso. Con servo seriali da 20-30 kg·cm diventano realistiche scale da 12-14 cm, l'unica fascia dimostrata su un esapode di questa taglia <span class="lv">V</span>.</p></div>
+  <div class="grid g3">
+    <div class="card tile"><div class="big">139 mm</div><div class="cap">alzata massima teorica a corpo orizzontale, 0,71 volte femore più tibia <span class="lv">S</span></div></div>
+    <div class="card tile"><div class="big">96-133 %</div><div class="cap">dello stallo pubblicato che la salita chiede a un servo, con il robot a 2,5 kg <span class="lv">S</span></div></div>
+    <div class="card tile"><div class="big">0,41 ms</div><div class="cap">mediana di un'inferenza della policy sul Pi 4, su 20 ms di periodo: misura nostra</div></div>
+  </div>
+  <div class="card">
+    <h3>Quanto è alto un gradino, per chi</h3>
+    <p class="note">Altezze in centimetri. Il segno blu è l'alzata che inserisci qui sotto.</p>
+    <div class="chart" id="ruler"></div>
+  </div>
+</section>
+
+<section id="gradino">
+  <h2>Il tuo robot contro il gradino</h2>
+  <p class="sub">Tre misure decidono la fattibilità: massa, alzata, coppia di stallo vera. Muovi i cursori: i valori restano salvati come tuoi dati.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="fields">
+        <label class="f">Massa in ordine di marcia <span class="val" id="massa-v"></span><input type="range" id="massa" min="1" max="4" step="0.1"></label>
+        <label class="f">Alzata del gradino <span class="val" id="alzata-v"></span><input type="range" id="alzata" min="2" max="20" step="0.5"></label>
+        <label class="f">Braccio orizzontale femore-piede <span class="val" id="braccio-v"></span><input type="range" id="braccio" min="6" max="14" step="1"></label>
+        <label class="f">Servo<select id="servo">
+          <option value="hxt-min">HXT12K, stallo 9,4 kg·cm (negozio)</option>
+          <option value="hxt-max">HXT12K, stallo 13,0 kg·cm (database)</option>
+          <option value="st74">ST3215 a 7,4 V, 19,5 kg·cm</option>
+          <option value="lx">LX-224HV, 20 kg·cm (Berkeley)</option>
+          <option value="st12">ST3215 a 12 V, 30 kg·cm</option>
+        </select></label>
+      </div>
+      <div id="verdict" style="display:flex;flex-direction:column;gap:8px"></div>
+      <p class="note">Conto: coppia = massa × 0,5 × braccio, cioè metà del peso su una zampa, il caso delle posteriori in salita. Sotto il 60 % dello stallo si prosegue con quei servo; la soglia è una proposta <span class="lv">S</span>. Lo stallo degli HXT12K non è mai stato misurato.</p>
+    </div>
+    <div class="card">
+      <h3>Vista di lato, in scala</h3>
+      <div class="chart" id="side"></div>
+      <p class="note">Zampa: femore 80 mm, tibia 117 mm, dall'URDF. Fondo del corpo 35 mm sotto l'anca: ipotesi non misurata.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Coppia richiesta al femore al variare della massa</h3>
+    <div class="legend"><span class="ln" style="--c:var(--s1)">coppia richiesta</span><span style="--c:var(--surface-2);">fascia di stallo HXT12K 9,4-13,0</span><span class="ln" style="--c:var(--ink)">stallo del servo scelto</span><span class="ln" style="--c:var(--muted)">soglia del 60 %</span></div>
+    <div class="chart" id="torque"></div>
+  </div>
+</section>
+
+<section id="scelte">
+  <h2>Le scelte</h2>
+  <p class="sub">Una per scheda. L'opzione segnata «consigliata» è quella a cui arriva la ricerca; puoi sceglierne un'altra e scrivere il perché.</p>
+  <div class="card">
+    <h3>Prima i dati che mancano</h3>
+    <div class="fields" id="datafields"></div>
+  </div>
+  <div id="decisions" class="grid"></div>
+</section>
+
+<section id="architettura">
+  <h2>Architettura raccomandata</h2>
+  <div class="arch">
+    <div class="node"><span class="where">Microcontrollore</span><h3>Guardiano</h3><ul><li>watchdog sul PWM</li><li>sei contatti ai piedi</li><li>corrente per zampa</li><li>IMU rigida col corpo</li></ul></div>
+    <div class="node core"><span class="where">A bordo, sempre</span><h3>Raspberry Pi 4, Jazzy</h3><ul><li>18 servo a 50 Hz</li><li>andatura o policy ONNX</li><li>odometria visuale</li><li>mappa locale, Nav2</li><li>behavior tree, MotionGate</li></ul></div>
+    <div class="node"><span class="where">Attuatori</span><h3>2 × PCA9685</h3><ul><li>una transazione I2C per scheda</li><li>oggi: un motore per tick, 900 ms a giro</li></ul></div>
+    <div class="node"><span class="where">Container GPU</span><h3>Calcolo pesante</h3><ul><li>SLAM completo</li><li>mappa di elevazione densa</li><li>consigliere opzionale</li><li>addestramento, a parte</li></ul></div>
+    <div class="node"><span class="where">Operatore</span><h3>Tu</h3><ul><li>Foxglove</li><li>Maya sul bridge ZeroMQ</li><li>joypad: arma e ferma</li></ul></div>
+  </div>
+  <div class="card">
+    <h3>Cosa passa tra i blocchi</h3>
+    <div class="links">
+      <div><b>MCU ↔ Pi</b> seriale, protocollo proprio con CRC</div>
+      <div><b>Pi → GPU</b> rmw_zenoh: colore JPEG e depth RVL senza perdita a 15 Hz, 25-40 Mbit/s <span class="lv">S</span></div>
+      <div><b>GPU → Pi</b> piani con scadenza, mai setpoint in streaming</div>
+      <div><b>Pi → operatore</b> foxglove_bridge e registrazione MCAP</div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Quando la rete cade</h3>
+    <div class="steps">
+      <div><b>0 ms</b>Il battito remoto salta: il robot continua il piano che ha, finché non scade.</div>
+      <div><b>100-500 ms</b>Timeout già esistenti: niente più comandi nuovi dal remoto.</div>
+      <div><b>poi</b>Finisce il passo e mette sei piedi a terra.</div>
+      <div><b>fermo</b>Tiene la posa. Su una scala il PWM non si toglie mai.</div>
+      <div><b>riarmo</b>Solo a mano, da joypad.</div>
+    </div>
+    <p class="note">Le soglie oltre i timeout esistenti sono stime <span class="lv">S</span>: 1 s in un documento, 2 s in un altro. Va fissato un solo valore.</p>
+  </div>
+</section>
+
+<section id="computer">
+  <h2>Computer di bordo</h2>
+  <p class="sub">Nessuna misura pubblicata di camera, odometria e mappa insieme su queste schede: il confronto poggia su PassMark <span class="lv">V</span> e sulle nostre misure sul Pi 4.</p>
+  <div class="grid g2">
+    <div class="card"><h3>PassMark, un solo thread</h3><div class="chart" id="pm1"></div></div>
+    <div class="card"><h3>PassMark, tutti i core</h3><div class="chart" id="pmN"></div></div>
+  </div>
+  <div class="card">
+    <h3>Inferenza della policy sul Pi 4, un thread, stack acceso</h3>
+    <p class="note">Barra: dalla mediana al 99° percentile. Trattino: il caso peggiore osservato. Il periodo a 50 Hz è 20 ms. Misura nostra, una sola esecuzione, pesi casuali.</p>
+    <div class="chart" id="infer"></div>
+  </div>
+  <div class="card scroll"><table>
+    <thead><tr><th>Scheda</th><th>CPU</th><th>Prezzo</th><th>IMU della D455</th><th>Giudizio</th></tr></thead>
+    <tbody>
+      <tr class="pick"><td>Raspberry Pi 4, 8 GB</td><td>Cortex-A72</td><td class="n">già posseduto</td><td>non supportata dal produttore <span class="lv">V</span></td><td>Regge camera, andatura, servo, policy, detection. Non SLAM e mappa insieme <span class="lv">S</span></td></tr>
+      <tr><td>LattePanda Alpha</td><td>m3-8100Y</td><td class="n">ritirato <span class="lv">R</span></td><td>da provare</td><td>Classe Pi 5. Solo se già posseduto</td></tr>
+      <tr><td>LattePanda 3 Delta</td><td>N5105</td><td class="n">369 USD <span class="lv">V</span></td><td>da provare</td><td>Costa troppo per quello che dà</td></tr>
+      <tr><td>Mini PC o Radxa X4</td><td>N100 / N150</td><td class="n">266 USD <span class="lv">R</span></td><td>kernel Ubuntu, da provare</td><td>Il miglior acquisto x86, se il Pi 4 non basta</td></tr>
+      <tr><td>Jetson Orin Nano Super</td><td>6 core ARM + GPU</td><td class="n">249 USD <span class="lv">R</span></td><td>—</td><td>Porta la GPU a bordo. Valore su Jazzy non verificato</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="cruscotto">
+  <h2>Dashboard</h2>
+  <p class="sub">Riscrivere in Rust da zero non vale il costo. Foxglove copre subito i requisiti duri; la regola che rende economico cambiare strumento è tenere ogni logica nei topic e registrare in MCAP.</p>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+      <h3>Come si presenterebbe</h3>
+      <span class="note">Mockup con dati finti</span>
+    </div>
+    <div class="seg" role="group" aria-label="Sorgente della camera">
+      <button type="button" data-cam="rgb" aria-pressed="true">RGB</button><button type="button" data-cam="depth" aria-pressed="false">Depth</button><button type="button" data-cam="ir" aria-pressed="false">Infrarosso</button>
+      <button type="button" data-ov="path" aria-pressed="true">Percorso</button><button type="button" data-ov="feet" aria-pressed="true">Appoggi</button><button type="button" data-ov="obst" aria-pressed="true">Ostacoli</button>
+      <button type="button" id="play" aria-pressed="true">Animazione</button>
+    </div>
+    <div class="mock">
+      <div class="p"><div class="ph"><span>/d455/color/image_raw</span><span id="camlabel">640×480 · 30 Hz</span></div><svg id="cam" viewBox="0 0 640 400" role="img" aria-label="Vista della camera con percorso, appoggi e ostacoli sovrapposti"></svg></div>
+      <div class="p"><div class="ph"><span>3D · URDF</span><span>ripple</span></div><svg id="bot" viewBox="-160 -130 320 260" role="img" aria-label="Modello del robot visto dall'alto, con le zampe in movimento"></svg>
+        <div class="tele"><div><span>stato</span>armato</div><div><span>rete</span><b id="t-net">38 ms</b></div><div><span>servo</span>50 Hz</div><div><span>batteria</span><b id="t-bat">11,4 V</b></div></div></div>
+      <div class="p wide"><div class="ph"><span>joint_states · 18 giunti, angoli comandati</span><span>0-180°</span></div><div class="joints" id="joints"></div></div>
+    </div>
+    <p class="note">Senza feedback dai servo la dashboard mostra gli angoli comandati, non quelli reali.</p>
+  </div>
+  <div class="card">
+    <h3>Costo della versione completa, per una persona</h3>
+    <p class="note">Settimane-persona, dal minimo al massimo stimato <span class="lv">S</span>. Nessuna misura indipendente di prestazioni esiste per nessuna delle sei.</p>
+    <div class="chart" id="effort"></div>
+  </div>
+  <div class="card scroll"><table>
+    <thead><tr><th>Opzione</th><th>Stabilità</th><th>Overlay sulla camera</th><th>ROS 2</th><th>Browser e tablet</th><th>Licenza</th></tr></thead>
+    <tbody>
+      <tr class="pick"><td>1. Foxglove</td><td>App del fornitore, più patch a settimana</td><td>2D e 3D con distorsione, su immagine rettificata <span class="lv">V</span></td><td>foxglove_bridge da apt</td><td>web sì</td><td>proprietaria, revocabile: Free a 3 utenti, 5 dispositivi</td></tr>
+      <tr><td>2. Lichtblick</td><td>Release mensili, un solo sviluppatore attivo <span class="lv">V</span></td><td>come Foxglove, due modelli di distorsione in meno</td><td>stesso bridge, 3.x non provato</td><td>web sì, anche dal robot</td><td>MPL-2.0</td></tr>
+      <tr><td>3. Rerun esteso</td><td>Breaking change quasi a ogni release <span class="lv">V</span></td><td>Pinhole senza distorsione <span class="lv">V</span></td><td>nodo proprio con l'SDK</td><td>web sì, senza le estensioni Rust</td><td>MIT / Apache-2.0</td></tr>
+      <tr><td>4. Rust da zero</td><td>egui e wgpu prima della 1.0</td><td>totale, da scrivere</td><td>nessuna libreria con API stabile</td><td>via WASM, con ripiego WebGL</td><td>MIT / Apache-2.0</td></tr>
+      <tr><td>5. C++/Qt</td><td>alta</td><td>totale, da scrivere</td><td>rclcpp diretto</td><td>di fatto no</td><td>LGPL, moduli 3D in GPLv3</td></tr>
+      <tr><td>6. Web puro</td><td>media</td><td>totale, da scrivere</td><td>via bridge</td><td>sì, nativo</td><td>MIT / Apache-2.0</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="roadmap">
+  <h2>Roadmap</h2>
+  <p class="sub">Cinque fasi dal banco alla scala, più una ricostruzione se cambiano i servo. Settimane-persona per una persona sola, tutte stime <span class="lv">S</span>.</p>
+  <div class="card">
+    <div class="legend"><span style="--c:var(--s1)">con i servo attuali</span><span style="--c:var(--s2)">solo se i servo si sostituiscono</span></div>
+    <div class="chart" id="phases"></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Ramo «servo attuali»</h3><div class="tile"><div class="big">21-35</div><div class="cap">settimane-persona, fasi 0-3. Finisce al gradino che gli HXT12K reggono: può essere 3 cm.</div></div></div>
+    <div class="card"><h3>Ramo «servo sostituiti»</h3><div class="tile"><div class="big">35-59</div><div class="cap">settimane-persona, fasi 0-4 più la ricostruzione. 18 ST3215: 300-400 USD <span class="lv">S</span>, più 12 V, staffe, URDF e rig da rifare.</div></div></div>
+  </div>
+  <div class="card scroll"><table>
+    <thead><tr><th>Fase</th><th>Si chiude quando</th><th>Serve</th></tr></thead>
+    <tbody>
+      <tr><td>0. Misure e fondamenta</td><td>massa e stallo misurati; 18 servo a 50 Hz con il 99 % degli intervalli entro 25 ms; URDF caricabile in MuJoCo</td><td>bilancia, amperometro, microcontrollore, IMU esterna</td></tr>
+      <tr><td>1. Piano</td><td>10 m in linea retta, 10 su 10; deriva sotto il 10 %; posa a 15 Hz; nessun servo oltre 60 °C</td><td>GPU NVIDIA Turing o successiva per l'addestramento</td></tr>
+      <tr><td>2. Irregolare e navigazione</td><td>ostacoli da 2, 3, 4 cm e rampa da 15°, 9 su 10; contatto rilevato nel 95 % dei passi</td><td>sei contatti ai piedi, corrente per zampa</td></tr>
+      <tr><td>3. Gradino singolo</td><td>3, 6, 9, 12 cm in sequenza, 9 su 10 in salita e discesa; nessuna zampa oltre il 70 % dello stallo per più di 1 s</td><td>arresto su sovracorrente, ToF rivolto in basso</td></tr>
+      <tr><td>R. Ricostruzione</td><td>criteri delle fasi 0 e 1 rimisurati; 18 posizioni lette a 50 Hz</td><td>18 servo seriali, batteria 3S</td></tr>
+      <tr><td>4. Scala</td><td>3 gradini, poi 7 o più; 8 su 10 senza intervento; zero cadute all'indietro</td><td>servo da 20-30 kg·cm, cavo di sicurezza</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="confronti">
+  <h2>Tabelle di confronto</h2>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="card scroll" id="tabpanel" role="tabpanel"></div>
+</section>
+
+<section id="rischi">
+  <h2>Rischi e conflitti aperti</h2>
+  <div class="grid g2">
+    <div class="card"><h3>I cinque rischi principali</h3><ul class="plain">
+      <li><strong>La coppia non basta.</strong> Si verifica pesando il robot e caricando un HXT12K con un braccio di 10 cm.</li>
+      <li><strong>Nessun feedback dai servo.</strong> Il passaggio dalla simulazione al reale con servo PWM chiusi non ha precedenti sui framework attuali.</li>
+      <li><strong>Il Pi 4 non regge tutto.</strong> Mappa locale, odometria, Nav2 e policy insieme non sono misurati.</li>
+      <li><strong>L'odometria visuale e il passo a scatti.</strong> Nessun lavoro copre un esapode senza encoder: servono quattro registrazioni di prova.</li>
+      <li><strong>rmw_zenoh con immagini su Wi-Fi.</strong> Nessuna misura indipendente, e una issue aperta sul blocco del router.</li>
+    </ul></div>
+    <div class="card"><h3>Conflitti tra i documenti, non risolti</h3><ul class="plain">
+      <li><strong>Distro.</strong> Tutto è su Jazzy tranne Isaac ROS 5.x, che chiede Lyrical.</li>
+      <li><strong>Inclinazione della camera.</strong> 30-45° per vedere gli appoggi, 15-30° per mappa e scale, orizzontale per la SLAM.</li>
+      <li><strong>Cosa sta sul Pi 4.</strong> Un documento ci mette mappa e Nav2, un altro dice che con la SLAM non ci stanno.</li>
+      <li><strong>Rete caduta.</strong> «Siediti» in un documento, «mai togliere il PWM sulle scale» in un altro.</li>
+      <li><strong>Berkeley.</strong> Depth 320×240 nel paper, 32×24 nella tesi.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="riepilogo">
+  <h2>Riepilogo delle tue scelte</h2>
+  <div class="card">
+    <pre id="summary"></pre>
+    <button type="button" class="btn" id="copy">Copia il riepilogo</button>
+    <p class="note" id="copynote">Se il salvataggio automatico non è attivo, copia il riepilogo e incollalo a Claude.</p>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">Ricerca del 25 dicembre 2026. Ogni numero viene dai documenti in <code>docs/research/</code> del repository, branch <code>docs/autonomy-research</code>.</div></footer>
+
+<script>
+"use strict";
+/* ---------- definizioni ---------- */
+const SERVO = { "hxt-min": 9.4, "hxt-max": 13.0, st74: 19.5, lx: 20, st12: 30 };
+const DATA_FIELDS = [
+  ["pedata", "Pedata del gradino (cm)", "number"], ["corpo", "Corpo: lunghezza × larghezza × altezza (cm)", "text"],
+  ["camh", "Altezza della camera da terra (cm)", "number"], ["batteria", "Batteria: tipo, tensione, capacità", "text"],
+  ["gpu", "GPU remota: modello e memoria", "text"],
+  ["host", "Sistema dell'host GPU", ["", "Linux", "Windows con WSL2", "Non lo so ancora"]],
+  ["wifi", "Wi-Fi", ["", "Wi-Fi 5", "Wi-Fi 6 o 6E", "Wi-Fi 7", "Non lo so"]],
+  ["lan", "Robot e host", ["", "Stessa LAN", "Attraverso Tailscale", "Entrambi i casi"]],
+  ["latte", "LattePanda", ["", "Non ne ho", "Ho un Alpha", "Ho un Delta", "Ho un 3 Delta"]],
+  ["budget", "Budget per i servo (EUR)", "number"],
+  ["commerciale", "Uso commerciale", ["", "No, progetto personale", "Forse in futuro", "Sì, previsto"]],
+  ["geometria", "Dove vive la geometria vera", ["", "Maya", "Blender", "CAD", "Solo le mesh DAE"]]
+];
+const DECISIONS = [
+  { id: "traguardo", t: "Fin dove vuoi arrivare", doc: "04, 08", why: "Il traguardo decide se servono servo nuovi e quanto dura il lavoro.", o: [
+    ["piano", "Piano e asperità", "Fasi 0-2. Con l'hardware attuale."],
+    ["gradino", "Un gradino basso", "Fasi 0-3, 21-35 settimane. Fino all'altezza che i servo reggono.", 1],
+    ["scala12", "Scala da 12-14 cm", "Fasi 0-4, 35-59 settimane. Servo seriali quasi certamente necessari."],
+    ["scala17", "Scala di casa, 16-19 cm", "Oltre 14 cm servono anche zampe più lunghe: riprogettazione meccanica."]] },
+  { id: "servo", t: "I servo", doc: "04", why: "Gli HXT12K non danno feedback e lo stallo pubblicato (9,4-13 kg·cm) non basta sopra 1,5 kg circa.", o: [
+    ["misura", "Misuro prima, poi decido", "Peso il robot e provo un servo al banco: dieci minuti più un pomeriggio.", 1],
+    ["tengo", "Tengo gli HXT12K", "Nessuna spesa. La scala resta fuori."],
+    ["st3215", "Passo agli ST3215 a 12 V", "30 kg·cm con feedback, 17-22 USD l'uno. Prima tre al banco, poi diciotto."],
+    ["pot", "Modifico i servo attuali", "Lettura del potenziometro interno. Dà la posizione, non la coppia."]] },
+  { id: "computer", t: "Computer di bordo", doc: "01", why: "Il collo di bottiglia oggi è lo strato servo, non la CPU. Si riapre in fase 2, con le misure.", o: [
+    ["pi4", "Resto sul Pi 4", "Con microcontrollore e IMU esterna. Il calcolo pesante va sulla GPU remota.", 1],
+    ["latte", "Uso il LattePanda che ho", "Solo se già posseduto. Utile per provare l'IMU della D455 su x86."],
+    ["n100", "Compro un N100 / N150", "Circa 266 USD. Tre volte il Pi 4 in un thread."],
+    ["jetson", "Compro un Jetson Orin Nano Super", "249 USD. GPU a bordo, ma il suo valore su Jazzy non è verificato."]] },
+  { id: "mcu", t: "Microcontrollore, contatti e IMU esterna", doc: "01, 02, 04", why: "L'IMU della D455 sul Pi è dichiarata non supportata. Contatti ai piedi e IMU servono a locomozione e odometria.", o: [
+    ["si", "Sì: MCU, sei contatti, corrente, IMU", "Pochi euro di componenti, protocollo seriale proprio.", 1],
+    ["imu", "Solo l'IMU esterna, per ora", "Il minimo per l'odometria e l'assetto."],
+    ["no", "No, resto con la sola camera", "Terreno irregolare e scale restano fuori."]] },
+  { id: "distro", t: "Distro ROS 2", doc: "01", why: "Nav2, grid_map, RTAB-Map ed elevation_mapping_cupy sono tutti su Jazzy. Isaac ROS 5.x chiede Lyrical.", o: [
+    ["jazzy", "Jazzy ai due capi", "Con una build di prova su Lyrical, senza migrare.", 1],
+    ["lyrical", "Migro a Lyrical", "LTS fino al 2031 su Ubuntu 26.04. Nessuno ha ancora provato il workspace lì."]] },
+  { id: "rl", t: "Locomozione appresa", doc: "04", why: "Dal gradino in su una policy è l'unica via dimostrata. Isaac Lab non richiede più una RTX.", o: [
+    ["mjlab", "mjlab + RSL-RL", "Scale, raycast, ritardo dell'attuatore, un esapode di riferimento portato sul reale.", 1],
+    ["isaac", "Isaac Lab 3.1 su Newton", "Più maturo ma riscritto a ottobre 2026. Legge USD."],
+    ["classico", "Solo controllo classico per ora", "Tengo hexapod_gait. Basta fino al terreno irregolare."],
+    ["genesis", "Genesis", "L'unico candidato serio senza GPU NVIDIA."]] },
+  { id: "decisore", t: "Strato decisionale", doc: "05", why: "Jev esiste ma è in early access, senza regione UE né SLA; la sua documentazione sconsiglia confronti numerici.", o: [
+    ["bt", "Behavior tree con regole locali", "BehaviorTree.CPP 4.11. Un consigliere si aggiunge dopo, in modalità ombra.", 1],
+    ["locale", "Più un consigliere locale sulla GPU", "Modelli decisionali a pesi aperti: ecosistema di tre mesi, cifre autodichiarate."],
+    ["jev", "Più Jev come consigliere", "Cloud a pagamento: 0,2-0,8 USD per ora di robot, stimati."]] },
+  { id: "dashboard", t: "Dashboard", doc: "07", why: "Rust da zero: 30-45 settimane tolte al robot, senza una prestazione dimostrata migliore.", o: [
+    ["foxglove", "Foxglove subito", "Copre overlay, URDF animato e video senza codice di interfaccia. Proprietario e revocabile.", 1],
+    ["lichtblick", "Lichtblick", "Stessa base, MPL-2.0. Un solo sviluppatore attivo."],
+    ["rerun", "Estendo Rerun in Rust", "10-18 settimane. Niente distorsione nella proiezione."],
+    ["rust", "Rust da zero", "30-45 settimane."],
+    ["qt", "C++/Qt", "16-30 settimane. La competenza c'è già, il browser no."],
+    ["web", "Web puro", "20-30 settimane. L'unica nativa su tablet."]] },
+  { id: "formati", t: "Sorgente unica della descrizione", doc: "06", why: "Tutto ciò che gira sul robot legge solo URDF, e USD→URDF è la conversione più debole.", o: [
+    ["urdf", "URDF da xacro, USD derivato", "Più un file di parametri misurati. MJCF dal compilatore di MuJoCo.", 1],
+    ["usd", "USD come sorgente", "Esportatore verso URDF da scrivere in proprio. Schemi di robotica ancora in versione 0.x."]] },
+  { id: "camera", t: "Inclinazione della camera", doc: "02, 03", why: "I documenti non concordano e nessun valore è misurato. La D455 non vede sotto i 35 cm.", o: [
+    ["provo", "La decido con due registrazioni", "La stessa prova a due inclinazioni, confrontando odometria e zona cieca.", 1],
+    ["bassa", "15-30° verso il basso", "Compromesso per mappa e scale."],
+    ["alta", "30-45° verso il basso", "Vede meglio gli appoggi, peggio lontano."],
+    ["tof", "Orizzontale, più un ToF in basso", "Un VL53L8CX da 10-25 EUR copre la zona cieca."]] },
+  { id: "repo", t: "I documenti nel repository", doc: "—", why: "I documenti sono in italiano; il controllo ortografico del repository è in inglese britannico.", o: [
+    ["commit", "Commit, escludendo docs/research dal cspell", "Un commit sul branch docs/autonomy-research.", 1],
+    ["sposta", "Commit, ma sotto doc/ come il resto", "Sposto la cartella dentro doc/research."],
+    ["aspetta", "Nessun commit per ora", "Prima li leggo."]] }
+];
+
+/* ---------- stato e salvataggio ---------- */
+let state = { v: 1, dati: { massa: 2.5, alzata: 17.5, braccio: 10, servo: "hxt-min" }, scelte: {}, note: {}, toccati: {} };
+const $ = id => document.getElementById(id);
+const LS = "hexy-scelte-v1";
+let db = null, loaded = false, saving = false, dirty = false, saveTimer = 0;
+function setSave(t) { $("save").textContent = t; }
+function merge(src) {
+  if (!src || typeof src !== "object") return;
+  for (const k of ["dati", "scelte", "note", "toccati"]) if (src[k] && typeof src[k] === "object") Object.assign(state[k], src[k]);
+}
+function changed() {
+  try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {}
+  renderSummary();
+  if (!db) { setSave(loaded ? "Salvato solo in questo browser" : "Caricamento…"); return; }
+  if (!loaded) return;
+  dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700); setSave("Modifiche da salvare…");
+}
+async function flush() {
+  if (saving || !dirty || !db || !loaded) return;
+  saving = true; dirty = false;
+  try {
+    await db.doc("decisioni/hexy").set(Object.assign({}, JSON.parse(JSON.stringify(state)), { aggiornato: new Date().toISOString() }));
+    setSave("Salvato");
+  } catch (e) { dirty = true; setSave("Non salvato: riprova modificando un campo"); }
+  saving = false; if (dirty) saveTimer = setTimeout(flush, 1500);
+}
+async function connect() {
+  let api = null;
+  try { api = self.claude && self.claude.use ? await self.claude.use("db") : null; } catch (e) { api = null; }
+  if (!api) { loaded = true; setSave("Salvato solo in questo browser"); return; }
+  const timer = setTimeout(() => { if (!loaded) setSave("Salvataggio non raggiungibile: le scelte restano in questo browser"); }, 10000);
+  try {
+    const snap = await api.doc("decisioni/hexy").get();
+    clearTimeout(timer);
+    if (snap.exists) { merge(snap.data()); renderAll(); }
+    db = api; loaded = true; setSave(snap.exists ? "Scelte caricate" : "Pronto: le scelte si salvano da sole");
+    if (!snap.exists && Object.keys(state.scelte).length) { dirty = true; flush(); }
+  } catch (e) { clearTimeout(timer); loaded = true; setSave("Salvataggio non disponibile: usa «Copia il riepilogo»"); }
+}
+
+/* ---------- utilità SVG ---------- */
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  return n;
+}
+function svg(host, w, h) { const s = el("svg", { viewBox: `0 0 ${w} ${h}` }); host.replaceChildren(s); return s; }
+const tip = $("tip");
+function hover(node, text) {
+  node.addEventListener("pointermove", e => { tip.textContent = text; tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - 290) + "px"; tip.style.top = (e.clientY + 14) + "px"; });
+  node.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+}
+const it = n => String(n).replace(".", ",");
+const css = v => `var(--${v})`;
+
+/* barre orizzontali semplici */
+function bars(host, rows, opt) {
+  const W = 520, lh = 30, L = opt.left || 150, R = 60, H = rows.length * lh + 26, s = svg(host, W, H);
+  const max = opt.max, x = v => L + (W - L - R) * v / max;
+  for (let g = 0; g <= 4; g++) { const v = max * g / 4; s.append(el("line", { x1: x(v), x2: x(v), y1: 0, y2: H - 22, stroke: css("line") }), el("text", { x: x(v), y: H - 6, "text-anchor": "middle" }, it(Math.round(v)))); }
+  rows.forEach((r, i) => {
+    const y = i * lh + 5;
+    s.append(el("text", { x: L - 8, y: y + 14, "text-anchor": "end", class: "l", "font-weight": r.em ? 600 : 400 }, r.label));
+    const b = el("rect", { x: L, y, width: Math.max(2, x(r.v) - L), height: 18, rx: 4, fill: css(r.em ? "s1" : "muted"), opacity: r.em ? 1 : 0.55 });
+    hover(b, `${r.label}: ${it(r.v)} ${opt.unit}`); s.append(b, el("text", { x: x(r.v) + 6, y: y + 14, class: "v" }, it(r.v)));
+  });
+}
+/* barre a intervallo */
+function ranges(host, rows, opt) {
+  const W = 760, lh = 32, L = opt.left || 170, R = 70, H = rows.length * lh + 28, s = svg(host, W, H);
+  const max = opt.max, x = v => L + (W - L - R) * v / max;
+  for (let g = 0; g <= opt.ticks; g++) { const v = max * g / opt.ticks; s.append(el("line", { x1: x(v), x2: x(v), y1: 0, y2: H - 22, stroke: css("line") }), el("text", { x: x(v), y: H - 6, "text-anchor": "middle" }, it(v))); }
+  if (opt.ref) { s.append(el("line", { x1: x(opt.ref), x2: x(opt.ref), y1: 0, y2: H - 22, stroke: css("ink"), "stroke-dasharray": "4 3" }), el("text", { x: x(opt.ref) - 6, y: 12, "text-anchor": "end", class: "l" }, opt.refLabel)); }
+  rows.forEach((r, i) => {
+    const y = i * lh + 6;
+    s.append(el("text", { x: L - 8, y: y + 14, "text-anchor": "end", class: "l", "font-weight": r.em ? 600 : 400 }, r.label));
+    const b = el("rect", { x: x(r.lo), y, width: Math.max(4, x(r.hi) - x(r.lo)), height: 18, rx: 4, fill: css(r.c || "s1") });
+    hover(b, r.tip || `${r.label}: ${it(r.lo)}-${it(r.hi)} ${opt.unit}`); s.append(b);
+    if (r.max != null) { const m = el("rect", { x: x(r.max) - 1.5, y: y - 2, width: 3, height: 22, fill: css("ink") }); hover(m, `${r.label}: caso peggiore ${it(r.max)} ${opt.unit}`); s.append(m); }
+    s.append(el("text", { x: x(Math.max(r.hi, r.max || 0)) + 7, y: y + 14, class: "v" }, r.txt || `${it(r.lo)}-${it(r.hi)}`));
+  });
+}
+
+/* ---------- grafici statici ---------- */
+function staticCharts() {
+  bars($("pm1"), [{ label: "Pi 4 (oggi)", v: 607, em: 1 }, { label: "Delta N4100", v: 1002 }, { label: "Alpha m3-7Y30", v: 1349 }, { label: "3 Delta N5105", v: 1490 }, { label: "Alpha m3-8100Y", v: 1596 }, { label: "N100", v: 1879 }], { max: 2000, unit: "punti" });
+  bars($("pmN"), [{ label: "Pi 4 (oggi)", v: 852, em: 1 }, { label: "Delta N4100", v: 2456 }, { label: "Alpha m3-7Y30", v: 2481 }, { label: "Alpha m3-8100Y", v: 2750 }, { label: "3 Delta N5105", v: 3982 }, { label: "N100", v: 5304 }], { max: 6000, unit: "punti" });
+  ranges($("infer"), [
+    { label: "MLP 256×3", lo: 0.41, hi: 1.29, max: 8.36, txt: "0,41 → 1,29 ms", tip: "MLP 256×3: mediana 0,41 ms, 99 % 1,29 ms" },
+    { label: "MLP 512×3", lo: 1.21, hi: 3.15, max: 14.46, txt: "1,21 → 3,15 ms", tip: "MLP 512×3: mediana 1,21 ms, 99 % 3,15 ms" },
+    { label: "CNN depth 58×87", lo: 2.66, hi: 4.76, max: 10.69, txt: "2,66 → 4,76 ms", tip: "CNN depth: mediana 2,66 ms, 99 % 4,76 ms" }
+  ], { max: 24, ticks: 6, unit: "ms", ref: 20, refLabel: "periodo a 50 Hz", left: 140 });
+  ranges($("effort"), [
+    { label: "1. Foxglove", lo: 2, hi: 6, em: 1 }, { label: "2. Lichtblick", lo: 2, hi: 6, tip: "Lichtblick: come Foxglove, più le prove di compatibilità" },
+    { label: "3. Rerun esteso", lo: 10, hi: 18 }, { label: "5. C++/Qt", lo: 16, hi: 30 }, { label: "6. Web puro", lo: 20, hi: 30 }, { label: "4. Rust da zero", lo: 30, hi: 45 }
+  ], { max: 50, ticks: 5, unit: "settimane", left: 140 });
+  const ph = [["0. Misure e fondamenta", 5, 8, "s1"], ["1. Piano", 4, 7, "s1"], ["2. Irregolare e navigazione", 6, 10, "s1"], ["3. Gradino singolo", 6, 10, "s1"], ["R. Ricostruzione", 6, 10, "s2"], ["4. Scala", 8, 14, "s2"]];
+  let lo = 0, hi = 0;
+  ranges($("phases"), ph.map(p => { const r = { label: p[0], lo: lo, hi: hi + p[2], c: p[3], txt: `${p[1]}-${p[2]} sett.`, tip: `${p[0]}: ${p[1]}-${p[2]} settimane; finisce tra la settimana ${lo + p[1]} e la ${hi + p[2]}` }; lo += p[1]; hi += p[2]; return r; }), { max: 60, ticks: 6, unit: "settimane", left: 190 });
+}
+
+/* ---------- righello dei gradini ---------- */
+function ruler() {
+  const W = 760, H = 190, L = 20, R = 20, s = svg($("ruler"), W, H), x = v => L + (W - L - R) * v / 20, y0 = 150;
+  s.append(el("line", { x1: x(0), x2: x(20), y1: y0, y2: y0, stroke: css("ink") }));
+  for (let v = 0; v <= 20; v += 2) s.append(el("line", { x1: x(v), x2: x(v), y1: y0, y2: y0 + 6, stroke: css("ink") }), el("text", { x: x(v), y: y0 + 22, "text-anchor": "middle" }, v));
+  s.append(el("text", { x: x(20), y: y0 + 38, "text-anchor": "end" }, "cm"));
+  const band = (a, b, row, c, label, t) => { const yy = 18 + row * 30; const r = el("rect", { x: x(a), y: yy, width: Math.max(4, x(b) - x(a)), height: 16, rx: 4, fill: css(c) }); hover(r, t); const left = a > 7; s.append(r, el("text", { x: left ? x(a) - 8 : x(b) + 8, y: yy + 13, class: "l", "text-anchor": left ? "end" : "start" }, label)); };
+  band(2.9, 3.1, 0, "s3", "Jumper, granchio commerciale: 3 cm [V]", "Scala da 3 cm dimostrata su hardware");
+  band(8, 10, 1, "s1", "Hexy, limite pratico stimato: 8-10 cm [S]", "Stima pratica con corpo orizzontale");
+  band(9.2, 14, 2, "s3", "Berkeley, servo da 20 kg·cm: 9,2-14 cm [V]", "Alzate 9,2 / 13,5 / 14,0 cm, pedate 38-46 cm");
+  band(16, 19, 3, "s2", "Scala di casa: 16-19 cm", "Alzata domestica tipica");
+  s.append(el("line", { x1: x(13.9), x2: x(13.9), y1: 10, y2: y0, stroke: css("ink"), "stroke-dasharray": "4 3" }), el("text", { x: x(13.9) + 6, y: 12, "text-anchor": "start", class: "l" }, "limite teorico di Hexy: 13,9 cm [S]"));
+  const a = state.dati.alzata;
+  s.append(el("path", { d: `M${x(a)},${y0 - 2} l-7,-12 h14 z`, fill: css("accent") }), el("text", { x: x(a), y: y0 - 18, "text-anchor": "middle", class: "v" }, it(a)));
+}
+
+/* ---------- calcolatore ---------- */
+function calc() {
+  const d = state.dati, stall = SERVO[d.servo] || 9.4, need = d.massa * 0.5 * d.braccio, pct = 100 * need / stall;
+  $("massa-v").textContent = it(d.massa.toFixed(1)) + " kg"; $("alzata-v").textContent = it(d.alzata) + " cm"; $("braccio-v").textContent = d.braccio + " cm";
+  const v = $("verdict"); v.replaceChildren();
+  const line = (cls, icon, text) => { const p = document.createElement("div"); p.className = "state " + cls; const i = document.createElement("i"); i.textContent = icon; p.append(i, document.createTextNode(text)); v.append(p); };
+  const big = document.createElement("div"); big.className = "tile";
+  const b1 = document.createElement("div"); b1.className = "big"; b1.textContent = it(pct.toFixed(0)) + " % dello stallo";
+  const b2 = document.createElement("div"); b2.className = "cap"; b2.textContent = `Servono ${it(need.toFixed(1))} kg·cm, il servo ne ha ${it(stall)} allo stallo.`;
+  big.append(b1, b2); v.append(big);
+  if (pct <= 60) line("ok", "✓", "Coppia: sotto la soglia del 60 %, si può proseguire con questo servo");
+  else if (pct <= 100) line("mid", "!", "Coppia: sopra il 60 %, il servo lavora vicino allo stallo e scalda");
+  else line("no", "×", "Coppia: oltre lo stallo, il servo non solleva il corpo");
+  const mm = d.alzata * 10;
+  if (mm <= 100) line("ok", "✓", "Geometria: alzata entro il limite pratico di 8-10 cm");
+  else if (mm <= 139) line("mid", "!", "Geometria: tra il limite pratico e quello teorico di 13,9 cm");
+  else line("no", "×", "Geometria: oltre il limite teorico, il corpo tocca il gradino");
+  side(); torque(); ruler();
+}
+function side() {
+  const W = 420, H = 300, s = svg($("side"), W, H), k = 1.05, gx = 30, gy = 262, rise = state.dati.alzata * 10;
+  const X = mm => gx + mm * k, Y = mm => gy - mm * k, hipH = 174, hipX = 110, stepX = 200;
+  s.append(el("path", { d: `M${X(-20)},${Y(0)} H${X(stepX)} V${Y(rise)} H${X(360)} V${Y(-20)} H${X(-20)} Z`, fill: css("surface-2"), stroke: css("line") }));
+  const clear = hipH - 35 - rise, bad = clear < 0;
+  s.append(el("rect", { x: X(hipX - 60), y: Y(hipH + 25), width: 230 * k, height: 60 * k, rx: 6, fill: "none", stroke: css(bad ? "crit" : "ink"), "stroke-width": 2 }));
+  s.append(el("text", { x: X(hipX + 55), y: Y(hipH - 2), "text-anchor": "middle", class: "l" }, "corpo"));
+  const leg = (hx, fx, fy, col) => {
+    const dx = fx - hx, dy = fy - hipH, D = Math.hypot(dx, dy), a = 80, b = 117;
+    if (D > a + b - 1 || D < b - a + 1) { s.append(el("line", { x1: X(hx), y1: Y(hipH), x2: X(fx), y2: Y(fy), stroke: css("crit"), "stroke-width": 2, "stroke-dasharray": "5 4" })); return false; }
+    const base = Math.atan2(dy, dx), th = Math.acos((a * a + D * D - b * b) / (2 * a * D)), kx = hx + a * Math.cos(base + th), ky = hipH + a * Math.sin(base + th);
+    s.append(el("polyline", { points: `${X(hx)},${Y(hipH)} ${X(kx)},${Y(ky)} ${X(fx)},${Y(fy)}`, fill: "none", stroke: css(col), "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    for (const p of [[hx, hipH], [kx, ky]]) s.append(el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 5, fill: css("surface"), stroke: css(col), "stroke-width": 2 }));
+    return true;
+  };
+  leg(hipX - 40, hipX - 90, 0, "muted");
+  const ok = leg(hipX + 150, stepX + 90, rise, "s1");
+  s.append(el("line", { x1: X(stepX + 130), x2: X(stepX + 130), y1: Y(0), y2: Y(rise), stroke: css("ink") }), el("text", { x: X(stepX + 136), y: Y(rise / 2) + 4, class: "v" }, it(state.dati.alzata) + " cm"));
+  s.append(el("text", { x: X(-10), y: 16, class: "l" }, bad ? `Il fondo del corpo è ${Math.round(-clear)} mm sotto il bordo del gradino` : `Luce tra corpo e gradino: ${Math.round(clear)} mm` + (ok ? "" : ", ma la zampa non arriva")));
+}
+function torque() {
+  const W = 760, H = 280, L = 46, R = 96, T = 14, B = 34, s = svg($("torque"), W, H), d = state.dati, stall = SERVO[d.servo];
+  const ymax = Math.max(32, 4 * 0.5 * d.braccio + 2), x = m => L + (W - L - R) * (m - 1) / 3, y = t => T + (H - T - B) * (1 - t / ymax);
+  for (let t = 0; t <= ymax; t += 4) s.append(el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: css("line") }), el("text", { x: L - 8, y: y(t) + 4, "text-anchor": "end" }, t));
+  for (let m = 1; m <= 4; m += 0.5) s.append(el("text", { x: x(m), y: H - 12, "text-anchor": "middle" }, it(m)));
+  s.append(el("text", { x: W - R, y: H - 12, "text-anchor": "start", dx: 8 }, "kg"), el("text", { x: L, y: 10, "text-anchor": "start" }, "kg·cm"));
+  s.append(el("rect", { x: L, y: y(13), width: W - L - R, height: y(9.4) - y(13), fill: css("surface-2") }));
+  const ref = (t, dash, label) => { s.append(el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: css(dash ? "muted" : "ink"), "stroke-width": dash ? 1.5 : 2, "stroke-dasharray": dash ? "5 4" : "" }), el("text", { x: W - R + 6, y: y(t) + 4, class: "l" }, label)); };
+  ref(stall, 0, `stallo ${it(stall)}`); ref(stall * 0.6, 1, `60 %: ${it((stall * 0.6).toFixed(1))}`);
+  const f = m => m * 0.5 * d.braccio;
+  s.append(el("line", { x1: x(1), y1: y(f(1)), x2: x(4), y2: y(f(4)), stroke: css("s1"), "stroke-width": 2 }));
+  s.append(el("circle", { cx: x(d.massa), cy: y(f(d.massa)), r: 6, fill: css("s1"), stroke: css("surface"), "stroke-width": 2 }), el("text", { x: x(d.massa), y: y(f(d.massa)) - 12, "text-anchor": "middle", class: "v" }, it(f(d.massa).toFixed(1))));
+  const cross = el("line", { y1: T, y2: H - B, stroke: css("muted"), "stroke-dasharray": "2 3", visibility: "hidden" }), hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" });
+  hit.addEventListener("pointermove", e => { const r = hit.getBoundingClientRect(), m = Math.round((1 + 3 * (e.clientX - r.left) / r.width) * 10) / 10; cross.setAttribute("x1", x(m)); cross.setAttribute("x2", x(m)); cross.setAttribute("visibility", "visible"); tip.textContent = `${it(m)} kg → ${it(f(m).toFixed(1))} kg·cm, ${Math.round(100 * f(m) / stall)} % dello stallo`; tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - 290) + "px"; tip.style.top = (e.clientY + 14) + "px"; });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+  s.append(cross, hit);
+}
+
+/* ---------- campi e schede ---------- */
+function buildControls() {
+  for (const id of ["massa", "alzata", "braccio"]) $(id).addEventListener("input", e => { state.dati[id] = parseFloat(e.target.value); state.toccati[id] = 1; calc(); changed(); });
+  $("servo").addEventListener("change", e => { state.dati.servo = e.target.value; calc(); changed(); });
+  const host = $("datafields");
+  for (const [id, label, type] of DATA_FIELDS) {
+    const l = document.createElement("label"); l.className = "f"; l.textContent = label; let c;
+    if (Array.isArray(type)) { c = document.createElement("select"); for (const o of type) { const op = document.createElement("option"); op.value = o; op.textContent = o || "— da indicare —"; c.append(op); } }
+    else { c = document.createElement("input"); c.type = type; if (type === "number") { c.min = "0"; c.step = "any"; c.inputMode = "decimal"; } }
+    c.id = "d-" + id; c.addEventListener("change", () => { state.dati[id] = c.value; changed(); }); l.append(c); host.append(l);
+  }
+  const dh = $("decisions");
+  for (const d of DECISIONS) {
+    const card = document.createElement("div"); card.className = "card dec"; card.id = "dec-" + d.id;
+    const head = document.createElement("div"); head.className = "head"; const h = document.createElement("h3"); h.textContent = d.t; const doc = document.createElement("span"); doc.className = "doc"; doc.textContent = "documenti " + d.doc; head.append(h, doc);
+    const why = document.createElement("p"); why.className = "why"; why.textContent = d.why;
+    const opts = document.createElement("div"); opts.className = "opts"; opts.setAttribute("role", "group"); opts.setAttribute("aria-label", d.t);
+    for (const [oid, t, desc, rec] of d.o) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "opt"; b.dataset.o = oid; b.setAttribute("aria-pressed", "false");
+      const tt = document.createElement("span"); tt.className = "t"; tt.textContent = t; if (rec) { const r = document.createElement("span"); r.className = "rec"; r.textContent = "consigliata"; tt.append(r); }
+      const dd = document.createElement("span"); dd.className = "d"; dd.textContent = desc; b.append(tt, dd);
+      b.addEventListener("click", () => { state.scelte[d.id] = state.scelte[d.id] === oid ? "" : oid; paintChoices(); changed(); }); opts.append(b);
+    }
+    const ta = document.createElement("textarea"); ta.id = "n-" + d.id; ta.placeholder = "Note o motivo (facoltativo)"; ta.setAttribute("aria-label", "Note su: " + d.t);
+    ta.addEventListener("change", () => { state.note[d.id] = ta.value; changed(); });
+    card.append(head, why, opts, ta); dh.append(card);
+  }
+}
+function paintChoices() { for (const d of DECISIONS) for (const b of document.querySelectorAll(`#dec-${d.id} .opt`)) b.setAttribute("aria-pressed", String(state.scelte[d.id] === b.dataset.o)); }
+function renderAll() {
+  const d = state.dati;
+  $("massa").value = d.massa; $("alzata").value = d.alzata; $("braccio").value = d.braccio; $("servo").value = d.servo;
+  for (const [id] of DATA_FIELDS) { const c = $("d-" + id); if (document.activeElement !== c) c.value = d[id] == null ? "" : d[id]; }
+  for (const x of DECISIONS) { const t = $("n-" + x.id); if (document.activeElement !== t) t.value = state.note[x.id] || ""; }
+  paintChoices(); calc(); renderSummary();
+}
+function summaryText() {
+  const d = state.dati, out = ["DATI"], m = state.toccati;
+  out.push(`  massa: ${m.massa ? it(d.massa) + " kg" : "non indicata (cursore a " + it(d.massa) + " kg)"}`);
+  out.push(`  alzata: ${m.alzata ? it(d.alzata) + " cm" : "non indicata (cursore a " + it(d.alzata) + " cm)"}`);
+  for (const [id, label] of DATA_FIELDS) out.push(`  ${label}: ${d[id] ? d[id] : "—"}`);
+  out.push("", "SCELTE");
+  for (const x of DECISIONS) { const o = x.o.find(o => o[0] === state.scelte[x.id]); out.push(`  ${x.t}: ${o ? o[1] + (o[3] ? " (consigliata)" : "") : "— da decidere —"}`); if (state.note[x.id]) out.push(`      nota: ${state.note[x.id]}`); }
+  return out.join("\n");
+}
+function renderSummary() { $("summary").textContent = summaryText(); }
+
+/* ---------- tabelle a schede ---------- */
+const TABLES = {
+  "Servo": [["Servo", "Stallo", "Velocità", "Tensione", "Feedback", "Prezzo"],
+    ["Hextronik HXT12K (attuale)", "9,4-13,0 kg·cm, non misurato [R]", "300-353°/s [R]", "5 V", "nessuno", "—", 1],
+    ["ST3215 a 12 V", "30 kg·cm [V]", "270°/s [V]", "6-12,6 V", "posizione, carico, velocità, tensione [V]", "17-22 USD [V]"],
+    ["ST3215 a 7,4 V", "19,5 kg·cm [V]", "52 rpm [V]", "4-7,4 V", "come sopra", "stessa fascia"],
+    ["Hiwonder LX-224HV", "20 kg·cm [V]", "300°/s [V]", "circa 12 V", "posizione, temperatura, tensione [R]", "26-36 USD [R]"],
+    ["Dynamixel AX-12A", "15,3 kg·cm [V]", "59 rpm [V]", "9-12 V", "posizione, carico, temperatura [V]", "circa 50 USD [R]"]],
+  "Addestramento": [["Framework", "Ultima release", "Licenza", "GPU", "Import", "Esito"],
+    ["mjlab + RSL-RL", "1.6.2, 22/12/2026", "Apache-2.0", "NVIDIA Turing o successiva", "solo MJCF", "scelta", 1],
+    ["Isaac Lab", "3.1.0, 19/12/2026", "BSD-3", "NVIDIA Turing o successiva, senza RTX", "URDF, MJCF, USD", "riserva"],
+    ["Genesis", "1.7.0, 19/12/2026", "Apache-2.0", "anche AMD, Apple, Vulkan", "URDF, MJCF, USD", "terza scelta, senza NVIDIA"],
+    ["MuJoCo Playground", "1.1.1, 16/12/2026", "Apache-2.0", "CPU o CUDA", "MJCF", "scartato: niente task su terreno"],
+    ["Brax, MJX", "marzo 2026", "Apache-2.0", "JAX", "MJCF", "scartati: non più mantenuti o superati"],
+    ["legged_gym", "maggio 2025", "BSD-3", "Isaac Gym", "URDF", "scartato: simulatore fermo"]],
+  "Odometria": [["Candidato", "Licenza", "ROS 2 Jazzy", "Requisiti", "Esito"],
+    ["RTAB-Map, odometria RGB-D", "BSD-3", "pacchetto apt", "CPU, x86 e ARM", "scelta di base", 1],
+    ["OpenVINS", "GPL-3.0", "solo con due PR aperte", "CPU, stereo + IMU, config D455", "primo candidato VIO sul piano tecnico"],
+    ["OKVIS2", "BSD", "sì", "CPU, stereo + IMU, config D455", "primo candidato VIO per la licenza"],
+    ["cuVSLAM", "NVIDIA Community", "Isaac ROS", "CUDA obbligatorio", "solo riserva sul remoto"],
+    ["ORB-SLAM3, VINS-Fusion", "GPL-3.0", "wrapper di terzi", "CPU", "scartati: GPL, upstream fermi"],
+    ["Kimera, Basalt", "BSD", "non mantenuto", "CPU", "scartati: integrazione da fare in proprio"]],
+  "Formati": [["Da ↓  a →", "URDF", "MJCF", "SDF", "USD", "FBX"],
+    ["URDF", "—", "compilatore MuJoCo · alta", "gz sdf -p · alta [R]", "urdf-usd-converter · alpha", "nessuno diretto", 1],
+    ["MJCF", "nessuno mantenuto", "—", "nessuno trovato", "mujoco-usd-converter · alpha", "nessuno diretto"],
+    ["SDF", "nessun convertitore di file", "gz-mujoco, non verificato", "—", "gz-usd · media", "nessuno"],
+    ["USD", "exporter di Isaac Sim · media, GUI e RTX", "decoder MuJoCo · sperimentale", "gz-usd · media", "—", "plugin Adobe o mayapy · alta"],
+    ["FBX", "nessuno sensato", "nessuno sensato", "nessuno sensato", "plugin Adobe, mayapy, Blender · alta", "—"]],
+  "Rete e codec": [["Voce", "Scelta", "Perché"],
+    ["Middleware", "rmw_zenoh_cpp, router sul robot", "TCP unicast: passa da Tailscale e dal NAT di WSL2", 1],
+    ["Riserva", "DDS locale più zenoh-bridge-ros2dds", "non interoperabile con rmw_zenoh"],
+    ["Depth", "compressedDepth in RVL o PNG", "solo senza perdita: i bordi sbavati diventano superfici finte"],
+    ["Colore", "JPEG, o H.264 per il solo video", "il flusso H.264 non porta il timestamp ROS: niente overlay"],
+    ["Banda", "25-40 Mbit/s a 15 Hz [S]", "colore JPEG più depth RVL"]]
+};
+function buildTabs() {
+  const tabs = $("tabs"), names = Object.keys(TABLES);
+  const show = name => {
+    for (const b of tabs.children) b.setAttribute("aria-selected", String(b.textContent === name));
+    const rows = TABLES[name], t = document.createElement("table"), th = document.createElement("thead"), tb = document.createElement("tbody"), hr = document.createElement("tr");
+    for (const h of rows[0]) { const c = document.createElement("th"); c.textContent = h; hr.append(c); } th.append(hr);
+    for (const r of rows.slice(1)) { const tr = document.createElement("tr"); const n = rows[0].length; if (r[n]) tr.className = "pick"; for (let i = 0; i < n; i++) { const c = document.createElement("td"); c.textContent = r[i]; tr.append(c); } tb.append(tr); }
+    t.append(th, tb); $("tabpanel").replaceChildren(t);
+  };
+  for (const n of names) { const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.textContent = n; b.addEventListener("click", () => show(n)); tabs.append(b); }
+  show(names[0]);
+}
+
+/* ---------- mockup ---------- */
+const mock = { cam: "rgb", path: true, feet: true, obst: true, play: !matchMedia("(prefers-reduced-motion: reduce)").matches, t: 0.8 };
+const JN = []; for (const s of ["L", "R"]) for (const p of ["front", "mid", "back"]) for (const j of ["coxa", "femur", "tibia"]) JN.push(`${s}_${p}_${j}`);
+function buildMock() {
+  const j = $("joints");
+  for (const n of JN) { const d = document.createElement("div"); d.textContent = n; const i = document.createElement("i"), b = document.createElement("b"); i.append(b); d.append(i); j.append(d); }
+  for (const b of document.querySelectorAll("[data-cam]")) b.addEventListener("click", () => { mock.cam = b.dataset.cam; for (const o of document.querySelectorAll("[data-cam]")) o.setAttribute("aria-pressed", String(o === b)); drawCam(); });
+  for (const b of document.querySelectorAll("[data-ov]")) b.addEventListener("click", () => { mock[b.dataset.ov] = !mock[b.dataset.ov]; b.setAttribute("aria-pressed", String(mock[b.dataset.ov])); drawCam(); });
+  $("play").setAttribute("aria-pressed", String(mock.play));
+  $("play").addEventListener("click", () => { mock.play = !mock.play; $("play").setAttribute("aria-pressed", String(mock.play)); if (mock.play) requestAnimationFrame(tick); });
+  drawCam(); drawBot(); if (mock.play) requestAnimationFrame(tick);
+}
+function drawCam() {
+  const s = $("cam"); s.replaceChildren();
+  const pal = { rgb: ["#3b4148", "#6b6258", "#8a7f72", "#a39788", "#c9c2b6", "#2a2f35"], depth: ["#0e3d7e", "#1757ac", "#257de0", "#519ced", "#9dc8f7", "#0e3d7e"], ir: ["#1c1c1c", "#3a3a3a", "#5c5c5c", "#7d7d7d", "#a9a9a9", "#141414"] }[mock.cam];
+  $("camlabel").textContent = mock.cam === "rgb" ? "640×480 · 30 Hz" : mock.cam === "depth" ? "848×480 · 29,8 Hz · metri" : "848×480 · emettitore spento";
+  s.append(el("rect", { width: 640, height: 400, fill: pal[5] }));
+  s.append(el("polygon", { points: "0,400 640,400 430,170 210,170", fill: pal[1] }), el("polygon", { points: "0,0 210,0 210,170 0,400", fill: pal[0] }), el("polygon", { points: "640,0 430,0 430,170 640,400", fill: pal[0] }));
+  for (let i = 0; i < 5; i++) { const w = 220 - i * 18, y = 170 - i * 26, x0 = 320 - w / 2; s.append(el("rect", { x: x0, y: y - 26, width: w, height: 26, fill: pal[2 + (i % 3)], stroke: pal[5] })); }
+  s.append(el("rect", { x: 96, y: 262, width: 86, height: 70, fill: pal[3], stroke: pal[5] }));
+  if (mock.cam === "ir") for (let i = 0; i < 90; i++) s.append(el("circle", { cx: (i * 73) % 640, cy: (i * 131) % 400, r: 1.2, fill: "#d9d9d9", opacity: 0.5 }));
+  if (mock.obst) { s.append(el("rect", { x: 92, y: 258, width: 94, height: 78, fill: "none", stroke: "#f47230", "stroke-width": 2, "stroke-dasharray": "6 4" })); const t = el("text", { x: 96, y: 252, fill: "#f47230", "font-size": 12, "font-family": "IBM Plex Mono, monospace" }, "ostacolo · 0,62 m"); s.append(t); }
+  if (mock.path) s.append(el("path", { d: "M320,392 C330,330 380,300 360,250 C345,215 322,200 320,172", fill: "none", stroke: "#00b894", "stroke-width": 4, "stroke-linecap": "round" }), el("text", { x: 372, y: 300, fill: "#00b894", "font-size": 12, "font-family": "IBM Plex Mono, monospace" }, "percorso · 2,4 m"));
+  if (mock.feet) [[258, 372], [386, 366], [276, 318], [392, 312], [300, 272], [388, 268]].forEach((p, i) => s.append(el("ellipse", { cx: p[0], cy: p[1], rx: 13 - i, ry: 6 - i * 0.4, fill: "none", stroke: "#e9edf1", "stroke-width": 2 }), el("text", { x: p[0] + 16 - i, y: p[1] + 4, fill: "#e9edf1", "font-size": 11, "font-family": "IBM Plex Mono, monospace" }, i + 1)));
+}
+function legPhase(i, t) { const off = [0, 0.5, 0.33, 0.83, 0.67, 0.17][i]; return (t + off) % 1; }
+function drawBot() {
+  const s = $("bot"); s.replaceChildren();
+  s.append(el("path", { d: "M-34,-62 L34,-62 L48,0 L34,62 L-34,62 L-48,0 Z", fill: "#262b31", stroke: "#8d97a2", "stroke-width": 2 }), el("path", { d: "M-10,-74 h20 v10 h-20 z", fill: "#8d97a2" }));
+  const mounts = [[-38, -52, -1], [-48, 0, -1], [-38, 52, -1], [38, -52, 1], [48, 0, 1], [38, 52, 1]], bars = $("joints").querySelectorAll("b");
+  mounts.forEach((m, i) => {
+    const ph = legPhase(i, mock.t), swing = ph < 0.33, u = swing ? ph / 0.33 : 1 - (ph - 0.33) / 0.67, sweep = (u - 0.5) * 34, lift = swing ? Math.sin(u * Math.PI) : 0;
+    const kx = m[0] + m[2] * 34, ky = m[1] - sweep * 0.45, fx = m[0] + m[2] * (72 - lift * 12), fy = m[1] - sweep;
+    s.append(el("polyline", { points: `${m[0]},${m[1]} ${kx},${ky} ${fx},${fy}`, fill: "none", stroke: swing ? "#338ced" : "#c8ced5", "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" }), el("circle", { cx: fx, cy: fy, r: swing ? 3 : 5, fill: swing ? "#338ced" : "#c8ced5" }));
+    const a = [90 + sweep, 60 + lift * 35, 110 - lift * 40];
+    for (let k = 0; k < 3; k++) bars[i * 3 + k].style.width = (100 * a[k] / 180).toFixed(1) + "%";
+  });
+}
+let last = 0;
+function tick(ts) {
+  if (!mock.play) return;
+  if (ts - last > 60) { mock.t = (mock.t + 0.012) % 1; last = ts; drawBot(); $("t-net").textContent = (34 + Math.round(6 * Math.sin(ts / 900))) + " ms"; }
+  requestAnimationFrame(tick);
+}
+
+/* ---------- avvio ---------- */
+function start(hot) {
+  try { merge(JSON.parse(localStorage.getItem(LS) || "null")); } catch (e) {}
+  if (hot && hot.dati) merge(hot);
+  buildControls(); buildTabs(); staticCharts(); buildMock(); renderAll();
+  $("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(summaryText()); $("copynote").textContent = "Riepilogo copiato."; } catch (e) { $("copynote").textContent = "Copia non riuscita: seleziona il testo qui sopra e copialo a mano."; } });
+  const h = self.claude && self.claude.hot; if (h && h.snapshot) h.snapshot(() => state);
+  connect();
+}
+const hot = self.claude && self.claude.hot;
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+</script>
+</body>
+</html>

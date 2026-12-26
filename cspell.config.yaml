@@ -333,3 +333,24 @@ words:
   # known misspellings that are part of an interface, see CLAUDE.md
   - magnitute
   - exapod
+  # hexapod_convert: libraries, formats and the files its documents point at
+  - assimp
+  - eigvalsh
+  - hexy
+  - kubazip
+  - linalg
+  - pugi
+  - pugixml
+  - ufbx
+  - usdcat
+  # USD and Eigen names in the USD writer and its check
+  - coeffs
+  - cwise
+  - diag
+  - prims
+  - primvars
+  - quatf
+  - Xformable
+  - decisioni
+  - implementazione
+  - mappatura
