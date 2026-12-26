@@ -39,7 +39,7 @@ GaitNode::GaitNode()
     : rclcpp::Node("hexapod_gait"),
       engine_{ReadWalkSettings()},
       joypad_{declare_parameter<double>("dead_zone"), declare_parameter<double>("stick_curve")} {
-  const auto name = declare_parameter<std::string>("gait", std::string{kGaits.front().name});
+  const auto name = declare_parameter<std::string>("gait", std::string{kDefaultGait});
   const auto gait = FindGait(name);
   if (!gait) {
     throw std::invalid_argument("unknown gait: " + name);
