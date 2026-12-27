@@ -4,19 +4,23 @@ project(hexapod_msgs)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(ament_cmake REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
-# The messages use primitive field types only, so no interface dependencies are
-# declared.
+# The fields are primitive types, except the time stamp of DashboardObstacles,
+# which is the one interface dependency.
 rosidl_generate_interfaces(
   ${PROJECT_NAME}
+  msg/DashboardObstacles.msg
   msg/DashboardStatus.msg
   msg/GaitSettings.msg
   msg/GaitState.msg
   msg/JoypadButton.msg
   msg/JoypadState.msg
   msg/JoypadThumbstick.msg
-  msg/JoypadTrigger.msg)
+  msg/JoypadTrigger.msg
+  DEPENDENCIES
+  builtin_interfaces)
 
 ament_export_dependencies(rosidl_default_runtime)
 

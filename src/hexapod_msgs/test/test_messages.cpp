@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include "hexapod_msgs/msg/dashboard_obstacles.hpp"
 #include "hexapod_msgs/msg/dashboard_status.hpp"
 #include "hexapod_msgs/msg/gait_settings.hpp"
 #include "hexapod_msgs/msg/gait_state.hpp"
@@ -100,6 +101,42 @@ TEST(GaitSettings, DefaultsToChangingNothing) {
   const hexapod_msgs::msg::GaitSettings message;
   EXPECT_TRUE(message.gait.empty());
   EXPECT_DOUBLE_EQ(message.speed, 0.0);
+}
+
+TEST(DashboardObstacles, DefaultsToNothingNear) {
+  const hexapod_msgs::msg::DashboardObstacles message;
+  EXPECT_EQ(message.stamp.sec, 0);
+  EXPECT_EQ(message.stamp.nanosec, 0U);
+  EXPECT_EQ(message.image_width, 0U);
+  EXPECT_EQ(message.image_height, 0U);
+  EXPECT_TRUE(message.x.empty());
+  EXPECT_TRUE(message.y.empty());
+  EXPECT_TRUE(message.width.empty());
+  EXPECT_TRUE(message.height.empty());
+  EXPECT_TRUE(message.distance_m.empty());
+}
+
+TEST(DashboardObstacles, CarriesTheCellsAndThePictureTheyLieOn) {
+  hexapod_msgs::msg::DashboardObstacles message;
+  message.stamp.sec = 7;
+  message.stamp.nanosec = 8U;
+  message.image_width = 424U;
+  message.image_height = 240U;
+  message.x = {159U, 212U};
+  message.y = {80U, 120U};
+  message.width = {53U, 54U};
+  message.height = {40U, 41U};
+  message.distance_m = {0.42F, 0.53F};
+
+  EXPECT_EQ(message.stamp.sec, 7);
+  EXPECT_EQ(message.stamp.nanosec, 8U);
+  EXPECT_EQ(message.image_width, 424U);
+  EXPECT_EQ(message.image_height, 240U);
+  EXPECT_EQ(message.x.at(1), 212U);
+  EXPECT_EQ(message.y.at(1), 120U);
+  EXPECT_EQ(message.width.at(1), 54U);
+  EXPECT_EQ(message.height.at(1), 41U);
+  EXPECT_FLOAT_EQ(message.distance_m.at(1), 0.53F);
 }
 
 TEST(DashboardStatus, CarriesAgesRatesAndTheSizeOfThePicture) {
