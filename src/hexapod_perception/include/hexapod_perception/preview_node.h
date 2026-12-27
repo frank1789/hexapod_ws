@@ -1,6 +1,6 @@
 /**
  * @file preview_node.h
- * @brief The depth picture, small and slow, for the dashboard.
+ * @brief The depth picture, small and slow, and what is near in it, for the dashboard.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -15,7 +15,9 @@
 #include <string>
 #include <vector>
 
+#include "foxglove_msgs/msg/image_annotations.hpp"
 #include "hexapod_perception/depth_preview.h"
+#include "hexapod_perception/obstacles.h"
 #include "sensor_msgs/msg/image.hpp"
 
 namespace hexapod::perception {
@@ -28,10 +30,20 @@ namespace hexapod::perception {
  * pictures a second and cost the machine a whole core. Half the pixels each
  * way at 5 Hz is 1 MB/s, and still millimetres.
  *
- * The node subscribes to the camera only while somebody subscribes to it, so
- * a dashboard nobody looks at pulls no picture across the network.
+ * With each small picture goes an overlay for the Image panel that shows it:
+ * a box and a distance on every part of the picture with something near in
+ * it, in the pixels of the small picture and with its time stamp. It is the
+ * depth picture read by ObstacleGrid, so it lies over the depth picture, not
+ * over the colour one, and it is not a map. A picture with nothing near sends
+ * an overlay with nothing in it, which is what takes the last boxes away.
  *
- * Parameters: `input_topic`, `output_topic`, `rate_hz`, `decimation`.
+ * The node subscribes to the camera only while somebody subscribes to either
+ * of the two, so a dashboard nobody looks at pulls no picture across the
+ * network.
+ *
+ * Parameters: `input_topic`, `output_topic`, `rate_hz`, `decimation`,
+ * `obstacle_topic`, `obstacle_distance_m`, `obstacle_fraction`,
+ * `obstacle_columns`, `obstacle_rows`.
  */
 class PreviewNode : public rclcpp::Node {
  public:
@@ -46,8 +58,10 @@ class PreviewNode : public rclcpp::Node {
   std::string input_topic_;
   std::size_t decimation_;
   RateGate gate_;
+  ObstacleGrid obstacles_;
   std::vector<std::uint8_t> pixels_;
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr publisher_;
+  rclcpp::Publisher<foxglove_msgs::msg::ImageAnnotations>::SharedPtr obstacle_publisher_;
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr subscription_;
   rclcpp::TimerBase::SharedPtr timer_;
 };

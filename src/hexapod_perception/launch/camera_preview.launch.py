@@ -10,7 +10,12 @@ them into two topics it can:
     /d455/depth/image_rect_raw  ->  dashboard/depth_preview      16UC1, a quarter of
                                                                  the pixels, 5 Hz
 
-Both subscribe to the camera only while somebody subscribes to them, so a
+With the depth preview goes `dashboard/obstacles`, an overlay for the Image
+panel that shows it: a box and a distance on each part of the depth picture
+with something nearer than `obstacle_distance_m`. It lies over the depth
+preview, not over the colour picture, and it is not a map.
+
+All subscribe to the camera only while somebody subscribes to them, so a
 dashboard nobody looks at pulls no picture off the robot.
 
 The colour side is `republish` of `image_transport` with the compressed plugin;
@@ -49,6 +54,11 @@ def generate_launch_description():
                 default_value="2",
                 description="one depth pixel in so many, each way (1 keeps them all)",
             ),
+            DeclareLaunchArgument(
+                "obstacle_distance_m",
+                default_value="0.6",
+                description="a part of the depth picture nearer than this is boxed, metres",
+            ),
             Node(
                 package="image_transport",
                 executable="republish",
@@ -78,6 +88,10 @@ def generate_launch_description():
                         ),
                         "decimation": ParameterValue(
                             LaunchConfiguration("depth_decimation"), value_type=int
+                        ),
+                        "obstacle_topic": "dashboard/obstacles",
+                        "obstacle_distance_m": ParameterValue(
+                            LaunchConfiguration("obstacle_distance_m"), value_type=float
                         ),
                     }
                 ],

@@ -34,16 +34,17 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(foxglove_msgs REQUIRED)
 
 # Reading the command line, drawing depth as colour, making a depth picture
-# smaller, laying a picture out for ffmpeg and feeding a program through a pipe
-# have no ROS in them, so the tests
+# smaller, finding what is near in it, laying a picture out for ffmpeg and
+# feeding a program through a pipe have no ROS in them, so the tests
 # check them without a camera and without a graph.
 add_library(
   stream_core STATIC
   src/camera_watchdog.cc src/child_process.cc src/depth_heatmap.cc
   src/depth_preview.cc
-  src/ffmpeg_command.cc src/frame.cc src/stream_options.cc)
+  src/ffmpeg_command.cc src/frame.cc src/obstacles.cc src/stream_options.cc)
 target_include_directories(stream_core PUBLIC include)
 
 add_executable(hexapod_stream_node src/stream_main.cc src/stream_node.cc)
@@ -52,9 +53,12 @@ target_link_libraries(hexapod_stream_node PRIVATE stream_core rclcpp::rclcpp
 
 add_executable(hexapod_depth_preview_node src/preview_main.cc
                                          src/preview_node.cc)
+# The overlay of the obstacles is a message of Foxglove; only this node sends
+# one, and stream_core stays free of ROS.
 target_link_libraries(
   hexapod_depth_preview_node PRIVATE stream_core rclcpp::rclcpp
-                                     ${sensor_msgs_TARGETS})
+                                     ${sensor_msgs_TARGETS}
+                                     ${foxglove_msgs_TARGETS})
 
 add_executable(hexapod_camera_watchdog_node src/watchdog_main.cc)
 target_link_libraries(
@@ -75,7 +79,7 @@ if(BUILD_TESTING)
   ament_add_gtest(
     test_stream test/test_camera_watchdog.cpp test/test_child_process.cpp
     test/test_depth_preview.cpp
-    test/test_frame.cpp test/test_stream_options.cpp)
+    test/test_frame.cpp test/test_obstacles.cpp test/test_stream_options.cpp)
   if(TARGET test_stream)
     target_link_libraries(test_stream stream_core)
   endif()
