@@ -32,7 +32,8 @@ ros2 run hexapod_servomotor hexapod_servomotor_node --ros-args --log-level debug
 In containers the robot is four services of `compose.yaml`, all the same image running
 `hexapod.launch.py` with different switches, in two profiles: `robot` (`motion`: joypad,
 gait, bridge, servos; `camera`: the D455, raw pictures only) and `station` (`streaming`:
-MediaMTX and the stream node; `dashboard`: Foxglove and the previews). **Without a profile
+MediaMTX and the stream node; `dashboard`: what a viewer reads, and the previews; the viewer
+itself, a Godot application, does not exist yet). **Without a profile
 nothing starts.** `scripts/configure-machine.sh` is the entry point: run once on a machine,
 it looks at it (a Pi, a RealSense on USB), writes `COMPOSE_PROFILES` and the device GIDs to
 `.env`, and plain `docker compose up -d` then starts the right services. Each service is
@@ -247,9 +248,10 @@ simulated boards; run it after any change to either.
 
 ### Packages
 
-- **`hexapod_msgs`** — seven messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
-  `JoypadState`, the whole controller in one message, `GaitState`, `GaitSettings` and
-  `DashboardStatus`), all primitive fields, generated with `rosidl`. Changing a `.msg` requires rebuilding every consumer.
+- **`hexapod_msgs`** — eight messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
+  `JoypadState`, the whole controller in one message, `GaitState`, `GaitSettings`,
+  `DashboardStatus` and `DashboardObstacles`), all primitive fields but for the time stamp of
+  the last, generated with `rosidl`. Changing a `.msg` requires rebuilding every consumer.
 - **`hexapod_joypad`** — the `Joypad` node subscribes `/joy` and republishes. Raw PS3 axis/button
   indices live in `buttonsmap_ps3joy.h`, human names in `buttonsname.h`; the remap normalizes
   triggers to 0..1 and thumbsticks to Cartesian −1..1, adding magnitude/angle. The ROS 1
@@ -280,23 +282,23 @@ simulated boards; run it after any change to either.
   aligned depth, infrared and IMU are switches, all off by default) and three C++ nodes:
   `hexapod_stream_node`, which MediaMTX starts for each RTSP path somebody watches and which
   feeds an ffmpeg; `hexapod_depth_preview_node`, which with `image_transport republish` makes
-  the light pictures of the dashboard (`camera_preview.launch.py`) and boxes near things on
-  the depth preview (`dashboard/obstacles`: a drawing, not a map, and nothing acts on it); and
+  the light pictures of the dashboard (`camera_preview.launch.py`) and finds near things in
+  the depth preview (`dashboard/obstacles`: not a map, and nothing acts on it); and
   `hexapod_camera_watchdog_node`, whose exit ends the launch when either stream of a camera
   that was streaming goes silent (`topics`: depth and colour `camera_info`). **The watchdog ends everything its launch started, so it stays off (0) wherever
   the servos run in the same launch**; only the `camera` service sets it. `StreamOptions`,
   `DepthHeatmap`, `FrameConverter`, `FfmpegCommand`, `ChildProcess`, `Decimate`, `RateGate`,
   `ObstacleGrid` and `StallDetector` are free of ROS, and `test_stream` exercises them without a camera.
   clang-tidy ran on it once, with LLVM 18 outside the dev container; see `STATUS.md`.
-- **`hexapod_dashboard`** — serves the robot to Foxglove: `joint_states` under the names of
-  the URDF (`kModelJoints` in `model_pose.cc`), the same joints as commanded
-  (`dashboard/joint_degrees`), the overlay `dashboard/hud`, `dashboard/status` (how long ago
-  each topic was heard: staleness, not network latency), the way walked from `gait/state`
-  (`gait_odom` → `gait_base`, `dashboard/track`, `dashboard/footholds`: counted from the
-  steps, neither a plan nor a measurement, and joined to no frame of the URDF on purpose),
-  and a `foxglove_bridge` started **read-only** — keep it that way, a viewer must not be a second
-  way to publish `joint_command`. The layout is `tools/foxglove/hexy.json`. See
-  [doc/dashboard.md](doc/dashboard.md).
+- **`hexapod_dashboard`** — publishes what a viewer of the robot needs: `joint_states` under
+  the names of the URDF (`kModelJoints` in `model_pose.cc`), the same joints as commanded
+  (`dashboard/joint_degrees`), the lines of text `dashboard/hud` (`std_msgs/msg/String`),
+  `dashboard/status` (how long ago each topic was heard: staleness, not network latency), and
+  the way walked from `gait/state` (`gait_odom` → `gait_base`, `dashboard/track`,
+  `dashboard/footholds`: counted from the steps, neither a plan nor a measurement, and joined
+  to no frame of the URDF on purpose). **There is no viewer today**: a Godot application is to
+  be written. It must not be a second way to publish `joint_command`, and nothing enforces
+  that. See [doc/dashboard.md](doc/dashboard.md).
 - **`hexapod_description`** — URDF + Blender/DAE meshes + the RViz configuration, all installed to
   the package share directory because the URDF refers to its meshes through `package://` URIs and
   `display.launch.py` resolves the RViz file the same way. Its joint names are

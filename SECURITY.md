@@ -33,7 +33,6 @@ ports to the internet.**
 | 8554 | station | camera, RTSP | watch the camera |
 | 8888 | station | camera, HLS | watch the camera |
 | 8889, and 8189/UDP | station | camera, WebRTC | watch the camera |
-| 8765 | station | Foxglove bridge, WebSocket | read every topic, the camera included; it cannot publish |
 | DDS, UDP | both | every ROS topic | see below: with the graph opened to another machine, move the robot |
 
 The robot is the machine that runs the `motion` and `camera` services, the station the one
@@ -58,6 +57,11 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   two-machine setup only on a network where every device is trusted, preferably a cable
   between the two. SROS2, or Zenoh with access control, is future work, see `TODO.md`.
   A native build does not set the discovery range at all, so set it yourself.
+- **A viewer on the ROS graph can do everything a node can.** The WebSocket bridge that let
+  a viewer read and refused what it published was removed on 27 December 2026. The Godot
+  application meant to replace the viewer does not exist yet; on the graph it could publish
+  `joint_command` and `motion_enabled` like any other node, and only its own code would keep
+  it from doing so. The `dashboard` service itself listens on no TCP port.
 - **The services share the IPC namespace of the host** (`ipc: host`), which Fast DDS needs
   for its shared memory. The segments are then those of the host: its processes, and other
   containers started the same way, see them, as far as the file permissions allow.

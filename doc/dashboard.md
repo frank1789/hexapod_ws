@@ -1,9 +1,13 @@
 # The dashboard
 
-The robot is watched in [Foxglove](https://foxglove.dev), which is adopted and not written
-here: the research behind that choice is in `docs/research/07-dashboard-rust.md`.
-`hexapod_dashboard` adds what Foxglove needs and the robot did not publish, and starts a
-bridge a viewer can read and cannot write to.
+**The robot has no viewer today.** The dashboard is to become a Godot application, which
+does not exist yet; its plan is
+[here](../docs/superpowers/plans/2026-12-27-godot-dashboard.md). The viewer used until
+27 December 2026, its layout and its WebSocket bridge were removed that day.
+
+What stays is what a viewer reads. `hexapod_dashboard` publishes what the robot does not
+publish by itself, and `hexapod_perception` makes the pictures light. All of it is ROS
+topics. Until the application exists, `ros2 topic echo` and RViz are the ways to look.
 
 ```mermaid
 flowchart LR
@@ -11,17 +15,16 @@ flowchart LR
   S["motion_enabled, servo_ready,<br/>gait/state, joypad/state"] --> D
   I["camera_info of the camera"] --> D
   D -->|"joint_states"| R["robot_state_publisher"]
-  R -->|"/tf, /robot_description"| B["foxglove_bridge"]
-  D -->|"dashboard/hud, dashboard/status,<br/>dashboard/joint_degrees,<br/>dashboard/track, dashboard/footholds"| B
+  R -->|"/tf, /robot_description"| G["Godot application,<br/>planned"]
+  D -->|"dashboard/hud, dashboard/status,<br/>dashboard/joint_degrees,<br/>dashboard/track, dashboard/footholds"| G
   K["/d455/color/image_raw<br/>/d455/depth/image_rect_raw"] --> P["the two previews"]
-  P -->|"dashboard/color/compressed<br/>dashboard/depth_preview<br/>dashboard/obstacles"| B
-  B -->|"ws://<station>:8765, read-only"| F["Foxglove"]
+  P -->|"dashboard/color/compressed<br/>dashboard/depth_preview<br/>dashboard/obstacles"| G
 ```
 
 ## Starting it
 
 The dashboard is the `dashboard` service of `compose.yaml`, in the `station` profile: it
-runs on the machine the viewer connects to, not where the servos are.
+runs on the machine with the power to spare, not where the servos are.
 
 ```sh
 scripts/configure-machine.sh && docker compose up -d         # the script chooses it off a Pi
@@ -29,23 +32,12 @@ docker compose --profile station up -d dashboard             # or by hand, on th
 docker compose --profile robot --profile station up -d       # one machine does everything
 ```
 
-In Foxglove choose **Open connection**, **Foxglove WebSocket**, and give
-`ws://<station>:8765`; then **Layouts**, **Import from file…**, and pick
-`tools/foxglove/hexy.json`.
-
-**On the same network, give the LAN address of the station, not its Tailscale name.** The
-reason is under [what a viewer costs](#what-a-viewer-costs).
-
-| Variable | Meaning | Default |
-|---|---|---|
-| `HEXAPOD_DASHBOARD_PORT` | port the Foxglove bridge listens on | `8765` |
-
-The service uses the network of its host, so that is a port of the station itself; there
-is no mapping to another number. `HEXAPOD_WITH_DASHBOARD` is gone: starting the service is
-the switch. With the robot on another machine, the station also needs
-`HEXAPOD_ROS_PEERS`, see [two machines](docker.md#two-machines). That was done on
-27 December 2026 with `motion` on the Pi: the dashboard read `gait/state` of the robot at
-50 Hz, and the Path tab is fed by it.
+The service listens on no TCP port and has no settings of its own.
+`HEXAPOD_DASHBOARD_PORT` and `HEXAPOD_DASHBOARD_ADDRESS` are gone with the bridge they
+configured, and `HEXAPOD_WITH_DASHBOARD` went before them: starting the service is the
+switch. With the robot on another machine, the station also needs `HEXAPOD_ROS_PEERS`, see
+[two machines](docker.md#two-machines). That was done on 27 December 2026 with `motion` on
+the Pi: the dashboard read `gait/state` of the robot at 50 Hz.
 
 Without the container:
 
@@ -60,7 +52,7 @@ ros2 launch hexapod_perception camera_preview.launch.py      # the two previews
 |---|---|---|
 | `joint_states` | `sensor_msgs/msg/JointState` | the pose asked of the servos, under the joint names of the URDF, in its radians and with `joint_signs` applied |
 | `dashboard/joint_degrees` | `sensor_msgs/msg/JointState` | the same eighteen joints **as they were commanded**: degrees, 90 at rest, before `joint_signs`, not clamped |
-| `dashboard/hud` | `foxglove_msgs/msg/ImageAnnotations` | [the overlay](#the-overlay) for the colour picture |
+| `dashboard/hud` | `std_msgs/msg/String` | [the lines of text](#the-lines-of-text) for the colour picture |
 | `dashboard/status` | `hexapod_msgs/msg/DashboardStatus` | how long ago the node heard each topic, two rates, and the size of the picture |
 | `/tf`, `gait_odom` to `gait_base` | | where the walk says the base is, from where it began |
 | `dashboard/track` | `nav_msgs/msg/Path` | the way walked, in `gait_odom` |
@@ -70,8 +62,6 @@ ros2 launch hexapod_perception camera_preview.launch.py      # the two previews
 `joint_rate_hz` and `hud_rate_hz` in `config/dashboard.yaml`.
 
 ### The status
-
-`dashboard/status` is what the tiles of the layout read.
 
 | Field | Says |
 |---|---|
@@ -95,7 +85,7 @@ height the walk asks of it is at or below `foot_ground_tolerance_m`.
 
 `gait_odom` and `gait_base` are joined to **no frame of the URDF, on purpose**: how the
 axes of the gait sit on the model is not settled, see `TODO.md`. They are a small tree of
-their own, shown in a panel of their own.
+their own.
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -106,78 +96,10 @@ their own, shown in a panel of their own.
 | `foot_ground_tolerance_m` | 0.002 | height up to which a foot is drawn as standing |
 | `silence_ms` | 1000 | past it the walk is not published at all, and its feet are deleted from the viewer |
 
-## What the layout shows
-
-`tools/foxglove/hexy.json` follows the mockup the owner approved, section `cruscotto` of
-`docs/research/decisioni/index.html`. The camera is on the left, the model on the right
-with the state under it, and the joints along the bottom. Each of the three is a set of
-tabs.
-
-**Camera**, on the left:
-
-| Tab | Topic | Shows |
-|---|---|---|
-| RGB | `/dashboard/color/compressed`, with `/dashboard/hud` over it | the colour picture as JPEG, and the overlay below |
-| Depth | `/dashboard/depth_preview`, with `/dashboard/obstacles` over it | distance in the turbo colours, 300 to 4000 mm; a quarter of the pixels, 5 Hz; [near things boxed](#obstacles) |
-| Depth (full, heavy) | `/d455/depth/image_rect_raw` | every pixel at 30 Hz: about 24 MB/s **while the tab is open** |
-| Infrared (off by default) | `/d455/infra1/image_rect_raw/compressed` | the left infrared picture; empty unless the camera runs with `HEXAPOD_WITH_INFRARED=true`, and then 3.40 MB/s |
-
-The first two come from [the previews](#the-previews) on the station. The infrared one is
-the only picture compressed by the camera node, on the robot.
-
-**Model**, on the right: `/robot_description` and `/tf`, the URDF moved by `joint_states`.
-The view follows `body_jnt`. The axes of the frames are drawn small and without labels,
-and the frames of the camera and of the gait are hidden: see
-[the viewer check](#checked-and-not-checked) for why.
-
-**State**, under the model:
-
-| Tab | Topic | Shows |
-|---|---|---|
-| Now | `/motion_enabled`, `/servo_ready`, `/gait/state` | three indicators: `ARMED` in red or `STOPPED` in green, `SERVOS READY` or not, the gait; a bar for the speed of the walk, 0 to 2 |
-| Now | `/dashboard/status` | "Robot heard", from the age of `gait/state`: `LIVE` up to half a second, `STALE` past it, `NEVER HEARD`; "Poses sent to the servos (Hz)", a bar to 60; "Camera (Hz)", a bar to 40 |
-| Now | `/write_interval` | the update interval a sender asked for, in milliseconds |
-| History | the same three states, and `/gait/state.walking` | each state along a time line, on 62 % of the height of the tab |
-| History | `/dashboard/status` | the six ages as a plot, in seconds; -1 is never |
-| Path | `/dashboard/track`, `/dashboard/footholds` | a 3D panel fixed on `gait_odom`: the way walked and the six feet, on a grid of 1 m in squares of 10 cm; the frames of the body, the legs and the camera are hidden |
-| Walk | `/gait/state`, `/joypad/state` | speed, heading, left stick, height of each foot, as plots |
-| Messages | `/joypad/state`, `/gait/state` | every field as it arrives |
-
-**Joints**, along the bottom:
-
-| Tab | Shows |
-|---|---|
-| Angles asked for (0-180 deg) | eighteen bars, one for each joint, from 0° to 180° |
-| By index | the same eighteen angles in one plot, against their index |
-| Over time (rad, 0 at rest) | coxa, femur and tibia asked for, in radians, as three plots |
-
-The bars stand in six columns — `L_front`, `L_mid`, `L_back`, `R_front`, `R_mid`,
-`R_back` — with coxa, femur and tibia from top to bottom. That is the order of
-`dashboard/joint_degrees` and of `joint_states`: index 0 to 8 are the left legs, 9 to 17
-the right.
-
-Things to know when reading it:
-
-- **The bars and the plot by index read `/dashboard/joint_degrees.position[i]`**: the angle
-  that was commanded, in degrees, whatever `joint_signs` holds. The viewer does no
-  arithmetic any more; the layout used to work the angle out of `joint_states` with
-  `.degrees().add(90)`, which only Foxglove understands and which was right only for a
-  sign of +1. The plots over time still read `joint_states`, in radians.
-- **A pose outside 0 to 180° is shown as it was sent**: the node clamps nothing, the bar
-  stops at its end.
-- **An indicator of a state keeps its last value when its topic goes silent.** It turns
-  grey with `NO DATA` only before the first message. "Robot heard" is the tile that turns
-  `STALE`, and the overlay on the picture says `BRIDGE SILENT`.
-- **"Robot heard" is staleness, not milliseconds of latency.** It stands where the mockup
-  has the network.
-- **`/write_interval` is published only when a sender asks for an interval.** Until then
-  that panel is empty.
-- The camera tabs are empty unless the `camera` service runs.
-
 ## The previews
 
 The camera publishes what the sensor gives it: 27.6 MB/s of colour and 24.4 MB/s of
-depth. A viewer on a WebSocket cannot take either. `camera_preview.launch.py` of
+depth. A viewer on a slow link cannot take either. `camera_preview.launch.py` of
 `hexapod_perception`, which the `dashboard` service starts with `with_preview:=true`,
 turns them into two topics it can:
 
@@ -187,7 +109,7 @@ turns them into two topics it can:
 | `/d455/depth/image_rect_raw` | `/dashboard/depth_preview` | `hexapod_depth_preview_node`: one pixel in two each way, 5 Hz |
 
 - **The depth preview is still depth.** It stays `16UC1` in millimetres, 424×240, so
-  Foxglove colours it and reads a distance off it as it does the full picture. Pixels are
+  a viewer can colour it and read a distance off it as from the full picture. Pixels are
   copied, never averaged: the mean of a wall and of a pixel the camera could not resolve,
   which is 0, would be a distance nothing is at.
 - **It is about 1 MB/s** against 24.4, worked out from its size and rate.
@@ -202,12 +124,22 @@ The JPEG stream measured 2.94 MB/s, see [below](#measured).
 ## Obstacles
 
 `hexapod_depth_preview_node` also publishes `dashboard/obstacles`, a
-`foxglove_msgs/msg/ImageAnnotations` in the pixels of the depth preview. The picture is
-cut into a grid of 8 by 6 cells, and a cell gets **a box and a distance** when at least a
-tenth of its pixels hold a distance below `obstacle_distance_m`, 0.60 m.
+`hexapod_msgs/msg/DashboardObstacles` in the pixels of the depth preview. The picture is
+cut into a grid of 8 by 6 cells, and a cell is **an obstacle with a distance** when at
+least a tenth of its pixels hold a distance below `obstacle_distance_m`, 0.60 m.
 
-The distance written is that of the pixel which completes the tenth, the near pixels
-taken nearest first: the shortest limit at which the cell would still be boxed. The
+| Field | Holds |
+|---|---|
+| `stamp` | the time stamp of the depth preview the cells were found in |
+| `image_width`, `image_height` | the size of that preview in pixels |
+| `x`, `y`, `width`, `height` | one entry a cell, in pixels from the top left corner |
+| `distance_m` | one entry a cell, in metres |
+
+Entry *i* of the five arrays is one cell. With nothing near they are empty and the message
+is still published: that is what clears a viewer. How a cell is drawn is up to the viewer.
+
+The distance given is that of the pixel which completes the tenth, the near pixels
+taken nearest first: the shortest limit at which the cell would still be an obstacle. The
 nearest pixel alone was not taken, because a stereo camera gives speckles of a few
 millimetres in front of nothing.
 
@@ -218,7 +150,7 @@ millimetres in front of nothing.
 | `obstacle_columns`, `obstacle_rows` | 8, 6 | the grid |
 | `obstacle_topic` | `dashboard/obstacles` | |
 
-The node reads the camera while somebody reads the preview **or** the overlay, and not
+The node reads the camera while somebody reads the preview **or** the obstacles, and not
 otherwise.
 
 What it is not:
@@ -229,19 +161,17 @@ What it is not:
 - **A pixel with no depth counts as nothing there**, however near the thing stands.
 - **It is not a map.** Nothing is remembered from one picture to the next, and nothing is
   placed in the room.
-- **Nothing in the robot acts on it.** It is a drawing for a person.
+- **Nothing in the robot acts on it.** It is for a person to look at.
 
-Checked on 27 December 2026 against the camera, with the limit raised to 3.0 m: 22 boxes,
-and a separate recount of the same picture with numpy agreed on all 22 labels. The overlay
-arrived at 4.5 Hz, and the node was still lazy.
-
-The default of 0.60 m was seen later that day on a real scene, in Lichtblick: three magenta
-boxes over the depth preview, labelled 0.53 m, 0.52 m and 0.52 m. **No ruler was held to
-them.**
+Checked on 27 December 2026 against the camera, with the limit raised to 3.0 m: 22 cells,
+and a separate recount of the same picture with numpy agreed on all 22 distances. They
+arrived at 4.5 Hz, and the node was still lazy. With the default of 0.60 m a real scene
+gave three cells, at 0.53 m, 0.52 m and 0.52 m. **No ruler was held to them.** All of that
+was before the message changed its type; the grid behind it is the same.
 
 ## What a viewer costs
 
-On 27 December 2026 a Foxglove viewer was opened on the raw aligned depth — 640×480,
+On 27 December 2026 a viewer was opened, through a WebSocket bridge, on the raw aligned depth — 640×480,
 sixteen bits, about 18 MB/s — through the VPN. The picture crawled, and the Tailscale
 daemon of the LattePanda took a full core: it runs WireGuard in userspace, on a processor
 a thermal limit was holding at 400 MHz. The previews exist because of that.
@@ -250,14 +180,14 @@ Two rules follow:
 
 - **Connect by the LAN address when the viewer is on the same network**, not by the
   Tailscale name, so the pictures do not pass through the VPN.
-- **Leave the "Depth (full, heavy)" tab closed** unless every pixel is needed. It
-  subscribes to the camera itself, and 24 MB/s then cross from the robot to the station and
-  from the station to the viewer.
+- **Show the depth preview, not the full depth**, unless every pixel is needed. The full
+  picture is 24 MB/s from the robot to the station and again from the station to the viewer.
 
 ### Measured
 
-On the LattePanda on 27 December 2026, everything on one machine, with a client on the
-Foxglove WebSocket over localhost for 20 s. The processor was held at 400 MHz, so the
+On the LattePanda on 27 December 2026, everything on one machine, with a client over
+localhost for 20 s, **through the WebSocket bridge that has since been removed**. What a
+viewer that reads the topics itself costs is not measured. The processor was held at 400 MHz, so the
 figures are pessimistic.
 
 | Topic | Arrives | Size | A picture | Delay, median | Worst |
@@ -267,8 +197,8 @@ figures are pessimistic.
 | both | | 3.9 MB/s | | | |
 | `/d455/depth/image_rect_raw`, for comparison | 16.5 of 30 a second | 13.4 MB/s | | 37 ms | |
 
-- **Even on localhost the bridge delivers barely half of the full depth.** That is the
-  heavy tab, and the reason for the preview.
+- **Even on localhost that bridge delivered barely half of the full depth**, which is the
+  reason for the preview.
 - **4.7 Hz, not 5.0**, is the rate gate at work: it lets through the first picture that
   comes a fifth of a second or more after the last one it let through. Of a 30 Hz stream
   that is the sixth picture when it is on time and the seventh when the sixth came a
@@ -282,12 +212,12 @@ In percent of one core, while watched and with nobody watching:
 |---|---|---|
 | `republish`, the JPEG | 15.4 % | 0.0 % |
 | `realsense2_camera_node` | 10.5 % | 4.4 % |
-| `foxglove_bridge` | 4.1 % | 1.7 % |
+| the bridge, since removed | 4.1 % | 1.7 % |
 | depth preview | 2.7 % | 0.1 % |
 
-Later that day, on the rebuilt image, a client on the bridge counted every topic of the
+Later that day, on the rebuilt image, a client on the same bridge counted every topic of the
 dashboard for 12 s. All four services ran on the LattePanda, the servos and the joypad
-off, the robot standing:
+off, the robot standing. `dashboard/hud` and `dashboard/obstacles` had another type then:
 
 | Topic | Arrives | Size |
 |---|---|---|
@@ -300,31 +230,33 @@ off, the robot standing:
 | `/dashboard/hud` | 9.9 a second | |
 | `/dashboard/color/compressed` | 29.7 a second | 3.89 MB/s |
 
-Not measured: a viewer on another machine, over the LAN or through Tailscale, and the
-layout in Foxglove itself.
+Not measured: a viewer on another machine, over the LAN or through Tailscale.
 
-## The overlay
+## The lines of text
 
-`dashboard/hud` is a `foxglove_msgs/msg/ImageAnnotations`, drawn in pixels for the size the
-`camera_info` of the picture gives, ten times a second.
+`dashboard/hud` is a `std_msgs/msg/String`, ten times a second: lines of text for the
+viewer to write over the colour picture, separated by a line break, from the top down.
 
-| Where | Says |
+| Line | Says |
 |---|---|
-| middle | a reticle |
-| top, middle | the heading on a tape, as a compass counts it: 0 where the walk began, growing to the right |
-| top left | `ARMED` in red or `STOPPED` in green, then whether the servo node is ready, then the size and rate of the camera, as in `640x480 · 30 Hz` |
-| top right | the gait, the one asked for when it differs, the speed, walking or standing |
-| bottom | the two sticks, and how far the robot walked ahead and to the left |
+| 1 | `ARMED`, `STOPPED` or `BRIDGE SILENT` |
+| 2 | `SERVOS READY`, `SERVOS NOT READY` or `SERVOS ABSENT` |
+| 3 | the size and rate of the camera, as in `640x480 · 30 Hz`, or `CAMERA SILENT`, or `CAMERA UNREADABLE` |
+| 4 | the gait, and the one asked for when it differs, as in `RIPPLE > wave`; or `GAIT SILENT`, and then the next three are missing |
+| 5 | the speed, as in `SPEED x0.50` |
+| 6 | `WALKING` or `STANDING` |
+| 7 | how far the robot walked, as in `AHEAD +1.25 m  LEFT -0.50 m` |
+| last | `NO JOYPAD` or `JOYPAD UNREADABLE`; no line while the joypad is read |
 
-**A topic that said nothing for a second is drawn as silent**, never as its last value:
-`BRIDGE SILENT`, `SERVOS ABSENT`, `GAIT SILENT`, `NO JOYPAD`, `CAMERA SILENT`. When the
-camera goes silent the overlay stays, drawn for the size of the last picture, to say so.
-Before any `camera_info` nothing is published, because no size is known to draw for. A
-`camera_info` that gives a size of zero is logged as an error and otherwise ignored; it
-used to end the node.
+**A topic that said nothing for a second is said to be silent**, never shown at its last
+value. The number of lines changes with what is heard, so a viewer must not take a line
+by its number. The lines go out with or without a camera; they used to wait for its first
+`camera_info`, because they were drawn in the pixels of its picture. A `camera_info` that
+gives a size of zero is logged as an error and otherwise ignored.
 
-Leave **Sync annotations** off in the RGB panel: the overlay is stamped when it is
-drawn, not with the time of a frame.
+The message holds no colour, no position and no drawing. The reticle, the heading and the
+two sticks that used to come with it are for the viewer to draw, from `gait/state` and
+`joypad/state`.
 
 ## What it does not tell
 
@@ -342,146 +274,48 @@ drawn, not with the time of a frame.
   `robot_state_publisher` publishes **no transform** for a floating joint — it logs
   `Floating joint is not supported; skipping segment from root_jnt to ...` — so `root_jnt`
   and the six foot frames are not in TF, and the root of the tree a viewer sees is
-  `body_jnt`. The layout follows `body_jnt` for that reason. This document used to say the
-  floating joints were treated as fixed, which was wrong. The feet that are drawn are
-  visuals of the tibia links, and do move with the legs.
+  `body_jnt`. This document used to say the floating joints were treated as fixed, which
+  was wrong. The feet that are drawn are visuals of the tibia links, and do move with the
+  legs.
 
-## Why the bridge is read-only
+## A viewer must not move the robot
 
-`foxglove_bridge` by default lets a viewer publish on any topic, call any service and set
-any parameter. Here that would include `joint_command` and the arming of the motion gate,
-so a browser tab would be a second way to move the robot. The launch file starts it with
-the `connectionGraph` and `assets` capabilities only, and with white lists that match
-nothing for client topics, services and parameters. A viewer that tries to publish is
-answered `Server does not support clientPublish capability`.
+Nothing the dashboard publishes is read by the bridge of the poses, the walk or the servos.
+A viewer must stay on that side: it must never publish `joint_command` or
+`motion_enabled`, nor call `~/arm`, or it becomes a second way to move the robot.
 
-The port is not protected by a password: whoever reaches port 8765 of the station sees the
-camera. Keep it on the home network or the VPN.
-
-## Browser and tablet
-
-The Foxglove web application is served over HTTPS, and a browser does not let such a page
-open a plain `ws://` connection to another machine. In Chrome the connection works after
-**Site settings**, **Insecure content**, **Allow** for the Foxglove site; a tablet browser
-has no such switch. The desktop application has no such limit. A bridge with a certificate
-(`wss://`), or Lichtblick served by the station itself over HTTP, would remove it: neither is
-set up, see `TODO.md`.
+**Nothing enforces that any more.** The removed bridge refused what a viewer tried to
+publish. A Godot application on the ROS graph is a full member of it, and DDS here has no
+access control: see [SECURITY.md](../SECURITY.md).
 
 ## Versions
 
 | Part | Version | Why |
 |---|---|---|
-| `foxglove_bridge`, `foxglove_msgs` | 3.7.1: `dpkg -l` in the image shows `ros-jazzy-foxglove-bridge` and `ros-jazzy-foxglove-msgs` at that version. This table said 3.6.3 before | MIT; the bridge the application is made for |
 | `compressed_image_transport` | 4.0.7, from the ROS apt repository | BSD; JPEG instead of 27 MB/s of raw picture |
 | `image_transport` | from the ROS apt repository; version not read | BSD; its `republish` makes the colour preview |
-| Foxglove application | not pinned, the user's own | proprietary, free plan, needs an account |
 
 They are ROS packages, so both images take them from apt: `vcpkg.json` holds the C++
 libraries, and has no port for a ROS node.
 
 ## Checked and not checked
 
-Checked on 26 December 2026 in the dev container, with a script standing in for the robot
-and a WebSocket client standing in for Foxglove: the bridge advertises `joint_states`,
-`dashboard/hud`, `/tf`, `/tf_static`, `/robot_description` and `gait/state`, messages
-arrive on each, and publishing from the client is refused.
+Checked in the tests, without a robot: every line of text and its order, the obstacles and
+their layout in the message, the status, the track and the feet in numbers.
 
-The same client read the bridge of the robot itself that evening, in the image built from
-this package: every topic above but `dashboard/hud`, which waits for a camera.
+Seen on 27 December 2026 with the viewer of the time, the robot standing: the model at rest,
+the eighteen joints at 90°, the six feet, the ages and rates of the status, three obstacles
+over the depth preview.
 
-Not checked then: the overlay was never seen over a picture, and the compressed picture
-was never received, because the camera was not attached that day.
+Not checked:
 
-The layout was rebuilt on 27 December 2026, with the previews and the tabs above, from
-the Foxglove documentation, the layout types of `foxglove-sdk` 0.84.0 and the source of
-Lichtblick.
+- **`dashboard/hud` as text and `dashboard/obstacles` in its new message, on the running
+  robot.** The image that runs there is older than both. The nodes were run in a container
+  of their own with a made up depth picture, and both arrived as described above.
+- **A robot that walks**: the line of the track and a foot in amber were never seen.
+- The distances of the obstacles against a ruler.
+- Any viewer at all: there is none.
 
-### Opened in Lichtblick, not in Foxglove
-
-That day the layout was opened in a real viewer for the first time: **Lichtblick**, the
-open-source fork that reads the same layout format, from the image
-`ghcr.io/lichtblick-suite/lichtblick:latest`, driven without a screen by Playwright,
-against the live bridge. **This was the layout before the status tiles, the Path tab, the
-obstacles and `dashboard/joint_degrees` were added.**
-
-| Seen in Lichtblick | Result |
-|---|---|
-| the colour picture with the overlay over it | drawn |
-| the depth preview and the full depth, in turbo | drawn |
-| indicators, the speed bar, the states over time, the raw messages | drawn |
-| the model | there, but **buried under 31 axis triads the size of the robot** and a frame label |
-| the eighteen bars | **failed**: `.degrees().add(90)` is syntax of Foxglove alone |
-
-- The buried model is what the owner had seen as "only axes". The `scene.transforms` block
-  of the model panel — small axes, no labels — corrects it, and that correction was seen in
-  Lichtblick.
-- The bars no longer need the arithmetic: they read `dashboard/joint_degrees`.
-- Lichtblick shows a title only under `lichtblickPanelTitle`, and needs
-  `timeWindowMode: sliding` for a plot that follows. **The layout stays written for
-  Foxglove and carries neither key**, so in Lichtblick the panels have no titles.
-- Nothing joins `camera_link` to `body_jnt` in TF: the URDF has no camera mount. The model
-  panel hides the frames of the camera for that reason, see `TODO.md`.
-
-**The second look**, the same day, was at the layout with all of that in it, on the
-rebuilt image: the four services on the LattePanda, `motion` with the servos and the
-joypad off, the robot standing. The copy given to Lichtblick differed from the file by
-`lichtblickPanelTitle` beside each title and `timeWindowMode: sliding` on the time plots,
-and by nothing else.
-
-| Seen in Lichtblick | Result |
-|---|---|
-| the model | clear, no axes over it |
-| the eighteen joints | each reads 90 of 180, from `/dashboard/joint_degrees`; **an arc with a needle, not a bar** |
-| the plot by index | eighteen points at 90 |
-| the obstacles over the depth preview | three magenta boxes, 0.53 m, 0.52 m and 0.52 m |
-| "Robot heard" | `LIVE` |
-| the rate of the poses | 0, nothing was sent |
-| the rate of the camera | **pinned at the end of its scale**, which was 30 |
-| the overlay on RGB | the line `640x480 · 29 Hz` |
-| the Path tab | the grid, six green feet and their names, **small**; no track, a standing robot has one pose |
-
-What was changed in the layout after it:
-
-- **The camera gauge runs to 40**, so that 30 Hz is not its end.
-- **The Path tab looks from 0.6 m** at a grid of 1 m in ten divisions, and hides the frames
-  of the body, the legs and the camera, so that the feet fill the view.
-- **`isSynced` is false on the states over time.** With it true, every time plot froze
-  after a visit to the History tab. That is what Lichtblick did; Foxglove is not known.
-- History gives the states 62 % of its height and the ages the rest.
-
-The view of the Path tab and the plots that no longer freeze were seen in Lichtblick in a
-variant of the layout. **The file as it stands now was not opened again.**
-
-One alert stays open. With `/dashboard/footholds` Lichtblick said `Definition of schema
-'visualization_msgs/Marker' has changed during the server's runtime`. The markers still
-drew. The cause is not found, and whether Foxglove says the same is not known.
-
-Still not verified:
-
-- **Anything in the Foxglove application itself**, which needs an account.
-  `foxglovePanelTitle` is not confirmed there; if it is ignored, read the eighteen bars by
-  their place, as [above](#what-the-layout-shows). Whether it draws the bar that
-  `"style": "bar"` asks for is not known either.
-- **A robot that walks, in the Path tab**: the line of the track and a foot in amber were
-  never seen in a viewer.
-- The distances on the obstacle boxes against a ruler.
-
-The fixed frame was wrong until that day: `followTf` named `root_jnt`, which is not in TF.
-It is `body_jnt` now, and a test in `hexapod_description` holds the RViz configuration to
-a frame that is published; the Foxglove layout has no such test.
-
-### Against the mockup
-
-| In the mockup | In the layout |
-|---|---|
-| state: armed, servos, gait | yes |
-| the link, "rete" | yes, as staleness: the age of `gait/state`, not milliseconds of latency |
-| the rate of the servos | yes: the poses sent, not what the servos do |
-| the size and rate of the camera | yes, on the overlay and as a bar |
-| the path | yes, the way walked; **not a planned path: nothing plans one** |
-| the footholds | yes, in the Path tab, as the gait counts them; not drawn in the camera picture |
-| obstacles | yes, over the depth preview only |
-| the eighteen joints | yes |
-| the battery | **no: the robot has no sensor for it** |
-
-What the two missing ones need is in [TODO.md](../TODO.md#dashboard).
+Nothing joins `camera_link` to `body_jnt` in TF: the URDF has no camera mount. A viewer that
+shows the model has to leave out the frames of the camera, see
+[TODO.md](../TODO.md#dashboard).

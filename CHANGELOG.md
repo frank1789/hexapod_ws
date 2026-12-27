@@ -9,8 +9,19 @@ subjects.
 
 ## Unreleased
 
+### Removed
+
+- **Foxglove, and with it the only viewer of the robot.** The dashboard is to become a Godot
+  application, which does not exist yet: until then there is no viewer. Gone are
+  `foxglove_bridge` and port 8765, `foxglove_msgs`, the layout `tools/foxglove/hexy.json`,
+  `HEXAPOD_DASHBOARD_PORT`, `HEXAPOD_DASHBOARD_ADDRESS` and the `port` and `address`
+  arguments of `hexapod_dashboard.launch.py`. The bridge also refused what a viewer tried to
+  publish; nothing does now, see `SECURITY.md`
+
 ### Added
 
+- `hexapod_msgs/msg/DashboardObstacles`: the cells of the depth preview with something near
+  in them, as parallel arrays in pixels and metres. Empty arrays are what clears a viewer
 - `dashboard/status`, in the new message `hexapod_msgs/msg/DashboardStatus`: how long ago
   the dashboard node heard each topic, the rate of `joint_command` and of the camera, and
   the size of the picture. The ages are staleness, not the latency of the network
@@ -125,6 +136,13 @@ subjects.
 
 ### Changed
 
+- `dashboard/hud` is a `std_msgs/msg/String`: the lines of text, from the top down, with a
+  line break between two. The reticle, the heading and the sticks are no longer drawn by the
+  node: a viewer has `gait/state` and `joypad/state` for them. It goes out without a camera
+  too, and says `CAMERA SILENT`; it used to wait for the first `camera_info`
+- `dashboard/obstacles` is a `hexapod_msgs/msg/DashboardObstacles` and no longer a drawing
+- The health check of the `dashboard` service looks for its four programs, each running for
+  ten seconds or more, instead of the port of the bridge
 - **The camera watchdog watches the colour stream as well as the depth.** Its parameter
   `topic` became `topics`, a list, and each stream is watched by itself. On 27 December
   2026 the colour stopped a quarter of an hour before the depth, and the watchdog on the
@@ -236,7 +254,7 @@ subjects.
   stall. See `doc/vision.md`
 - The layout was opened in Lichtblick and never in Foxglove. What was corrected after the
   last look was seen in a variant, not in the file as it stands. A walking robot was never
-  seen in the Path tab
+  seen in the Path tab. The layout has since been removed
 - Lichtblick raised one alert with `/dashboard/footholds`: `Definition of schema
   'visualization_msgs/Marker' has changed during the server's runtime`. The markers still
   drew. The cause is not found, and whether Foxglove says the same is not known

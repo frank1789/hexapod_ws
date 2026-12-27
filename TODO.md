@@ -75,7 +75,7 @@ conclusion for each plausible case and are not rewritten for these answers yet.
 | ROS 2 | Jazzy at both ends | |
 | Learned locomotion | Isaac Lab 3.1 on Newton | check that it is feasible, keep `hexapod_gait` if not, and try mjlab too |
 | Decision layer | not decided | skipped for now, or find open-source alternatives |
-| Dashboard | Foxglove now | |
+| Dashboard | a Godot application, decided on 27 December 2026 | it replaces the viewer used until then |
 | Single source of the description | URDF from xacro, USD derived | not sure yet |
 | Tilt of the camera | decided with two recordings | |
 | Documents in the repository | committed, with `docs/research` left out of the spell check | |
@@ -100,61 +100,47 @@ state of the IMU.
 
 ## Dashboard
 
-Foxglove with a read-only bridge, see [the dashboard](doc/dashboard.md).
+**There is no viewer today.** The dashboard becomes a Godot application, not written yet; what
+it will read is in [the dashboard](doc/dashboard.md).
 
-- [x] `joint_states` under the names of the URDF, the overlay, the bridge and a layout
-- [x] Light pictures for a viewer on a WebSocket: JPEG colour and a small depth preview
-- [x] Layout after the approved mockup, section `cruscotto` of
-      `docs/research/decisioni/index.html`
-- [x] Open the layout in a viewer: Lichtblick, on 27 December 2026, in the form it had
-      before the status, the Path tab and the obstacles. The pictures, the overlay, the
-      indicators and the plots were drawn; the model was buried under axes, since corrected
-- [ ] **Open `tools/foxglove/hexy.json` in Foxglove itself**, in its present form, and
-      correct what does not load: the tiles of the status, the plot of the ages, the Path
-      tab, the obstacles over the depth, the bars on `dashboard/joint_degrees`. Check that
-      `foxglovePanelTitle` names the panels
-- [x] Open the layout in Lichtblick again with the status, the Path tab, the obstacles and
-      `dashboard/joint_degrees`: 27 December 2026, the robot standing
-- [ ] Open the file once more as it stands: the distance and the grid of the Path tab and
-      `isSynced` were corrected after that look and seen in a variant only
-- [ ] **Look at the Path tab while the robot walks**: the track and an amber foot were never
+- [x] `joint_states` under the names of the URDF, the status, the rates, the way walked, the
+      feet, the obstacles and the lines of text
+- [x] Light pictures for a viewer: JPEG colour and a small depth preview
+- [x] Remove the old viewer, its bridge and its layout
+- [ ] **Write the Godot application**: the plan is in
+      `docs/superpowers/plans/2026-12-27-godot-dashboard.md`
+- [ ] Rebuild the image on both machines and recreate the services: the running ones still
+      hold the old bridge and the old types of `dashboard/hud` and `dashboard/obstacles`
+- [ ] Look at `dashboard/hud` and `dashboard/obstacles` in their new types on the robot, and
+      at the health check of `dashboard` in the service itself
+- [ ] Keep the viewer from moving the robot by something stronger than its own code: nothing
+      refuses its messages any more, see [SECURITY.md](SECURITY.md)
+- [ ] **Look at the way walked while the robot walks**: the track and an amber foot were never
       seen, a standing robot has one pose and six feet on the ground
-- [ ] Find why Lichtblick says `Definition of schema 'visualization_msgs/Marker' has
-      changed during the server's runtime` with `/dashboard/footholds`. The markers still
-      drew. Check whether Foxglove says it too
-- [ ] In Foxglove, see whether `"style": "bar"` draws the gauges as bars, where Lichtblick
-      draws an arc with a needle, and whether `isSynced` true freezes the time plots after
-      a visit to History as it did in Lichtblick
-- [x] Status of the dashboard, the rates, the way walked, the feet and the obstacles, as
-      the mockup shows them
-- [x] Look at `dashboard/status`, the track and the feet on the graph of the robot: read
-      through the bridge of the new image, 27 December 2026, rates in `doc/dashboard.md`
 - [x] Try the obstacles with their default of 0.60 m on a real scene: three boxes, at
       0.53 m, 0.52 m and 0.52 m
-- [ ] Hold a ruler to an obstacle: the distances on the labels were never compared with one
+- [ ] Hold a ruler to an obstacle: the distances were never compared with one
 - [ ] **A camera mount in the URDF**, so that TF joins `camera_link` to `body_jnt`. Until
-      then the model panel hides the frames of the camera
+      then a viewer has to leave out the frames of the camera
 - [ ] Settle how the axes of the gait sit on the model, then join `gait_base` to the URDF
 - [ ] Measure which way each servo turns its joint and set `joint_signs`: all eighteen are
-      +1. The model depends on it; the bars no longer do
-- [ ] Browser and tablet: a web page served over HTTPS may not open `ws://` to the station.
-      Either give the bridge a certificate, or serve Lichtblick from the station over HTTP
+      +1. The model depends on it; `dashboard/joint_degrees` does not
+- [ ] Browser and tablet, a requirement above: find out how the Godot application meets it
 - [x] Measure what the dashboard and its previews cost on one machine: 3.9 MB/s, see
       `doc/dashboard.md`
-- [ ] Record a bag in MCAP and open it in Foxglove
+- [ ] Record a bag in MCAP and play it back
 
-In the mockup and not in the layout, because nothing publishes the data:
+In the mockup, and nothing publishes the data:
 
 - [ ] **Battery voltage: a sensor on the robot**, published as
       `sensor_msgs/msg/BatteryState`. There is none
-- [ ] Planned path: a planner, and its `nav_msgs/msg/Path` projected into the picture as
-      `foxglove_msgs/msg/ImageAnnotations`. The layout shows the way walked instead
-- [ ] Latency of the link in milliseconds: the layout shows how stale `gait/state` is, which
-      is not the same thing. It needs clocks that agree on the two machines
-- [ ] Footholds drawn in the camera picture: they are in a 3D panel today. It needs the
-      camera mount above
-- [ ] Obstacles over the colour picture: they lie over the depth today. It needs aligned
-      depth
+- [ ] Planned path: a planner, and its `nav_msgs/msg/Path` for the viewer
+      to draw. There is the way walked instead
+- [ ] Latency of the link in milliseconds: `dashboard/status` says how stale `gait/state` is,
+      which is not the same thing. It needs clocks that agree on the two machines
+- [ ] Footholds drawn in the camera picture: it needs the camera mount above
+- [ ] Obstacles over the colour picture: they are cells of the depth today. It needs
+      aligned depth
 
 ## Containers and the two machines
 

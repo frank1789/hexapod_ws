@@ -147,8 +147,8 @@ docker compose --profile dry up   # no I2C hardware
 The work is split by area and by machine. The **robot**, the Raspberry Pi in the body,
 runs two services: `motion` (joypad, walking cycle, ZeroMQ bridge, servos) and `camera`
 (the RealSense D455, published as the sensor gives it). The **station**, a LattePanda or a
-PC, runs `streaming` (RTSP, HLS, WebRTC) and `dashboard` (Foxglove). One machine can run
-both profiles: all four services ran together on a LattePanda on 27 December 2026.
+PC, runs `streaming` (RTSP, HLS, WebRTC) and `dashboard` (what a viewer
+reads). One machine can run both profiles: all four services ran together on a LattePanda on 27 December 2026.
 
 Compose cannot look at the machine, so `scripts/configure-machine.sh` does: `motion` on a
 Raspberry Pi, `streaming` and `dashboard` on anything else, `camera` wherever a RealSense
@@ -184,11 +184,12 @@ rtsp://<station>:8554/color       rtsp://<station>:8554/depth
 http://<station>:8889/color/      in a browser, no plugin
 ```
 
-The `dashboard` service serves the robot to [Foxglove](https://foxglove.dev) at
-`ws://<station>:8765`, read-only: the model, the state and how stale it is, the eighteen
-joints, the way walked and the feet as the gait counts them, light copies of the two
-pictures, and near things boxed on the depth. No battery and no planned path: the robot
-has neither a sensor nor a planner. See [the dashboard](doc/dashboard.md).
+**There is no viewer today.** The dashboard is to become a Godot application, which does not
+exist yet. The `dashboard` service publishes what it will read, as ROS topics: the model, the
+state and how stale it is, the eighteen joints, the way walked and the feet as the gait counts
+them, light copies of the two pictures, and near things found in the depth. No battery and no
+planned path: the robot has neither a sensor nor a planner. See
+[the dashboard](doc/dashboard.md).
 
 The depth path carries a heatmap rather than measurements: sixteen-bit
 millimetres do not fit through H.264, so they are mapped onto a colour ramp for
@@ -361,15 +362,15 @@ unpowered instead of holding their last command.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings`, `DashboardStatus` |
+| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings`, `DashboardStatus`, `DashboardObstacles` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
 | `hexapod_gait` | Turns the joypad into steps, with three gaits. It moves no servo |
 | `hexapod_bridge` | Receives poses over ZeroMQ, and decides whether the robot may move |
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
 | `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
-| `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures and the obstacle boxes for the dashboard, and a watchdog for a camera that stops |
-| `hexapod_dashboard` | Serves the robot to Foxglove: joints under the names of the URDF and as commanded, a status, the way walked and the feet, an overlay for the camera, a read-only bridge |
+| `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures and the obstacles for the dashboard, and a watchdog for a camera that stops |
+| `hexapod_dashboard` | Publishes what a viewer needs: joints under the names of the URDF and as commanded, a status, the way walked and the feet, lines of text for the camera picture. There is no viewer yet |
 
 Subscribing to the remapped topics:
 
@@ -393,7 +394,7 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [Setting up a Raspberry Pi](doc/raspberry-pi.md) | The install script, the supported image, I²C, build memory, troubleshooting |
 | [Running without a robot](doc/simulation.md) | RViz without a GPU on any host, the browser display, what can and cannot be simulated |
 | [Running in a container](doc/docker.md) | The multistage image, the four services and their profiles, two machines, what each container is given |
-| [The dashboard](doc/dashboard.md) | Watching the robot in Foxglove: the layout, the previews, why the bridge is read-only |
+| [The dashboard](doc/dashboard.md) | What the robot publishes for a viewer, the previews, the obstacles, and why there is no viewer today |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |
 | [How the robot walks](doc/gait.md) | The gaits, the controls, what the walk guarantees, its settings |

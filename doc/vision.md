@@ -131,8 +131,8 @@ Hardware Notification: Incomplete video frame detected! Size 213768 out of 81433
 ```
 
 twice, the second at 38 %, and then delivered no picture for about 49 minutes.
-`realsense2_camera_node` stayed up at 2 % of a core and logged nothing more. The Foxglove
-bridge and the RTSP node simply waited.
+`realsense2_camera_node` stayed up at 2 % of a core and logged nothing more. The bridge
+of the dashboard and the RTSP node simply waited.
 
 **What happened, the second time.** The same afternoon, with the four services and the
 watchdog running, the camera stalled for real, and the watchdog worked, but late:

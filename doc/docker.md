@@ -69,7 +69,7 @@ a message or a parameter.
 | `robot`, `motion` | `motion` | `hexapod-motion` | joypad, walking cycle, ZeroMQ bridge, servos | 5556 to 5559 |
 | `robot`, `camera` | `camera` | `hexapod-camera` | the RealSense D455, published as the sensor gives it | nothing |
 | `station`, `streaming` | `streaming` | `hexapod-streaming` | MediaMTX, and a stream node for each path somebody watches | 8554, 8888, 8889 |
-| `station`, `dashboard` | `dashboard` | `hexapod-dashboard` | `robot_state_publisher`, the dashboard node, the two previews, a read-only Foxglove bridge | 8765 |
+| `station`, `dashboard` | `dashboard` | `hexapod-dashboard` | `robot_state_publisher`, the dashboard node, the two previews | nothing |
 | `dry` | `hexapod-dry` | `hexapod-dry` | bridge and walking cycle, no hardware | 5556 |
 
 The **robot** is the computer in the body, a Raspberry Pi. The **station** is the
@@ -172,7 +172,7 @@ With nobody watching, in percent of one core, read from `/proc` over 10 to 14 s:
 | `realsense2_camera_node` | `camera` | 4.4 % |
 | `hexapod_dashboard` | `dashboard` | 3.0 % |
 | `hexapod_gait_node` | `motion` | 1.8 % |
-| `foxglove_bridge` | `dashboard` | 1.7 % |
+| a WebSocket bridge, since removed | `dashboard` | 1.7 % |
 | `robot_state_publisher` | `dashboard` | 0.7 % |
 | camera watchdog | `camera` | 0.7 % |
 | depth preview | `dashboard` | 0.1 % |
@@ -201,7 +201,7 @@ All four services use `network_mode: host` and `ipc: host`, for two reasons that
 
 The consequence: **there is no `ports:` list**. A port a service listens on is a
 port of the machine, on every interface. To move one, change the port itself: the
-variables below for ZeroMQ and Foxglove, `config/mediamtx.yml` for the three of the
+variables below for ZeroMQ, `config/mediamtx.yml` for the three of the
 camera. `HEXAPOD_RTSP_PORT`, `HEXAPOD_HLS_PORT` and `HEXAPOD_WEBRTC_PORT` are gone.
 What this means for who can reach the robot is in [SECURITY.md](../SECURITY.md).
 
@@ -298,7 +298,7 @@ respawn errors:
 | `HEXAPOD_WITH_BRIDGE` | `motion` | The ZeroMQ bridge | `true` |
 | `HEXAPOD_WITH_GAIT` | `motion` | The walking cycle | `true` |
 | `HEXAPOD_WITH_ALIGNED_DEPTH` | `camera` | Depth warped onto the colour picture, `/d455/aligned_depth_to_color` | `false` |
-| `HEXAPOD_WITH_INFRARED` | `camera` | The left infrared picture, for the fourth camera tab of the dashboard | `false` |
+| `HEXAPOD_WITH_INFRARED` | `camera` | The left infrared picture | `false` |
 | `HEXAPOD_WITH_IMU` | `camera` | The gyroscope and the accelerometer of the camera; needs `compose.imu.yaml`, see [the IMU on a PC](vision.md#on-a-pc-the-imu-through-the-kernel) | `false` |
 | `HEXAPOD_CAMERA_WATCHDOG_S` | `camera` | Seconds of silence, from a camera that was streaming, after which the service ends and is restarted; `0` turns the watchdog off. See [health](#health) | `15` |
 
@@ -321,7 +321,6 @@ reboot brings back whatever was set last.
 | `HEXAPOD_STREAM_ENCODER` | `streaming` | ffmpeg encoder, see [streaming the camera](camera-streaming.md#parameters) | `libx264` |
 | `HEXAPOD_STREAM_DEPTH_MIN_M` | `streaming` | near end of the depth heatmap, metres | `0.3` |
 | `HEXAPOD_STREAM_DEPTH_MAX_M` | `streaming` | far end of the depth heatmap, metres | `4.0` |
-| `HEXAPOD_DASHBOARD_PORT` | `dashboard` | port the Foxglove bridge listens on | `8765` |
 | `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE` | `LOCALHOST` |
 | `HEXAPOD_ROS_PEERS` | all four | `ROS_STATIC_PEERS`, the address of the other machine | empty |
 | `ROS_DOMAIN_ID` | all four | the DDS domain | `0` |
@@ -374,7 +373,7 @@ runs no firewall.
   subscribers: `hexapod_bridge` on the Pi and `hexapod_dashboard` on the LattePanda.
 - `/dashboard/status` reads `gait_state_age_s` 0.020, `joypad_state_age_s` 0.097 and
   `motion_enabled_age_s` 0.067.
-- Through the Foxglove bridge `/gait/state` came at 49.7 a second, `/dashboard/track` and
+- Through the WebSocket bridge of the time `/gait/state` came at 49.7 a second, `/dashboard/track` and
   `/dashboard/footholds` at 10.0 each: the walk on the dashboard is that of the robot.
 - **From the `motion` container on the Pi** the camera topics of the LattePanda are
   listed, `/d455/color/image_raw` among them. Listed, not received.
@@ -450,13 +449,14 @@ binds, so beside `motion` one of the two needs another `HEXAPOD_BRIDGE_PORT`.
 
 ## Health
 
-No health check asks the ROS graph. Each asks about a socket its service binds:
+No health check asks the ROS graph. Two ask about a socket their service binds, and
+`dashboard`, which binds none, about its programs:
 
 | Service | Probe | Every |
 |---|---|---|
 | `motion` | connects to the joypad port of the bridge, 5557, and closes | 30 s |
 | `streaming` | looks for a listening socket on the RTSP port, 8554, in `/proc/net/tcp` | 30 s |
-| `dashboard` | looks for a listening socket on the port of the Foxglove bridge, 8765, in `/proc/net/tcp` | 30 s |
+| `dashboard` | looks for its four programs, each running for ten seconds or more, with `pgrep` | 30 s |
 | `camera` | none; a [watchdog](#health) ends the service when the camera stalls | |
 
 ```sh
@@ -470,16 +470,20 @@ question through the ROS graph. Measured in the container on 27 December 2026, t
 probe cost 7.6 s of CPU and 22 s of wall time, against 0.02 s for this one.
 Neither notices a node that hangs with its sockets open.
 
+**`dashboard` looks for its programs**: the dashboard node, `robot_state_publisher`, the
+depth preview and `republish`. The launch file starts again a program that ends, so one that
+cannot start may well be there when somebody looks, but not ten seconds old. The check
+replaced one that looked for the port of a bridge that is gone. It does not notice a program
+that hangs, and says nothing about whether a topic arrives.
+
 `bash` is named because `CMD-SHELL` runs `/bin/sh`, which is `dash` in this image and
 has no `/dev/tcp`. The probe sends nothing: a `PUB` socket ignores a peer that never
 completes the ZeroMQ greeting.
 
-**`streaming` and `dashboard` do not connect**, though they did at first. The Foxglove
-bridge logged `ERROR ... Dropping client 127.0.0.1: handshake failed` for every probe,
-one line every 30 s for ever, in the log somebody reads to find a real error; MediaMTX
-logged two INFO lines a probe. Their checks now read the table of the kernel for a
-socket in the state LISTEN on the port, which nobody logs. `motion` still connects: a
-ZeroMQ `PUB` socket says nothing about it.
+**`streaming` does not connect**, though it did at first: MediaMTX logged two INFO lines a
+probe, every 30 s for ever, in the log somebody reads to find a real error. Its check now
+reads the table of the kernel for a socket in the state LISTEN on the port, which nobody
+logs. `motion` still connects: a ZeroMQ `PUB` socket says nothing about it.
 
 **The camera has no health check; it has a watchdog instead.** Its node listens on
 no socket, and the only other question to ask is one of the ROS graph, at 7.6 s of
