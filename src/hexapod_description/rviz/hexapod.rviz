@@ -45,7 +45,8 @@ Visualization Manager:
       Value: true
     - Alpha: 1
       Class: rviz_default_plugins/RobotModel
-      # The URDF has no collision geometry, so drawing it would show nothing.
+      # Off by choice. The URDF has collision geometry, nineteen shapes, and
+      # this would draw it over the visual meshes.
       Collision Enabled: false
       Description File: ""
       Description Source: Topic
@@ -62,8 +63,9 @@ Visualization Manager:
         Expand Link Details: false
         Expand Tree: false
         Link Tree Style: Links in Alphabetic Order
-      # The exported inertia tensors make RViz complain; the boxes they would
-      # draw are not wanted here in any case.
+      # The boxes are not wanted here. The inertia tensors are derived from the
+      # meshes by hexapod_convert now; the ones the mesh export produced made
+      # RViz complain, and whether it still does was not checked.
       Mass Properties:
         Inertia: false
         Mass: false
@@ -87,9 +89,12 @@ Visualization Manager:
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48
-    # The root link of Hexapod.urdf. RViz defaults to "map", which does not
-    # exist in this model, and then draws nothing without saying why.
-    Fixed Frame: root_jnt
+    # The root of the transforms robot_state_publisher sends, which is not the
+    # root link of Hexapod.urdf: root_jnt holds the body by a floating joint, and
+    # no transform is published for one. With root_jnt here every link fails
+    # its lookup and the model is drawn in a heap at the origin. RViz defaults
+    # to "map", which does not exist in this model either.
+    Fixed Frame: body_jnt
     Frame Rate: 30
   Name: root
   Tools:

@@ -99,6 +99,93 @@ def test_rviz_configuration_matches_the_model():
     assert fixed_frame in links, f"Fixed Frame {fixed_frame!r} is not a link of the model"
 
 
+def test_rviz_fixed_frame_reaches_every_link_that_is_drawn():
+    """Being a link is not enough: the Fixed Frame has to be a frame that is published.
+
+    ``robot_state_publisher`` sends no transform for a ``floating`` joint, so a link held by
+    one is cut off from its parent. The Fixed Frame was ``root_jnt``, which holds the body
+    that way: every lookup failed and RViz drew the model in a heap at the origin. A link
+    with a ``<visual>`` must be joined to the Fixed Frame by joints of another type.
+    """
+    configuration = yaml.safe_load(RVIZ_CONFIG.read_text(encoding="utf-8"))
+    fixed_frame = configuration["Visualization Manager"]["Global Options"]["Fixed Frame"]
+
+    root = ElementTree.parse(URDF).getroot()
+    neighbours = {link.get("name"): set() for link in root.findall("link")}
+    for joint in root.findall("joint"):
+        if joint.get("type") == "floating":
+            continue
+        parent = joint.find("parent").get("link")
+        child = joint.find("child").get("link")
+        neighbours[parent].add(child)
+        neighbours[child].add(parent)
+
+    reached = set()
+    pending = [fixed_frame]
+    while pending:
+        link = pending.pop()
+        if link not in reached:
+            reached.add(link)
+            pending.extend(neighbours[link])
+
+    drawn = {link.get("name") for link in root.findall("link") if link.find("visual") is not None}
+    assert drawn, "no link of the model has a visual"
+    cut_off = sorted(drawn - reached)
+    assert not cut_off, f"no transform joins Fixed Frame {fixed_frame!r} to {cut_off}"
+
+
+def test_links_and_joints_form_one_tree():
+    """One root, one parent for every other link, and no name used twice.
+
+    ``urdfdom`` refuses a model that breaks any of these, and then nothing starts.
+    """
+    root = ElementTree.parse(URDF).getroot()
+    links = [link.get("name") for link in root.findall("link")]
+    joints = [joint.get("name") for joint in root.findall("joint")]
+    assert len(links) == len(set(links)), "a link name is used twice"
+    assert len(joints) == len(set(joints)), "a joint name is used twice"
+
+    children = [joint.find("child").get("link") for joint in root.findall("joint")]
+    assert len(children) == len(set(children)), "a link has two parents"
+    roots = set(links) - set(children)
+    assert len(roots) == 1, f"the model needs exactly one root link, found {sorted(roots)}"
+    # One root, and one joint above every other link: a cycle is impossible.
+    assert len(joints) == len(links) - 1
+
+
+def test_every_revolute_joint_has_an_axis_and_limits():
+    """The URDF specification requires all four limits of a revolute joint."""
+    root = ElementTree.parse(URDF).getroot()
+    revolute = [joint for joint in root.findall("joint") if joint.get("type") == "revolute"]
+    assert len(revolute) == 18, "the robot has eighteen servos"
+
+    for joint in revolute:
+        name = joint.get("name")
+        axis = joint.find("axis")
+        assert axis is not None, f"joint {name} has no axis"
+        length = numpy.linalg.norm([float(value) for value in axis.get("xyz").split()])
+        assert abs(length - 1.0) < 1e-9, f"the axis of joint {name} is not a unit vector"
+
+        limit = joint.find("limit")
+        assert limit is not None, f"joint {name} has no limit"
+        for key in ("lower", "upper", "effort", "velocity"):
+            assert limit.get(key) is not None, f"joint {name} has no {key} limit"
+        lower, upper = float(limit.get("lower")), float(limit.get("upper"))
+        assert lower < upper, f"joint {name} has no travel between its limits"
+
+
+def test_every_material_is_defined_once():
+    root = ElementTree.parse(URDF).getroot()
+    defined = [material.get("name") for material in root.findall("material")]
+    assert len(defined) == len(set(defined)), "a material is defined twice"
+
+    for link in root.findall("link"):
+        for material in link.iter("material"):
+            used = material.get("name")
+            if len(material) == 0:
+                assert used in defined, f"link {link.get('name')} uses undefined material {used}"
+
+
 def test_every_link_has_a_mass_a_real_body_can_have():
     """No link may carry an inertia that no distribution of mass produces.
 
