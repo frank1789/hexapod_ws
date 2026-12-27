@@ -26,8 +26,24 @@ change that completes it, and remove it once that change is in the
 - [ ] USD text back to URDF
 - [ ] FBX in through `ufbx`, with the rules file that turns the Maya rig into links
 - [ ] FBX out, then open the result in Maya and read the user properties back
-- [ ] The URDF still has seven `floating` joints and feet hanging from `root_jnt`: decide
-      what they should be before any simulator loads it
+- [ ] The URDF still has seven `floating` joints, an artefact of the Phobos export, and six
+      foot links hanging from `root_jnt`: decide what they should be — fixed, or the feet as
+      children of the tibiae — before any simulator loads it. `robot_state_publisher` sends no
+      transform for them, and `hexapod_convert usd` finds the marker links by their floating
+      joints, so the two change together
+
+Found by the audit of the URDF on 27 December 2026, reported and not changed:
+
+- [ ] `root_jnt` and the six foot links carry placeholder inertials: 1 g and 1e-3 kg·m²
+- [ ] The velocity limit of every joint is 3e-05 rad/s. It needs the measured speed of the
+      servo; the effort, 1.274 N·m, is not measured either
+- [ ] The tibia collides as its visual mesh of 12 236 triangles: give it a simple shape. The
+      six `*_tibia_shape.00N.dae` are identical copies of the visuals, about 5 MB, and the
+      foot has no collision shape
+- [ ] Links and joints share their names. That is legal in URDF; whether Gazebo and SDF
+      accept it is not verified
+- [ ] Take `doc/images/sim-rviz.png` again: it shows the model as RViz drew it with the wrong
+      Fixed Frame, and RViz was not opened after the correction
 
 ## Autonomy research: what the owner supplied, and what is still open
 
@@ -87,16 +103,63 @@ state of the IMU.
 Foxglove with a read-only bridge, see [the dashboard](doc/dashboard.md).
 
 - [x] `joint_states` under the names of the URDF, the overlay, the bridge and a layout
-- [ ] Open `tools/foxglove/hexy.json` in Foxglove and correct what does not load: it was
-      written from the documentation and never opened
-- [ ] Look at the overlay over the picture of the camera, and at the compressed picture: the
-      camera was not attached when the package was written
-- [ ] Measure which way each servo turns its joint and set `joint_signs`: all eighteen are +1
-- [ ] Browser and tablet: a web page served over HTTPS may not open `ws://` to the robot.
-      Either give the bridge a certificate, or serve Lichtblick from the robot over HTTP
-- [ ] Build the robot image with the dashboard and run it on the Pi with the camera: what it
-      costs in CPU and bandwidth is not measured
+- [x] Light pictures for a viewer on a WebSocket: JPEG colour and a small depth preview
+- [x] Layout after the approved mockup, section `cruscotto` of
+      `docs/research/decisioni/index.html`
+- [ ] Open `tools/foxglove/hexy.json` in Foxglove and correct what does not load. It was
+      written from the documentation, the layout types of `foxglove-sdk` 0.84.0 and the
+      source of Lichtblick, and never opened. Check first that `foxglovePanelTitle` names the
+      eighteen bars and that `.degrees().add(90)` is accepted
+- [ ] Look at the overlay over the picture of the camera, and at the two previews in a viewer
+- [ ] Measure which way each servo turns its joint and set `joint_signs`: all eighteen are +1,
+      and the bars of the layout equal the angle on the wire only for +1
+- [ ] Browser and tablet: a web page served over HTTPS may not open `ws://` to the station.
+      Either give the bridge a certificate, or serve Lichtblick from the station over HTTP
+- [x] Measure what the dashboard and its previews cost on one machine: 3.9 MB/s, see
+      `doc/dashboard.md`
 - [ ] Record a bag in MCAP and open it in Foxglove
+
+In the mockup and not in the layout, because nothing publishes the data:
+
+- [ ] Battery voltage: a sensor on the robot, published as `sensor_msgs/msg/BatteryState`
+- [ ] Latency of the link: the dashboard node could publish the age of the last
+      `joint_command`
+- [ ] Planned path: a planner, and its `nav_msgs/msg/Path` projected into the picture as
+      `foxglove_msgs/msg/ImageAnnotations`
+- [ ] Footholds drawn in the picture: a transform from the base to the camera, which the
+      URDF lacks
+- [ ] Obstacles: a detector
+- [ ] The label with the size and the rate of the picture: something that measures both
+
+## Containers and the two machines
+
+The four services and their profiles are in [running in a container](doc/docker.md).
+
+- [x] Split `compose.yaml` by area and by machine: `motion` and `camera` on the robot,
+      `streaming` and `dashboard` on the station
+- [x] Run the four services on one machine: 4 of 4 on the LattePanda, 27 December 2026
+- [x] `scripts/configure-machine.sh`, which looks at the machine and writes `.env`
+- [ ] Run `scripts/configure-machine.sh` on the Pi: it was tried on the LattePanda only
+- [ ] **Run the robot and the station on two machines.** Nothing of it was tested: discovery
+      through `ROS_STATIC_PEERS`, raw pictures over Ethernet with Fast DDS, and the socket
+      buffers of the kernel that large UDP messages may need
+- [ ] Compressed pictures and `rmw_zenoh` between the two machines, as
+      `docs/research/00-sintesi.md` and `01-architettura-calcolo.md` recommend, so that Wi-Fi
+      can carry them. The image has only `rmw_fastrtps`
+- [ ] Authentication on the ROS graph, with SROS2 or with Zenoh and its access control.
+      Today any host that reaches the graph can publish `joint_command`, see
+      [SECURITY.md](SECURITY.md)
+- [ ] A way to bind the ZeroMQ ports to one address: `HEXAPOD_BRIDGE_PORT=127.0.0.1:5556`
+      stopped working with host networking
+- [ ] Check that WebRTC plays from another machine now that 8189/UDP is a port of the host
+- [ ] Pass `HEXAPOD_STREAM_BITRATE` and `HEXAPOD_STREAM_FPS` into the `streaming` service, or
+      take them out of the node: it reads them and compose does not forward them
+- [ ] Bring the comment that still says `<pi>` up to date in `config/mediamtx.yml`, and the
+      logger still called `stream_topic` in `stream_main.cc`
+- [ ] Measure the dashboard and a stream from another machine, over the LAN and through
+      Tailscale: every figure so far is from localhost
+- [ ] The LattePanda 3 Delta holds its processor at 400 MHz, at 85 to 89 °C and 3.8 W: its
+      owner has to inspect the cooling. Every figure measured on it until then is pessimistic
 
 ## Maya link
 
@@ -199,11 +262,34 @@ Make the camera dependable first:
 - [x] Check the D455 on the robot: 30 Hz for colour and depth on USB 3
 - [ ] Find out why the IMU pauses for 2 seconds and sometimes reads double: try the camera
       on another computer, then another cable or a powered hub. See `doc/vision.md`
-- [ ] Publish the IMU in ROS, once it is reliable: librealsense with the RSUSB backend
+- [ ] Publish the IMU in ROS on the Pi, once it is reliable: librealsense with the RSUSB
+      backend
+- [x] The IMU in ROS on a PC, through the kernel: `compose.imu.yaml`, checked as root in a
+      test container
+- [ ] Install `docker/99-hexapod-realsense-imu.rules` on the LattePanda and check the IMU as
+      the unprivileged user of the image: the file passes `udevadm verify` and was never
+      installed, which needs `sudo`
+- [ ] Open the RealSense Viewer with `scripts/realsense-viewer.sh` and look at the window:
+      the process started without an error, and nobody saw its pictures
+- [ ] Look for the double reading and the two-second pauses of the IMU on the PC, over as
+      many starts as on the Pi
+- [ ] **Find why the camera stopped for 49 minutes** on 27 December 2026 after two
+      `Incomplete video frame detected`. Starvation of the USB reader on a processor held at
+      400 MHz is a hypothesis: repeat it with the cooling repaired, and under load. The
+      kernel log shows no disconnect or reset of the camera, so it was not a replug
+- [ ] Try the stall and the watchdog on the Pi
+- [x] Freeze the camera node and check that the watchdog restarts the `camera` service: back
+      34 s after the freeze
+- [x] Try librealsense 2.59.2 against the camera: node up, colour at 30 Hz
+- [ ] Measure depth, infrared and the IMU again with librealsense 2.59.2
+- [x] Try `HEXAPOD_WITH_INFRARED=true` against the camera: 30.0 pictures a second
+- [ ] Watch for `get_dev_capabilities: Cannot open '/dev/video1'` at a restart: seen once,
+      and the node came up regardless
 - [ ] Correct the two check scripts: they report no camera when there is one, and the one
       for the host stops the running camera
-- [ ] Bring the camera node back on its own when the camera is lost. Today it stays up and
-      silent, and the container still reports itself healthy
+- [ ] Bring the camera node back on its own when the camera is lost. The watchdog now ends
+      the `camera` service when pictures stop, so that it is restarted; that it does so for a
+      camera taken away by `rs-enumerate-devices` is not checked
 - [ ] Warn when the camera is on a USB 2 link, where the 848×480 depth profile at 30 Hz
       does not exist
 - [x] Update the camera firmware from 5.13.0.50 to 5.17.3.10
@@ -241,18 +327,24 @@ Places as Gaussian splats:
 ## Defects and gaps
 
 - [x] Correct the swapped names of the L3, R3, L2, R2, Left and Right buttons, with a test
-- [ ] Make the `ament_lint` checks of `hexapod_perception` pass, or replace them with
-      the checks the git hooks already run: the two disagree on style
-- [ ] Give `hexapod_perception` tests of its behaviour. It only declares the
-      `ament_lint` checks, so `CLAUDE.md` is wrong to say every package has tests
-- [ ] Add `hexapod_model` to the package lists in `README.md` and `CLAUDE.md`,
-      `hexapod_perception` to the one in `CLAUDE.md`
+- [x] Replace the `ament_lint` checks of `hexapod_perception`, which disagreed with the git
+      hooks on style: the package no longer declares them
+- [x] Give `hexapod_perception` tests of its behaviour: `test_stream`, 39 gtest cases
+- [x] Run `test_stream` in the image: 39 of 39, after one real defect in `StreamNodeName`
+- [x] Run clang-tidy on the new code of `hexapod_perception`: LLVM 18.1.3, outside the dev
+      container
+- [ ] Run clang-tidy on `hexapod_perception` in the dev container, whose LLVM is 21: the
+      run without findings was with LLVM 18.1.3
+- [ ] Add `hexapod_model` and `hexapod_convert` to the package list in `CLAUDE.md`, and
+      `hexapod_model` to the one in `README.md`
 - [ ] Correct the misspelt `vector_magnitute` field in `JoypadThumbstick.msg`. This
       changes the interface, so update every consumer with it
 
 ## Tooling
 
 - [ ] Add a CI pipeline that runs the hooks, the build and the tests
+- [ ] Three hooks — `shebang-executable`, `black`, `flake8` — fail on files under
+      `docs/research/scratch/`. Correct the files or leave that directory out of the hooks
 - [ ] Stop `cz bump` from discarding the handwritten `Unreleased` section of the
       changelog
 - [ ] Align the package versions: `hexapod_bridge` is at 0.3.0, the others and

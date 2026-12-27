@@ -91,7 +91,7 @@ authentication, so the network does not get to choose how many servos start at o
 tune from Maya during a bench session, lower the floor on the Raspberry Pi first:
 
 ```sh
-HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS=5 docker compose up -d
+HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS=5 docker compose --profile robot up -d motion
 ```
 
 A request below the floor is raised to it, and the servo node logs both values.

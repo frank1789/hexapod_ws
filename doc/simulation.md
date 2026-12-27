@@ -234,7 +234,10 @@ Three choices in it are about software rendering rather than taste:
 - the window is **1240×760**, sized to sit inside the 1280×800 display.
 
 A test keeps it honest: `test_urdf.py` checks the file exists, that the launch file names it, and
-that its Fixed Frame is a link the URDF actually declares.
+that its Fixed Frame is a frame that is actually published — one every drawn link can be reached
+from through joints `robot_state_publisher` sends a transform for. Being a link of the URDF is not
+enough: the Fixed Frame was `root_jnt` until 27 December 2026, which is a link and is not in TF. It
+is `body_jnt` now.
 
 ### What you actually see
 
@@ -242,12 +245,27 @@ Two observations worth having in advance, both verified in the container.
 
 **The model arrives white.** The DAE meshes render untextured under llvmpipe. Nothing is broken.
 
-**The feet hang below the body and do not follow the legs.** That is the URDF, not the renderer.
-Six foot joints and the body joint are declared `type="floating"`, and `kdl_parser` does not
-support floating joints — it converts each into a fixed one and says so. Each foot's parent is
-`root_jnt` rather than the tibia above it, so once fixed it stays pinned at its own origin
-(`z = −0.117`) whatever the leg does. The eighteen revolute joints move correctly; the feet are
-decoration that does not track them.
+**`root_jnt` and six foot frames are missing from TF.** That is the URDF, not the renderer. Six
+foot joints and the body joint are declared `type="floating"`, and `robot_state_publisher`
+publishes **no transform at all** for a floating joint. It says so once for each:
+
+```
+Floating joint is not supported; skipping segment from root_jnt to ...
+```
+
+So the root of the tree in TF is `body_jnt`, not `root_jnt`, and the six `*_foot_jnt` links, whose
+parent is `root_jnt` rather than the tibia above them, have no frame. They carry no geometry
+either, so nothing of the picture is lost: **the feet that are drawn are visuals of the tibia
+links**, and follow the legs as the eighteen revolute joints move.
+
+This section used to say that the floating joints were turned into fixed ones and that the feet
+stayed pinned under the body. Both were wrong. It was checked on 27 December 2026 with
+`check_urdf` of urdfdom, `kdl_parser` and `robot_state_publisher` 3.3.4, in the robot image.
+**RViz was not opened after the Fixed Frame was corrected**, so the screenshot above still shows
+the model as it was drawn with `root_jnt`: it needs retaking, see `TODO.md`.
+
+What the seven floating joints should be — fixed, or the feet as children of the tibiae — is a
+design decision that is still open.
 
 ### The sliders
 
@@ -285,15 +303,17 @@ All observed in the container. None of them stops the model from displaying.
 
 | Message | What it is |
 |---|---|
-| `kdl_parser: Converting unknown joint type of joint 'L_back_foot_jnt' into a fixed joint` × 7 | The six feet and `body_jnt` are `type="floating"`. Expected; see [above](#what-you-actually-see) |
+| `kdl_parser: Converting unknown joint type of joint 'L_back_foot_jnt' into a fixed joint` × 7 | The six feet and `body_jnt` are `type="floating"`. The message is about the KDL tree only: no transform is published for these joints. See [above](#what-you-actually-see) |
+| `Floating joint is not supported; skipping segment from root_jnt to ...` × 7 | `robot_state_publisher`, for the same seven joints. This is why `root_jnt` and the foot frames are not in TF |
 | `kdl_parser: The root link root_jnt has an inertia specified in the URDF, but KDL does not support a root link with an inertia` | `root_jnt` carries a placeholder `<inertial>` (mass 0.001). Harmless for visualisation |
-| `rviz2: The link L_mid_femur_jnt has unrealistic inertia, so the equivalent inertia box will not be shown` (several links) | RViz's own check on the exported inertia tensors |
-| RobotModel display shows a red **Status: Error** | Observed together with the message above. Whether that message is the cause was **not** established — the model renders regardless. Expand the status node in the Displays panel to read the reason |
+| `rviz2: The link L_mid_femur_jnt has unrealistic inertia, so the equivalent inertia box will not be shown` (several links) | RViz's own check on the inertia tensors, seen with those the mesh export produced. They are derived from the meshes by `hexapod_convert` now; whether the message still appears was not checked |
+| RobotModel display shows a red **Status: Error** | Observed while the Fixed Frame was `root_jnt`, which is not in TF: every link then fails its transform lookup, and that is the likely cause. Not observed again after the Fixed Frame became `body_jnt`, because RViz was not opened since. Expand the status node in the Displays panel to read the reason |
 | `QStandardPaths: XDG_RUNTIME_DIR not set` | Qt housekeeping in a container with no session. Ignorable |
 | `rviz2: Stereo is NOT SUPPORTED` | Informational |
 
-The inertia values are what the mesh export produced. Replacing them is a modelling decision about
-the real robot, not a visualisation fix, and is out of scope here.
+The inertia values of the eighteen moving links and of the body are no longer what the mesh export
+produced: `hexapod_convert inertia` derives them, see [converting the description](convert.md).
+`root_jnt` and the six foot links still carry placeholders, 1 g and 1e-3 kg·m².
 
 ## The ZeroMQ chain, without any GUI
 
@@ -538,7 +558,7 @@ never joined.
 | Where it comes from | `config/motors.lua`, `config/homing.lua` | `urdf/Hexapod.urdf` |
 | Topic | `joint_command` | `/joint_states` |
 | Names | `L_coxaA`, `L_femurA`, `L_tibiaA`, `L_coxaB` … `R_tibiaC` | `L_front_coxa_jnt`, `L_front_femur_jnt` … `R_back_tibia_jnt` |
-| Count | 18 | 18 revolute (+ 7 floating, ignored) |
+| Count | 18 | 18 revolute (+ 7 floating, for which no transform is published) |
 | Range on the wire | 0–180°, validated by `WireFormat::Decode` | — |
 | Range after conversion | 0 – 3.1416 rad | `<limit>` is −1.5708 – +1.5708 rad |
 | Rest / neutral | 90° (`homing.lua`: 45/90/90 per leg) | 0 rad |
@@ -641,7 +661,8 @@ images — but those images are the *whole* window, every repaint, over TCP.
 | Port 6080 not reachable from the host | Not forwarded | Check the Ports panel in VS Code; `forwardPorts: [6080]` should do it automatically |
 | noVNC page loads, screen stays black | X server up, nothing drawing on it yet | Expected until a GUI node starts. Check `pgrep -x Xvfb` and `/tmp/x11vnc.log` |
 | RViz opens on an empty scene | A configuration other than the shipped one | `ros2 launch hexapod_description display.launch.py` uses it by default; check `rviz_config` |
-| Model added by hand, still nothing drawn | Fixed Frame is `map`, which does not exist | Set *Global Options ▸ Fixed Frame* to `root_jnt` |
+| Model added by hand, still nothing drawn | Fixed Frame is `map`, which does not exist | Set *Global Options ▸ Fixed Frame* to `body_jnt` |
+| The model is drawn in a heap at the origin, every link in error | Fixed Frame is `root_jnt`, which is a link of the URDF and is not in TF | Set it to `body_jnt` |
 | `libGL error: failed to load driver: swrast` | Software GL not selected | The `containerEnv` block above; confirm with `glxinfo -B` |
 | Windows overlap at the top-left and cannot be moved | No window manager | `pgrep -x fluxbox`; `scripts/start-gui.sh` starts it |
 | The model appears; the sliders do nothing | `joint_state_publisher_gui` not running | `gui:=true`, and check `ros2 topic hz /joint_states` |

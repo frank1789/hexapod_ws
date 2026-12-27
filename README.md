@@ -62,9 +62,14 @@ with the Compose plugin, and turn on I²C with `sudo raspi-config` under *Interf
 Options*. Then, from the root of the workspace:
 
 ```sh
+scripts/configure-machine.sh                             # once: writes .env for this machine
 HEXAPOD_WITH_SERVOS=false docker compose up -d --build   # first start, servos off
 docker compose up -d                                     # with the servos
 ```
+
+The script finds that the machine is a Pi and chooses the `motion` service, and `camera`
+if a RealSense is plugged in. Without the `.env` it writes, or `--profile robot` on the
+command line, compose starts nothing. It was tried on a LattePanda, not yet on a Pi.
 
 The first build compiles the C++ libraries from source and takes a while; later ones
 reuse them. The switches and the configuration are under [Container](#container).
@@ -133,29 +138,53 @@ is the intended way to put the robot on a Pi without installing a toolchain
 there:
 
 ```sh
-docker compose up -d --build          # the robot
-docker compose --profile dry up       # no I2C hardware
+scripts/configure-machine.sh      # once on each machine: looks at it and writes .env
+docker compose up -d --build      # starts the services that file names
+docker compose --profile dry up   # no I2C hardware
 ```
 
-The container starts with whatever hardware happens to be attached, and each
-part is a switch, so an unwired board or an unplugged camera costs nothing:
+The work is split by area and by machine. The **robot**, the Raspberry Pi in the body,
+runs two services: `motion` (joypad, walking cycle, ZeroMQ bridge, servos) and `camera`
+(the RealSense D455, published as the sensor gives it). The **station**, a LattePanda or a
+PC, runs `streaming` (RTSP, HLS, WebRTC) and `dashboard` (Foxglove). One machine can run
+both profiles: all four services ran together on a LattePanda on 27 December 2026.
+
+Compose cannot look at the machine, so `scripts/configure-machine.sh` does: `motion` on a
+Raspberry Pi, `streaming` and `dashboard` on anything else, `camera` wherever a RealSense
+is on USB. It also writes the group numbers of the devices. To choose by hand instead,
+give it `robot`, `station`, `all` or service names, or skip it and name a profile:
 
 ```sh
-HEXAPOD_WITH_SERVOS=false docker compose up -d   # PCA9685 boards not wired
-HEXAPOD_WITH_CAMERA=true  docker compose up -d   # RealSense D455 attached
+docker compose --profile robot up -d     # on the robot: legs and camera
+docker compose --profile station up -d   # on the station: streaming and dashboard
 ```
 
-With the camera attached, `HEXAPOD_WITH_STREAMING=true` serves what it sees over
-RTSP, for Frigate, Home Assistant or a browser:
+Without a profile and without `.env`, nothing starts.
+
+Two machines share one ROS graph through `HEXAPOD_ROS_PEERS`, and raw pictures between
+them need wired gigabit Ethernet. **That setup has not been tested**, and DDS has no
+authentication: read [running in a container](doc/docker.md#two-machines) and
+[SECURITY.md](SECURITY.md) first.
+
+Each service starts with whatever hardware happens to be attached, and inside `motion`
+each part is a switch, so an unwired board costs nothing:
 
 ```sh
-HEXAPOD_WITH_CAMERA=true HEXAPOD_WITH_STREAMING=true docker compose up -d
+HEXAPOD_WITH_SERVOS=false docker compose --profile robot up -d   # PCA9685 boards not wired
+docker compose --profile robot up -d motion                      # no camera on this robot
 ```
+
+The `streaming` service serves what the camera sees over RTSP, for Frigate, Home
+Assistant or a browser:
 
 ```text
-rtsp://<pi>:8554/color            rtsp://<pi>:8554/depth
-http://<pi>:8889/color/           in a browser, no plugin
+rtsp://<station>:8554/color       rtsp://<station>:8554/depth
+http://<station>:8889/color/      in a browser, no plugin
 ```
+
+The `dashboard` service serves the robot to [Foxglove](https://foxglove.dev) at
+`ws://<station>:8765`, read-only: the model, the state, the joints and light copies of the
+two pictures. See [the dashboard](doc/dashboard.md).
 
 The depth path carries a heatmap rather than measurements: sixteen-bit
 millimetres do not fit through H.264, so they are mapped onto a colour ramp for
@@ -164,7 +193,9 @@ encoded until somebody watches. Details in [streaming the
 camera](doc/camera-streaming.md).
 
 **Plug the D455 into a blue USB 3 port.** On USB 2 it is found but cannot deliver the
-depth profile the robot asks for. `lsusb -t` must show it at `5000M`. What the camera
+depth profile the robot asks for. `lsusb -t` must show it at `5000M`.
+`scripts/realsense-viewer.sh` opens Intel's RealSense Viewer out of the image, with
+nothing installed on the host. What the camera
 delivers, and the plan for recognising people and objects, visual SLAM and Gaussian
 splats, are in [the vision notes](doc/vision.md).
 
@@ -243,7 +274,11 @@ ros2 launch hexapod_bridge hexapod.launch.py
 ```
 
 Each part can be left out with `with_servos:=false`, `with_joypad:=false`,
-`with_gait:=false` or `with_bridge:=false`. The older joypad-only launch still exists:
+`with_gait:=false` or `with_bridge:=false`. The parts that are off by default are added
+with `with_camera:=true`, `with_streaming:=true`, `with_dashboard:=true` and
+`with_preview:=true`; with the camera, `with_aligned_depth`, `with_infrared` and `with_imu`
+add what their names say. The container starts this same file once for each service, each
+with its own switches. The older joypad-only launch still exists:
 
 ```sh
 ros2 launch hexapod_joypad hexapod_joypad.launch.py
@@ -282,6 +317,9 @@ ros2 launch hexapod_description display.launch.py  # then open http://localhost:
 ```
 
 ![The hexapod URDF in RViz](doc/images/sim-rviz.png)
+
+The picture was taken before the Fixed Frame of the RViz configuration was corrected on
+27 December 2026, and has to be taken again.
 
 See [running without a robot](doc/simulation.md) for the whole picture — what
 each host does differently, what can and cannot be simulated, the native-window
@@ -326,7 +364,7 @@ unpowered instead of holding their last command.
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
 | `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
-| `hexapod_perception` | The RealSense D455 and its RTSP streams |
+| `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures for the dashboard and a watchdog for a camera that stops |
 | `hexapod_dashboard` | Serves the robot to Foxglove: joints under the names of the URDF, an overlay for the camera, a read-only bridge |
 
 Subscribing to the remapped topics:
@@ -350,7 +388,8 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 |---|---|
 | [Setting up a Raspberry Pi](doc/raspberry-pi.md) | The install script, the supported image, I²C, build memory, troubleshooting |
 | [Running without a robot](doc/simulation.md) | RViz without a GPU on any host, the browser display, what can and cannot be simulated |
-| [Running in a container](doc/docker.md) | The multistage image, compose, vcpkg, what the container is given |
+| [Running in a container](doc/docker.md) | The multistage image, the four services and their profiles, two machines, what each container is given |
+| [The dashboard](doc/dashboard.md) | Watching the robot in Foxglove: the layout, the previews, why the bridge is read-only |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |
 | [How the robot walks](doc/gait.md) | The gaits, the controls, what the walk guarantees, its settings |

@@ -1,6 +1,6 @@
 # Status
 
-Last updated: **25 December 2026**.
+Last updated: **27 December 2026**.
 
 Every bar counts finished items out of the total beside it; none is an estimate.
 Update the date and the counts in the change that alters them.
@@ -17,7 +17,9 @@ Update the date and the counts in the change that alters them.
 | --- | --- | --- |
 | Maya link, steps of the design | `██████░░░░` | 3 of 5 |
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
-| Packages with tests of their behaviour | `█████████░` | 9 of 10 |
+| Packages with tests of their behaviour | `██████████` | 10 of 10 |
+| Services of `compose.yaml` run on one machine | `██████████` | 4 of 4 |
+| Services run across two machines | `░░░░░░░░░░` | 0 of 4, not tested |
 | Project files | `██████████` | 4 of 4 |
 | Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
@@ -46,14 +48,18 @@ flowchart LR
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
-| Camera and streaming | 🟡 | 30 Hz colour and depth on USB 3; a lost camera needs a container restart; no tests of its behaviour |
-| IMU of the camera | 🟡 | not in ROS: tested, but it pauses and sometimes reads double |
+| Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching; two machines not tested, and `scripts/configure-machine.sh` not tried on a Pi |
+| Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request |
+| Camera watchdog | 🟡 | restarted the `camera` service 34 s after its node was frozen; the stall of 27 December is unexplained, and a real stall was not reproduced |
+| Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
+| Dashboard | 🟡 | read-only Foxglove bridge with light pictures, 3.9 MB/s for the two; the layout was never opened in Foxglove |
+| IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works as root with `compose.imu.yaml`; not checked as the user of the image, because the udev rules are not installed |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched: record on the robot, train on a workstation |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
-| Raspberry Pi OS Bookworm | 🟡 | runs in the container with the joypad, bridge and camera; servos switched off |
-| URDF model | 🟢 | tests cover the model and its meshes |
+| Raspberry Pi OS Bookworm | 🟡 | ran in the single container with the joypad, bridge and camera, servos switched off; the four services were not run on the Pi yet |
+| URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
 | Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows; the real robot cannot follow yet |
 | CI pipeline | 🔴 | the local checks are the only gate |
@@ -62,9 +68,8 @@ flowchart LR
 
 On 25 December 2026 **all 119 test cases of the four packages that changed passed** in the dev
 container, and clang-tidy had nothing to say about the changed files. `hexapod_servomotor` last
-ran on 24 December and the others on 22 December, and passed. The style checks of
-`hexapod_perception` failed, so `colcon test-result` reports failures for the workspace; its totals also count style checks and CTest
-entries. No test touches the hardware.
+ran on 24 December and the others on 22 December, and passed. `colcon test-result` also counts
+style checks and CTest entries in its totals. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
@@ -73,11 +78,11 @@ entries. No test touches the hardware.
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
 | `hexapod_servomotor` | 44 |
-| `hexapod_description` | 9 |
+| `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 18 |
 | `hexapod_msgs` | 8 |
-| `hexapod_perception` | 0, and its style checks fail |
+| `hexapod_perception` | 39 |
 
 `hexapod_convert`, `hexapod_gait` and `hexapod_description` ran on 26 December 2026 in the dev
 container, `hexapod_convert` against its system libraries. The USD file it writes for this
@@ -87,6 +92,27 @@ finding from OpenUSD's own validators. No physics engine has loaded it.
 `hexapod_dashboard` ran the same day. Its bridge was read by a WebSocket client standing in
 for Foxglove; the layout was never opened in Foxglove itself, and the overlay was never seen
 over a picture.
+
+On 27 December 2026 `hexapod_perception` replaced its style checks, which failed, with 39 gtest
+cases in `test_stream`, none of which needs a camera. `colcon test` for `hexapod_perception` and
+`hexapod_description` in the robot image that day: **54 tests, 0 errors, 0 failures** —
+`test_stream` 39 of 39, `test_urdf` 13 of 13, four of them new, and the two CTest entries. The
+first run was 38 of 39 and found a real defect: `StreamNodeName` named a node after the query of
+its address. It is fixed, and the test stays. The two packages were compiled for that run from
+the sources of the workspace, inside a container of the image, so the 54 include the fix. They
+were run once more on the final tree, in the image built from it, with the same result.
+
+clang-tidy was run on `hexapod_perception` that day, outside the dev container: Ubuntu LLVM
+18.1.3 in a throwaway container of the image, with the repository's `.clang-tidy`, where the
+dev container has LLVM 21. 34 findings in the first run, all fixed; one in the second, fixed;
+the third run, on the final tree, has none. The other packages were not analysed in that session.
+
+`pipx run pre-commit run --all-files` passes every hook on the files of this change. Three
+hooks — `shebang-executable`, `black`, `flake8` — fail on files under `docs/research/scratch/`
+that predate it and were left alone.
+
+The URDF was also read with `check_urdf`, `kdl_parser` and
+`robot_state_publisher` 3.3.4: one tree of 26 links and 25 joints, 18 revolute and 7 floating.
 
 The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its 98 unit
 tests and its 96 checks in standalone Maya 2025 and 2026 passed. The three gaits of the real
@@ -104,6 +130,31 @@ method are in [the vision notes](doc/vision.md).
 | Colour, 640×480 | 30 Hz | `██████████` 30.0 Hz |
 | Depth, 848×480 | 30 Hz | `██████████` 29.8 Hz |
 | Depth aligned to colour | 30 Hz | `██████████` 29.8 Hz |
+
+Measured on 27 December 2026 on a LattePanda 3 Delta, in a privileged test container, with the
+processor held at 400 MHz of 2900 by a thermal limit, so every figure is pessimistic:
+
+| Stream | Asked for | Delivered |
+| --- | --- | --- |
+| Colour, 640×480 | 30 Hz | `██████████` 30.0 Hz |
+| Depth, 848×480 | 30 Hz | `██████████` 29.1 Hz, 23 of 745 pictures lost |
+| Infrared, left and right | not recorded | 27.4 Hz |
+| Gyroscope | not recorded | 200.1 Hz |
+| Accelerometer | not recorded | 63.6 Hz |
+
+That day the camera also **stopped for about 49 minutes** after two corrupted frames, with its
+node still running. The cause is not known, and the kernel log shows it was not a replug; a
+watchdog now restarts the service. Aligned depth, in the first table, is off by default since
+then.
+
+With the rebuilt image, librealsense 2.59.2 and everything on that one machine:
+
+| Read through the Foxglove bridge | Delivered |
+| --- | --- |
+| Colour preview, JPEG | `██████████` 30.0 of 30 a second, 2.94 MB/s |
+| Depth preview | `█████████░` 4.7 of 5 a second, 0.96 MB/s |
+| Infrared, compressed | `██████████` 30.0 of 30 a second, 3.40 MB/s |
+| Full depth, for comparison | `██████░░░░` 16.5 of 30 a second, 13.4 MB/s |
 
 ## Next
 

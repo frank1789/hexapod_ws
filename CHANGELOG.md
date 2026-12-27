@@ -11,11 +11,43 @@ subjects.
 
 ### Added
 
+- The IMU of the camera in ROS, on a host whose kernel has the HID sensor drivers:
+  `HEXAPOD_WITH_IMU=true` with `compose.imu.yaml`, which widens the `camera` service alone,
+  and `docker/99-hexapod-realsense-imu.rules` on the host. Off by default, and not for the
+  Pi, whose kernel does not show the IMU. Checked as root in a test container; not yet as the
+  user of the image through the udev rule. See `doc/vision.md`
+- `scripts/configure-machine.sh`, which looks at the machine and writes `.env`: `motion` on a
+  Raspberry Pi, `streaming` and `dashboard` on anything else, `camera` wherever a RealSense
+  is on USB, and the numbers of the `i2c`, `input` and `video` groups. After it, plain
+  `docker compose up -d` starts the right services. Not tried on a Pi
+- Each service of `compose.yaml` is also a profile of its own name, so that
+  `COMPOSE_PROFILES` can name services one by one
+- `scripts/realsense-viewer.sh`, which runs Intel's RealSense Viewer or any `rs-*` tool out
+  of the robot image, with nothing installed on the host
+- The udev rules for the camera also hand its raw HID node and its USB device node to the
+  group `video`
+- A watchdog for the camera, `hexapod_camera_watchdog_node`: when a camera that was
+  streaming delivers nothing for `HEXAPOD_CAMERA_WATCHDOG_S` seconds, 15 by default, the
+  `camera` service ends and is restarted, which resets the camera. Off, 0, in every launch
+  file by default, because it ends everything its launch started. With the camera node
+  frozen, the service was back 34 s later
+- Light pictures for the dashboard, `camera_preview.launch.py` and `with_preview`:
+  `/dashboard/color/compressed` in JPEG, and `/dashboard/depth_preview` from the new
+  `hexapod_depth_preview_node`, a quarter of the pixels at 5 Hz and still millimetres: about
+  1 MB/s instead of 24. Both read the camera only while somebody reads them
+- `HEXAPOD_WITH_INFRARED`, `with_infrared` and `enable_infrared`: the left infrared picture
+  of the camera, off by default
+- `HEXAPOD_ROS_PEERS` and `HEXAPOD_ROS_DISCOVERY_RANGE`, for a robot and a station on one
+  ROS graph. Two machines have not been tested
+- Tests of `hexapod_perception` that need no camera, in `test_stream`
+- Four tests of the URDF: one tree, an axis and limits on every revolute joint, every
+  material defined once, and a Fixed Frame of RViz that is in TF
+- Vision notes: the D455 measured on a LattePanda 3 Delta, and the IMU on a PC
 - `hexapod_dashboard`: the robot in Foxglove. `joint_states` under the names of the URDF, so
   the model moves with the pose asked of the servos; an overlay for the picture of the camera
   with the heading, the gait, the sticks and whether the robot may move; and a bridge on port
-  8765 that a viewer can read and cannot write to. Off by default, `HEXAPOD_WITH_DASHBOARD=true`
-  starts it. The layout is `tools/foxglove/hexy.json`. See `doc/dashboard.md`
+  8765 that a viewer can read and cannot write to. It is the `dashboard` service, in the
+  `station` profile. The layout is `tools/foxglove/hexy.json`. See `doc/dashboard.md`
 - `hexapod_convert`, a command-line tool that will convert the description of the robot
   between URDF, USD and FBX. `inertia` derives the mass, centre of mass and inertia of every
   link from its meshes, and `usd` writes the URDF as one USD text file with the UsdPhysics
@@ -65,7 +97,7 @@ subjects.
   GPU
 - Container image and `compose.yaml` for the robot, and a `dry` profile that needs
   no hardware
-- Switches to start without the servos, joypad, bridge, camera or streaming
+- Switches to start without the servos, joypad, bridge or walking cycle
 - Setup script for the Raspberry Pi 4B and 5
 - Tests that run without the robot, git hooks, and clang-tidy during the build
 - Constitution in `CLAUDE.md`, and the `TODO.md`, `SECURITY.md`, `CHANGELOG.md` and
@@ -73,6 +105,35 @@ subjects.
 
 ### Changed
 
+- **Breaking:** `compose.yaml` is split by area and by machine. The one service `hexapod`
+  became four, in two profiles: `motion` and `camera` in `robot`, `streaming` and
+  `dashboard` in `station`. Without a profile nothing starts; `COMPOSE_PROFILES=robot` in
+  `.env` restores plain `docker compose up -d`. The containers are `hexapod-motion`,
+  `hexapod-camera`, `hexapod-streaming` and `hexapod-dashboard`. See `doc/docker.md`
+- **Breaking:** `HEXAPOD_WITH_CAMERA`, `HEXAPOD_WITH_STREAMING` and `HEXAPOD_WITH_DASHBOARD`
+  are gone: starting the service is the switch
+- **Breaking:** the four services use the network and the IPC namespace of their host, and
+  no port is mapped. `HEXAPOD_RTSP_PORT`, `HEXAPOD_HLS_PORT` and `HEXAPOD_WEBRTC_PORT` are
+  gone, and those ports are fixed by `mediamtx.yml`. The four ZeroMQ port variables now
+  set the port the bridge binds, so an address in front of the number no longer works.
+  See `SECURITY.md`
+- **The camera no longer aligns depth to colour unless asked**: `align_depth` and
+  `HEXAPOD_WITH_ALIGNED_DEPTH`, off by default. `/d455/aligned_depth_to_color` was always
+  published before
+- The streaming node is C++: `hexapod_stream_node` replaces `stream_topic.py`, with the same
+  command line, environment variables and ffmpeg command. The image no longer names
+  `python3-numpy` and `python3-opencv`. Each instance is named after its path,
+  `stream_color` and `stream_depth`, where the script called them all `stream_topic`. On
+  the LattePanda it takes 3.8 % of a core for colour and 6.2 % for depth, where the script
+  took 10.2 % and 58.3 %
+- The Foxglove layout is rebuilt after the approved mockup: tabs for the camera, the state
+  and the joints, the light pictures, and eighteen bars for the angles. Not yet opened in
+  Foxglove
+- The health check of `motion` opens the joypad socket of the bridge instead of running
+  `ros2 topic list`: 0.02 s of CPU a probe instead of 7.6 s, and every 30 s instead of 60.
+  `streaming` and `dashboard` look for a listening socket on their port in `/proc/net/tcp`
+  instead of connecting: the Foxglove bridge logged an error, and MediaMTX two lines, for
+  every probe. `camera` has the watchdog instead
 - The walk is half as fast and its steps are longer: 10 cm in 0.33 s instead of 8 cm in
   0.13 s. At full speed ripple does 15 cm/s, tripod 20 and wave 6. A node started without a
   `gait` setting now walks in ripple, as `gait.yaml` already asked
@@ -99,6 +160,16 @@ subjects.
 
 ### Fixed
 
+- A stream whose RTSP address carried a query with a slash in it, `...?user=a/b`, named
+  its node after the query, `stream_b`. Found by the tests before any release
+- The findings of clang-tidy in `hexapod_perception`: named constants in place of magic
+  numbers, a `nodiscard` that was ignored, a method that could be `const`
+- RViz and Foxglove took `root_jnt` as their fixed frame, which is not in TF:
+  `robot_state_publisher` sends no transform for a floating joint. Both use `body_jnt` now.
+  `doc/simulation.md` and `doc/dashboard.md` said such joints were treated as fixed
+- The camera started no stream at all on a PC: where the kernel shows the IMU, the camera
+  node opened it unasked, was refused, and gave up colour and depth with it. The launch file
+  now names the gyroscope and the accelerometer as off unless `enable_imu:=true`
 - A foot no longer drags as it lands or lifts: it was about 16 mm in every step of the Maya rig
 - Left and Right of the arrows were swapped in every joypad message, so the arrows moved the
   Maya rig the wrong way sideways. `joypad/button` also swapped L3 with R3 and L2 with R2
@@ -114,6 +185,14 @@ subjects.
 - `hexapod_joypad.launch.py` waits before restarting the servo node, as the other launch
   files do
 - Camera profile names that did not exist
+
+### Known issues
+
+- On 27 December 2026 the D455 reported `Incomplete video frame detected` twice and then
+  delivered no picture for about 49 minutes, with its node still running. The cause is not
+  established. The watchdog restarts the camera; it does not explain the stall. See
+  `doc/vision.md`
+- Two machines on one ROS graph are not tested, and DDS has no authentication
 
 ## Before the changelog
 

@@ -360,3 +360,39 @@ words:
   - decisioni
   - implementazione
   - mappatura
+  # the services of compose.yaml, the previews, the watchdog and the audit of the URDF
+  - apparmor
+  - architettura
+  - calcolo
+  - Celeron
+  - cruscotto
+  - fastrtps
+  - GIDs
+  - gtest
+  - LattePanda
+  - multicast
+  - opencv
+  - Phobos
+  - posix
+  - republish
+  - sintesi
+  - SROS
+  - Tailscale
+  - tibiae
+  - udev
+  - udevadm
+  - unicast
+  - urdfdom
+  - WireGuard
+  - accel
+  - inertials
+  - mockup
+  - uncalibrated
+  - XAUTHORITY
+  - Xauthority
+  - Xwayland
+  # the two scripts, the udev rules and the measurements of 27 December 2026
+  - hidraw
+  - uvcvideo
+  - NOLINT
+  - replug

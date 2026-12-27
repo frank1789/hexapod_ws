@@ -29,6 +29,20 @@ ros2 launch hexapod_description display.launch.py                     # RViz + j
 ros2 run hexapod_servomotor hexapod_servomotor_node --ros-args --log-level debug
 ```
 
+In containers the robot is four services of `compose.yaml`, all the same image running
+`hexapod.launch.py` with different switches, in two profiles: `robot` (`motion`: joypad,
+gait, bridge, servos; `camera`: the D455, raw pictures only) and `station` (`streaming`:
+MediaMTX and the stream node; `dashboard`: Foxglove and the previews). **Without a profile
+nothing starts.** `scripts/configure-machine.sh` is the entry point: run once on a machine,
+it looks at it (a Pi, a RealSense on USB), writes `COMPOSE_PROFILES` and the device GIDs to
+`.env`, and plain `docker compose up -d` then starts the right services. Each service is
+also a profile of its own name. `scripts/realsense-viewer.sh` runs Intel's viewer and the
+`rs-*` tools out of the image; it needs the `camera` service stopped.
+All four use the host's network and IPC namespace, so there is no `ports:` list. The
+container names are `hexapod-motion`, `-camera`, `-streaming`, `-dashboard`. Two machines
+on one ROS graph (`HEXAPOD_ROS_PEERS`) **have not been tested**. See
+[doc/docker.md](doc/docker.md).
+
 Upgrading ROS 2 or clang is a one-line change in `.devcontainer/devcontainer.json`
 (`ROS_DISTRO`, `LLVM_VERSION`); the Dockerfile derives everything else from those ARGs.
 
@@ -260,13 +274,31 @@ simulated boards; run it after any change to either.
   Parameters: `i2c_bus`, `left_driver_address`, `right_driver_address`, `pwm_frequency`,
   and those of the update speed.
   `MotionLimiter`, `MotionHold` and `WriteInterval` are free of ROS and of I²C.
+- **`hexapod_perception`** — the RealSense D455 (`realsense_d455.launch.py`: raw pictures;
+  aligned depth, infrared and IMU are switches, all off by default) and three C++ nodes:
+  `hexapod_stream_node`, which MediaMTX starts for each RTSP path somebody watches and which
+  feeds an ffmpeg; `hexapod_depth_preview_node`, which with `image_transport republish` makes
+  the light pictures of the dashboard (`camera_preview.launch.py`); and
+  `hexapod_camera_watchdog_node`, whose exit ends the launch when a camera that was streaming
+  goes silent. **The watchdog ends everything its launch started, so it stays off (0) wherever
+  the servos run in the same launch**; only the `camera` service sets it. `StreamOptions`,
+  `DepthHeatmap`, `FrameConverter`, `FfmpegCommand`, `ChildProcess`, `Decimate`, `RateGate`
+  and `StallDetector` are free of ROS, and `test_stream` exercises them without a camera.
+  clang-tidy ran on it once, with LLVM 18 outside the dev container; see `STATUS.md`.
+- **`hexapod_dashboard`** — serves the robot to Foxglove: `joint_states` under the names of
+  the URDF (`kModelJoints` in `model_pose.cc`), the overlay `dashboard/hud`, and a
+  `foxglove_bridge` started **read-only** — keep it that way, a viewer must not be a second
+  way to publish `joint_command`. The layout is `tools/foxglove/hexy.json`. See
+  [doc/dashboard.md](doc/dashboard.md).
 - **`hexapod_description`** — URDF + Blender/DAE meshes + the RViz configuration, all installed to
   the package share directory because the URDF refers to its meshes through `package://` URIs and
   `display.launch.py` resolves the RViz file the same way. Its joint names are
   `<L|R>_<front|mid|back>_<coxa|femur|tibia>_jnt` and **do not match the motor names in
   `motors.lua`** (`<L|R>_<coxa|femur|tibia><A|B|C>`), nor the angle convention: the URDF centres
   each joint on 0 rad within ±1.5708, the wire format runs 0–180° with 90° as the rest pose.
-  Nothing bridges the two, so a pose on `joint_command` cannot drive the model. Which of `A`, `B`,
+  Only `hexapod_dashboard` bridges the two, for display. `robot_state_publisher` sends no
+  transform for the seven `floating` joints, so `root_jnt` and the foot links are not in TF:
+  the fixed frame of a viewer is `body_jnt`. Which of `A`, `B`,
   `C` is the front, middle and back leg is **not recorded anywhere in this repository** — do not
   guess it.
 - **`src/adafruit`** — **not a ROS package** (no `package.xml`/`CMakeLists.txt`), so it is never built.

@@ -24,26 +24,57 @@ The report itself should contain:
 The robot is designed for a trusted local network. **Do not forward any of these
 ports to the internet.**
 
-| Port | Carries | What anyone who can reach it can do |
-| --- | --- | --- |
-| 5556 | poses, ZeroMQ | move the robot while it is armed |
-| 5557 | joypad state, ZeroMQ | read every joypad input |
-| 5558 | walk, ZeroMQ | read the gait and the place of the robot |
-| 5559 | gait and speed of the walk, ZeroMQ | change how the Maya rig walks, and the robot if it is following the rig |
-| 8554 | camera, RTSP | watch the camera while streaming is on |
-| 8888 | camera, HLS | watch the camera while streaming is on |
-| 8889 | camera, WebRTC | watch the camera while streaming is on |
+| Port | Machine | Carries | What anyone who can reach it can do |
+| --- | --- | --- | --- |
+| 5556 | robot | poses, ZeroMQ | move the robot while it is armed |
+| 5557 | robot | joypad state, ZeroMQ | read every joypad input |
+| 5558 | robot | walk, ZeroMQ | read the gait and the place of the robot |
+| 5559 | robot | gait and speed of the walk, ZeroMQ | change how the Maya rig walks, and the robot if it is following the rig |
+| 8554 | station | camera, RTSP | watch the camera |
+| 8888 | station | camera, HLS | watch the camera |
+| 8889, and 8189/UDP | station | camera, WebRTC | watch the camera |
+| 8765 | station | Foxglove bridge, WebSocket | read every topic, the camera included; it cannot publish |
+| DDS, UDP | both | every ROS topic | see below: with the graph opened to another machine, move the robot |
+
+The robot is the machine that runs the `motion` and `camera` services, the station the one
+that runs `streaming` and `dashboard`; one machine may be both. See
+[running in a container](doc/docker.md#services-and-profiles).
 
 - **No authentication or encryption** on any of them.
-- **`compose.yaml` publishes all seven** on every interface of the host, whichever
-  parts are switched on.
-- **ROS 2 topics are open too.** The container keeps discovery to itself with
-  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`. A native build does not set it, so
-  set it yourself unless other machines need the topics: `joint_command` and
-  `motion_enabled` move the servos.
-- **The container sees the host's `/dev`.** `device_cgroup_rules` limits what it can
-  open to the I²C, input, video and USB classes, and it runs as an unprivileged
-  user.
+- **The services use the network of their host** (`network_mode: host`). Nothing is
+  published or mapped by Docker any more: a port a service listens on is open on every
+  interface of the machine, and a firewall on the host is the only thing in front of it.
+  The pose port can no longer be kept to the loopback interface with a variable.
+- **ROS 2 topics are open, and DDS here has no authentication.** By default the services
+  keep discovery on their own machine, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`.
+  With `HEXAPOD_ROS_PEERS` or `HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET` the graph reaches
+  another machine, and then **any host that can reach the robot can publish
+  `joint_command` and `motion_enabled`**, which is everything the arming protects. A static
+  peer is an address to send discovery to, not a list of who may answer. Use the
+  two-machine setup only on a network where every device is trusted, preferably a cable
+  between the two. SROS2, or Zenoh with access control, is future work, see `TODO.md`.
+  A native build does not set the discovery range at all, so set it yourself.
+- **The services share the IPC namespace of the host** (`ipc: host`), which Fast DDS needs
+  for its shared memory. The segments are then those of the host: its processes, and other
+  containers started the same way, see them, as far as the file permissions allow.
+- **Two containers see the host's `/dev`**, `motion` and `camera`. `device_cgroup_rules`
+  limits what each can open, and both run as an unprivileged user. The split narrowed it:
+  `motion` opens the I²C and input classes and cannot open the camera; `camera` opens the
+  video and USB classes and cannot reach the I²C bus. `streaming` and `dashboard` are given
+  no device.
+- **`compose.imu.yaml` widens the `camera` container, and only that one.** It turns
+  AppArmor off for it (`apparmor=unconfined`), mounts `/sys/devices` writable and allows
+  the IIO device class. The process may then write to any file under `/sys/devices` that
+  the host's permissions let its user write; `docker/99-hexapod-realsense-imu.rules` is
+  what keeps that to the IIO files of the camera. `motion`, which holds the servos, is not
+  named in that file. Use it only where the IMU is wanted.
+- **`scripts/realsense-viewer.sh` starts a container wider than any service**: root, no
+  AppArmor profile, `/sys/devices` writable, the video, USB, IIO and graphics devices. It
+  has no network and lasts as long as the tool it runs. It is a tool for a person at the
+  machine, not something to leave running.
+- **`docker/99-hexapod-realsense-imu.rules`** gives the group `video` of the host the IIO
+  devices, the raw HID node and the USB device node of the camera, with mode 0660. Every
+  member of that group can then reach the camera, a firmware update included.
 - **The Lua files are code.** `motors.lua`, `homing.lua` and `legs.lua` are executed
   when their node starts, so treat a change to them like a change to the C++.
 - **The dev container's browser desktop has no password.** It is meant to be published
@@ -66,7 +97,12 @@ Arming and stopping are described in
 
 ## Reducing the exposure
 
-- [ ] Keep the Pi on a network where you trust every device
-- [ ] Leave streaming off when nobody is watching
-- [ ] When the sender runs on the Pi itself, publish the pose port locally only:
-      `HEXAPOD_BRIDGE_PORT=127.0.0.1:5556 docker compose up -d`
+- [ ] Keep the robot and the station on a network where you trust every device
+- [ ] Leave `HEXAPOD_ROS_PEERS` empty and the discovery range at `LOCALHOST` unless a second
+      machine needs the topics
+- [ ] Stop the `streaming` and `dashboard` services when nobody is watching
+- [ ] Start the camera without `compose.imu.yaml` unless the IMU is needed
+- [ ] Put a firewall on the host in front of ports 5556 to 5559 if other devices share the
+      network. `HEXAPOD_BRIDGE_PORT=127.0.0.1:5556`, which used to publish the pose port
+      locally only, no longer works: the variable is now the port the bridge binds, on
+      every interface

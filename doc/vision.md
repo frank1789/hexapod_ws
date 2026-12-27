@@ -2,7 +2,8 @@
 
 What the RealSense D455 delivers on this robot today, and what can be built on it:
 recognising people and objects, visual SLAM, and keeping a place as a Gaussian splat.
-Nothing past the camera itself is implemented. Checked on 24 December 2026.
+Nothing past the camera itself is implemented. Checked on 24 December 2026 on the Pi; the
+measurements on the LattePanda and the IMU on a PC were added on 27 December 2026.
 
 - [In short](#in-short)
 - [The camera, as measured](#the-camera-as-measured)
@@ -20,6 +21,7 @@ The robot has a **Raspberry Pi 4 Model B with 8 GB**.
 | Goal | On this Pi 4 | Proposal |
 |---|---|---|
 | Colour and depth at 30 Hz | Yes, on a USB 3 port | Done |
+| The IMU of the camera in ROS | No: its kernel does not show it | On a PC it works, with `compose.imu.yaml` |
 | People and objects | Yes, at about 5 detections a second | EfficientDet-Lite0 on LiteRT, in a ROS node |
 | Recording and alerts, as Frigate does | Not on the Pi | Frigate on another machine, reading the RTSP stream |
 | Visual SLAM | Not proven: a Pi 5 is already short of real time | RTAB-Map, first on recordings on a workstation |
@@ -28,7 +30,8 @@ The robot has a **Raspberry Pi 4 Model B with 8 GB**.
 ## The camera, as measured
 
 Pi 4 Model B Rev 1.4, 8 GB, Raspberry Pi OS Bookworm on the host, and the `hexapod`
-container with `realsense2_camera` 4.59.1 and librealsense 2.59.1.
+container, which was one service then, with `realsense2_camera` 4.59.1 and librealsense
+2.59.1. Measured on 24 December 2026.
 
 | Check | Result |
 |---|---|
@@ -40,11 +43,159 @@ container with `realsense2_camera` 4.59.1 and librealsense 2.59.1.
 | RTSP colour stream | H.264, 640×480, 30 fps |
 | CPU of the camera node | 39 to 61 % of one core |
 | Temperature and power | 63 °C, no throttling |
-| IMU | Works, but **not available in ROS yet**, see below |
+| IMU | Works, but **not available in ROS on the Pi**, see below |
 
 The rates come from the time stamps in `camera_info`. A Python subscriber to the images
 loses frames when the Pi is busy: the same camera looked like 17 to 24 Hz that way. The
 accuracy of the depth was not checked against a known distance.
+
+Depth aligned to colour was always on when this was measured. It is off by default since
+27 December 2026, see below.
+
+### What the camera publishes, and the switches
+
+The `camera` service reads the sensor and publishes what it reads: no alignment and no
+encoding. Whoever wants a picture made smaller or lighter does that work on the station,
+see [the previews](dashboard.md#the-previews) and [streaming](camera-streaming.md).
+
+| Topic | Picture | Size |
+|---|---|---|
+| `/d455/color/image_raw` | 640×480, `rgb8`, 30 Hz | 27.6 MB/s |
+| `/d455/depth/image_rect_raw` | 848×480, `16UC1` in millimetres, 30 Hz | 24.4 MB/s |
+
+The sizes are worked out from the dimensions. What that means between two machines is in
+[running in a container](docker.md#what-crosses-the-link).
+
+Three switches add to that, all **off by default**:
+
+| In `compose.yaml` | `hexapod.launch.py` | `realsense_d455.launch.py` | Adds |
+|---|---|---|---|
+| `HEXAPOD_WITH_ALIGNED_DEPTH` | `with_aligned_depth` | `align_depth` | `/d455/aligned_depth_to_color`, depth warped onto the colour picture |
+| `HEXAPOD_WITH_INFRARED` | `with_infrared` | `enable_infrared` | the left infrared picture, which the depth is computed from |
+| `HEXAPOD_WITH_IMU` | `with_imu` | `enable_imu` | the gyroscope and the accelerometer, see [below](#on-a-pc-the-imu-through-the-kernel) |
+
+Aligned depth was always on until 27 December 2026. It is work done inside the camera
+node, on the machine that holds the camera, for every picture and whether or not anybody
+reads the result. Anything that needs the two pictures registered has to ask for it.
+
+The launch file names the gyroscope and the accelerometer in both cases, never leaving
+them to the default of the node. The reason is under [the IMU on a PC](#on-a-pc-the-imu-through-the-kernel).
+
+### On a LattePanda 3 Delta
+
+Measured on 27 December 2026: x86-64, Celeron N5105, Ubuntu 26.04, kernel 7.0, in a
+privileged test container, with `realsense2_camera` 4.59.1 and librealsense 2.59.1, and the
+D455 on firmware 5.17.3.10 on USB 3.2.
+
+| Check | Result |
+|---|---|
+| Colour, 640×480 | 30.0 Hz, no picture lost |
+| Depth, 848×480 | 29.1 Hz, 23 of 745 pictures lost |
+| Infrared, left and right, with everything else on | 27.4 Hz |
+| Gyroscope | 200.1 Hz; at rest within 0.002 rad/s of zero |
+| Accelerometer | 63.6 Hz; 9.40 to 9.43 m/s² at rest |
+| Depth pixels with a value | 90.8 % |
+| Clean starts | 9 of 9 |
+
+- **Every figure here is pessimistic.** The processor was held at 400 MHz of its 2900 by a
+  thermal limit for the whole session: the package was at 85 to 89 °C while drawing 3.8 W.
+  That is a cooling problem of this unit, for its owner to inspect, not a property of the
+  board.
+- The accelerometer reads 4 % low: gravity is 9.81 m/s². The camera holds no IMU
+  calibration.
+- A privileged container is not what `compose.yaml` runs. The four services as they are
+  deployed were run on this machine later that day: all started, and the camera's pictures
+  reached the dashboard and the streams. The figures are in
+  [running in a container](docker.md#all-four-on-one-machine-measured).
+- **librealsense 2.59.2**, which the rebuilt image carries, works with the D455: the node
+  comes up, colour at 30 Hz. The other rows of the table were not measured again with it.
+- At one restart the node logged `ERROR ... get_dev_capabilities: Cannot open '/dev/video1'`
+  once and came up regardless: the camera enumerates again on `initial_reset`. Seen once,
+  harmless so far.
+- **The infrared switch works**: with `HEXAPOD_WITH_INFRARED=true`,
+  `/d455/infra1/image_rect_raw/compressed` arrived at 30.0 messages a second, 3.40 MB/s, with a
+  median delay of 17 ms.
+
+The kernel says three things about this camera that are not faults:
+`uvcvideo: Unknown video format`,
+`UVC non compliance: permanently disabling control ... Region of Interest` and
+`hid-sensor-hub: No report with id 0xffffffff found`.
+
+### A camera that stops
+
+**What happened.** On 27 December 2026, on the LattePanda and with the single container
+of the time, the D455 logged
+
+```
+Hardware Notification: Incomplete video frame detected! Size 213768 out of 814335 bytes (26%) ... Frame Corrupted
+```
+
+twice, the second at 38 %, and then delivered no picture for about 49 minutes.
+`realsense2_camera_node` stayed up at 2 % of a core and logged nothing more. The Foxglove
+bridge and the RTSP node simply waited.
+
+**The cause is not established.** It happened while the machine, held at 400 MHz by its
+thermal limit, was also compiling. That the USB reader was starved of CPU is a
+hypothesis, and nothing was done to confirm it. **It was not a replug**: the kernel log
+shows no disconnect and no reset of the camera, `usb 2-5`, between 12:29 and the end of the
+stall. It was not seen on the Pi, where nobody looked for it.
+
+**What the robot does about it.** `hexapod_camera_watchdog_node` listens to
+`/d455/depth/camera_info` and exits when pictures that were arriving stop for
+`timeout_s`. In `realsense_d455.launch.py` its exit shuts the whole launch down, so that
+whatever supervises it starts the camera again; the restart resets the device, because the
+launch file asks for `initial_reset`.
+
+| Where | Name | Default |
+|---|---|---|
+| `realsense_d455.launch.py` | `watchdog_timeout_s` | `0`, no watchdog |
+| `hexapod.launch.py` | `camera_watchdog_s` | `0`, no watchdog |
+| the `camera` service of `compose.yaml` | `HEXAPOD_CAMERA_WATCHDOG_S` | `15`; `0` turns it off |
+
+- It says nothing until the first picture arrives: a camera that is not plugged in is not
+  a stall, and the node goes on waiting.
+- **It ends everything that launch started.** Leave it at 0 in any launch that also runs
+  the servos. The `camera` service runs the camera alone, which is why it may set it.
+- Outside a container nothing restarts the launch: the watchdog then only stops it.
+- The part that decides, `StallDetector`, has no ROS in it and is tested without a camera.
+- **Tested on 27 December 2026 with a frozen node, not with a real stall.** The camera node
+  was stopped with `SIGSTOP` at 14:58:04. Fifteen seconds later the watchdog logged
+  `no picture on /d455/depth/camera_info any more: the camera has stalled`, the launch
+  ended, Docker restarted the container (`RestartCount` 0 to 1), and
+  `RealSense Node Is Up!` came 34 s after the freeze. Not tested: a stall of the camera
+  itself, and the Pi.
+
+If the watchdog is off and the pictures stop, `docker restart hexapod-camera`.
+
+### Looking at the camera with Intel's tools
+
+`scripts/realsense-viewer.sh` runs Intel's RealSense Viewer, or any other `rs-*` tool,
+out of the robot image. Nothing is installed on the host: the ROS package of librealsense
+ships the tools, and Ubuntu 26.04 has no package of its own for them.
+
+```sh
+docker compose stop camera                           # only one program can hold the camera
+scripts/realsense-viewer.sh                          # the viewer, on this desktop
+scripts/realsense-viewer.sh rs-enumerate-devices -s  # which camera, which firmware
+scripts/realsense-viewer.sh rs-motion                # the IMU as a moving picture
+docker compose start camera                          # when the window is closed
+```
+
+- **The camera has to be free.** The script refuses to start while `hexapod-camera` runs.
+- **The viewer needs a desktop session**: run it from a terminal of the desktop, where
+  `DISPLAY` is set. The other tools need none.
+- **The container it starts is wider than the `camera` service, on purpose and for as long
+  as the window is open.** It runs as root, without the AppArmor profile, with
+  `/sys/devices` writable and the IIO devices allowed — what `compose.imu.yaml` gives — so
+  that the IMU shows without the udev rules having been installed. It has no network.
+
+Tested on the LattePanda on 27 December 2026: `rs-enumerate-devices -s` listed the D455
+with firmware 5.17.3.10, and the viewer process started on the desktop and ran without
+logging an error. **That its window showed pictures was not seen.**
+
+This is the safe way to do what
+[the next section but one](#do-not-run-rs-enumerate-devices-on-the-host-while-the-robot-runs)
+warns against doing from the host.
 
 ### Use a blue USB 3 port
 
@@ -63,8 +214,9 @@ If only USB 2 is available, 640×480 at 15 or 30 Hz is offered for both streams.
 It stops the camera. The librealsense on this Pi's host is built with its own USB
 backend (RSUSB), which takes the device away from the kernel driver. The `/dev/video*`
 nodes come back under other numbers, and the node in the container keeps failing with
-`DQBUF failed with ENODEV`. It does not recover, and the container still reports itself
-healthy. `docker restart hexapod` brings it back.
+`DQBUF failed with ENODEV`. It does not recover, and the container still counts as
+running: the `camera` service has no health check. `docker restart hexapod-camera` brings
+it back.
 
 `check_camera_permissions.sh` runs that same command, so it has the same effect. Both
 check scripts also **report a missing camera when it is there**:
@@ -78,22 +230,22 @@ check scripts also **report a missing camera when it is there**:
 Until they are fixed, ask the running node instead:
 
 ```sh
-docker logs --tail 200 hexapod 2>&1 | grep -E "USB type|Open profile|Is Up"
-docker exec hexapod bash -c \
+docker logs --tail 200 hexapod-camera 2>&1 | grep -E "USB type|Open profile|Is Up"
+docker exec hexapod-camera bash -c \
   'source /opt/ros/$ROS_DISTRO/setup.bash && ros2 topic hz /d455/color/camera_info'
 ```
 
 ### The IMU
 
 The D455 has an accelerometer and a gyroscope, and both work. Read directly from the host
-for six seconds, with the robot still:
+of the Pi for six seconds, with the robot still:
 
 | Sensor | Rate | Reading |
 |---|---|---|
 | Accelerometer | 239 Hz, asked for 250 | 9.45 m/s² in total; gravity is 9.81, so it needs calibration |
 | Gyroscope | 187 Hz, asked for 200 | within 0.002 rad/s of zero |
 
-**ROS does not see them yet.** In the container librealsense logs
+**On the Pi, ROS does not see them.** In the container librealsense logs
 `No HID info provided, IMU is disabled`. The packaged library reads the IMU through the
 kernel's HID sensor drivers, and the Raspberry Pi OS kernel is built without them
 (`CONFIG_HID_SENSOR_HUB` is not set). No parameter of the camera node changes that. The
@@ -121,6 +273,82 @@ firmware, so the update did not cure them. What is known about the cause:
 Do not use the IMU for SLAM or for balance until this is solved. Visual SLAM without an
 IMU does not depend on it.
 
+### On a PC: the IMU through the kernel
+
+A kernel with the HID sensor drivers — an x86 PC, not Raspberry Pi OS — shows the
+accelerometer and the gyroscope as two IIO devices. librealsense writes to their files
+under `/sys/devices` to choose the channels and the rate, then reads the samples from
+`/dev/iio:device*`.
+
+**That first broke the whole camera.** On such a kernel the camera node opens the motion
+module without being asked. Lacking write access to the IIO files, it logged
+`Failed to open scan_element ... Permission denied` and gave up everything: no colour, no
+depth. `realsense_d455.launch.py` now sets `enable_gyro` and `enable_accel` explicitly,
+off unless `enable_imu:=true`, so a PC without the access below still gets its pictures.
+
+A container is kept from each of the three steps, and `compose.imu.yaml` lifts them for
+the `camera` service alone:
+
+| Line in `compose.imu.yaml` | Lifts |
+|---|---|
+| `/sys/devices` mounted read-write | Docker mounts `/sys` read-only. The IIO files of a USB device sit under a path that names the port, so the mount cannot be narrower without breaking when the cable moves |
+| `apparmor=unconfined` | Docker's default AppArmor profile denies every write under `/sys`, whatever the mount and the file permissions say |
+| a device cgroup rule for the IIO major | `/dev/iio:device*`. The kernel gives the number out when the IIO core loads: it was 510 on the LattePanda, and `grep iio /proc/devices` prints it |
+
+Each was tried alone on the LattePanda 3 Delta: with any one missing, the node logs the
+same `Failed to open scan_element` and starts no stream.
+
+```sh
+HEXAPOD_WITH_IMU=true \
+HEXAPOD_IIO_MAJOR="$(awk '$2 == "iio" {print $1}' /proc/devices)" \
+  docker compose -f compose.yaml -f compose.imu.yaml --profile robot up -d camera
+```
+
+`HEXAPOD_IIO_MAJOR` has no default on purpose: a wrong number fails the same way as a
+missing one, so compose refuses to start without it.
+
+The devices belong to root. `docker/99-hexapod-realsense-imu.rules` is a udev rules file
+for the host that hands to the group `video`, which the container's user is in:
+
+- the IIO devices of this camera, and their files under `/sys`;
+- the raw HID node of its motion module;
+- its USB device node, which librealsense opens for control transfers and for a firmware
+  update.
+
+The group can write and nobody else gains anything; Intel's own rules file sets all of
+this to mode 0777.
+
+```sh
+sudo install -m 0644 docker/99-hexapod-realsense-imu.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+sudo udevadm trigger --action=add --subsystem-match=iio --subsystem-match=hidraw --subsystem-match=usb
+```
+
+`ls -l /dev/iio:device*` then shows the group `video`.
+
+The state of the LattePanda on 27 December 2026, with no RealSense rule installed:
+`/dev/video*` belong to the group `video`, so colour and depth work for an ordinary user;
+`/dev/iio:device*`, `/dev/hidraw*` and the IIO files under `/sys` are root's alone.
+
+What was checked, and what was not:
+
+- **Verified** on 27 December 2026, in a test container run **as root** with the three
+  lines above: the node comes up, with the gyroscope at 200 Hz and the accelerometer at
+  63 Hz.
+- **Not verified: as the unprivileged user of the image, through the udev rules.** The file
+  passes `udevadm verify` and was never installed, because that needs `sudo` on the host.
+- Setting the permissions by hand is no substitute: `initial_reset: True` in the launch
+  file makes the camera enumerate again at every start, and the files come back owned by
+  root. The rule exists for that reason.
+- The faults seen on the Pi with the RSUSB backend — the double reading, the two-second
+  pauses — were not looked for here. The nine starts of the table above were clean,
+  against 22 on the Pi: too few to say the faults are absent.
+- The accelerometer is uncalibrated here as well: 9.40 to 9.43 m/s² at rest.
+
+The overlay turns AppArmor off for the camera container and lets it write under
+`/sys/devices` wherever the host's file permissions allow. What that costs is in
+[SECURITY.md](../SECURITY.md).
+
 ### Firmware
 
 The camera runs firmware **5.17.3.10**, the version that the librealsense 2.59.1 release
@@ -133,11 +361,11 @@ depth keep 29 to 30 Hz with it. To update again:
 3. Save the flash of the camera, then write the new firmware:
 
    ```sh
-   docker stop hexapod
+   docker stop hexapod-camera
    rs-fw-update -l                              # serial number and version
    rs-fw-update -b d455-flash-before.bin
    rs-fw-update -s <serial> -f Signed_Image_UVC_5_17_3_10.bin
-   docker start hexapod
+   docker start hexapod-camera
    ```
 
 If the write is interrupted, the camera comes back in recovery mode, and
@@ -165,7 +393,7 @@ Frigate itself does not belong on this Pi. Its documentation:
 - no longer recommends the Google Coral for new installations, except where power is
   very limited or nothing else fits
 
-On another machine it works today: give it `rtsp://<pi>:8554/color`, as
+On another machine it works today: give it `rtsp://<station>:8554/color`, as
 [streaming the camera](camera-streaming.md#frigate-and-home-assistant) explains.
 
 ### What this Pi 4 can do
@@ -232,7 +460,8 @@ A new node in `hexapod_perception`, off by default behind `with_detection`:
    (5 by default).
 2. Run EfficientDet-Lite0 on two threads, and keep the chosen labels above a threshold.
 3. Read the median of `/d455/aligned_depth_to_color/image_raw` inside the box. This gives
-   the distance, which Frigate cannot know from a picture.
+   the distance, which Frigate cannot know from a picture. The topic exists only with
+   `HEXAPOD_WITH_ALIGNED_DEPTH=true`.
 4. Publish `vision_msgs/msg/Detection3DArray`, a standard message packaged for Jazzy.
 5. Track the objects between frames, so that one person keeps one identifier.
 
@@ -280,7 +509,7 @@ webcam: 15 to 18 frames a second, with repeated loss of tracking.
 - The Pi 4 is slower than the Pi 5, and already runs the camera and the servos. Expect
   slow mapping at best. **This was not measured.**
 - A walking hexapod shakes the camera at every step. Blur and jolts are what breaks visual
-  tracking, and an IMU is the usual help, but it is not available yet.
+  tracking, and an IMU is the usual help, but on the Pi it is not available.
 - RTAB-Map comes first: its licence fits, it is one `apt` package, and it can reuse a map.
 - Try it on a recording on a workstation. That separates "does it work with this camera on
   this robot" from "is the Pi fast enough".
@@ -315,7 +544,7 @@ about 100 times slower than a graphics card on a processor much stronger than th
 What the robot can do is collect good data:
 
 1. **On the robot**, record colour, aligned depth, the camera parameters and the time
-   stamps with `ros2 bag`.
+   stamps with `ros2 bag`. Aligned depth needs `HEXAPOD_WITH_ALIGNED_DEPTH=true`.
 2. **On a workstation**, RTAB-Map computes where the camera was for each picture.
 3. Convert the pictures and positions to the COLMAP or Nerfstudio layout.
 4. **Brush** trains the splat and writes a `.ply`.
@@ -347,7 +576,8 @@ succeeds, a Pi 5 with the AI HAT+ is the smallest useful step.
 
 The tasks are in [TODO.md](../TODO.md#camera-and-vision).
 
-1. Make the camera dependable: check scripts, recovery, firmware, IMU.
+1. Make the camera dependable: check scripts, recovery, firmware, IMU, and the cause of
+   [the stall](#a-camera-that-stops).
 2. The detection node, with distance.
 3. Recording, then RTAB-Map on a workstation.
 4. SLAM on the robot, if step 3 gives the numbers for it.
@@ -358,7 +588,7 @@ remember that the RTSP streams have [no password](../SECURITY.md).
 
 ## Sources
 
-Read on 24 December 2026. The measurements on the Pi 4 are our own.
+Read on 24 December 2026. The measurements on the Pi 4 and on the LattePanda are our own.
 
 - RealSense: [D400 firmware](https://dev.realsenseai.com/docs/firmware-releases-d400/),
   [librealsense releases](https://github.com/realsenseai/librealsense/releases),
