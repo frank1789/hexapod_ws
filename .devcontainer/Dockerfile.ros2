@@ -134,8 +134,6 @@ RUN export DEBIAN_FRONTEND=noninteractive \
     && apt-get install -y --no-install-recommends \
         ros-${ROS_DISTRO}-ros-base \
         ros-${ROS_DISTRO}-compressed-image-transport \
-        ros-${ROS_DISTRO}-foxglove-bridge \
-        ros-${ROS_DISTRO}-foxglove-msgs \
         ros-${ROS_DISTRO}-joy \
         ros-${ROS_DISTRO}-joint-state-publisher-gui \
         ros-${ROS_DISTRO}-robot-state-publisher \

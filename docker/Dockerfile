@@ -108,15 +108,6 @@ RUN VCPKG_TRIPLET="$(uname -m | sed 's/aarch64/arm64-linux/; s/x86_64/x64-linux/
         --triplet "${VCPKG_TRIPLET}" \
         --clean-after-build
 
-# The messages hexapod_dashboard is compiled against. They are ROS packages, so
-# apt is where they come from and the manifest has nothing to say about them.
-# The step sits after vcpkg so that adding one here does not throw away the
-# layer above.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        ros-${ROS_DISTRO}-foxglove-msgs \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY src /ws/src
 
 # VCPKG_MANIFEST_MODE is off on purpose: the manifest was already resolved
@@ -167,8 +158,6 @@ RUN apt-get update \
         liblua5.3-0 \
         ros-${ROS_DISTRO}-compressed-image-transport \
         ros-${ROS_DISTRO}-image-transport \
-        ros-${ROS_DISTRO}-foxglove-bridge \
-        ros-${ROS_DISTRO}-foxglove-msgs \
         ros-${ROS_DISTRO}-joy \
         ros-${ROS_DISTRO}-robot-state-publisher \
         ros-${ROS_DISTRO}-realsense2-camera \

@@ -5,7 +5,7 @@
 #              camera     the RealSense D455, published as the sensor gives it
 #   station  the computer with the power to spare, a LattePanda or a PC:
 #              streaming  the camera encoded to H.264: RTSP, HLS, WebRTC
-#              dashboard  the model, the overlay and the bridge Foxglove reads
+#              dashboard  the model, the status and light pictures, for a viewer
 #
 #   docker compose --profile robot up -d --build              # on the robot
 #   docker compose --profile station up -d --build            # on the station
@@ -241,7 +241,7 @@ services:
     # camera node warp depth onto the colour picture, which is work done here,
     # on the robot, for every picture: leave it off unless something reads
     # /d455/aligned_depth_to_color. HEXAPOD_WITH_INFRARED adds the left
-    # infrared picture, for the last camera tab of the dashboard.
+    # infrared picture.
     command:
       - ros2
       - launch
@@ -309,7 +309,7 @@ services:
       # MediaMTX has a socket listening on its RTSP port, which
       # config/mediamtx.yml fixes. Read from the table of the kernel, not by
       # connecting: a connection is two lines in its log, every thirty
-      # seconds. See `dashboard` below.
+      # seconds. 0A is the state LISTEN.
       test:
         - "CMD-SHELL"
         - >-
@@ -320,9 +320,9 @@ services:
       start_period: 20s
       retries: 3
 
-  # Foxglove: ws://<station>:8765, read-only. The model and its joints, the
-  # overlay for the picture, and the two pictures made light enough for a
-  # viewer on a WebSocket. See doc/dashboard.md.
+  # What a viewer needs, as ROS topics: the model and its joints, the status, the
+  # way walked, the lines of text for the picture, and the two pictures made
+  # light. There is no viewer yet, and no TCP port: see doc/dashboard.md.
   dashboard:
     <<: *service
     profiles: ["station", "dashboard"]
@@ -340,18 +340,20 @@ services:
       - "with_preview:=true"
     environment:
       <<: *ros
-      HEXAPOD_DASHBOARD_PORT: "${HEXAPOD_DASHBOARD_PORT:-8765}"
     healthcheck:
-      # The Foxglove bridge has a socket listening on its port. The table of
-      # the kernel is read instead of connecting, as the other services do,
-      # because this server logs an ERROR for every connection that does not
-      # go on to be a WebSocket: one line every thirty seconds, for ever, in
-      # the log somebody reads to find a real one. 0A is the state LISTEN.
+      # Nothing here listens on a port, so the four programs themselves are
+      # looked for: each must have been running for ten seconds. The age is the
+      # point: the launch file starts a program that ends again, so one that
+      # cannot start may well be there when somebody looks, but never for long.
+      # It also keeps the shell of this probe, whose command line holds the
+      # same names, from finding itself. A program that hangs is not noticed.
       test:
         - "CMD-SHELL"
         - >-
-          bash -c 'grep -qsE ":$$(printf %04X ${HEXAPOD_DASHBOARD_PORT:-8765}) [0-9A-F]+:0000 0A "
-          /proc/net/tcp /proc/net/tcp6'
+          pgrep -O 10 -f lib/hexapod_dashboard/hexapod_dashboard_node
+          && pgrep -O 10 -f lib/robot_state_publisher/robot_state_publisher
+          && pgrep -O 10 -f lib/hexapod_perception/hexapod_depth_preview_node
+          && pgrep -O 10 -f lib/image_transport/republish
       interval: 30s
       timeout: 5s
       start_period: 40s
