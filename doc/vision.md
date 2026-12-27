@@ -123,8 +123,8 @@ The kernel says three things about this camera that are not faults:
 
 ### A camera that stops
 
-**What happened.** On 27 December 2026, on the LattePanda and with the single container
-of the time, the D455 logged
+**What happened, the first time.** On 27 December 2026, on the LattePanda and with the
+single container of the time, the D455 logged
 
 ```
 Hardware Notification: Incomplete video frame detected! Size 213768 out of 814335 bytes (26%) ... Frame Corrupted
@@ -134,15 +134,41 @@ twice, the second at 38 %, and then delivered no picture for about 49 minutes.
 `realsense2_camera_node` stayed up at 2 % of a core and logged nothing more. The Foxglove
 bridge and the RTSP node simply waited.
 
-**The cause is not established.** It happened while the machine, held at 400 MHz by its
-thermal limit, was also compiling. That the USB reader was starved of CPU is a
-hypothesis, and nothing was done to confirm it. **It was not a replug**: the kernel log
-shows no disconnect and no reset of the camera, `usb 2-5`, between 12:29 and the end of the
-stall. It was not seen on the Pi, where nobody looked for it.
+**What happened, the second time.** The same afternoon, with the four services and the
+watchdog running, the camera stalled for real, and the watchdog worked, but late:
 
-**What the robot does about it.** `hexapod_camera_watchdog_node` listens to
-`/d455/depth/camera_info` and exits when pictures that were arriving stop for
-`timeout_s`. In `realsense_d455.launch.py` its exit shuts the whole launch down, so that
+| When | What |
+|---|---|
+| 16:32 to 17:18 | 61 `Incomplete video frame detected` warnings |
+| about 17:02 | the **colour** stream stopped; the depth went on |
+| | the watchdog, which watched the depth alone, said nothing for a quarter of an hour |
+| 17:18:07 | the depth stopped too; the watchdog logged its FATAL, the container restarted, and the camera came back by itself |
+
+So one stream can stop while the other goes on, and a watchdog on one of them does not
+see it. It watches both now, see below.
+
+**The cause is not established.** The first stall happened while the machine, held at
+400 MHz by its thermal limit, was also compiling, and that the USB reader was starved of
+CPU was the guess. **The second weakens it**: that afternoon the processor ran at 1.5 to
+2.2 GHz, no longer throttled. **The first was not a replug**: the kernel log shows no
+disconnect and no reset of the camera, `usb 2-5`, between 12:29 and the end of the stall.
+Neither was seen on the Pi, where the camera has not run since the split.
+
+**What the robot does about it.** `hexapod_camera_watchdog_node` listens to the
+`camera_info` of **both streams** — its parameter `topics`, a list, by default
+`/d455/depth/camera_info` and `/d455/color/camera_info` — and exits when pictures that
+were arriving **on either** stop for `timeout_s`. Each stream is watched by itself, and
+one that never delivered is not watched, so a camera started with one stream switched off
+does not trip it. Until the second stall the parameter was `topic`, the depth alone.
+
+**Watching both streams was started, not tried.** On the rebuilt image the watchdog
+logged that it is watching `/d455/depth/camera_info` and `/d455/color/camera_info`, and of
+each that it is delivering. A colour stream that stops alone has not been provoked and has
+not happened under it. What follows about the test with `SIGSTOP` was done with the
+watchdog on the depth alone.
+
+`camera_info` is a few hundred bytes sent with every picture, so the camera copies no
+picture for the watchdog. In `realsense_d455.launch.py` its exit shuts the whole launch down, so that
 whatever supervises it starts the camera again; the restart resets the device, because the
 launch file asks for `initial_reset`.
 
@@ -152,8 +178,8 @@ launch file asks for `initial_reset`.
 | `hexapod.launch.py` | `camera_watchdog_s` | `0`, no watchdog |
 | the `camera` service of `compose.yaml` | `HEXAPOD_CAMERA_WATCHDOG_S` | `15`; `0` turns it off |
 
-- It says nothing until the first picture arrives: a camera that is not plugged in is not
-  a stall, and the node goes on waiting.
+- It says nothing about a stream until its first picture arrives: a camera that is not
+  plugged in is not a stall, and the node goes on waiting.
 - **It ends everything that launch started.** Leave it at 0 in any launch that also runs
   the servos. The `camera` service runs the camera alone, which is why it may set it.
 - Outside a container nothing restarts the launch: the watchdog then only stops it.
@@ -162,8 +188,10 @@ launch file asks for `initial_reset`.
   was stopped with `SIGSTOP` at 14:58:04. Fifteen seconds later the watchdog logged
   `no picture on /d455/depth/camera_info any more: the camera has stalled`, the launch
   ended, Docker restarted the container (`RestartCount` 0 to 1), and
-  `RealSense Node Is Up!` came 34 s after the freeze. Not tested: a stall of the camera
-  itself, and the Pi.
+  `RealSense Node Is Up!` came 34 s after the freeze.
+- **A real stall then restarted the camera**, at 17:18:07 as above, once the stream that
+  was watched stopped. The new watchdog has since started and armed itself on both
+  streams. Not tested: the colour stream stopping alone under it, and the Pi.
 
 If the watchdog is off and the pictures stop, `docker restart hexapod-camera`.
 

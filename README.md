@@ -69,7 +69,8 @@ docker compose up -d                                     # with the servos
 
 The script finds that the machine is a Pi and chooses the `motion` service, and `camera`
 if a RealSense is plugged in. Without the `.env` it writes, or `--profile robot` on the
-command line, compose starts nothing. It was tried on a LattePanda, not yet on a Pi.
+command line, compose starts nothing. On the Pi of the robot it chose `motion`, and the
+service started with the servos switched off; with the servos on it has not been run.
 
 The first build compiles the C++ libraries from source and takes a while; later ones
 reuse them. The switches and the configuration are under [Container](#container).
@@ -183,8 +184,10 @@ http://<station>:8889/color/      in a browser, no plugin
 ```
 
 The `dashboard` service serves the robot to [Foxglove](https://foxglove.dev) at
-`ws://<station>:8765`, read-only: the model, the state, the joints and light copies of the
-two pictures. See [the dashboard](doc/dashboard.md).
+`ws://<station>:8765`, read-only: the model, the state and how stale it is, the eighteen
+joints, the way walked and the feet as the gait counts them, light copies of the two
+pictures, and near things boxed on the depth. No battery and no planned path: the robot
+has neither a sensor nor a planner. See [the dashboard](doc/dashboard.md).
 
 The depth path carries a heatmap rather than measurements: sixteen-bit
 millimetres do not fit through H.264, so they are mapped onto a colour ramp for
@@ -357,15 +360,15 @@ unpowered instead of holding their last command.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings` |
+| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings`, `DashboardStatus` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
 | `hexapod_gait` | Turns the joypad into steps, with three gaits. It moves no servo |
 | `hexapod_bridge` | Receives poses over ZeroMQ, and decides whether the robot may move |
 | `hexapod_servomotor` | Drives the servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
 | `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
-| `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures for the dashboard and a watchdog for a camera that stops |
-| `hexapod_dashboard` | Serves the robot to Foxglove: joints under the names of the URDF, an overlay for the camera, a read-only bridge |
+| `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures and the obstacle boxes for the dashboard, and a watchdog for a camera that stops |
+| `hexapod_dashboard` | Serves the robot to Foxglove: joints under the names of the URDF and as commanded, a status, the way walked and the feet, an overlay for the camera, a read-only bridge |
 
 Subscribing to the remapped topics:
 

@@ -106,13 +106,37 @@ Foxglove with a read-only bridge, see [the dashboard](doc/dashboard.md).
 - [x] Light pictures for a viewer on a WebSocket: JPEG colour and a small depth preview
 - [x] Layout after the approved mockup, section `cruscotto` of
       `docs/research/decisioni/index.html`
-- [ ] Open `tools/foxglove/hexy.json` in Foxglove and correct what does not load. It was
-      written from the documentation, the layout types of `foxglove-sdk` 0.84.0 and the
-      source of Lichtblick, and never opened. Check first that `foxglovePanelTitle` names the
-      eighteen bars and that `.degrees().add(90)` is accepted
-- [ ] Look at the overlay over the picture of the camera, and at the two previews in a viewer
-- [ ] Measure which way each servo turns its joint and set `joint_signs`: all eighteen are +1,
-      and the bars of the layout equal the angle on the wire only for +1
+- [x] Open the layout in a viewer: Lichtblick, on 27 December 2026, in the form it had
+      before the status, the Path tab and the obstacles. The pictures, the overlay, the
+      indicators and the plots were drawn; the model was buried under axes, since corrected
+- [ ] **Open `tools/foxglove/hexy.json` in Foxglove itself**, in its present form, and
+      correct what does not load: the tiles of the status, the plot of the ages, the Path
+      tab, the obstacles over the depth, the bars on `dashboard/joint_degrees`. Check that
+      `foxglovePanelTitle` names the panels
+- [x] Open the layout in Lichtblick again with the status, the Path tab, the obstacles and
+      `dashboard/joint_degrees`: 27 December 2026, the robot standing
+- [ ] Open the file once more as it stands: the distance and the grid of the Path tab and
+      `isSynced` were corrected after that look and seen in a variant only
+- [ ] **Look at the Path tab while the robot walks**: the track and an amber foot were never
+      seen, a standing robot has one pose and six feet on the ground
+- [ ] Find why Lichtblick says `Definition of schema 'visualization_msgs/Marker' has
+      changed during the server's runtime` with `/dashboard/footholds`. The markers still
+      drew. Check whether Foxglove says it too
+- [ ] In Foxglove, see whether `"style": "bar"` draws the gauges as bars, where Lichtblick
+      draws an arc with a needle, and whether `isSynced` true freezes the time plots after
+      a visit to History as it did in Lichtblick
+- [x] Status of the dashboard, the rates, the way walked, the feet and the obstacles, as
+      the mockup shows them
+- [x] Look at `dashboard/status`, the track and the feet on the graph of the robot: read
+      through the bridge of the new image, 27 December 2026, rates in `doc/dashboard.md`
+- [x] Try the obstacles with their default of 0.60 m on a real scene: three boxes, at
+      0.53 m, 0.52 m and 0.52 m
+- [ ] Hold a ruler to an obstacle: the distances on the labels were never compared with one
+- [ ] **A camera mount in the URDF**, so that TF joins `camera_link` to `body_jnt`. Until
+      then the model panel hides the frames of the camera
+- [ ] Settle how the axes of the gait sit on the model, then join `gait_base` to the URDF
+- [ ] Measure which way each servo turns its joint and set `joint_signs`: all eighteen are
+      +1. The model depends on it; the bars no longer do
 - [ ] Browser and tablet: a web page served over HTTPS may not open `ws://` to the station.
       Either give the bridge a certificate, or serve Lichtblick from the station over HTTP
 - [x] Measure what the dashboard and its previews cost on one machine: 3.9 MB/s, see
@@ -121,15 +145,16 @@ Foxglove with a read-only bridge, see [the dashboard](doc/dashboard.md).
 
 In the mockup and not in the layout, because nothing publishes the data:
 
-- [ ] Battery voltage: a sensor on the robot, published as `sensor_msgs/msg/BatteryState`
-- [ ] Latency of the link: the dashboard node could publish the age of the last
-      `joint_command`
+- [ ] **Battery voltage: a sensor on the robot**, published as
+      `sensor_msgs/msg/BatteryState`. There is none
 - [ ] Planned path: a planner, and its `nav_msgs/msg/Path` projected into the picture as
-      `foxglove_msgs/msg/ImageAnnotations`
-- [ ] Footholds drawn in the picture: a transform from the base to the camera, which the
-      URDF lacks
-- [ ] Obstacles: a detector
-- [ ] The label with the size and the rate of the picture: something that measures both
+      `foxglove_msgs/msg/ImageAnnotations`. The layout shows the way walked instead
+- [ ] Latency of the link in milliseconds: the layout shows how stale `gait/state` is, which
+      is not the same thing. It needs clocks that agree on the two machines
+- [ ] Footholds drawn in the camera picture: they are in a 3D panel today. It needs the
+      camera mount above
+- [ ] Obstacles over the colour picture: they lie over the depth today. It needs aligned
+      depth
 
 ## Containers and the two machines
 
@@ -139,7 +164,17 @@ The four services and their profiles are in [running in a container](doc/docker.
       `streaming` and `dashboard` on the station
 - [x] Run the four services on one machine: 4 of 4 on the LattePanda, 27 December 2026
 - [x] `scripts/configure-machine.sh`, which looks at the machine and writes `.env`
-- [ ] Run `scripts/configure-machine.sh` on the Pi: it was tried on the LattePanda only
+- [x] Run `scripts/configure-machine.sh` on the Pi: it chose `motion`, 27 December 2026
+- [x] Build the image on the Pi and start `motion` there, servos switched off: about
+      1 h 15 min from an empty cache, about 25 minutes for the second build with the cache
+      warm
+- [ ] Run `motion` on the Pi with the servos on, the body supported
+- [ ] Remove the old container `hexapod` from the Pi, which compose reports as an orphan,
+      once nobody wants it back
+- [ ] **Make the two machines exchange topics**: set `HEXAPOD_ROS_PEERS` on both and read a
+      topic of the robot on the station. Discovery is `LOCALHOST` on both today
+- [ ] Put the camera on the Pi and send raw pictures to the station: the D455 is on the
+      LattePanda, so that has not been exercised between machines
 - [ ] **Run the robot and the station on two machines.** Nothing of it was tested: discovery
       through `ROS_STATIC_PEERS`, raw pictures over Ethernet with Fast DDS, and the socket
       buffers of the kernel that large UDP messages may need
@@ -278,6 +313,12 @@ Make the camera dependable first:
       400 MHz is a hypothesis: repeat it with the cooling repaired, and under load. The
       kernel log shows no disconnect or reset of the camera, so it was not a replug
 - [ ] Try the stall and the watchdog on the Pi
+- [ ] **Test the watchdog on both streams live**: stop the colour stream alone and check
+      that the `camera` service is restarted. On the new image it logs that it watches both
+      and that each is delivering; no stall has met it yet
+- [ ] The stall came back with the processor at 1.5 to 2.2 GHz, the colour stream first,
+      after 61 `Incomplete video frame detected` in 46 minutes: look at the cable, the port
+      and the power of USB before the processor
 - [x] Freeze the camera node and check that the watchdog restarts the `camera` service: back
       34 s after the freeze
 - [x] Try librealsense 2.59.2 against the camera: node up, colour at 30 Hz
@@ -329,7 +370,11 @@ Places as Gaussian splats:
 - [x] Correct the swapped names of the L3, R3, L2, R2, Left and Right buttons, with a test
 - [x] Replace the `ament_lint` checks of `hexapod_perception`, which disagreed with the git
       hooks on style: the package no longer declares them
-- [x] Give `hexapod_perception` tests of its behaviour: `test_stream`, 39 gtest cases
+- [x] Give `hexapod_perception` tests of its behaviour: `test_stream`, 58 gtest cases
+- [ ] Find why only R3 read reversed on both axes, which fe2fd9e corrected in the joypad
+      node: the driver, the controller or the table of axes
+- [ ] Move the right stick on the Pi and confirm the correction: `hexapod-motion` runs the
+      image that has it, and nobody has moved the stick since
 - [x] Run `test_stream` in the image: 39 of 39, after one real defect in `StreamNodeName`
 - [x] Run clang-tidy on the new code of `hexapod_perception`: LLVM 18.1.3, outside the dev
       container
@@ -343,6 +388,11 @@ Places as Gaussian splats:
 ## Tooling
 
 - [ ] Add a CI pipeline that runs the hooks, the build and the tests
+- [ ] Install the git hooks on the LattePanda: `.git/hooks` holds none there, and
+      pre-commit was run by hand with `pipx run pre-commit`
+- [ ] **Stage new files before trusting `pre-commit run --all-files`**: it sees tracked
+      files only. Six files of `hexapod_perception` and four words reached a commit
+      unchecked that way.
 - [ ] Three hooks — `shebang-executable`, `black`, `flake8` — fail on files under
       `docs/research/scratch/`. Correct the files or leave that directory out of the hooks
 - [ ] Stop `cz bump` from discarding the handwritten `Unreleased` section of the

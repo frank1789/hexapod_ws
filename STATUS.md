@@ -19,7 +19,10 @@ Update the date and the counts in the change that alters them.
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
 | Packages with tests of their behaviour | `██████████` | 10 of 10 |
 | Services of `compose.yaml` run on one machine | `██████████` | 4 of 4 |
-| Services run across two machines | `░░░░░░░░░░` | 0 of 4, not tested |
+| Services run across two machines | `░░░░░░░░░░` | 0 of 4: each machine ran its own, no topic crossed |
+| Tiles and overlays of the dashboard mockup with data behind them | `████████░░` | 8 of 10; no battery sensor, no planner |
+| The same, seen in Lichtblick | `█████████░` | 7 of 8; the way walked needs a robot that walks |
+| The same, seen in the Foxglove application | `░░░░░░░░░░` | 0 of 8 |
 | Project files | `██████████` | 4 of 4 |
 | Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
@@ -48,17 +51,17 @@ flowchart LR
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
-| Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching; two machines not tested, and `scripts/configure-machine.sh` not tried on a Pi |
+| Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines have not exchanged a topic |
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request |
-| Camera watchdog | 🟡 | restarted the `camera` service 34 s after its node was frozen; the stall of 27 December is unexplained, and a real stall was not reproduced |
+| Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. The stalls are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
-| Dashboard | 🟡 | read-only Foxglove bridge with light pictures, 3.9 MB/s for the two; the layout was never opened in Foxglove |
+| Dashboard | 🟡 | read-only Foxglove bridge with light pictures, a status, the way walked, the feet and obstacle boxes. The layout was opened in Lichtblick with the robot standing: the model, the eighteen joints at 90°, the status, the feet and three obstacle boxes drew. The track was not seen, nothing walked; Lichtblick raises one alert about the schema of the markers; nothing was opened in Foxglove |
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works as root with `compose.imu.yaml`; not checked as the user of the image, because the udev rules are not installed |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched: record on the robot, train on a workstation |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
-| Raspberry Pi OS Bookworm | 🟡 | ran in the single container with the joypad, bridge and camera, servos switched off; the four services were not run on the Pi yet |
+| Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on, and no camera on it today |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
 | Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows; the real robot cannot follow yet |
@@ -80,9 +83,9 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
-| `hexapod_dashboard` | 18 |
-| `hexapod_msgs` | 8 |
-| `hexapod_perception` | 39 |
+| `hexapod_dashboard` | 51 |
+| `hexapod_msgs` | 9 |
+| `hexapod_perception` | 58 |
 
 `hexapod_convert`, `hexapod_gait` and `hexapod_description` ran on 26 December 2026 in the dev
 container, `hexapod_convert` against its system libraries. The USD file it writes for this
@@ -106,6 +109,27 @@ clang-tidy was run on `hexapod_perception` that day, outside the dev container: 
 18.1.3 in a throwaway container of the image, with the repository's `.clang-tidy`, where the
 dev container has LLVM 21. 34 findings in the first run, all fixed; one in the second, fixed;
 the third run, on the final tree, has none. The other packages were not analysed in that session.
+
+Later that day the dashboard gained its status, the way walked and the feet, and the depth
+preview its obstacles. `colcon test` for `hexapod_dashboard` and `hexapod_msgs`: 62 tests,
+0 failures. For `hexapod_perception`: 59 tests, 0 failures, 58 of them gtest cases, 19 new.
+clang-tidy, LLVM 18.1.3 again, had no findings in any of the three. The new topics were
+checked live on a separate ROS domain with the gait node, and the obstacles against the
+camera; neither on the graph of the robot, and neither in a viewer. The change of the
+watchdog to both streams was **not run**.
+
+Both were made good on the rebuilt image the same day. The four services ran on the
+LattePanda, the servos and the joypad off and the robot standing; the topics of the
+dashboard were read through the Foxglove bridge, and the layout was opened in Lichtblick:
+see [doc/dashboard.md](doc/dashboard.md#opened-in-lichtblick-not-in-foxglove). The watchdog
+logged that it watches both streams and that each is delivering. Still open: a colour
+stream that stops alone, a robot that walks in the Path tab, and Foxglove itself. On the
+Pi the second build took about 25 minutes and `hexapod-motion` was recreated from it,
+servos still off; the corrected right stick was not moved there.
+
+A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
+`hexapod_perception` and four words were committed unchecked, and corrected afterwards.
+Stage new files first. The LattePanda has no git hook installed at all.
 
 `pipx run pre-commit run --all-files` passes every hook on the files of this change. Three
 hooks — `shebang-executable`, `black`, `flake8` — fail on files under `docs/research/scratch/`
@@ -143,8 +167,9 @@ processor held at 400 MHz of 2900 by a thermal limit, so every figure is pessimi
 | Accelerometer | not recorded | 63.6 Hz |
 
 That day the camera also **stopped for about 49 minutes** after two corrupted frames, with its
-node still running. The cause is not known, and the kernel log shows it was not a replug; a
-watchdog now restarts the service. Aligned depth, in the first table, is off by default since
+node still running. It stalled again that afternoon, the colour stream first, with the
+processor no longer throttled. The cause is not known, and the kernel log shows the first was
+not a replug; a watchdog now restarts the service. Aligned depth, in the first table, is off by default since
 then.
 
 With the rebuilt image, librealsense 2.59.2 and everything on that one machine:

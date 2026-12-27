@@ -58,10 +58,11 @@ same ffmpeg command, same wrapper. The image no longer names `python3-numpy` and
 | `StreamNode` | subscribes to the topic, starts ffmpeg on the first picture, which says the size, and feeds it |
 
 Only `StreamNode` knows ROS. The others are tested without a camera and without a
-graph. `test_stream` holds 39 gtest cases, counted in `test/*.cpp`; they also
-cover the depth preview of [the dashboard](dashboard.md#the-previews) and the
-[camera watchdog](vision.md#a-camera-that-stops). All 39 passed in the image on
-27 December 2026.
+graph. `test_stream` holds 58 gtest cases, counted in `test/*.cpp`; they also
+cover the depth preview and the obstacles of [the dashboard](dashboard.md#the-previews)
+and the [camera watchdog](vision.md#a-camera-that-stops). `colcon test` for the
+package on 27 December 2026: 59 tests, 0 failures. Before the 19 cases of the
+obstacles were added there were 39.
 
 The first run was 38 of 39, and the failure was a real defect: `StreamNodeName`
 took the last slash of the address before removing the query, so

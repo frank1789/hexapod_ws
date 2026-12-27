@@ -18,8 +18,8 @@ All three are C++20, and each keeps its ROS in one file.
 | Executable | Does | Started by |
 |---|---|---|
 | `hexapod_stream_node` | one image topic to an RTSP server as H.264, through an ffmpeg it starts | MediaMTX, through the `hexapod-stream` wrapper, on the first viewer of a path |
-| `hexapod_depth_preview_node` | the depth picture with one pixel in two each way, at 5 Hz, still `16UC1` | `camera_preview.launch.py` |
-| `hexapod_camera_watchdog_node` | exits 1 when `camera_info` messages that were arriving stop for `timeout_s` | `realsense_d455.launch.py`, with `watchdog_timeout_s` above 0 |
+| `hexapod_depth_preview_node` | the depth picture with one pixel in two each way, at 5 Hz, still `16UC1`; and `dashboard/obstacles`, a box and a distance on each cell of a grid with something nearer than `obstacle_distance_m` | `camera_preview.launch.py` |
+| `hexapod_camera_watchdog_node` | exits 1 when the `camera_info` messages of the depth or of the colour stream, having arrived, stop for `timeout_s`; the streams are its parameter `topics` | `realsense_d455.launch.py`, with `watchdog_timeout_s` above 0 |
 
 `hexapod_stream_node` replaced the Python script `stream_topic.py` on 27 December 2026:
 same command line, same environment variables, same ffmpeg command. Each instance names
@@ -39,11 +39,11 @@ to stop, 1 when the stream broke and 2 for a bad command line. See
 colcon test --packages-select hexapod_perception && colcon test-result --all --verbose
 ```
 
-`test_stream` holds 39 gtest cases over the parts that have no ROS in them: the command
+`test_stream` holds 58 gtest cases over the parts that have no ROS in them: the command
 line, the heatmap, the conversion of a picture, the pipe into a child process, the depth
-preview and the stall detector. None needs a camera or a ROS graph. All 39 passed in the
-image on 27 December 2026; the first run found a real defect in `StreamNodeName`, which
-is fixed.
+preview, the obstacles and the stall detector. None needs a camera or a ROS graph.
+`colcon test` on 27 December 2026: 59 tests, 0 failures. An earlier run found a real
+defect in `StreamNodeName`, which is fixed.
 
 clang-tidy was run on this package on 27 December 2026: Ubuntu LLVM 18.1.3, with the
 repository's `.clang-tidy`, in a throwaway container of the robot image. That is not the
@@ -138,6 +138,8 @@ With `camera_preview.launch.py`, on the machine the dashboard runs on:
 
 - `/dashboard/color/compressed` - the colour picture as JPEG
 - `/dashboard/depth_preview` - depth, 424×240 at 5 Hz, `16UC1` in millimetres
+- `/dashboard/obstacles` - boxes over the depth preview, for an Image panel of Foxglove;
+  not a map, and nothing in the robot acts on it
 
 ## Docker
 

@@ -246,8 +246,9 @@ simulated boards; run it after any change to either.
 
 ### Packages
 
-- **`hexapod_msgs`** — six messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
-  `JoypadState`, the whole controller in one message, `GaitState` and `GaitSettings`), all primitive fields, generated with `rosidl`. Changing a `.msg` requires rebuilding every consumer.
+- **`hexapod_msgs`** — seven messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
+  `JoypadState`, the whole controller in one message, `GaitState`, `GaitSettings` and
+  `DashboardStatus`), all primitive fields, generated with `rosidl`. Changing a `.msg` requires rebuilding every consumer.
 - **`hexapod_joypad`** — the `Joypad` node subscribes `/joy` and republishes. Raw PS3 axis/button
   indices live in `buttonsmap_ps3joy.h`, human names in `buttonsname.h`; the remap normalizes
   triggers to 0..1 and thumbsticks to Cartesian −1..1, adding magnitude/angle. The ROS 1
@@ -278,16 +279,21 @@ simulated boards; run it after any change to either.
   aligned depth, infrared and IMU are switches, all off by default) and three C++ nodes:
   `hexapod_stream_node`, which MediaMTX starts for each RTSP path somebody watches and which
   feeds an ffmpeg; `hexapod_depth_preview_node`, which with `image_transport republish` makes
-  the light pictures of the dashboard (`camera_preview.launch.py`); and
-  `hexapod_camera_watchdog_node`, whose exit ends the launch when a camera that was streaming
-  goes silent. **The watchdog ends everything its launch started, so it stays off (0) wherever
+  the light pictures of the dashboard (`camera_preview.launch.py`) and boxes near things on
+  the depth preview (`dashboard/obstacles`: a drawing, not a map, and nothing acts on it); and
+  `hexapod_camera_watchdog_node`, whose exit ends the launch when either stream of a camera
+  that was streaming goes silent (`topics`: depth and colour `camera_info`). **The watchdog ends everything its launch started, so it stays off (0) wherever
   the servos run in the same launch**; only the `camera` service sets it. `StreamOptions`,
-  `DepthHeatmap`, `FrameConverter`, `FfmpegCommand`, `ChildProcess`, `Decimate`, `RateGate`
-  and `StallDetector` are free of ROS, and `test_stream` exercises them without a camera.
+  `DepthHeatmap`, `FrameConverter`, `FfmpegCommand`, `ChildProcess`, `Decimate`, `RateGate`,
+  `ObstacleGrid` and `StallDetector` are free of ROS, and `test_stream` exercises them without a camera.
   clang-tidy ran on it once, with LLVM 18 outside the dev container; see `STATUS.md`.
 - **`hexapod_dashboard`** — serves the robot to Foxglove: `joint_states` under the names of
-  the URDF (`kModelJoints` in `model_pose.cc`), the overlay `dashboard/hud`, and a
-  `foxglove_bridge` started **read-only** — keep it that way, a viewer must not be a second
+  the URDF (`kModelJoints` in `model_pose.cc`), the same joints as commanded
+  (`dashboard/joint_degrees`), the overlay `dashboard/hud`, `dashboard/status` (how long ago
+  each topic was heard: staleness, not network latency), the way walked from `gait/state`
+  (`gait_odom` → `gait_base`, `dashboard/track`, `dashboard/footholds`: counted from the
+  steps, neither a plan nor a measurement, and joined to no frame of the URDF on purpose),
+  and a `foxglove_bridge` started **read-only** — keep it that way, a viewer must not be a second
   way to publish `joint_command`. The layout is `tools/foxglove/hexy.json`. See
   [doc/dashboard.md](doc/dashboard.md).
 - **`hexapod_description`** — URDF + Blender/DAE meshes + the RViz configuration, all installed to
@@ -301,9 +307,9 @@ simulated boards; run it after any change to either.
   the fixed frame of a viewer is `body_jnt`. Which of `A`, `B`,
   `C` is the front, middle and back leg is **not recorded anywhere in this repository** — do not
   guess it.
-- **`src/adafruit`** — **not a ROS package** (no `package.xml`/`CMakeLists.txt`), so it is never built.
-  It is a divergent duplicate of the I²C/PCA9685 drivers vendored inside `hexapod_servomotor`.
-  Edit `hexapod_servomotor/{include,src}` — changes to `src/adafruit` have no effect.
+- **`src/adafruit` is gone.** It was a divergent duplicate of the I²C/PCA9685 drivers and was
+  removed; the drivers live in `hexapod_servomotor/{include,src}`, under the `adafruit`
+  namespace.
 
 ### Motor configuration lives in Lua, not C++
 
@@ -458,6 +464,7 @@ transitions, and SDF smooth-min "glass" micro-interactions with spring physics.
    `'rclcpp/rclcpp.hpp' file not found` errors — that is a missing environment, not a code defect;
    build in the container instead of chasing it.
 4. **Run the hooks.** `pre-commit run --all-files` and fix what it reports. Never `--no-verify`.
+   `--all-files` sees tracked files only: `git add` new files first, or they go unchecked.
 5. **Verify the behaviour, or declare it unverified.** Much of this code only runs on the Pi against
    real I²C hardware. If you could not execute it, say exactly what remains untested.
 

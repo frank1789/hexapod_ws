@@ -11,6 +11,24 @@ subjects.
 
 ### Added
 
+- `dashboard/status`, in the new message `hexapod_msgs/msg/DashboardStatus`: how long ago
+  the dashboard node heard each topic, the rate of `joint_command` and of the camera, and
+  the size of the picture. The ages are staleness, not the latency of the network
+- `dashboard/joint_degrees`: the eighteen joints as they were commanded, in degrees, 90 at
+  rest, before `joint_signs` and not clamped
+- The way walked in the dashboard: the frames `gait_odom` and `gait_base`,
+  `dashboard/track` and `dashboard/footholds`, from `gait/state`. Counted from the steps,
+  not planned and not measured, and joined to no frame of the URDF
+- `dashboard/obstacles` from `hexapod_depth_preview_node`: a box and a distance on each
+  cell of an 8 by 6 grid of the depth preview where a tenth of the pixels are nearer than
+  `obstacle_distance_m`, 0.60 m. Over the depth picture only; not a map, and nothing in
+  the robot acts on it
+- The overlay shows the size and rate of the camera, and stays over the last picture to say
+  `CAMERA SILENT`
+- The Foxglove layout gained "Robot heard", the rates of the poses and of the camera, a
+  plot of the ages, a "Path" tab with the track and the feet, and the obstacles over the
+  depth. Opened in Lichtblick on 27 December 2026 with the robot standing; never in
+  Foxglove, and the track was not seen, because nothing walked
 - The IMU of the camera in ROS, on a host whose kernel has the HID sensor drivers:
   `HEXAPOD_WITH_IMU=true` with `compose.imu.yaml`, which widens the `camera` service alone,
   and `docker/99-hexapod-realsense-imu.rules` on the host. Off by default, and not for the
@@ -19,7 +37,8 @@ subjects.
 - `scripts/configure-machine.sh`, which looks at the machine and writes `.env`: `motion` on a
   Raspberry Pi, `streaming` and `dashboard` on anything else, `camera` wherever a RealSense
   is on USB, and the numbers of the `i2c`, `input` and `video` groups. After it, plain
-  `docker compose up -d` starts the right services. Not tried on a Pi
+  `docker compose up -d` starts the right services. On the Pi of the robot it chose
+  `motion`, which started with the servos switched off
 - Each service of `compose.yaml` is also a profile of its own name, so that
   `COMPOSE_PROFILES` can name services one by one
 - `scripts/realsense-viewer.sh`, which runs Intel's RealSense Viewer or any `rs-*` tool out
@@ -105,6 +124,17 @@ subjects.
 
 ### Changed
 
+- **The camera watchdog watches the colour stream as well as the depth.** Its parameter
+  `topic` became `topics`, a list, and each stream is watched by itself. On 27 December
+  2026 the colour stopped a quarter of an hour before the depth, and the watchdog on the
+  depth alone said nothing until then. On the new image it logged that it watches both
+  and that each is delivering; a colour stream stopping alone has not been provoked
+- The eighteen bars of the Foxglove layout, and its plot by index, read
+  `dashboard/joint_degrees` instead of working the angle out of `joint_states` in the
+  viewer, which only Foxglove could do and which was right only for a sign of +1
+- The model panel of the layout draws its axes small and without labels, and hides the
+  frames of the camera and of the gait: in Lichtblick the model was buried under 31 axis
+  triads the size of the robot
 - **The right stick is reversed on both axes.** `joypad/thumbstick` and `joypad/state`
   carried R3 with the opposite sign on x and on y; the joypad node now turns both. Whatever
   follows R3 moves the other way from before: in the Maya panel it tilts the body. The
@@ -165,6 +195,11 @@ subjects.
 
 ### Fixed
 
+- A `camera_info` that gave a picture of size zero ended the dashboard node. It is logged
+  and ignored
+- Six files of `hexapod_perception` had been committed without passing clang-format, and
+  four words without cspell: `pre-commit run --all-files` sees tracked files only, and
+  they were untracked when it ran
 - A stream whose RTSP address carried a query with a slash in it, `...?user=a/b`, named
   its node after the query, `stream_b`. Found by the tests before any release
 - The findings of clang-tidy in `hexapod_perception`: named constants in place of magic
@@ -194,9 +229,16 @@ subjects.
 ### Known issues
 
 - On 27 December 2026 the D455 reported `Incomplete video frame detected` twice and then
-  delivered no picture for about 49 minutes, with its node still running. The cause is not
-  established. The watchdog restarts the camera; it does not explain the stall. See
-  `doc/vision.md`
+  delivered no picture for about 49 minutes, with its node still running. It stalled again
+  that afternoon, the colour stream first, with the processor no longer throttled. The
+  cause is not established. The watchdog restarts the camera; it does not explain the
+  stall. See `doc/vision.md`
+- The layout was opened in Lichtblick and never in Foxglove. What was corrected after the
+  last look was seen in a variant, not in the file as it stands. A walking robot was never
+  seen in the Path tab
+- Lichtblick raised one alert with `/dashboard/footholds`: `Definition of schema
+  'visualization_msgs/Marker' has changed during the server's runtime`. The markers still
+  drew. The cause is not found, and whether Foxglove says the same is not known
 - Two machines on one ROS graph are not tested, and DDS has no authentication
 
 ## Before the changelog

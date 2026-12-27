@@ -8,15 +8,19 @@ Four ROS 2 packages, built with `ament_cmake` and `rclcpp`.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | Three messages generated with `rosidl` |
+| `hexapod_msgs` | Seven messages generated with `rosidl` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
 | `hexapod_servomotor` | Drives the eighteen servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
 
-`src/adafruit` is **not** a package: it has no `package.xml` and is never built.
-It is an older copy of the I²C and PCA9685 drivers that now live inside
-`hexapod_servomotor`, and the two have drifted apart. Edit
-`hexapod_servomotor/{include,src}`.
+The I²C and PCA9685 drivers live inside `hexapod_servomotor`, in
+`hexapod_servomotor/{include,src}`. `src/adafruit`, an older copy of them that was
+never built, has been removed.
+
+This table lists the four packages of the joypad and servo chain, which this page
+describes. The others — `hexapod_bridge`, `hexapod_gait`, `hexapod_model`,
+`hexapod_convert`, `hexapod_perception` and `hexapod_dashboard` — are in the
+[top-level README](../README.md#packages).
 
 ## The joypad chain
 

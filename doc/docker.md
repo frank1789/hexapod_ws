@@ -109,9 +109,32 @@ group twice. That was hit on the LattePanda.
 Compose reads `.env` from the directory of the project whoever runs it, so
 `sudo docker compose up -d` starts the same services.
 
-Tested on the LattePanda on 27 December 2026: the script found `streaming`, `dashboard`
-and `camera`, and plain `docker compose up -d` then ran exactly those three. **Not tested
-on a Pi.**
+Tested on 27 December 2026 on both machines:
+
+- **On the LattePanda** the script found `streaming`, `dashboard` and `camera`, and plain
+  `docker compose up -d` then ran exactly those three.
+- **On the Raspberry Pi 4** it said `a Raspberry Pi, no RealSense on USB` and chose
+  `motion`, with 994 for `i2c`, 102 for `input` and 44 for `video`.
+
+### The first run on the robot
+
+The Pi is a Raspberry Pi 4 with 8 GB, aarch64, on Debian 12. On 27 December 2026:
+
+- **The image built on the Pi from an empty cache in about 1 h 15 min.** A second build
+  that day, with the cache warm, took about 25 minutes, and `hexapod-motion` was recreated
+  from it. That image has the correction of the right stick; nobody has moved the stick on
+  the Pi since, so it is not confirmed there.
+- `hexapod-motion` started and reported healthy, with `HEXAPOD_WITH_SERVOS=false` in
+  `.env`, which was the owner's choice. The joy, joypad, bridge and gait nodes were up,
+  and the PS3 controller was opened.
+- **The servos were not switched on.** Nothing has moved under the new services.
+- The old single container, `hexapod`, was stopped and not removed. Compose reports it as
+  an orphan; `docker rm hexapod` clears that once nobody wants it back.
+- The Pi has no camera today: the D455 is on the LattePanda. So "the robot sends raw
+  pictures" **has not been exercised between two machines**.
+- **The two machines were not shown to exchange a single topic.** Discovery is
+  `LOCALHOST` on both by default. Everything under [two machines](#two-machines) is
+  still untested.
 
 The profiles can also be named by hand, without the script:
 
@@ -307,8 +330,8 @@ reboot brings back whatever was set last.
 
 ## Two machines
 
-> **Not tested.** No Raspberry Pi was reachable when the services were split, on
-> 27 December 2026. Discovery through `ROS_STATIC_PEERS`, raw pictures over Ethernet
+> **Not tested.** The robot and the station each ran their own services on
+> 27 December 2026, and were never joined into one graph. Discovery through `ROS_STATIC_PEERS`, raw pictures over Ethernet
 > with Fast DDS, and the kernel socket buffers that large UDP messages may need are
 > all unverified. Treat this section as the intended setup, not as a procedure that
 > was run.
@@ -418,12 +441,13 @@ no socket, and the only other question to ask is one of the ROS graph, at 7.6 s 
 CPU an answer. A health check would also only mark the container: Docker does not
 restart one for being unhealthy.
 
-`hexapod_camera_watchdog_node` runs beside the camera node and listens to
-`/d455/depth/camera_info`, a few hundred bytes sent with every picture, so the
-camera copies no picture for it. It says nothing until the first one arrives: a
-camera that is not plugged in is not a camera that froze, and restarting for it
-would only loop. When pictures that were arriving stop for
-`HEXAPOD_CAMERA_WATCHDOG_S` seconds it exits with 1, its exit ends the whole
+`hexapod_camera_watchdog_node` runs beside the camera node and listens to the
+`camera_info` of the depth and of the colour stream, a few hundred bytes sent with
+every picture, so the camera copies no picture for it. It says nothing about a
+stream until its first picture arrives: a camera that is not plugged in is not a
+camera that froze, and restarting for it would only loop. When pictures that were
+arriving on either stream stop for `HEXAPOD_CAMERA_WATCHDOG_S` seconds it exits
+with 1, its exit ends the whole
 launch, and `restart: unless-stopped` starts the container again, which resets the
 camera (`initial_reset`). Why it exists is in
 [a camera that stops](vision.md#a-camera-that-stops).
@@ -434,8 +458,12 @@ camera (`initial_reset`). Why it exists is in
 - **Tested on 27 December 2026** by freezing the camera node with `SIGSTOP`: 15 s later
   the watchdog logged `no picture on /d455/depth/camera_info any more: the camera has
   stalled`, the launch ended, Docker restarted the container (`RestartCount` 0 to 1),
-  and `RealSense Node Is Up!` came 34 s after the freeze. Not tested: a real stall, and
-  the Pi.
+  and `RealSense Node Is Up!` came 34 s after the freeze.
+- **It then met a real stall and restarted the camera, but late**: it watched the depth
+  alone, and the colour had stopped a quarter of an hour before. It watches both
+  streams since, through its parameter `topics`. On the rebuilt image it logged that it
+  is watching both and that each is delivering. **A colour stream stopping alone has not
+  been provoked**, and nothing was tried on the Pi.
 
 ## Looking at a running robot
 
