@@ -93,3 +93,6 @@ Temporary Items
 
 # Merged clangd database written by scripts/merge-compile-commands.sh
 compile_commands.json
+
+# What scripts/configure-machine.sh found on this machine: profiles and group numbers.
+.env

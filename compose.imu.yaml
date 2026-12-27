@@ -1,0 +1,40 @@
+# The IMU of the RealSense D455, for a host whose kernel has the HID sensor
+# drivers: an x86 PC, not Raspberry Pi OS, where CONFIG_HID_SENSOR_HUB is not
+# set and this file changes nothing.
+#
+#   HEXAPOD_WITH_IMU=true \
+#   HEXAPOD_IIO_MAJOR="$(awk '$2 == "iio" {print $1}' /proc/devices)" \
+#     docker compose -f compose.yaml -f compose.imu.yaml --profile robot up -d camera
+#
+# librealsense reads the IMU through the kernel: it writes to the IIO files
+# under /sys/devices to choose the channels and the rate, then reads the
+# samples from /dev/iio:device*. A container is kept from each of the three
+# steps, and each line below lifts one — all were tried one at a time on a
+# LattePanda 3 Delta, and with any one missing the camera node logs
+# "Failed to open scan_element ... Permission denied" and starts no stream.
+#
+# This widens what the `camera` container may touch, and that one alone: the
+# service that holds the I2C bus is not named here. It is why this is a file of
+# its own and not the default: with it, the process may write to any file under
+# /sys/devices that the host's permissions let its user write. The host
+# decides which those are, with docker/99-hexapod-realsense-imu.rules: the IIO
+# files of the camera, for the group video, and nothing else.
+
+services:
+  camera:
+    # 1. Docker mounts /sys read-only. The IIO files of a USB device sit under
+    #    a path that names the port it is plugged into, so the mount cannot be
+    #    narrower than this without breaking when the cable moves.
+    volumes:
+      - /sys/devices:/sys/devices
+
+    # 2. Docker's default AppArmor profile denies every write under /sys,
+    #    whatever the mount and the file permissions say.
+    security_opt:
+      - apparmor=unconfined
+
+    # 3. /dev/iio:device*. The major number is given out by the kernel when the
+    #    IIO core loads and is not fixed: no default is offered, because a wrong
+    #    one fails the same way as a missing one.
+    device_cgroup_rules:
+      - "c ${HEXAPOD_IIO_MAJOR:?set it to the number that 'grep iio /proc/devices' prints}:* rmw"

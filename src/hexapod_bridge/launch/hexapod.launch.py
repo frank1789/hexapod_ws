@@ -17,6 +17,21 @@ The camera defaults to off. It is the only part whose absence is the normal
 case rather than the exception, and starting it costs USB bandwidth and CPU
 that the rest of the stack would rather have.
 
+`with_imu:=true` adds the gyroscope and the accelerometer of the camera. It is
+off by default: the camera node needs write access to the IIO files of the
+kernel for it, which the container has only with `compose.imu.yaml`, and
+without that access the camera does not start at all.
+
+`with_aligned_depth:=true` makes the camera node also publish depth warped
+onto the colour picture. It is off by default: the camera sends what the sensor
+gives it, and whoever needs the two pictures registered asks for it.
+`with_infrared:=true` adds the left infrared picture, off by default as well.
+
+`camera_watchdog_s:=15` ends this launch when the camera, having streamed, has
+been silent for fifteen seconds, so that the container is restarted and the
+camera reset. It ends everything started here, the servos included: it is 0,
+off, by default, and only the service that runs the camera alone sets it.
+
 `with_streaming:=true` adds an RTSP server over the camera topics, for Frigate,
 Home Assistant or a browser. It is off by default and it needs the camera: on
 its own it serves paths whose topics nobody publishes.
@@ -24,6 +39,15 @@ its own it serves paths whose topics nobody publishes.
 `with_dashboard:=true` serves the robot to Foxglove on port 8765: the model,
 its joints, an overlay for the picture of the camera, and a read-only bridge.
 It is off by default, and without the camera it shows everything but pictures.
+
+`with_preview:=true` turns the two pictures of the camera into topics light
+enough for that dashboard. It belongs on the machine the viewer connects to,
+and it reads the camera only while somebody watches.
+
+None of the last four has to run where the servos are. compose.yaml starts this
+file once per service, each with its own switches: the legs and the camera on
+the robot, streaming and the dashboard on the computer that has the power for
+them.
 
 The bridge and the servos are included from their own launch files rather than
 declared again here, so the environment overrides docker compose relies on are
@@ -52,7 +76,12 @@ def generate_launch_description():
     with_gait = LaunchConfiguration("with_gait")
     with_camera = LaunchConfiguration("with_camera")
     with_streaming = LaunchConfiguration("with_streaming")
+    with_imu = LaunchConfiguration("with_imu")
     with_dashboard = LaunchConfiguration("with_dashboard")
+    with_aligned_depth = LaunchConfiguration("with_aligned_depth")
+    with_preview = LaunchConfiguration("with_preview")
+    with_infrared = LaunchConfiguration("with_infrared")
+    camera_watchdog_s = LaunchConfiguration("camera_watchdog_s")
 
     # Resolved when the include runs rather than now, unlike the two paths
     # below: with with_camera:=false the condition is false, the substitution
@@ -62,6 +91,10 @@ def generate_launch_description():
     )
     streaming_launch = PathJoinSubstitution(
         [FindPackageShare("hexapod_perception"), "launch", "camera_streaming.launch.py"]
+    )
+
+    preview_launch = PathJoinSubstitution(
+        [FindPackageShare("hexapod_perception"), "launch", "camera_preview.launch.py"]
     )
 
     dashboard_launch = PathJoinSubstitution(
@@ -122,6 +155,32 @@ def generate_launch_description():
                 description="start the RealSense D455 (needs the camera on USB 3)",
             ),
             DeclareLaunchArgument(
+                "with_imu",
+                default_value="false",
+                description="publish the IMU of the camera (needs with_camera, compose.imu.yaml)",
+            ),
+            DeclareLaunchArgument(
+                "with_aligned_depth",
+                default_value="false",
+                description="also publish depth aligned to colour (needs with_camera)",
+            ),
+            DeclareLaunchArgument(
+                "with_infrared",
+                default_value="false",
+                description="also publish the left infrared picture (needs with_camera)",
+            ),
+            DeclareLaunchArgument(
+                "camera_watchdog_s",
+                default_value="0",
+                description="end this launch when the camera, once streaming, is silent for "
+                "so many seconds; 0 is off, and it must stay off where the servos run",
+            ),
+            DeclareLaunchArgument(
+                "with_preview",
+                default_value="false",
+                description="publish light copies of the camera pictures for the dashboard",
+            ),
+            DeclareLaunchArgument(
                 "with_streaming",
                 default_value="false",
                 description="serve the camera topics over RTSP (needs with_camera)",
@@ -168,11 +227,21 @@ def generate_launch_description():
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(camera_launch),
+                launch_arguments={
+                    "enable_imu": with_imu,
+                    "align_depth": with_aligned_depth,
+                    "enable_infrared": with_infrared,
+                    "watchdog_timeout_s": camera_watchdog_s,
+                }.items(),
                 condition=IfCondition(with_camera),
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(streaming_launch),
                 condition=IfCondition(with_streaming),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(preview_launch),
+                condition=IfCondition(with_preview),
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(dashboard_launch),

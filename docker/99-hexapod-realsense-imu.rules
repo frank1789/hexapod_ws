@@ -1,0 +1,31 @@
+# The IMU of the Intel RealSense D455 (8086:0b5c), for the group video.
+#
+# The kernel shows the accelerometer and the gyroscope as two IIO devices, both
+# owned by root: /dev/iio:device*, where the samples are read, and a directory
+# of files under /sys/devices, where the channels and the rate are chosen.
+# The robot's container runs as an ordinary user in the group video, so both
+# are handed to that group. Nothing else on the machine is touched: the rule
+# matches IIO devices whose USB parent is this camera.
+#
+# Two more nodes of the same camera are handed over with it, because a tool
+# that runs as an ordinary user needs them and they are root's otherwise:
+# the USB device itself, which librealsense opens for control transfers and
+# for a firmware update, and the raw HID node of the motion module.
+#
+# The group can write and nobody else gains anything. Intel's own rules file
+# sets all of this to mode 0777 for every user of the machine; this one does
+# not.
+#
+# Install on the host, then replug the camera or trigger the rules:
+#
+#   sudo install -m 0644 docker/99-hexapod-realsense-imu.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload
+#   sudo udevadm trigger --action=add --subsystem-match=iio --subsystem-match=hidraw --subsystem-match=usb
+#
+# Check it took: `ls -l /dev/iio:device*` shows the group video.
+#
+# The IMU inside a container also needs compose.imu.yaml. See doc/vision.md.
+
+ACTION=="add|change", SUBSYSTEM=="iio", ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b5c", GROUP="video", MODE="0660", RUN+="/bin/sh -c 'chgrp -R video /sys%p && chmod -R g+rwX /sys%p'"
+ACTION=="add|change", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b5c", GROUP="video", MODE="0660"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="8086", ATTR{idProduct}=="0b5c", GROUP="video", MODE="0660"

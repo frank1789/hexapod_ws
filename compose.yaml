@@ -1,7 +1,32 @@
-# Running the hexapod on a Raspberry Pi 4B or 5.
+# Running the hexapod, one service per area, one profile per machine.
 #
-#   docker compose up -d --build       # the robot
-#   docker compose --profile dry up    # no hardware
+#   robot    the computer in the body, a Raspberry Pi 4B or 5:
+#              motion     joystick, walking cycle, ZeroMQ bridge, the two PCA9685
+#              camera     the RealSense D455, published as the sensor gives it
+#   station  the computer with the power to spare, a LattePanda or a PC:
+#              streaming  the camera encoded to H.264: RTSP, HLS, WebRTC
+#              dashboard  the model, the overlay and the bridge Foxglove reads
+#
+#   docker compose --profile robot up -d --build              # on the robot
+#   docker compose --profile station up -d --build            # on the station
+#   docker compose --profile robot --profile station up -d    # one machine does both
+#   docker compose --profile dry up                           # no hardware
+#
+# Without a profile nothing starts. Compose cannot look at the machine it is
+# on, so a script does, once, and writes what it finds to a file named .env
+# next to this one, which compose reads by itself:
+#
+#   scripts/configure-machine.sh     # a Pi: motion; another machine: streaming
+#   docker compose up -d             # and dashboard; camera where one is plugged in
+#
+# Every service is also a profile of its own name, which is what the script
+# writes: COMPOSE_PROFILES=streaming,dashboard,camera for a station that has
+# the camera on its own USB port.
+#
+# Every service is the same image running the same launch file with different
+# switches, so the two machines cannot disagree about a message or a parameter.
+# The split is about where the work is done: the robot moves its legs and sends
+# pictures; encoding, compressing and serving a viewer happen on the station.
 #
 # This file sits at the root of the workspace under one of the names compose
 # looks for by itself, so no -f is needed. The Dockerfile and the entrypoint
@@ -13,28 +38,73 @@
 # so changing the endpoint or the override timeout is an edit and a restart, not
 # a rebuild. Defaults live in src/hexapod_bridge/config/bridge.yaml.
 
+# What the four services share.
+x-service: &service
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+    args:
+      ROS_DISTRO: ${ROS_DISTRO:-jazzy}
+  image: hexapod:${HEXAPOD_TAG:-latest}
+
+  # The joints must not be left mid-pose because a process died, and a camera
+  # that was replugged should come back without anybody asking.
+  restart: unless-stopped
+
+  # The services are one ROS graph, and DDS finds its peers by address: behind
+  # the bridge network of Docker each container would have its own, and the
+  # camera would publish to nobody. On the host's network a port a service
+  # listens on is a port of the machine, so there is no `ports:` list and no
+  # mapping to another number: to move one, change the port itself (the
+  # variables below, or config/mediamtx.yml for the three of the camera).
+  network_mode: host
+
+  # Two processes on one machine exchange messages through shared memory, and
+  # Fast DDS decides that they are on one machine from the address, which the
+  # line above makes the same. Each container has its own /dev/shm unless told
+  # otherwise, and then the two agree to use a segment that only one of them
+  # can see: they discover each other and nothing arrives. Sharing the host's
+  # IPC namespace is what makes the segment the same.
+  ipc: host
+
+# How far the ROS graph reaches. Read by every service.
+x-ros: &ros
+  # LOCALHOST keeps DDS on this machine, which is right when one computer runs
+  # everything. With a robot and a station, name the other machine on each:
+  #
+  #   HEXAPOD_ROS_PEERS=192.168.1.63      # on the robot: the station
+  #   HEXAPOD_ROS_PEERS=192.168.1.50      # on the station: the robot
+  #
+  # Discovery then goes to that address alone, unicast, which also works where
+  # multicast does not (most Wi-Fi, every VPN). HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET
+  # is the other way: every machine of the network that runs ROS on this
+  # domain joins, wanted or not. Neither is authentication. A machine that can
+  # reach this one can publish on its topics, joint_command and motion_enabled
+  # included: see SECURITY.md before a robot with servos is put on a network
+  # it shares.
+  ROS_AUTOMATIC_DISCOVERY_RANGE: "${HEXAPOD_ROS_DISCOVERY_RANGE:-LOCALHOST}"
+  ROS_STATIC_PEERS: "${HEXAPOD_ROS_PEERS:-}"
+  ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-0}"
+  RCUTILS_COLORIZED_OUTPUT: "1"
+
 services:
-  hexapod:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      args:
-        ROS_DISTRO: ${ROS_DISTRO:-jazzy}
-    image: hexapod:${HEXAPOD_TAG:-latest}
-    container_name: hexapod
+  # ----------------------------------------------------------------- robot
+  # The legs. The servo node moves nothing unless the bridge armed it, so the
+  # two are one service and are deployed together: see MotionGate and MotionHold.
+  motion:
+    <<: *service
+    profiles: ["robot", "motion"]
+    container_name: hexapod-motion
 
-    # The joints must not be left mid-pose because a process died.
-    restart: unless-stopped
-
-    # The hardware — two PCA9685 boards, a joystick, a RealSense camera — is on
-    # the host, and any of it may be absent. That rules out `devices:`, which is
-    # not a request but a preflight condition:
+    # The hardware — two PCA9685 boards and a joystick — is on the host, and
+    # either may be absent. That rules out `devices:`, which is not a request
+    # but a preflight condition:
     #
     #   $ docker run --device /dev/video99 ...
     #   error gathering device information while adding custom device
     #   "/dev/video99": no such file or directory
     #
-    # One unplugged camera and the container refuses to be created at all. So
+    # One unplugged device and the container refuses to be created at all. So
     # /dev is bind-mounted instead, which also means a device plugged in later
     # appears inside a container that is already running — verified by creating
     # a node on the host and finding it in the container without a restart.
@@ -57,31 +127,19 @@ services:
     group_add:
       - "${HEXAPOD_I2C_GID:-994}"    # i2c, for the PCA9685 boards
       - "${HEXAPOD_INPUT_GID:-102}"  # input, for the joystick
-      - "${HEXAPOD_VIDEO_GID:-44}"   # video, for the RealSense camera
-    # This list is now the whole access policy, so it has to be complete: with
-    # `devices:` gone, nothing adds a rule implicitly any more. Each class is
-    # matched as a whole because the minor numbers move — the joystick's when it
-    # is re-paired, the camera's when it is replugged.
+    # This list is the whole access policy, so it has to be complete: nothing
+    # adds a rule implicitly. Each class is matched as a whole because the
+    # minor numbers move — the joystick's when it is re-paired. The camera is
+    # not here: this service cannot open it, and the one that can cannot reach
+    # the I2C bus.
     device_cgroup_rules:
       - "c 89:* rmw"   # /dev/i2c-*, the two PCA9685 boards
       - "c 13:* rmw"   # /dev/input/*, the joystick
-      - "c 81:* rmw"   # /dev/video*, the RealSense D455
-      - "c 189:* rmw"  # /dev/bus/usb/*, the RealSense control channel
 
-    # One switch per piece of hardware, so a missing board or an unplugged
-    # camera is a choice rather than a wall of respawn errors:
+    # One switch per piece of hardware, so a missing board is a choice rather
+    # than a wall of respawn errors:
     #
-    #   HEXAPOD_WITH_SERVOS=false docker compose up -d   # boards not wired
-    #   HEXAPOD_WITH_CAMERA=true  docker compose up -d   # D455 attached
-    #
-    #   # camera on and streaming to Frigate, Home Assistant or a browser
-    #   HEXAPOD_WITH_CAMERA=true HEXAPOD_WITH_STREAMING=true docker compose up -d
-    #
-    # The defaults match the launch file: servos, joypad and bridge on, camera
-    # and streaming off. The camera is the one part whose absence is the normal
-    # case, and it costs USB bandwidth and CPU the rest of the stack would
-    # rather have. Streaming needs the camera; on its own it serves paths whose
-    # topics nobody publishes.
+    #   HEXAPOD_WITH_SERVOS=false docker compose --profile robot up -d   # boards not wired
     #
     # These are baked into the container at creation, not read at each start —
     # `docker compose up -d` with a different value recreates it, a reboot does
@@ -95,41 +153,19 @@ services:
       - "with_joypad:=${HEXAPOD_WITH_JOYPAD:-true}"
       - "with_bridge:=${HEXAPOD_WITH_BRIDGE:-true}"
       - "with_gait:=${HEXAPOD_WITH_GAIT:-true}"
-      - "with_camera:=${HEXAPOD_WITH_CAMERA:-false}"
-      - "with_streaming:=${HEXAPOD_WITH_STREAMING:-false}"
-      - "with_dashboard:=${HEXAPOD_WITH_DASHBOARD:-false}"
-
-    # 5556 is the ZeroMQ endpoint the bridge binds for the animation package,
-    # and 5557 is where it publishes the joypad for the rig to follow. The walk
-    # goes out on 5558, and a change of gait or speed arrives on 5559. The Maya
-    # panel looks for these two on the ports after the joypad's.
-    # The other three are the camera, and they listen whether or not anything is
-    # streaming: MediaMTX encodes on demand, so an unused port here costs a
-    # listening socket and nothing else.
-    #
-    #   rtsp://<pi>:8554/color    rtsp://<pi>:8554/depth     Frigate, HA, VLC
-    #   http://<pi>:8889/color/                              browser, WebRTC
-    #   http://<pi>:8888/color/index.m3u8                    browser, HLS
-    ports:
-      - "${HEXAPOD_BRIDGE_PORT:-5556}:5556"
-      - "${HEXAPOD_JOYPAD_PORT:-5557}:5557"
-      - "${HEXAPOD_GAIT_PORT:-5558}:5558"
-      - "${HEXAPOD_GAIT_SETTINGS_PORT:-5559}:5559"
-      - "${HEXAPOD_RTSP_PORT:-8554}:8554"
-      - "${HEXAPOD_HLS_PORT:-8888}:8888"
-      - "${HEXAPOD_WEBRTC_PORT:-8889}:8889"
-      # Foxglove, with HEXAPOD_WITH_DASHBOARD=true: ws://<pi>:8765, read-only.
-      - "${HEXAPOD_DASHBOARD_PORT:-8765}:8765"
 
     environment:
+      <<: *ros
       # --- ZeroMQ bridge ---------------------------------------------------
-      # 0.0.0.0 so the socket answers on every interface of the Pi. The port
-      # here is the one inside the container; change the mapping above to move
-      # the one outside it.
-      HEXAPOD_BRIDGE_ENDPOINT: "tcp://0.0.0.0:5556"
-      HEXAPOD_BRIDGE_JOYPAD_ENDPOINT: "tcp://0.0.0.0:5557"
-      HEXAPOD_BRIDGE_GAIT_ENDPOINT: "tcp://0.0.0.0:5558"
-      HEXAPOD_BRIDGE_GAIT_SETTINGS_ENDPOINT: "tcp://0.0.0.0:5559"
+      # 0.0.0.0 so the socket answers on every interface of the robot. 5556 is
+      # the endpoint the bridge binds for the animation package, and 5557 is
+      # where it publishes the joypad for the rig to follow. The walk goes out
+      # on 5558, and a change of gait or speed arrives on 5559. The Maya panel
+      # looks for these two on the ports after the joypad's.
+      HEXAPOD_BRIDGE_ENDPOINT: "tcp://0.0.0.0:${HEXAPOD_BRIDGE_PORT:-5556}"
+      HEXAPOD_BRIDGE_JOYPAD_ENDPOINT: "tcp://0.0.0.0:${HEXAPOD_JOYPAD_PORT:-5557}"
+      HEXAPOD_BRIDGE_GAIT_ENDPOINT: "tcp://0.0.0.0:${HEXAPOD_GAIT_PORT:-5558}"
+      HEXAPOD_BRIDGE_GAIT_SETTINGS_ENDPOINT: "tcp://0.0.0.0:${HEXAPOD_GAIT_SETTINGS_PORT:-5559}"
       HEXAPOD_BRIDGE_BIND: "true"
       HEXAPOD_BRIDGE_OUTPUT_TOPIC: "joint_command"
       HEXAPOD_BRIDGE_POLL_PERIOD_MS: "5"
@@ -146,69 +182,182 @@ services:
       HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS: "${HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS:-0}"
       HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S: "${HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S:-30.0}"
 
-      # --- camera streaming ------------------------------------------------
-      # Read by the streaming node; see src/hexapod_perception/scripts/.
+    healthcheck:
+      # The bridge is alive if the socket it publishes the joypad on accepts a
+      # connection: it binds it while it starts, whether it binds or dials the
+      # pose endpoint.
+      #
+      # This replaced `ros2 topic list --no-daemon --spin-time 5 | grep
+      # joint_command`, which asked the ROS graph the same question — did the
+      # bridge finish starting, and has it not exited — at the price of a
+      # Python start-up and five seconds of discovery. Measured in the same
+      # container on 27 December 2026: 7.6 s of CPU and 22 s of wall time a
+      # probe, against 0.02 s for this one. Neither notices a node that hangs
+      # with its sockets open.
+      #
+      # bash is named because CMD-SHELL runs /bin/sh, which is dash and has no
+      # /dev/tcp. The probe opens the connection and closes it, sending nothing:
+      # a PUB socket ignores a peer that never completes the ZeroMQ greeting.
+      test:
+        - "CMD-SHELL"
+        - "bash -c 'exec 3<>/dev/tcp/127.0.0.1/${HEXAPOD_JOYPAD_PORT:-5557}'"
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+  # The eyes. This service reads the camera and publishes what it reads: no
+  # alignment, no compression, no encoding. Whoever wants a picture made
+  # smaller or lighter does that work where the power is, on the station.
+  #
+  # That is 28 MB/s of colour and 24 MB/s of depth as soon as somebody on
+  # another machine subscribes to both, and nothing while nobody does. It needs
+  # the cable: gigabit Ethernet carries it, Wi-Fi does not. See doc/docker.md.
+  #
+  # To leave it out on a robot without a camera, start the other service by
+  # name: `docker compose --profile robot up -d motion`.
+  camera:
+    <<: *service
+    profiles: ["robot", "camera"]
+    container_name: hexapod-camera
+    volumes:
+      - /dev:/dev
+    group_add:
+      - "${HEXAPOD_VIDEO_GID:-44}"   # video, for the RealSense camera
+    # Matched as whole classes because the minor numbers move when the camera
+    # is replugged.
+    device_cgroup_rules:
+      - "c 81:* rmw"   # /dev/video*, the RealSense D455
+      - "c 189:* rmw"  # /dev/bus/usb/*, the RealSense control channel
+    # The four parts of `motion` are named off: their default in the launch
+    # file is on, and a second bridge would fight the first for its ports.
+    #
+    # HEXAPOD_WITH_IMU needs compose.imu.yaml as well, on a machine whose
+    # kernel has the HID sensor drivers. HEXAPOD_WITH_ALIGNED_DEPTH makes the
+    # camera node warp depth onto the colour picture, which is work done here,
+    # on the robot, for every picture: leave it off unless something reads
+    # /d455/aligned_depth_to_color. HEXAPOD_WITH_INFRARED adds the left
+    # infrared picture, for the last camera tab of the dashboard.
+    command:
+      - ros2
+      - launch
+      - hexapod_bridge
+      - hexapod.launch.py
+      - "with_servos:=false"
+      - "with_joypad:=false"
+      - "with_bridge:=false"
+      - "with_gait:=false"
+      - "with_camera:=true"
+      - "with_imu:=${HEXAPOD_WITH_IMU:-false}"
+      - "with_aligned_depth:=${HEXAPOD_WITH_ALIGNED_DEPTH:-false}"
+      - "with_infrared:=${HEXAPOD_WITH_INFRARED:-false}"
+      - "camera_watchdog_s:=${HEXAPOD_CAMERA_WATCHDOG_S:-15}"
+    environment:
+      <<: *ros
+    # No health check. The camera node listens on no socket, and the only
+    # other question to ask is one of the ROS graph, which costs 7.6 s of CPU
+    # an answer (see `motion`). What a health check would be for is done by
+    # the watchdog instead: when the camera has streamed and then delivers
+    # nothing for HEXAPOD_CAMERA_WATCHDOG_S seconds, the launch ends and
+    # `restart:` starts the container again, which resets the camera. 0 turns
+    # it off. A camera that was never there is not a stall: the node waits.
+
+  # --------------------------------------------------------------- station
+  # The camera for people and for recorders: MediaMTX, and on the first viewer
+  # of a path one hexapod_stream_node feeding one ffmpeg. Nothing is read from
+  # the camera and nothing is encoded until somebody watches.
+  #
+  #   rtsp://<station>:8554/color    rtsp://<station>:8554/depth     Frigate, HA, VLC
+  #   http://<station>:8889/color/                                   browser, WebRTC
+  #   http://<station>:8888/color/index.m3u8                         browser, HLS
+  streaming:
+    <<: *service
+    profiles: ["station", "streaming"]
+    container_name: hexapod-streaming
+    command:
+      - ros2
+      - launch
+      - hexapod_bridge
+      - hexapod.launch.py
+      - "with_servos:=false"
+      - "with_joypad:=false"
+      - "with_bridge:=false"
+      - "with_gait:=false"
+      - "with_streaming:=true"
+    environment:
+      <<: *ros
+      # Read by hexapod_stream_node; see src/hexapod_perception.
       #
       # libx264 is the default because it always works. h264_v4l2m2m hands the
       # job to the Pi 4 hardware encoder for roughly a quarter of the CPU, but
       # there is one of it: two streams contend, and a process killed mid-encode
       # can leave the device wedged until the module is reloaded. The Pi 5 has
-      # no such encoder at all.
+      # no such encoder at all. Neither matters on a station that is not a Pi.
       HEXAPOD_STREAM_ENCODER: "${HEXAPOD_STREAM_ENCODER:-libx264}"
 
       # The window the depth heatmap spans, in metres. Everything nearer than
       # the minimum or further than the maximum saturates at the end of the
       # colour ramp; pixels the camera could not resolve stay black. Narrow it
       # and near objects separate more clearly.
-      HEXAPOD_STREAM_DEPTH_MIN_M: "0.3"
-      HEXAPOD_STREAM_DEPTH_MAX_M: "4.0"
-
-      # --- ROS -------------------------------------------------------------
-      # DDS stays inside the container: the only traffic that crosses the
-      # network is the ZeroMQ link, which is unicast and behaves over WiFi.
-      # ROS_LOCALHOST_ONLY did this before Jazzy and now warns on every start.
-      ROS_AUTOMATIC_DISCOVERY_RANGE: "LOCALHOST"
-      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-0}"
-      RCUTILS_COLORIZED_OUTPUT: "1"
-
-    # Shared memory for the DDS transport; the default 64 MB is tight.
-    shm_size: "256m"
-
+      HEXAPOD_STREAM_DEPTH_MIN_M: "${HEXAPOD_STREAM_DEPTH_MIN_M:-0.3}"
+      HEXAPOD_STREAM_DEPTH_MAX_M: "${HEXAPOD_STREAM_DEPTH_MAX_M:-4.0}"
     healthcheck:
-      # The bridge is alive if its topic is being advertised. This checks the
-      # ROS graph, not just that the process has not exited.
-      #
-      # The check does not go through entrypoint.sh, so it has to source ROS
-      # itself: without that the shell reports "ros2: not found" and the
-      # container is marked unhealthy however well the bridge is running. The
-      # $$ keeps the variable for the container's shell instead of letting
-      # compose interpolate it from the host environment.
-      #
-      # --no-daemon is required, not a preference: the daemon answers from a
-      # cache populated before the nodes finished starting, and lists only
-      # /rosout and /parameter_events. It also leaves a process behind on every
-      # probe.
-      #
-      # --spin-time only applies without the daemon, and its default of one
-      # second is not enough on a loaded Pi: two probes out of five came back
-      # empty and the container flapped. Five seconds passed six times out of
-      # six, at about eleven seconds a probe — hence the wider timeout and the
-      # longer interval, which also keeps a ten-second Python start-up from
-      # running a third of the time.
-      #
-      # grep without -q reads the stream to the end. With -q it exits on the
-      # first match and ros2 dies of SIGPIPE, printing a BrokenPipeError
-      # traceback into the health log for what is a passing check.
+      # MediaMTX has a socket listening on its RTSP port, which
+      # config/mediamtx.yml fixes. Read from the table of the kernel, not by
+      # connecting: a connection is two lines in its log, every thirty
+      # seconds. See `dashboard` below.
       test:
         - "CMD-SHELL"
-        - ". /opt/ros/$$ROS_DISTRO/setup.sh && ros2 topic list --no-daemon --spin-time 5 | grep joint_command >/dev/null"
-      interval: 60s
-      timeout: 25s
+        - >-
+          bash -c 'grep -qsE ":$$(printf %04X 8554) [0-9A-F]+:0000 0A "
+          /proc/net/tcp /proc/net/tcp6'
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # Foxglove: ws://<station>:8765, read-only. The model and its joints, the
+  # overlay for the picture, and the two pictures made light enough for a
+  # viewer on a WebSocket. See doc/dashboard.md.
+  dashboard:
+    <<: *service
+    profiles: ["station", "dashboard"]
+    container_name: hexapod-dashboard
+    command:
+      - ros2
+      - launch
+      - hexapod_bridge
+      - hexapod.launch.py
+      - "with_servos:=false"
+      - "with_joypad:=false"
+      - "with_bridge:=false"
+      - "with_gait:=false"
+      - "with_dashboard:=true"
+      - "with_preview:=true"
+    environment:
+      <<: *ros
+      HEXAPOD_DASHBOARD_PORT: "${HEXAPOD_DASHBOARD_PORT:-8765}"
+    healthcheck:
+      # The Foxglove bridge has a socket listening on its port. The table of
+      # the kernel is read instead of connecting, as the other services do,
+      # because this server logs an ERROR for every connection that does not
+      # go on to be a WebSocket: one line every thirty seconds, for ever, in
+      # the log somebody reads to find a real one. 0A is the state LISTEN.
+      test:
+        - "CMD-SHELL"
+        - >-
+          bash -c 'grep -qsE ":$$(printf %04X ${HEXAPOD_DASHBOARD_PORT:-8765}) [0-9A-F]+:0000 0A "
+          /proc/net/tcp /proc/net/tcp6'
+      interval: 30s
+      timeout: 5s
       start_period: 40s
       retries: 3
 
-  # Everything except the I2C hardware, for a workstation or a Pi with nothing
-  # wired to it yet. Same image, different launch arguments.
+  # ------------------------------------------------------------------- dry
+  # The bridge and the walking cycle with no I2C hardware and no joystick, for
+  # a workstation or a Pi with nothing wired to it yet. It keeps the network of
+  # Docker and a graph of its own. It maps the same pose port as `motion`
+  # binds, so beside it one of the two needs another HEXAPOD_BRIDGE_PORT.
   hexapod-dry:
     profiles: ["dry"]
     build:
