@@ -240,8 +240,11 @@ subjects.
 - Lichtblick raised one alert with `/dashboard/footholds`: `Definition of schema
   'visualization_msgs/Marker' has changed during the server's runtime`. The markers still
   drew. The cause is not found, and whether Foxglove says the same is not known
-- Two machines on one ROS graph have exchanged the control topics only: raw pictures
-  across the link, Wi-Fi, and servos on are not tested. DDS has no authentication, so with
+- **Raw pictures do not pass between the two machines as they are wired:** the Ethernet
+  of the Pi comes up at 100 Mbit/s and the raw colour is 221 Mbit/s; 6.2 Hz of 30
+  arrived. See `doc/docker.md`.
+- Two machines on one ROS graph have exchanged the control topics only: Wi-Fi and servos
+  on are not tested. DDS has no authentication, so with
   the peers set a machine that can reach the robot can publish `joint_command` and
   `motion_enabled`
 

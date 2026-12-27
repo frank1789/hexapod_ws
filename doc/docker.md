@@ -381,11 +381,23 @@ runs no firewall.
 - **Discovery is not immediate.** A `ros2 topic list` straight after the start showed
   nothing of the other machine; a later one with `--spin-time 15` showed everything.
 
+**Raw pictures do not pass on this link as it is.** Asked the other way round the same
+day, from the `motion` container of the Pi for the pictures the LattePanda publishes,
+`ros2 topic hz` counted 6.2 Hz of the 30 of `/d455/color/image_raw`, 5.87 MB/s arriving,
+and 7.1 Hz of `/d455/depth/image_rect_raw`. The colour alone is 27.6 MB/s, which is
+221 Mbit/s, and the Ethernet port of the Pi had come up at **100 Mbit/s**
+(`bcmgenet ... eth0: Link is Up - 100Mbps/Full`, with the LattePanda at 1000): the cable
+or the port of the switch, since the Pi 4 has a gigabit port. `net.core.rmem_max` is
+212992 bytes on the Pi against 4194304 on the LattePanda, and the interface counted
+dropped packets. The counter is a Python tool, which is slow with pictures of this size,
+so the figure is a floor, not a measurement of the link; the 100 Mbit/s is not in doubt.
+Before the camera goes to the robot: a link that comes up at 1000, then the socket
+buffer, then this measurement again.
+
 Not tested:
 
-- **Raw pictures across the link.** The D455 is plugged into the LattePanda and the Pi has
-  no camera, so the robot sent no picture to the station; nor were the socket buffers
-  tried that large UDP messages may need.
+- **Raw pictures from the robot.** The D455 is plugged into the LattePanda and the Pi has
+  no camera, so the robot sent no picture to the station.
 - **The servos.** They were off at the Pi by the owner's choice, so nothing was armed or
   moved across the link.
 - Wi-Fi or Tailscale as the link.

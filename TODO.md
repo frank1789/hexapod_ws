@@ -176,9 +176,10 @@ The four services and their profiles are in [running in a container](doc/docker.
       50 Hz on the station
 - [ ] Put the camera on the Pi and send raw pictures to the station: the D455 is on the
       LattePanda, so that has not been exercised between machines
-- [ ] **Send raw pictures from one machine to the other.** Discovery through
-      `ROS_STATIC_PEERS` works; raw pictures over Ethernet with Fast DDS, and the socket
-      buffers of the kernel that large UDP messages may need, are untried
+- [ ] **Make the Ethernet of the Pi come up at 1000 Mbit/s.** It negotiates 100, and the
+      raw colour alone is 221 Mbit/s: asked from the Pi, 6.2 Hz of 30 arrived. Cable or
+      port of the switch first; then `net.core.rmem_max` on the Pi, 212992 bytes; then
+      measure again, with a counter that is not Python
 - [ ] Arm and move the servos with the station on the graph: they were off on the Pi, so
       nothing was armed or moved across the link
 - [ ] Try Wi-Fi and Tailscale as the link: only the cable was used
