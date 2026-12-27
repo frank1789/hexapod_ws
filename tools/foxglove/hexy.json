@@ -15,14 +15,19 @@
       "synchronize": false
     },
     "Image!depth_preview": {
-      "foxglovePanelTitle": "Depth, a quarter of the pixels at 5 Hz",
+      "foxglovePanelTitle": "Depth, a quarter of the pixels at 5 Hz, near things boxed",
       "imageMode": {
         "imageTopic": "/dashboard/depth_preview",
         "synchronize": false,
         "colorMode": "colormap",
         "colorMap": "turbo",
         "minValue": 300,
-        "maxValue": 4000
+        "maxValue": 4000,
+        "annotations": {
+          "/dashboard/obstacles": {
+            "visible": true
+          }
+        }
       },
       "synchronize": false
     },
@@ -74,7 +79,14 @@
       "followTf": "body_jnt",
       "followMode": "follow-pose",
       "scene": {
-        "enableStats": false
+        "enableStats": false,
+        "transforms": {
+          "showLabel": false,
+          "editable": false,
+          "axisScale": 0.03,
+          "lineWidth": 1,
+          "labelSize": 0.02
+        }
       },
       "topics": {
         "/robot_description": {
@@ -105,6 +117,29 @@
         "fovy": 45,
         "near": 0.01,
         "far": 100
+      },
+      "transforms": {
+        "frame:camera_link": {
+          "visible": false
+        },
+        "frame:camera_depth_frame": {
+          "visible": false
+        },
+        "frame:camera_depth_optical_frame": {
+          "visible": false
+        },
+        "frame:camera_color_frame": {
+          "visible": false
+        },
+        "frame:camera_color_optical_frame": {
+          "visible": false
+        },
+        "frame:gait_odom": {
+          "visible": false
+        },
+        "frame:gait_base": {
+          "visible": false
+        }
       }
     },
     "Indicator!armed": {
@@ -227,7 +262,7 @@
           "timestampMethod": "receiveTime"
         }
       ],
-      "isSynced": true,
+      "isSynced": false,
       "showPoints": false
     },
     "Plot!walk": {
@@ -333,29 +368,53 @@
           "title": "Now",
           "layout": {
             "direction": "column",
+            "splitPercentage": 34,
             "first": {
               "direction": "row",
+              "splitPercentage": 25,
               "first": "Indicator!armed",
               "second": {
                 "direction": "row",
+                "splitPercentage": 33.33,
                 "first": "Indicator!servos",
-                "second": "Indicator!gait",
-                "splitPercentage": 50.0
-              },
-              "splitPercentage": 33.33
+                "second": {
+                  "direction": "row",
+                  "splitPercentage": 50,
+                  "first": "Indicator!link",
+                  "second": "Indicator!gait"
+                }
+              }
             },
             "second": {
-              "direction": "row",
-              "first": "Gauge!speed",
-              "second": "RawMessages!interval",
-              "splitPercentage": 50.0
-            },
-            "splitPercentage": 50.0
+              "direction": "column",
+              "splitPercentage": 50,
+              "first": {
+                "direction": "row",
+                "splitPercentage": 50,
+                "first": "Gauge!command_rate",
+                "second": "Gauge!camera_rate"
+              },
+              "second": {
+                "direction": "row",
+                "splitPercentage": 50,
+                "first": "Gauge!speed",
+                "second": "RawMessages!interval"
+              }
+            }
           }
         },
         {
           "title": "History",
-          "layout": "StateTransitions!state"
+          "layout": {
+            "direction": "column",
+            "splitPercentage": 62,
+            "first": "StateTransitions!state",
+            "second": "Plot!ages"
+          }
+        },
+        {
+          "title": "Path",
+          "layout": "3D!walk"
         },
         {
           "title": "Walk",
@@ -379,7 +438,7 @@
     },
     "Gauge!L_front_coxa": {
       "foxglovePanelTitle": "L_front_coxa",
-      "path": "/joint_states.position[0].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[0]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -394,7 +453,7 @@
     },
     "Gauge!L_front_femur": {
       "foxglovePanelTitle": "L_front_femur",
-      "path": "/joint_states.position[1].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[1]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -409,7 +468,7 @@
     },
     "Gauge!L_front_tibia": {
       "foxglovePanelTitle": "L_front_tibia",
-      "path": "/joint_states.position[2].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[2]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -424,7 +483,7 @@
     },
     "Gauge!L_mid_coxa": {
       "foxglovePanelTitle": "L_mid_coxa",
-      "path": "/joint_states.position[3].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[3]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -439,7 +498,7 @@
     },
     "Gauge!L_mid_femur": {
       "foxglovePanelTitle": "L_mid_femur",
-      "path": "/joint_states.position[4].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[4]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -454,7 +513,7 @@
     },
     "Gauge!L_mid_tibia": {
       "foxglovePanelTitle": "L_mid_tibia",
-      "path": "/joint_states.position[5].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[5]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -469,7 +528,7 @@
     },
     "Gauge!L_back_coxa": {
       "foxglovePanelTitle": "L_back_coxa",
-      "path": "/joint_states.position[6].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[6]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -484,7 +543,7 @@
     },
     "Gauge!L_back_femur": {
       "foxglovePanelTitle": "L_back_femur",
-      "path": "/joint_states.position[7].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[7]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -499,7 +558,7 @@
     },
     "Gauge!L_back_tibia": {
       "foxglovePanelTitle": "L_back_tibia",
-      "path": "/joint_states.position[8].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[8]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -514,7 +573,7 @@
     },
     "Gauge!R_front_coxa": {
       "foxglovePanelTitle": "R_front_coxa",
-      "path": "/joint_states.position[9].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[9]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -529,7 +588,7 @@
     },
     "Gauge!R_front_femur": {
       "foxglovePanelTitle": "R_front_femur",
-      "path": "/joint_states.position[10].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[10]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -544,7 +603,7 @@
     },
     "Gauge!R_front_tibia": {
       "foxglovePanelTitle": "R_front_tibia",
-      "path": "/joint_states.position[11].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[11]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -559,7 +618,7 @@
     },
     "Gauge!R_mid_coxa": {
       "foxglovePanelTitle": "R_mid_coxa",
-      "path": "/joint_states.position[12].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[12]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -574,7 +633,7 @@
     },
     "Gauge!R_mid_femur": {
       "foxglovePanelTitle": "R_mid_femur",
-      "path": "/joint_states.position[13].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[13]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -589,7 +648,7 @@
     },
     "Gauge!R_mid_tibia": {
       "foxglovePanelTitle": "R_mid_tibia",
-      "path": "/joint_states.position[14].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[14]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -604,7 +663,7 @@
     },
     "Gauge!R_back_coxa": {
       "foxglovePanelTitle": "R_back_coxa",
-      "path": "/joint_states.position[15].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[15]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -619,7 +678,7 @@
     },
     "Gauge!R_back_femur": {
       "foxglovePanelTitle": "R_back_femur",
-      "path": "/joint_states.position[16].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[16]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -634,7 +693,7 @@
     },
     "Gauge!R_back_tibia": {
       "foxglovePanelTitle": "R_back_tibia",
-      "path": "/joint_states.position[17].degrees().add(90)",
+      "path": "/dashboard/joint_degrees.position[17]",
       "style": "bar",
       "minValue": 0,
       "maxValue": 180,
@@ -651,7 +710,7 @@
       "foxglovePanelTitle": "Angles asked for, by index (deg)",
       "paths": [
         {
-          "value": "/joint_states.position[:].degrees().add(90)",
+          "value": "/dashboard/joint_degrees.position[:]",
           "enabled": true,
           "timestampMethod": "receiveTime",
           "label": "asked for (deg)"
@@ -712,7 +771,9 @@
       "isSynced": true,
       "xAxisVal": "timestamp",
       "followingViewWidth": 20,
-      "foxglovePanelTitle": "Coxa asked for (rad)"
+      "foxglovePanelTitle": "Coxa asked for (rad)",
+      "minYValue": -1.6,
+      "maxYValue": 1.6
     },
     "Plot!femur": {
       "paths": [
@@ -758,7 +819,9 @@
       "isSynced": true,
       "xAxisVal": "timestamp",
       "followingViewWidth": 20,
-      "foxglovePanelTitle": "Femur asked for (rad)"
+      "foxglovePanelTitle": "Femur asked for (rad)",
+      "minYValue": -1.6,
+      "maxYValue": 1.6
     },
     "Plot!tibia": {
       "paths": [
@@ -804,7 +867,9 @@
       "isSynced": true,
       "xAxisVal": "timestamp",
       "followingViewWidth": 20,
-      "foxglovePanelTitle": "Tibia asked for (rad)"
+      "foxglovePanelTitle": "Tibia asked for (rad)",
+      "minYValue": -1.6,
+      "maxYValue": 1.6
     },
     "Tab!joints": {
       "activeTabIdx": 0,
@@ -917,6 +982,263 @@
           }
         }
       ]
+    },
+    "Gauge!command_rate": {
+      "foxglovePanelTitle": "Poses sent to the servos (Hz)",
+      "path": "/dashboard/status.joint_command_rate_hz",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 60,
+      "showTicks": true,
+      "tickInterval": 10,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!camera_rate": {
+      "foxglovePanelTitle": "Camera (Hz)",
+      "path": "/dashboard/status.camera_rate_hz",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 40,
+      "showTicks": true,
+      "tickInterval": 10,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Indicator!link": {
+      "foxglovePanelTitle": "Robot heard (age of gait/state)",
+      "path": "/dashboard/status.gait_state_age_s",
+      "style": "background",
+      "rules": [
+        {
+          "rawValue": "0",
+          "operator": "<",
+          "color": "#a0a0a0",
+          "label": "NEVER HEARD"
+        },
+        {
+          "rawValue": "0.5",
+          "operator": "<=",
+          "color": "#2e9e5b",
+          "label": "LIVE"
+        },
+        {
+          "rawValue": "0.5",
+          "operator": ">",
+          "color": "#e0443a",
+          "label": "STALE"
+        }
+      ],
+      "fallbackColor": "#a0a0a0",
+      "fallbackLabel": "NO DATA"
+    },
+    "Plot!ages": {
+      "foxglovePanelTitle": "Seconds since each was heard (-1: never)",
+      "paths": [
+        {
+          "value": "/dashboard/status.gait_state_age_s",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "gait/state"
+        },
+        {
+          "value": "/dashboard/status.joint_command_age_s",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "joint_command"
+        },
+        {
+          "value": "/dashboard/status.motion_enabled_age_s",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "motion_enabled"
+        },
+        {
+          "value": "/dashboard/status.servo_ready_age_s",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "servo_ready"
+        },
+        {
+          "value": "/dashboard/status.joypad_state_age_s",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "joypad/state"
+        },
+        {
+          "value": "/dashboard/status.camera_age_s",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "camera"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "yAxisLabel": "seconds"
+    },
+    "3D!walk": {
+      "foxglovePanelTitle": "Way walked and feet, as the gait counts them",
+      "followTf": "gait_odom",
+      "followMode": "follow-none",
+      "scene": {
+        "enableStats": false,
+        "transforms": {
+          "showLabel": false,
+          "editable": false,
+          "axisScale": 0.05,
+          "lineWidth": 1,
+          "labelSize": 0.02
+        }
+      },
+      "topics": {
+        "/dashboard/track": {
+          "visible": true,
+          "type": "line",
+          "lineWidth": 0.004,
+          "gradient": [
+            "#338cedff",
+            "#338cedff"
+          ]
+        },
+        "/dashboard/footholds": {
+          "visible": true
+        }
+      },
+      "layers": {
+        "grid": {
+          "visible": true,
+          "instanceId": "grid",
+          "layerId": "foxglove.Grid",
+          "frameId": "gait_odom",
+          "size": 1,
+          "divisions": 10,
+          "lineWidth": 1,
+          "color": "#3a3a3aff",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "order": 1
+        }
+      },
+      "cameraState": {
+        "distance": 0.6,
+        "phi": 35,
+        "thetaOffset": 45,
+        "perspective": true,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.01,
+        "far": 100
+      },
+      "transforms": {
+        "frame:body_jnt": {
+          "visible": false
+        },
+        "frame:L_front_coxa_jnt": {
+          "visible": false
+        },
+        "frame:L_front_femur_jnt": {
+          "visible": false
+        },
+        "frame:L_front_tibia_jnt": {
+          "visible": false
+        },
+        "frame:L_mid_coxa_jnt": {
+          "visible": false
+        },
+        "frame:L_mid_femur_jnt": {
+          "visible": false
+        },
+        "frame:L_mid_tibia_jnt": {
+          "visible": false
+        },
+        "frame:L_back_coxa_jnt": {
+          "visible": false
+        },
+        "frame:L_back_femur_jnt": {
+          "visible": false
+        },
+        "frame:L_back_tibia_jnt": {
+          "visible": false
+        },
+        "frame:R_front_coxa_jnt": {
+          "visible": false
+        },
+        "frame:R_front_femur_jnt": {
+          "visible": false
+        },
+        "frame:R_front_tibia_jnt": {
+          "visible": false
+        },
+        "frame:R_mid_coxa_jnt": {
+          "visible": false
+        },
+        "frame:R_mid_femur_jnt": {
+          "visible": false
+        },
+        "frame:R_mid_tibia_jnt": {
+          "visible": false
+        },
+        "frame:R_back_coxa_jnt": {
+          "visible": false
+        },
+        "frame:R_back_femur_jnt": {
+          "visible": false
+        },
+        "frame:R_back_tibia_jnt": {
+          "visible": false
+        },
+        "frame:camera_link": {
+          "visible": false
+        },
+        "frame:camera_depth_frame": {
+          "visible": false
+        },
+        "frame:camera_depth_optical_frame": {
+          "visible": false
+        },
+        "frame:camera_color_frame": {
+          "visible": false
+        },
+        "frame:camera_color_optical_frame": {
+          "visible": false
+        }
+      }
     }
   },
   "globalVariables": {},
