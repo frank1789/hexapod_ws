@@ -18,11 +18,11 @@
 
 namespace {
 
-using hexapod::perception::DistanceLabel;
 using hexapod::perception::Obstacle;
 using hexapod::perception::ObstacleGrid;
 using hexapod::perception::ObstacleSettings;
 using hexapod::perception::PictureView;
+using hexapod::perception::ToFields;
 
 constexpr unsigned kLowByte{0xFFU};
 constexpr unsigned kBitsInByte{8U};
@@ -71,8 +71,6 @@ constexpr std::size_t kPreviewCellHeight{40};
 constexpr std::size_t kPreviewCellX{159};
 constexpr std::size_t kPreviewCellY{80};
 
-constexpr double kLabelled{0.42};
-constexpr double kRoundedDown{0.4249};
 constexpr double kBeyondTheCamera{100.0};
 
 /** @brief A depth picture at one distance, with things put in it. */
@@ -329,10 +327,30 @@ TEST(ObstacleGrid, RefusesSettingsThatAreOutOfRange) {
                std::invalid_argument);
 }
 
-TEST(DistanceLabel, IsMetresToTheCentimetre) {
-  EXPECT_EQ(DistanceLabel(kLabelled), "0.42 m");
-  EXPECT_EQ(DistanceLabel(kRoundedDown), "0.42 m");
-  EXPECT_EQ(DistanceLabel(1.0), "1.00 m");
+TEST(ObstacleFields, KeepEveryObstacleInItsPlaceInEveryArray) {
+  // Every number differs, so a field put in the array of another shows.
+  const std::vector<Obstacle> obstacles{
+      {.x = kPreviewCellX,
+       .y = kPreviewCellY,
+       .width = kPreviewCellWidth,
+       .height = kPreviewCellHeight,
+       .distance_m = kWallM},
+      {.x = kOddLastX, .y = kOddLastY, .width = kOddLastSide, .height = kOddSecondX, .distance_m = kNearerM}};
+  const auto fields = ToFields(obstacles);
+  EXPECT_EQ(fields.x, (std::vector<std::uint32_t>{kPreviewCellX, kOddLastX}));
+  EXPECT_EQ(fields.y, (std::vector<std::uint32_t>{kPreviewCellY, kOddLastY}));
+  EXPECT_EQ(fields.width, (std::vector<std::uint32_t>{kPreviewCellWidth, kOddLastSide}));
+  EXPECT_EQ(fields.height, (std::vector<std::uint32_t>{kPreviewCellHeight, kOddSecondX}));
+  EXPECT_EQ(fields.distance_m, (std::vector<float>{static_cast<float>(kWallM), static_cast<float>(kNearerM)}));
+}
+
+TEST(ObstacleFields, NoObstacleIsFiveEmptyArrays) {
+  const auto fields = ToFields({});
+  EXPECT_TRUE(fields.x.empty());
+  EXPECT_TRUE(fields.y.empty());
+  EXPECT_TRUE(fields.width.empty());
+  EXPECT_TRUE(fields.height.empty());
+  EXPECT_TRUE(fields.distance_m.empty());
 }
 
 }  // namespace

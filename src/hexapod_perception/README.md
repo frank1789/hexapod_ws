@@ -138,7 +138,7 @@ With `camera_preview.launch.py`, on the machine the dashboard runs on:
 
 - `/dashboard/color/compressed` - the colour picture as JPEG
 - `/dashboard/depth_preview` - depth, 424×240 at 5 Hz, `16UC1` in millimetres
-- `/dashboard/obstacles` - boxes over the depth preview, for an Image panel of Foxglove;
+- `/dashboard/obstacles` - the near parts of the depth preview, `DashboardObstacles`;
   not a map, and nothing in the robot acts on it
 
 ## Docker

@@ -2,7 +2,7 @@
 """Make the two pictures of the camera light enough for the dashboard.
 
 The camera publishes what the sensor gives it and nothing else: 640x480 colour
-at 28 MB/s and 848x480 depth at 24 MB/s. A viewer on a WebSocket cannot take
+at 28 MB/s and 848x480 depth at 24 MB/s. A viewer on a slow link cannot take
 either. This runs where the viewer connects, next to the dashboard, and turns
 them into two topics it can:
 
@@ -10,9 +10,9 @@ them into two topics it can:
     /d455/depth/image_rect_raw  ->  dashboard/depth_preview      16UC1, a quarter of
                                                                  the pixels, 5 Hz
 
-With the depth preview goes `dashboard/obstacles`, an overlay for the Image
-panel that shows it: a box and a distance on each part of the depth picture
-with something nearer than `obstacle_distance_m`. It lies over the depth
+With the depth preview goes `dashboard/obstacles`, for the viewer to draw over
+it: the place and the distance of each part of the depth picture with
+something nearer than `obstacle_distance_m`. It lies over the depth
 preview, not over the colour picture, and it is not a map.
 
 All subscribe to the camera only while somebody subscribes to them, so a
@@ -57,7 +57,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "obstacle_distance_m",
                 default_value="0.6",
-                description="a part of the depth picture nearer than this is boxed, metres",
+                description="a part of the depth picture nearer than this is an obstacle, metres",
             ),
             Node(
                 package="image_transport",

@@ -24,9 +24,8 @@
        fetches; it has no rosdep key. -->
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
-  <!-- The overlay of the obstacles, an ImageAnnotations the Image panel of
-       Foxglove draws over the depth preview. -->
-  <depend>foxglove_msgs</depend>
+  <!-- The obstacles over the depth preview, DashboardObstacles. -->
+  <depend>hexapod_msgs</depend>
   <exec_depend>ffmpeg</exec_depend>
 
   <test_depend>ament_cmake_gtest</test_depend>

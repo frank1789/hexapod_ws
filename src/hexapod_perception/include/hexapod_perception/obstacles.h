@@ -10,7 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
+#include <span>
 #include <vector>
 
 #include "hexapod_perception/frame.h"
@@ -19,7 +19,7 @@ namespace hexapod::perception {
 
 inline constexpr double kDefaultObstacleDistanceM{0.60};
 inline constexpr double kDefaultObstacleFraction{0.10};
-inline constexpr std::size_t kDefaultObstacleColumns{8};
+inline constexpr std::size_t kDefaultObstacleFields{8};
 inline constexpr std::size_t kDefaultObstacleRows{6};
 
 /** @brief What makes a part of the picture an obstacle. */
@@ -29,7 +29,7 @@ struct ObstacleSettings {
   /** @brief The share of the pixels of a cell that must be near, above 0 and at most 1. */
   double fraction{kDefaultObstacleFraction};
   /** @brief Cells across the picture. */
-  std::size_t columns{kDefaultObstacleColumns};
+  std::size_t columns{kDefaultObstacleFields};
   /** @brief Cells down the picture. */
   std::size_t rows{kDefaultObstacleRows};
 };
@@ -98,8 +98,17 @@ class ObstacleGrid {
   std::vector<std::uint16_t> near_;
 };
 
-/** @brief A distance as the overlay writes it: `0.42 m`. */
-[[nodiscard]] std::string DistanceLabel(double t_distance_m);
+/** @brief Obstacles as one array for each field, all of one length: entry i of each is obstacle i. */
+struct ObstacleFields {
+  std::vector<std::uint32_t> x;
+  std::vector<std::uint32_t> y;
+  std::vector<std::uint32_t> width;
+  std::vector<std::uint32_t> height;
+  std::vector<float> distance_m;
+};
+
+/** @brief The same obstacles in the same order, laid out as `DashboardObstacles` carries them. */
+[[nodiscard]] ObstacleFields ToFields(std::span<const Obstacle> t_obstacles);
 
 }  // namespace hexapod::perception
 

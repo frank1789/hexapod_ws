@@ -32,9 +32,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(hexapod_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
-find_package(foxglove_msgs REQUIRED)
 
 # Reading the command line, drawing depth as colour, making a depth picture
 # smaller, finding what is near in it, laying a picture out for ffmpeg and
@@ -53,12 +53,12 @@ target_link_libraries(hexapod_stream_node PRIVATE stream_core rclcpp::rclcpp
 
 add_executable(hexapod_depth_preview_node src/preview_main.cc
                                          src/preview_node.cc)
-# The overlay of the obstacles is a message of Foxglove; only this node sends
-# one, and stream_core stays free of ROS.
+# Only this node sends the obstacles, a message of hexapod_msgs, and stream_core
+# stays free of ROS.
 target_link_libraries(
   hexapod_depth_preview_node PRIVATE stream_core rclcpp::rclcpp
-                                     ${sensor_msgs_TARGETS}
-                                     ${foxglove_msgs_TARGETS})
+                                     ${hexapod_msgs_TARGETS}
+                                     ${sensor_msgs_TARGETS})
 
 add_executable(hexapod_camera_watchdog_node src/watchdog_main.cc)
 target_link_libraries(

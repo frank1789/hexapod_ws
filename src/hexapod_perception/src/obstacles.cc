@@ -9,11 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
 #include <iterator>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
+#include <string>
 
 namespace hexapod::perception {
 
@@ -24,8 +23,6 @@ constexpr std::size_t kBytesInDepthPixel{2};
 constexpr unsigned kBitsInByte{8};
 /** @brief One more than a pixel can hold: with this limit every pixel that has data is near. */
 constexpr double kBeyondEveryPixel{static_cast<double>(std::numeric_limits<std::uint16_t>::max()) + 1.0};
-/** @brief Centimetres: the camera is no better than that at the distances of an obstacle. */
-constexpr int kDecimalsOfLabel{2};
 
 /** @brief The first whole millimetre at or beyond the distance, which no near pixel reaches. */
 std::uint32_t LimitInMillimetres(const double t_distance_m) {
@@ -120,10 +117,21 @@ std::vector<Obstacle> ObstacleGrid::Find(const PictureView& t_picture) {
   return found;
 }
 
-std::string DistanceLabel(const double t_distance_m) {
-  std::ostringstream label;
-  label << std::fixed << std::setprecision(kDecimalsOfLabel) << t_distance_m << " m";
-  return label.str();
+ObstacleFields ToFields(const std::span<const Obstacle> t_obstacles) {
+  ObstacleFields fields;
+  fields.x.reserve(t_obstacles.size());
+  fields.y.reserve(t_obstacles.size());
+  fields.width.reserve(t_obstacles.size());
+  fields.height.reserve(t_obstacles.size());
+  fields.distance_m.reserve(t_obstacles.size());
+  for (const Obstacle& obstacle : t_obstacles) {
+    fields.x.push_back(static_cast<std::uint32_t>(obstacle.x));
+    fields.y.push_back(static_cast<std::uint32_t>(obstacle.y));
+    fields.width.push_back(static_cast<std::uint32_t>(obstacle.width));
+    fields.height.push_back(static_cast<std::uint32_t>(obstacle.height));
+    fields.distance_m.push_back(static_cast<float>(obstacle.distance_m));
+  }
+  return fields;
 }
 
 }  // namespace hexapod::perception
