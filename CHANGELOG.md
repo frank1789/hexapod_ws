@@ -105,6 +105,11 @@ subjects.
 
 ### Changed
 
+- **The right stick is reversed on both axes.** `joypad/thumbstick` and `joypad/state`
+  carried R3 with the opposite sign on x and on y; the joypad node now turns both. Whatever
+  follows R3 moves the other way from before: in the Maya panel it tilts the body. The
+  left stick is unchanged. Why only R3 read reversed was not found: both sticks go through
+  the same code.
 - **Breaking:** `compose.yaml` is split by area and by machine. The one service `hexapod`
   became four, in two profiles: `motion` and `camera` in `robot`, `streaming` and
   `dashboard` in `station`. Without a profile nothing starts; `COMPOSE_PROFILES=robot` in

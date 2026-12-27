@@ -23,10 +23,11 @@ ThumbStick::ThumbStick(std::string name, double x_axis, double y_axis)
 
 void ThumbStick::setXaxis(double x_axis) {
   raw_x_axis_ = x_axis;
-  x_axis_normalized_ = normalize(x_axis);
+  x_axis_normalized_ = normalize(sense_ * x_axis);
 }
 
 void ThumbStick::setYaxis(double y_axis) {
+  y_axis *= sense_;
   // prefer positive 0.0
   if (y_axis == -0.0 || y_axis == -0) {
     y_axis = std::abs(y_axis);
@@ -35,18 +36,21 @@ void ThumbStick::setYaxis(double y_axis) {
 }
 
 void ThumbStick::setAxes(double x_axis, double y_axis) {
+  y_axis *= sense_;
   // prefer positive 0.0
   if (y_axis == -0.0 || y_axis == -0) {
     y_axis = std::abs(y_axis);
   }
   raw_x_axis_ = x_axis;
   raw_y_axis_ = y_axis;
-  x_axis_normalized_ = normalize(x_axis);
+  x_axis_normalized_ = normalize(sense_ * x_axis);
   magnitude_ = computeMagnitude(x_axis_normalized_, y_axis);
   angle_ = computeAngle(x_axis_normalized_, y_axis);
 }
 
 void ThumbStick::setName(const std::string& name) { tb_name_ = name; }
+
+void ThumbStick::setReversed(const bool reversed) { sense_ = reversed ? -1.0 : 1.0; }
 
 std::string ThumbStick::getName() const { return tb_name_; }
 

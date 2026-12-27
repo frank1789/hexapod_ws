@@ -34,6 +34,9 @@ constexpr double radiantToDeg(double angle) { return (angle * kDegreesPerHalfTur
 Joypad::Joypad() : rclcpp::Node("controller_node"), buttons_(makeButtons()) {
   L3_thumbstick_.setName(thumbstick::kL3);
   R3_thumbstick_.setName(thumbstick::kR3);
+  // The right stick read reversed on both axes on the topics: said by the
+  // owner of the robot on 27 December 2026. The left stick was right.
+  R3_thumbstick_.setReversed(true);
   L2_triggers_.setName(trigger::kL2);
   R2_triggers_.setName(trigger::kR2);
   // Subscribe to the /joy topic for input from joystick

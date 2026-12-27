@@ -127,6 +127,37 @@ TEST(ThumbStick, InvertsTheRawHorizontalAxis) {
   EXPECT_NEAR(stick.getAngle(), 0.0, kTolerance);
 }
 
+TEST(ThumbStick, AReversedStickChangesTheSignOfBothAxes) {
+  ThumbStick stick{"R3"};
+  stick.setReversed(true);
+  stick.setAxes(-1.0, 1.0);  // raw "full right" and "full up"
+
+  const auto [axis_x, axis_y] = stick.getAxesValues();
+  EXPECT_NEAR(axis_x, -1.0, kTolerance);
+  EXPECT_NEAR(axis_y, -1.0, kTolerance);
+}
+
+TEST(ThumbStick, AReversedStickAtRestIsPositiveZero) {
+  ThumbStick stick{"R3"};
+  stick.setReversed(true);
+  stick.setAxes(0.0, 0.0);
+
+  const auto [axis_x, axis_y] = stick.getAxesValues();
+  EXPECT_FALSE(std::signbit(axis_x));
+  EXPECT_FALSE(std::signbit(axis_y));
+}
+
+TEST(ThumbStick, ReversingCanBeTakenBack) {
+  ThumbStick stick{"R3"};
+  stick.setReversed(true);
+  stick.setReversed(false);
+  stick.setAxes(-1.0, 1.0);
+
+  const auto [axis_x, axis_y] = stick.getAxesValues();
+  EXPECT_NEAR(axis_x, 1.0, kTolerance);
+  EXPECT_NEAR(axis_y, 1.0, kTolerance);
+}
+
 TEST(ThumbStick, FullLeftPointsAtPi) {
   ThumbStick stick{"L3"};
   stick.setAxes(1.0, 0.0);  // raw "full left"

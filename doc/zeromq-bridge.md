@@ -123,7 +123,7 @@ and the workstation connects to:
 ```
 
 Each message is the complete state, sent about twenty times a second, so a lost
-one does no harm. Sticks run from -1 to 1 with x positive to the right; triggers
+one does no harm. Sticks run from -1 to 1 with x positive to the right (the joypad node reverses both axes of `R3`, which read the wrong way round); triggers
 from 0 to 1. `L3` and `R3` among the buttons are the sticks pressed in. Treat a missing
 button as released: a bridge from before 25 December 2026 does not send those two. `seq` restarts from zero with the bridge.
 

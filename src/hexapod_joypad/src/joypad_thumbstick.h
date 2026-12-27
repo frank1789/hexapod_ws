@@ -12,6 +12,9 @@
  * inverts it, folds negative zero to positive zero, and derives the magnitude
  * and the angle of the stick vector so that consumers do not each recompute
  * them.
+ *
+ * A stick may be set reversed: both of its axes then change sign. The right
+ * stick of this robot is, see `Joypad`.
  */
 class ThumbStick {
  public:
@@ -30,6 +33,8 @@ class ThumbStick {
   void setYaxis(double y_axis);
   void setAxes(double x_axis, double y_axis);
   void setName(const std::string& name);
+  /** @brief Reverse both axes, from the next value that is set. */
+  void setReversed(bool reversed);
 
   // getter methods
   [[nodiscard]] std::string getName() const;
@@ -54,6 +59,7 @@ class ThumbStick {
   double x_axis_normalized_{0.0};
   double magnitude_{0.0};
   double angle_{0.0};
+  double sense_{1.0};
 };
 
 std::ostream& operator<<(std::ostream& stream, const ThumbStick& stick);
