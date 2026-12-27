@@ -171,13 +171,19 @@ The four services and their profiles are in [running in a container](doc/docker.
 - [ ] Run `motion` on the Pi with the servos on, the body supported
 - [ ] Remove the old container `hexapod` from the Pi, which compose reports as an orphan,
       once nobody wants it back
-- [ ] **Make the two machines exchange topics**: set `HEXAPOD_ROS_PEERS` on both and read a
-      topic of the robot on the station. Discovery is `LOCALHOST` on both today
+- [x] **Make the two machines exchange topics**: `HEXAPOD_ROS_PEERS` on both, wired
+      Ethernet, 27 December 2026. The control topics crossed: `gait/state` of the Pi at
+      50 Hz on the station
 - [ ] Put the camera on the Pi and send raw pictures to the station: the D455 is on the
       LattePanda, so that has not been exercised between machines
-- [ ] **Run the robot and the station on two machines.** Nothing of it was tested: discovery
-      through `ROS_STATIC_PEERS`, raw pictures over Ethernet with Fast DDS, and the socket
-      buffers of the kernel that large UDP messages may need
+- [ ] **Send raw pictures from one machine to the other.** Discovery through
+      `ROS_STATIC_PEERS` works; raw pictures over Ethernet with Fast DDS, and the socket
+      buffers of the kernel that large UDP messages may need, are untried
+- [ ] Arm and move the servos with the station on the graph: they were off on the Pi, so
+      nothing was armed or moved across the link
+- [ ] Try Wi-Fi and Tailscale as the link: only the cable was used
+- [ ] Let a third machine try to join a graph of static peers, and write down what it can
+      do
 - [ ] Compressed pictures and `rmw_zenoh` between the two machines, as
       `docs/research/00-sintesi.md` and `01-architettura-calcolo.md` recommend, so that Wi-Fi
       can carry them. The image has only `rmw_fastrtps`

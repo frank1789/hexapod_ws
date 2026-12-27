@@ -57,7 +57,8 @@ subjects.
 - `HEXAPOD_WITH_INFRARED`, `with_infrared` and `enable_infrared`: the left infrared picture
   of the camera, off by default
 - `HEXAPOD_ROS_PEERS` and `HEXAPOD_ROS_DISCOVERY_RANGE`, for a robot and a station on one
-  ROS graph. Two machines have not been tested
+  ROS graph. The Pi and the station were joined over wired Ethernet on 27 December 2026
+  and exchanged the control topics; no raw picture crossed, and the servos were off
 - Tests of `hexapod_perception` that need no camera, in `test_stream`
 - Four tests of the URDF: one tree, an axis and limits on every revolute joint, every
   material defined once, and a Fixed Frame of RViz that is in TF
@@ -239,7 +240,10 @@ subjects.
 - Lichtblick raised one alert with `/dashboard/footholds`: `Definition of schema
   'visualization_msgs/Marker' has changed during the server's runtime`. The markers still
   drew. The cause is not found, and whether Foxglove says the same is not known
-- Two machines on one ROS graph are not tested, and DDS has no authentication
+- Two machines on one ROS graph have exchanged the control topics only: raw pictures
+  across the link, Wi-Fi, and servos on are not tested. DDS has no authentication, so with
+  the peers set a machine that can reach the robot can publish `joint_command` and
+  `motion_enabled`
 
 ## Before the changelog
 

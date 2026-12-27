@@ -132,9 +132,8 @@ The Pi is a Raspberry Pi 4 with 8 GB, aarch64, on Debian 12. On 27 December 2026
   an orphan; `docker rm hexapod` clears that once nobody wants it back.
 - The Pi has no camera today: the D455 is on the LattePanda. So "the robot sends raw
   pictures" **has not been exercised between two machines**.
-- **The two machines were not shown to exchange a single topic.** Discovery is
-  `LOCALHOST` on both by default. Everything under [two machines](#two-machines) is
-  still untested.
+- **The two machines were then joined into one graph**, each naming the other in
+  `HEXAPOD_ROS_PEERS`, and the control topics crossed: see [two machines](#two-machines).
 
 The profiles can also be named by hand, without the script:
 
@@ -151,8 +150,8 @@ Then the GIDs are the defaults of `compose.yaml` unless set, see
 There is no `HEXAPOD_WITH_CAMERA`, `HEXAPOD_WITH_STREAMING` or
 `HEXAPOD_WITH_DASHBOARD` any more: starting the service is the switch.
 
-On two machines the services were **not tested**, see [two machines](#two-machines).
-On one they were, below.
+On two machines the control topics crossed and no picture did, see
+[two machines](#two-machines). On one machine all four ran, below.
 
 ### All four on one machine, measured
 
@@ -330,11 +329,11 @@ reboot brings back whatever was set last.
 
 ## Two machines
 
-> **Not tested.** The robot and the station each ran their own services on
-> 27 December 2026, and were never joined into one graph. Discovery through `ROS_STATIC_PEERS`, raw pictures over Ethernet
-> with Fast DDS, and the kernel socket buffers that large UDP messages may need are
-> all unverified. Treat this section as the intended setup, not as a procedure that
-> was run.
+> **Run once, for the control topics, over a cable.** On 27 December 2026 the Pi and the
+> LattePanda were joined into one graph through `ROS_STATIC_PEERS`, see
+> [what was seen](#what-was-seen). Raw pictures over Ethernet with Fast DDS, the kernel
+> socket buffers that large UDP messages may need, Wi-Fi, Tailscale and servos that are
+> switched on are all unverified.
 
 With the default, `HEXAPOD_ROS_DISCOVERY_RANGE=LOCALHOST`, DDS stays on the machine,
 which is right when one computer runs everything. With a robot and a station, name
@@ -345,18 +344,52 @@ the other machine on each, in `.env`:
 HEXAPOD_ROS_PEERS=192.168.1.63      # the station
 
 # on the station, after scripts/configure-machine.sh
-HEXAPOD_ROS_PEERS=192.168.1.50      # the robot
+HEXAPOD_ROS_PEERS=192.168.1.41      # the robot
 ```
 
-The script keeps lines it does not own, so these survive when it is run again.
+Those are the wired addresses of the LattePanda and of the Pi, `eth0`, as they were that
+day. The script keeps lines it does not own, so these survive when it is run again. Then
+`docker compose up -d` on each, which recreates the services.
 
 Discovery then goes to that address alone, unicast, which is meant to work where
-multicast does not: most Wi-Fi, every VPN. `HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET` is
+multicast does not: most Wi-Fi, every VPN. Only the cable was tried. `HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET` is
 the other way: every machine of the network that runs ROS on this domain joins,
 wanted or not. **Neither is authentication.** A machine that can reach the robot can
 publish on its topics, `joint_command` and `motion_enabled` included: read
 [SECURITY.md](../SECURITY.md) before a robot with servos is put on a network it
-shares.
+shares. **That is no longer a plan: the peers are set on the Pi.** Its servos are off,
+`HEXAPOD_WITH_SERVOS=false`, and nothing else stands between the network and them.
+
+### What was seen
+
+On 27 December 2026, wired Ethernet, `ROS_DOMAIN_ID` 0 on both, the discovery range left
+at `LOCALHOST` on both. ufw is active on the LattePanda and did not get in the way; the Pi
+runs no firewall.
+
+- **From the `dashboard` container on the LattePanda** the nodes of the Pi are listed
+  beside its own: `hexapod_gait`, `hexapod_bridge`, `controller_node`, `joy_node`.
+- **`/gait/state` arrives at 50.003 Hz**: 555 messages, 12 to 25 ms apart, standard
+  deviation 0.8 ms. `/joypad/state` arrives at 16 Hz.
+- `ros2 topic info -v /gait/state` shows one publisher, `hexapod_gait` on the Pi, and two
+  subscribers: `hexapod_bridge` on the Pi and `hexapod_dashboard` on the LattePanda.
+- `/dashboard/status` reads `gait_state_age_s` 0.020, `joypad_state_age_s` 0.097 and
+  `motion_enabled_age_s` 0.067.
+- Through the Foxglove bridge `/gait/state` came at 49.7 a second, `/dashboard/track` and
+  `/dashboard/footholds` at 10.0 each: the walk on the dashboard is that of the robot.
+- **From the `motion` container on the Pi** the camera topics of the LattePanda are
+  listed, `/d455/color/image_raw` among them. Listed, not received.
+- **Discovery is not immediate.** A `ros2 topic list` straight after the start showed
+  nothing of the other machine; a later one with `--spin-time 15` showed everything.
+
+Not tested:
+
+- **Raw pictures across the link.** The D455 is plugged into the LattePanda and the Pi has
+  no camera, so the robot sent no picture to the station; nor were the socket buffers
+  tried that large UDP messages may need.
+- **The servos.** They were off at the Pi by the owner's choice, so nothing was armed or
+  moved across the link.
+- Wi-Fi or Tailscale as the link.
+- A third machine trying to join.
 
 ### What crosses the link
 

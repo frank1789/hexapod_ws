@@ -43,7 +43,9 @@ reason is under [what a viewer costs](#what-a-viewer-costs).
 The service uses the network of its host, so that is a port of the station itself; there
 is no mapping to another number. `HEXAPOD_WITH_DASHBOARD` is gone: starting the service is
 the switch. With the robot on another machine, the station also needs
-`HEXAPOD_ROS_PEERS`, see [two machines](docker.md#two-machines), which was not tested.
+`HEXAPOD_ROS_PEERS`, see [two machines](docker.md#two-machines). That was done on
+27 December 2026 with `motion` on the Pi: the dashboard read `gait/state` of the robot at
+50 Hz, and the Path tab is fed by it.
 
 Without the container:
 

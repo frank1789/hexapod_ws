@@ -50,7 +50,11 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   With `HEXAPOD_ROS_PEERS` or `HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET` the graph reaches
   another machine, and then **any host that can reach the robot can publish
   `joint_command` and `motion_enabled`**, which is everything the arming protects. A static
-  peer is an address to send discovery to, not a list of who may answer. Use the
+  peer is an address to send discovery to, not a list of who may answer. **This is the
+  state of the robot since 27 December 2026**: the Pi and the station name each other in
+  `HEXAPOD_ROS_PEERS`, on wired Ethernet, and share one graph. The servos are switched off
+  on the Pi, `HEXAPOD_WITH_SERVOS=false`, and that alone is what makes it harmless today.
+  A third machine trying to join was not tried. Use the
   two-machine setup only on a network where every device is trusted, preferably a cable
   between the two. SROS2, or Zenoh with access control, is future work, see `TODO.md`.
   A native build does not set the discovery range at all, so set it yourself.
@@ -100,6 +104,8 @@ Arming and stopping are described in
 - [ ] Keep the robot and the station on a network where you trust every device
 - [ ] Leave `HEXAPOD_ROS_PEERS` empty and the discovery range at `LOCALHOST` unless a second
       machine needs the topics
+- [ ] Before the servos are switched on at the Pi, look at who can reach its address: the
+      peers are set there today
 - [ ] Stop the `streaming` and `dashboard` services when nobody is watching
 - [ ] Start the camera without `compose.imu.yaml` unless the IMU is needed
 - [ ] Put a firewall on the host in front of ports 5556 to 5559 if other devices share the

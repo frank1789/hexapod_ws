@@ -163,8 +163,9 @@ docker compose --profile station up -d   # on the station: streaming and dashboa
 Without a profile and without `.env`, nothing starts.
 
 Two machines share one ROS graph through `HEXAPOD_ROS_PEERS`, and raw pictures between
-them need wired gigabit Ethernet. **That setup has not been tested**, and DDS has no
-authentication: read [running in a container](doc/docker.md#two-machines) and
+them need wired gigabit Ethernet. On 27 December 2026 the Pi and the station exchanged the
+control topics that way, over a cable; **no picture has crossed the link, and the servos
+were off**. DDS has no authentication: read [running in a container](doc/docker.md#two-machines) and
 [SECURITY.md](SECURITY.md) first.
 
 Each service starts with whatever hardware happens to be attached, and inside `motion`

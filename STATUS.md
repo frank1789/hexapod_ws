@@ -19,7 +19,8 @@ Update the date and the counts in the change that alters them.
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
 | Packages with tests of their behaviour | `██████████` | 10 of 10 |
 | Services of `compose.yaml` run on one machine | `██████████` | 4 of 4 |
-| Services run across two machines | `░░░░░░░░░░` | 0 of 4: each machine ran its own, no topic crossed |
+| Services run across two machines | `████████░░` | 3 of 4: `motion` on the Pi, `streaming` and `dashboard` on the station, one graph over wired Ethernet; `camera` ran on the station, not on the robot |
+| What has crossed between the two machines | `███░░░░░░░` | 1 of 3: the control topics; no raw picture, no command to a servo |
 | Tiles and overlays of the dashboard mockup with data behind them | `████████░░` | 8 of 10; no battery sensor, no planner |
 | The same, seen in Lichtblick | `█████████░` | 7 of 8; the way walked needs a robot that walks |
 | The same, seen in the Foxglove application | `░░░░░░░░░░` | 0 of 8 |
@@ -51,7 +52,7 @@ flowchart LR
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
-| Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines have not exchanged a topic |
+| Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines were joined into one graph over a cable on 27 December 2026: `gait/state` of the Pi reached the dashboard on the station at 50 Hz. No raw picture has crossed, and the servos were off |
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. The stalls are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |

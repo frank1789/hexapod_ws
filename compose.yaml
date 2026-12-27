@@ -73,10 +73,14 @@ x-ros: &ros
   # everything. With a robot and a station, name the other machine on each:
   #
   #   HEXAPOD_ROS_PEERS=192.168.1.63      # on the robot: the station
-  #   HEXAPOD_ROS_PEERS=192.168.1.50      # on the station: the robot
+  #   HEXAPOD_ROS_PEERS=192.168.1.41      # on the station: the robot
   #
-  # Discovery then goes to that address alone, unicast, which also works where
-  # multicast does not (most Wi-Fi, every VPN). HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET
+  # Run that way on 27 December 2026 over wired Ethernet: the control topics
+  # crossed, no picture did, and the servos were off. Discovery takes more than
+  # a few seconds. See doc/docker.md.
+  #
+  # Discovery then goes to that address alone, unicast, which is meant to work
+  # where multicast does not (most Wi-Fi, every VPN); only the cable was tried. HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET
   # is the other way: every machine of the network that runs ROS on this
   # domain joins, wanted or not. Neither is authentication. A machine that can
   # reach this one can publish on its topics, joint_command and motion_enabled
