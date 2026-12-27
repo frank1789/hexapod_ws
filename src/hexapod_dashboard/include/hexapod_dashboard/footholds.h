@@ -13,9 +13,15 @@
 #include <span>
 #include <string_view>
 
-#include "hexapod_dashboard/hud.h"
-
 namespace hexapod::dashboard {
+
+/** @brief Red, green, blue and opacity, each from 0 to 1. */
+struct Colour {
+  double r{};
+  double g{};
+  double b{};
+  double a{1.0};
+};
 
 inline constexpr std::size_t kLegCount{6};
 

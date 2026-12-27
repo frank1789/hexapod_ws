@@ -32,7 +32,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
-find_package(foxglove_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(hexapod_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -42,7 +41,7 @@ find_package(std_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(visualization_msgs REQUIRED)
 
-# The names of the joints, the drawing of the overlay, the rates, the track and
+# The names of the joints, the lines of the overlay, the rates, the track and
 # the feet have no ROS in them, so the tests check them in numbers.
 add_library(
   dashboard_core STATIC
@@ -59,7 +58,6 @@ target_link_libraries(
   PRIVATE dashboard_core
           rclcpp::rclcpp
           tf2_ros::tf2_ros
-          ${foxglove_msgs_TARGETS}
           ${geometry_msgs_TARGETS}
           ${hexapod_msgs_TARGETS}
           ${nav_msgs_TARGETS}

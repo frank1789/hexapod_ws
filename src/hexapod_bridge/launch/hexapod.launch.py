@@ -36,12 +36,13 @@ off, by default, and only the service that runs the camera alone sets it.
 Home Assistant or a browser. It is off by default and it needs the camera: on
 its own it serves paths whose topics nobody publishes.
 
-`with_dashboard:=true` serves the robot to Foxglove on port 8765: the model,
-its joints, an overlay for the picture of the camera, and a read-only bridge.
-It is off by default, and without the camera it shows everything but pictures.
+`with_dashboard:=true` publishes what a viewer needs: the model, its joints,
+the lines of text for the picture of the camera, the status and the way walked.
+It is off by default and opens no TCP port. There is no viewer yet: a Godot
+application is planned.
 
 `with_preview:=true` turns the two pictures of the camera into topics light
-enough for that dashboard. It belongs on the machine the viewer connects to,
+enough for that dashboard. It belongs on the station, not on the robot,
 and it reads the camera only while somebody watches.
 
 None of the last four has to run where the servos are. compose.yaml starts this
@@ -188,7 +189,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "with_dashboard",
                 default_value="false",
-                description="serve the robot to Foxglove, read-only, on port 8765",
+                description="publish the model, the status and the walk for a viewer",
             ),
             Node(
                 package="joy",

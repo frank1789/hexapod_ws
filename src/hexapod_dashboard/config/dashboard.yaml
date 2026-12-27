@@ -1,7 +1,8 @@
 # What the dashboard node needs to know.
 hexapod_dashboard:
   ros__parameters:
-    # The picture the overlay is drawn for: its size is read from here.
+    # The camera: the size and the rate in dashboard/hud and dashboard/status
+    # are read from here.
     camera_info_topic: "/d455/color/camera_info"
 
     # Which way each servo turns its joint in the URDF, +1.0 or -1.0. Not
@@ -13,14 +14,14 @@ hexapod_dashboard:
 
     # joint_states and dashboard/joint_degrees.
     joint_rate_hz: 20.0
-    # The overlay, dashboard/status, and the walk: its frames, track and feet.
+    # dashboard/hud, dashboard/status, and the walk: its frames, track and feet.
     hud_rate_hz: 10.0
 
-    # A topic that said nothing for this long is drawn as silent. Past it the
+    # A topic that said nothing for this long is said to be silent. Past it the
     # walk is not published at all, and its feet are deleted from the viewer.
     silence_ms: 1000
 
-    # The rates in dashboard/status and on the overlay count the messages that
+    # The rates in dashboard/status and dashboard/hud count the messages that
     # arrived within this long. Shorter follows a change sooner and reads
     # coarser: at 1000 one message more or less is 1 Hz.
     rate_window_ms: 1000

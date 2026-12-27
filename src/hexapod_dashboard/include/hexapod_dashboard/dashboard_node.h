@@ -16,7 +16,6 @@
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 
-#include "foxglove_msgs/msg/image_annotations.hpp"
 #include "hexapod_dashboard/footholds.h"
 #include "hexapod_dashboard/hud.h"
 #include "hexapod_dashboard/model_pose.h"
@@ -29,19 +28,20 @@
 #include "sensor_msgs/msg/camera_info.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "std_msgs/msg/bool.hpp"
+#include "std_msgs/msg/string.hpp"
 #include "tf2_ros/transform_broadcaster.h"
 #include "visualization_msgs/msg/marker_array.hpp"
 
 namespace hexapod::dashboard {
 
 /**
- * @brief The robot, made readable for Foxglove.
+ * @brief The robot, made readable for a viewer.
  *
  * ```
  * joint_command                                  -> joint_states             radians of the URDF
  *                                                -> dashboard/joint_degrees  degrees as commanded
  * motion_enabled, servo_ready, gait/state,
- * joypad/state, the camera_info of the camera    -> dashboard/hud
+ * joypad/state, the camera_info of the camera    -> dashboard/hud            lines of text
  * all six of the above                           -> dashboard/status         ages and rates
  * gait/state                                     -> /tf                      gait_odom -> gait_base
  *                                                -> dashboard/track          the way walked
@@ -137,7 +137,7 @@ class DashboardNode : public rclcpp::Node {
 
   rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_publisher_;
   rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr degrees_publisher_;
-  rclcpp::Publisher<foxglove_msgs::msg::ImageAnnotations>::SharedPtr hud_publisher_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr hud_publisher_;
   rclcpp::Publisher<hexapod_msgs::msg::DashboardStatus>::SharedPtr status_publisher_;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr track_publisher_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr footholds_publisher_;

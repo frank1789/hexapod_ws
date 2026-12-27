@@ -17,11 +17,6 @@
 #include <string>
 #include <vector>
 
-#include "foxglove_msgs/msg/circle_annotation.hpp"
-#include "foxglove_msgs/msg/color.hpp"
-#include "foxglove_msgs/msg/point2.hpp"
-#include "foxglove_msgs/msg/points_annotation.hpp"
-#include "foxglove_msgs/msg/text_annotation.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "geometry_msgs/msg/quaternion.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
@@ -74,56 +69,6 @@ constexpr double kDefaultFootGroundToleranceM{0.002};
 
 /** @brief What `dashboard/status` says of a topic that was never heard. */
 constexpr float kNeverHeard{-1.0F};
-
-foxglove_msgs::msg::Color ToMessage(const Colour& t_colour) {
-  foxglove_msgs::msg::Color colour;
-  colour.r = t_colour.r;
-  colour.g = t_colour.g;
-  colour.b = t_colour.b;
-  colour.a = t_colour.a;
-  return colour;
-}
-
-foxglove_msgs::msg::Point2 ToMessage(const Point& t_point) {
-  foxglove_msgs::msg::Point2 point;
-  point.x = t_point.x;
-  point.y = t_point.y;
-  return point;
-}
-
-foxglove_msgs::msg::ImageAnnotations ToMessage(const Hud& t_hud, const builtin_interfaces::msg::Time& t_stamp) {
-  foxglove_msgs::msg::ImageAnnotations message;
-  message.timestamp = t_stamp;
-  for (const Line& line : t_hud.lines) {
-    foxglove_msgs::msg::PointsAnnotation annotation;
-    annotation.timestamp = t_stamp;
-    annotation.type = foxglove_msgs::msg::PointsAnnotation::LINE_LIST;
-    annotation.points = {ToMessage(line.from), ToMessage(line.to)};
-    annotation.outline_color = ToMessage(line.colour);
-    annotation.thickness = line.thickness;
-    message.points.push_back(annotation);
-  }
-  for (const Circle& circle : t_hud.circles) {
-    foxglove_msgs::msg::CircleAnnotation annotation;
-    annotation.timestamp = t_stamp;
-    annotation.position = ToMessage(circle.centre);
-    annotation.diameter = circle.diameter;
-    annotation.thickness = circle.thickness;
-    annotation.outline_color = ToMessage(circle.outline);
-    annotation.fill_color = ToMessage(circle.fill);
-    message.circles.push_back(annotation);
-  }
-  for (const Text& text : t_hud.texts) {
-    foxglove_msgs::msg::TextAnnotation annotation;
-    annotation.timestamp = t_stamp;
-    annotation.position = ToMessage(text.position);
-    annotation.text = text.text;
-    annotation.font_size = text.size;
-    annotation.text_color = ToMessage(text.colour);
-    message.texts.push_back(annotation);
-  }
-  return message;
-}
 
 std_msgs::msg::ColorRGBA ToMarkerColour(const Colour& t_colour) {
   std_msgs::msg::ColorRGBA colour;
@@ -262,7 +207,7 @@ DashboardNode::DashboardNode()
   const double hud_rate_hz = ReadRate(*this, "hud_rate_hz", kDefaultHudRateHz);
   const auto camera_info_topic = declare_parameter<std::string>("camera_info_topic");
   if (camera_info_topic.empty()) {
-    throw std::invalid_argument("camera_info_topic must name the camera_info of the picture to draw over");
+    throw std::invalid_argument("camera_info_topic must name the camera_info of the camera");
   }
   foot_ground_tolerance_m_ = declare_parameter<double>("foot_ground_tolerance_m", kDefaultFootGroundToleranceM);
   if (const bool usable = foot_ground_tolerance_m_ >= 0.0 && std::isfinite(foot_ground_tolerance_m_); !usable) {
@@ -271,7 +216,7 @@ DashboardNode::DashboardNode()
 
   joint_publisher_ = create_publisher<sensor_msgs::msg::JointState>(kTopicJointStates, rclcpp::QoS(kDepth));
   degrees_publisher_ = create_publisher<sensor_msgs::msg::JointState>(kTopicJointDegrees, rclcpp::QoS(kDepth));
-  hud_publisher_ = create_publisher<foxglove_msgs::msg::ImageAnnotations>(kTopicHud, rclcpp::QoS(kDepth));
+  hud_publisher_ = create_publisher<std_msgs::msg::String>(kTopicHud, rclcpp::QoS(kDepth));
   status_publisher_ = create_publisher<hexapod_msgs::msg::DashboardStatus>(kTopicStatus, rclcpp::QoS(kDepth));
   track_publisher_ = create_publisher<nav_msgs::msg::Path>(kTopicTrack, rclcpp::QoS(kDepth));
   footholds_publisher_ = create_publisher<visualization_msgs::msg::MarkerArray>(kTopicFootholds, rclcpp::QoS(kDepth));
@@ -287,10 +232,11 @@ DashboardNode::DashboardNode()
     PublishWalk();
   });
 
-  RCLCPP_INFO(get_logger(),
-              "joint_states shows the pose that was asked for; the overlay follows %s; the track is the way the walk "
-              "counted, not a measurement",
-              camera_info_topic.c_str());
+  RCLCPP_INFO(
+      get_logger(),
+      "joint_states shows the pose that was asked for; the camera is heard on %s; the track is the way the walk "
+      "counted, not a measurement",
+      camera_info_topic.c_str());
 }
 
 void DashboardNode::Subscribe(const std::string& t_camera_info_topic) {
@@ -343,8 +289,7 @@ void DashboardNode::OnGaitState(const hexapod_msgs::msg::GaitState& t_message) {
                      .pace = t_message.speed,
                      .walking = t_message.walking,
                      .x = t_message.base_x,
-                     .y = t_message.base_y,
-                     .yaw = t_message.base_yaw},
+                     .y = t_message.base_y},
            .at = heard};
   try {
     const BasePose base{.x = t_message.base_x, .y = t_message.base_y, .yaw = t_message.base_yaw};
@@ -363,7 +308,7 @@ void DashboardNode::OnCameraInfo(const sensor_msgs::msg::CameraInfo& t_message) 
   camera_rate_.Mark(heard);
   if (t_message.width == 0 || t_message.height == 0) {
     RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
-                          "the camera says its picture is %u by %u: nothing can be drawn over that", t_message.width,
+                          "the camera says its picture is %u by %u: that is no picture", t_message.width,
                           t_message.height);
     return;
   }
@@ -385,12 +330,6 @@ void DashboardNode::PublishJointStates() {
 }
 
 void DashboardNode::PublishHud() {
-  if (!picture_) {
-    return;  // no picture was ever seen to draw over
-  }
-  // A camera that fell silent keeps the size of its last picture, which the
-  // viewer still shows, and is said to be silent over it.
-  const PictureSize& size = picture_->value;
   const auto picture = Fresh(picture_);
   const Readings readings{.armed = Fresh(armed_),
                           .servo_ready = Fresh(servo_ready_),
@@ -400,8 +339,9 @@ void DashboardNode::PublishHud() {
                                                                           .height = picture->height,
                                                                           .rate_hz = camera_rate_.Rate(Clock::now())}}
                                             : std::nullopt};
-  hud_publisher_->publish(
-      ToMessage(ComposeHud(static_cast<double>(size.width), static_cast<double>(size.height), readings), now()));
+  std_msgs::msg::String message;
+  message.data = JoinLines(ComposeHud(readings));
+  hud_publisher_->publish(message);
 }
 
 void DashboardNode::PublishStatus() {
