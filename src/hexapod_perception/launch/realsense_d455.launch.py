@@ -6,6 +6,8 @@ is not connected. If the camera is missing, a warning is logged but the launch
 continues without crashing ROS.
 """
 
+from typing import List
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler
 from launch.conditions import IfCondition
@@ -110,7 +112,7 @@ def generate_launch_description():
     # seen on 27 December 2026, forty-nine minutes of silence after two
     # "Incomplete video frame detected". Nothing in the node recovers from it,
     # and a restart, which resets the device, does. The watchdog exits when
-    # pictures that were arriving stop, and its exit ends the launch, so that
+    # pictures that were arriving stop, on either stream, and its exit ends the launch, so that
     # whatever supervises it starts the camera again: `restart:` in compose.
     #
     # It ends *everything* this launch started. That is right for the camera
@@ -126,7 +128,17 @@ def generate_launch_description():
         output="screen",
         parameters=[
             {
-                "topic": ["/", LaunchConfiguration("camera_name"), "/depth/camera_info"],
+                # Both streams: the colour has stopped while the depth went on.
+                "topics": ParameterValue(
+                    [
+                        "['/",
+                        LaunchConfiguration("camera_name"),
+                        "/depth/camera_info', '/",
+                        LaunchConfiguration("camera_name"),
+                        "/color/camera_info']",
+                    ],
+                    value_type=List[str],
+                ),
                 "timeout_s": ParameterValue(
                     LaunchConfiguration("watchdog_timeout_s"), value_type=float
                 ),
