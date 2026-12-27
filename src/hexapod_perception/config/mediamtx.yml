@@ -51,10 +51,11 @@ srt: no
 moq: no
 
 # runOnDemandStartTimeout is well above the default ten seconds because the
-# command is a ROS node: rclpy alone takes about three seconds to come up on a
-# Pi 4, and only then does it wait for a frame, start ffmpeg and let ffmpeg
-# connect back. Ten seconds is enough right up until the machine is busy, which
-# is exactly when somebody opens the stream to see what the robot is doing.
+# command is a ROS node: it has to find the camera on the graph, wait for a
+# frame, start ffmpeg and let ffmpeg connect back. The Python node this
+# replaced needed three seconds on a Pi 4 for rclpy alone; the C++ one does
+# not, but ten seconds is still only enough until the machine is busy, which is
+# exactly when somebody opens the stream to see what the robot is doing.
 paths:
   color:
     runOnDemand: >-

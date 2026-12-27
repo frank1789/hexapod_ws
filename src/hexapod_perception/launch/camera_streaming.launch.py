@@ -5,8 +5,8 @@ This starts one process: MediaMTX. It listens, and on the first viewer it runs
 `hexapod-stream` for the path being requested, which subscribes to the topic and
 feeds an ffmpeg. Nothing encodes until somebody watches.
 
-    rtsp://<pi>:8554/color     rtsp://<pi>:8554/depth
-    http://<pi>:8889/color/    http://<pi>:8889/depth/     (browser)
+    rtsp://<host>:8554/color     rtsp://<host>:8554/depth
+    http://<host>:8889/color/    http://<host>:8889/depth/     (browser)
 
 The camera is a separate switch. Starting this without `with_camera:=true`
 brings the server up over topics that nobody publishes: the paths exist, and a
@@ -14,8 +14,8 @@ viewer asking for one gets a command that finds no images and gives up. That is
 a deliberate ordering rather than an error to guard against — the server is
 cheap, and it means the camera can come and go underneath it.
 
-Ports are published by compose; the addresses here are the ones inside the
-container.
+The service runs on the host's network, so the ports of config/mediamtx.yml
+are ports of the machine.
 """
 
 import os

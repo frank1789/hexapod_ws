@@ -1,23 +1,84 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.16)
 project(hexapod_perception)
 
-if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 20)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+endif()
+# Strict ISO C++20: no GNU extensions, so the code stays portable across
+# compilers (-std=c++20 rather than -std=gnu++20).
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# --- Static analysis --------------------------------------------------------
+# clang-tidy runs as part of the compilation, never as a git hook: a check that
+# needs the full include path belongs where the include path exists. Disable it
+# with -DHEXAPOD_ENABLE_CLANG_TIDY=OFF for a quick build.
+option(HEXAPOD_ENABLE_CLANG_TIDY "Run clang-tidy while compiling" ON)
+if(HEXAPOD_ENABLE_CLANG_TIDY)
+  find_program(CLANG_TIDY_EXE NAMES clang-tidy)
+  if(CLANG_TIDY_EXE)
+    set(CMAKE_CXX_CLANG_TIDY "${CLANG_TIDY_EXE}")
+  else()
+    message(STATUS "clang-tidy not found: static analysis is disabled")
+  endif()
+endif()
+
+# One compile_commands.json per package; scripts/merge-compile-commands.sh joins
+# them into a single file at the root of the workspace for clangd.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
 
-# Install launch files and scripts
+# Reading the command line, drawing depth as colour, making a depth picture
+# smaller, laying a picture out for ffmpeg and feeding a program through a pipe
+# have no ROS in them, so the tests
+# check them without a camera and without a graph.
+add_library(
+  stream_core STATIC
+  src/camera_watchdog.cc src/child_process.cc src/depth_heatmap.cc
+  src/depth_preview.cc
+  src/ffmpeg_command.cc src/frame.cc src/stream_options.cc)
+target_include_directories(stream_core PUBLIC include)
+
+add_executable(hexapod_stream_node src/stream_main.cc src/stream_node.cc)
+target_link_libraries(hexapod_stream_node PRIVATE stream_core rclcpp::rclcpp
+                                                  ${sensor_msgs_TARGETS})
+
+add_executable(hexapod_depth_preview_node src/preview_main.cc
+                                         src/preview_node.cc)
+target_link_libraries(
+  hexapod_depth_preview_node PRIVATE stream_core rclcpp::rclcpp
+                                     ${sensor_msgs_TARGETS})
+
+add_executable(hexapod_camera_watchdog_node src/watchdog_main.cc)
+target_link_libraries(
+  hexapod_camera_watchdog_node PRIVATE stream_core rclcpp::rclcpp
+                                       ${sensor_msgs_TARGETS})
+
+install(TARGETS hexapod_stream_node hexapod_depth_preview_node
+                hexapod_camera_watchdog_node
+        DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME}/)
 
 install(PROGRAMS scripts/check_camera_permissions.sh
-                 scripts/test_docker_camera.sh scripts/stream_topic.py
+                 scripts/test_docker_camera.sh
         DESTINATION share/${PROJECT_NAME}/scripts)
 
 if(BUILD_TESTING)
-  find_package(ament_lint_auto REQUIRED)
-  ament_lint_auto_find_test_dependencies()
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(
+    test_stream test/test_camera_watchdog.cpp test/test_child_process.cpp
+    test/test_depth_preview.cpp
+    test/test_frame.cpp test/test_stream_options.cpp)
+  if(TARGET test_stream)
+    target_link_libraries(test_stream stream_core)
+  endif()
 endif()
 
 ament_package()

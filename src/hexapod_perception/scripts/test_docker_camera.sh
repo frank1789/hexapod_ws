@@ -25,7 +25,7 @@ if [ -f /.dockerenv ]; then
 else
     error "Not running in Docker container"
     echo "  Run this script inside the container:"
-    echo "  docker compose exec hexapod bash"
+    echo "  docker compose exec camera bash"
     echo "  Then run: ./src/hexapod_perception/scripts/test_docker_camera.sh"
     exit 1
 fi

@@ -155,10 +155,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # is whether the boards answer, and answering it inside the container beats
 # guessing from outside it.
 #
-# ffmpeg, numpy and OpenCV are the RTSP streaming path. The last two arrive
-# anyway as dependencies of realsense2_camera, and are named here because a
-# feature that breaks when an unrelated package drops a dependency is a feature
-# that breaks for reasons nobody will look for.
+# ffmpeg is the RTSP streaming path: hexapod_stream_node pipes raw frames into
+# it. The node itself is C++ and needs nothing here; numpy and OpenCV, which the
+# Python script it replaced asked for, are no longer named.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         curl \
@@ -166,9 +165,8 @@ RUN apt-get update \
         i2c-tools \
         libi2c0 \
         liblua5.3-0 \
-        python3-numpy \
-        python3-opencv \
         ros-${ROS_DISTRO}-compressed-image-transport \
+        ros-${ROS_DISTRO}-image-transport \
         ros-${ROS_DISTRO}-foxglove-bridge \
         ros-${ROS_DISTRO}-foxglove-msgs \
         ros-${ROS_DISTRO}-joy \

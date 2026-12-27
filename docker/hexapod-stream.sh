@@ -14,11 +14,11 @@
 
 set -euo pipefail
 
-readonly NODE=/opt/hexapod/share/hexapod_perception/scripts/stream_topic.py
+readonly NODE=/opt/hexapod/lib/hexapod_perception/hexapod_stream_node
 
-if [ ! -f "${NODE}" ]; then
+if [ ! -x "${NODE}" ]; then
   echo "hexapod-stream: ${NODE} is missing, hexapod_perception was not installed" >&2
   exit 1
 fi
 
-exec python3 "${NODE}" "$@"
+exec "${NODE}" "$@"

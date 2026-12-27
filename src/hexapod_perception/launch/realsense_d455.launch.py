@@ -7,9 +7,12 @@ continues without crashing ROS.
 """
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, LogInfo
+from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.event_handlers import OnProcessExit
+from launch.events import Shutdown
+from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
 
 
@@ -31,6 +34,31 @@ def generate_launch_description():
         "enable_depth", default_value="true", description="Enable depth camera stream"
     )
 
+    enable_imu_arg = DeclareLaunchArgument(
+        "enable_imu",
+        default_value="false",
+        description="Publish the gyroscope and the accelerometer (needs access to the IIO files)",
+    )
+
+    align_depth_arg = DeclareLaunchArgument(
+        "align_depth",
+        default_value="false",
+        description="Also publish depth warped onto the colour picture (costs CPU here)",
+    )
+
+    enable_infrared_arg = DeclareLaunchArgument(
+        "enable_infrared",
+        default_value="false",
+        description="Publish the left infrared picture, which is what the depth is computed from",
+    )
+
+    watchdog_timeout_arg = DeclareLaunchArgument(
+        "watchdog_timeout_s",
+        default_value="0",
+        description="End this whole launch when the camera, once streaming, is silent "
+        "for so many seconds; 0 leaves the watchdog out",
+    )
+
     camera_name_arg = DeclareLaunchArgument(
         "camera_name", default_value="d455", description="Camera name prefix for topics"
     )
@@ -46,8 +74,16 @@ def generate_launch_description():
             {
                 "enable_color": LaunchConfiguration("enable_rgb"),
                 "enable_depth": LaunchConfiguration("enable_depth"),
-                "enable_infra1": False,
+                "enable_infra1": LaunchConfiguration("enable_infrared"),
                 "enable_infra2": False,
+                # Named in both cases, never left to the default. Where the
+                # kernel has the HID sensor drivers (an x86 PC, not Raspberry
+                # Pi OS) the node opens the motion module unasked; without
+                # write access to its IIO files it then gives up the whole
+                # camera with "Failed to open scan_element", colour and depth
+                # included. enable_imu:=true needs that access: compose.imu.yaml.
+                "enable_gyro": LaunchConfiguration("enable_imu"),
+                "enable_accel": LaunchConfiguration("enable_imu"),
                 # These two are depth_module.profile and rgb_camera.profile in
                 # realsense2_camera up to 4.51. This image ships a later one, where
                 # the old names are accepted, never read, and silently do nothing:
@@ -57,7 +93,10 @@ def generate_launch_description():
                 # only because 848x480x30 happens to be the default too.
                 "depth_module.depth_profile": "848x480x30",
                 "rgb_camera.color_profile": "640x480x30",
-                "align_depth.enable": True,
+                # Off unless asked for. Aligning warps every depth picture onto
+                # the colour one inside this node, on the machine that holds the
+                # camera, whether or not anybody reads the result.
+                "align_depth.enable": LaunchConfiguration("align_depth"),
                 "initial_reset": True,
             }
         ],
@@ -65,6 +104,40 @@ def generate_launch_description():
         # ROS will restart the node if it crashes, but won't fail the entire system
         respawn=False,
         respawn_delay=2.0,
+    )
+
+    # The camera can stop delivering while its node stays up and says nothing:
+    # seen on 27 December 2026, forty-nine minutes of silence after two
+    # "Incomplete video frame detected". Nothing in the node recovers from it,
+    # and a restart, which resets the device, does. The watchdog exits when
+    # pictures that were arriving stop, and its exit ends the launch, so that
+    # whatever supervises it starts the camera again: `restart:` in compose.
+    #
+    # It ends *everything* this launch started. That is right for the camera
+    # service, which runs nothing else, and wrong next to the servos, which is
+    # why it is off unless a timeout is given.
+    watchdog = Node(
+        condition=IfCondition(
+            PythonExpression(["float('", LaunchConfiguration("watchdog_timeout_s"), "') > 0"])
+        ),
+        package="hexapod_perception",
+        executable="hexapod_camera_watchdog_node",
+        name="camera_watchdog",
+        output="screen",
+        parameters=[
+            {
+                "topic": ["/", LaunchConfiguration("camera_name"), "/depth/camera_info"],
+                "timeout_s": ParameterValue(
+                    LaunchConfiguration("watchdog_timeout_s"), value_type=float
+                ),
+            }
+        ],
+    )
+    restart_on_stall = RegisterEventHandler(
+        OnProcessExit(
+            target_action=watchdog,
+            on_exit=[EmitEvent(event=Shutdown(reason="the camera watchdog exited"))],
+        )
     )
 
     camera_disabled_info = LogInfo(
@@ -77,8 +150,14 @@ def generate_launch_description():
             enable_camera_arg,
             enable_rgb_arg,
             enable_depth_arg,
+            enable_imu_arg,
+            align_depth_arg,
+            enable_infrared_arg,
+            watchdog_timeout_arg,
             camera_name_arg,
             camera_disabled_info,
             realsense_camera,
+            watchdog,
+            restart_on_stall,
         ]
     )
