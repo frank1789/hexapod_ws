@@ -1,9 +1,9 @@
 {
   "configById": {
     "Image!camera": {
-      "foxglovePanelTitle": "Camera",
+      "foxglovePanelTitle": "RGB",
       "imageMode": {
-        "imageTopic": "/d455/color/image_raw/compressed",
+        "imageTopic": "/dashboard/color/compressed",
         "calibrationTopic": "/d455/color/camera_info",
         "synchronize": false,
         "annotations": {
@@ -11,23 +11,67 @@
             "visible": true
           }
         }
-      }
+      },
+      "synchronize": false
     },
-    "Image!depth": {
-      "foxglovePanelTitle": "Depth",
+    "Image!depth_preview": {
+      "foxglovePanelTitle": "Depth, a quarter of the pixels at 5 Hz",
       "imageMode": {
-        "imageTopic": "/d455/aligned_depth_to_color/image_raw",
-        "calibrationTopic": "/d455/aligned_depth_to_color/camera_info",
+        "imageTopic": "/dashboard/depth_preview",
         "synchronize": false,
         "colorMode": "colormap",
         "colorMap": "turbo",
         "minValue": 300,
         "maxValue": 4000
-      }
+      },
+      "synchronize": false
+    },
+    "Image!depth": {
+      "foxglovePanelTitle": "Depth, every pixel: about 24 MB/s while this tab is open",
+      "imageMode": {
+        "imageTopic": "/d455/depth/image_rect_raw",
+        "calibrationTopic": "/d455/depth/camera_info",
+        "synchronize": false,
+        "colorMode": "colormap",
+        "colorMap": "turbo",
+        "minValue": 300,
+        "maxValue": 4000
+      },
+      "synchronize": false
+    },
+    "Image!infrared": {
+      "foxglovePanelTitle": "Infrared: empty unless the camera runs with HEXAPOD_WITH_INFRARED=true",
+      "imageMode": {
+        "imageTopic": "/d455/infra1/image_rect_raw/compressed",
+        "calibrationTopic": "/d455/infra1/camera_info",
+        "synchronize": false
+      },
+      "synchronize": false
+    },
+    "Tab!camera": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "RGB",
+          "layout": "Image!camera"
+        },
+        {
+          "title": "Depth",
+          "layout": "Image!depth_preview"
+        },
+        {
+          "title": "Depth (full, heavy)",
+          "layout": "Image!depth"
+        },
+        {
+          "title": "Infrared (off by default)",
+          "layout": "Image!infrared"
+        }
+      ]
     },
     "3D!model": {
       "foxglovePanelTitle": "Model",
-      "followTf": "root_jnt",
+      "followTf": "body_jnt",
       "followMode": "follow-pose",
       "scene": {
         "enableStats": false
@@ -62,6 +106,567 @@
         "near": 0.01,
         "far": 100
       }
+    },
+    "Indicator!armed": {
+      "foxglovePanelTitle": "State",
+      "path": "/motion_enabled.data",
+      "style": "background",
+      "rules": [
+        {
+          "rawValue": "true",
+          "operator": "=",
+          "color": "#e0443a",
+          "label": "ARMED"
+        },
+        {
+          "rawValue": "false",
+          "operator": "=",
+          "color": "#2e9e5b",
+          "label": "STOPPED"
+        }
+      ],
+      "fallbackColor": "#a0a0a0",
+      "fallbackLabel": "NO DATA"
+    },
+    "Indicator!servos": {
+      "foxglovePanelTitle": "Servo node",
+      "path": "/servo_ready.data",
+      "style": "background",
+      "rules": [
+        {
+          "rawValue": "true",
+          "operator": "=",
+          "color": "#2e9e5b",
+          "label": "SERVOS READY"
+        },
+        {
+          "rawValue": "false",
+          "operator": "=",
+          "color": "#d9a400",
+          "label": "SERVOS NOT READY"
+        }
+      ],
+      "fallbackColor": "#a0a0a0",
+      "fallbackLabel": "NO DATA"
+    },
+    "Indicator!gait": {
+      "foxglovePanelTitle": "Gait",
+      "path": "/gait/state.gait",
+      "style": "background",
+      "rules": [
+        {
+          "rawValue": "tripod",
+          "operator": "=",
+          "color": "#338ced",
+          "label": "TRIPOD"
+        },
+        {
+          "rawValue": "ripple",
+          "operator": "=",
+          "color": "#338ced",
+          "label": "RIPPLE"
+        },
+        {
+          "rawValue": "wave",
+          "operator": "=",
+          "color": "#338ced",
+          "label": "WAVE"
+        }
+      ],
+      "fallbackColor": "#a0a0a0",
+      "fallbackLabel": "NO DATA"
+    },
+    "Gauge!speed": {
+      "foxglovePanelTitle": "Step speed (1 is gait.yaml)",
+      "path": "/gait/state.speed",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 2,
+      "showTicks": true,
+      "tickInterval": 0.5,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "RawMessages!interval": {
+      "foxglovePanelTitle": "Write interval asked for (ms)",
+      "topicPath": "/write_interval.data",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false
+    },
+    "StateTransitions!state": {
+      "foxglovePanelTitle": "State over time",
+      "paths": [
+        {
+          "value": "/motion_enabled.data",
+          "label": "armed",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/servo_ready.data",
+          "label": "servos ready",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/gait/state.gait",
+          "label": "gait",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/gait/state.walking",
+          "label": "walking",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "isSynced": true,
+      "showPoints": false
+    },
+    "Plot!walk": {
+      "paths": [
+        {
+          "value": "/gait/state.speed",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "speed"
+        },
+        {
+          "value": "/gait/state.base_yaw",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "yaw (rad)"
+        },
+        {
+          "value": "/joypad/state.left_x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L3 x"
+        },
+        {
+          "value": "/joypad/state.left_y",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "L3 y"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "foxglovePanelTitle": "Walk and left stick"
+    },
+    "Plot!feet": {
+      "paths": [
+        {
+          "value": "/gait/state.foot_z[0]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 0"
+        },
+        {
+          "value": "/gait/state.foot_z[1]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 1"
+        },
+        {
+          "value": "/gait/state.foot_z[2]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 2"
+        },
+        {
+          "value": "/gait/state.foot_z[3]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 3"
+        },
+        {
+          "value": "/gait/state.foot_z[4]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 4"
+        },
+        {
+          "value": "/gait/state.foot_z[5]",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "foot 5"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 20,
+      "foxglovePanelTitle": "Feet above the ground (m)"
+    },
+    "RawMessages!joypad": {
+      "foxglovePanelTitle": "Joypad",
+      "topicPath": "/joypad/state",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false
+    },
+    "RawMessages!gait": {
+      "foxglovePanelTitle": "Walk",
+      "topicPath": "/gait/state",
+      "diffEnabled": false,
+      "diffMethod": "custom",
+      "diffTopicPath": "",
+      "showFullMessageForDiff": false
+    },
+    "Tab!status": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "Now",
+          "layout": {
+            "direction": "column",
+            "first": {
+              "direction": "row",
+              "first": "Indicator!armed",
+              "second": {
+                "direction": "row",
+                "first": "Indicator!servos",
+                "second": "Indicator!gait",
+                "splitPercentage": 50.0
+              },
+              "splitPercentage": 33.33
+            },
+            "second": {
+              "direction": "row",
+              "first": "Gauge!speed",
+              "second": "RawMessages!interval",
+              "splitPercentage": 50.0
+            },
+            "splitPercentage": 50.0
+          }
+        },
+        {
+          "title": "History",
+          "layout": "StateTransitions!state"
+        },
+        {
+          "title": "Walk",
+          "layout": {
+            "direction": "column",
+            "first": "Plot!walk",
+            "second": "Plot!feet",
+            "splitPercentage": 50.0
+          }
+        },
+        {
+          "title": "Messages",
+          "layout": {
+            "direction": "row",
+            "first": "RawMessages!joypad",
+            "second": "RawMessages!gait",
+            "splitPercentage": 50.0
+          }
+        }
+      ]
+    },
+    "Gauge!L_front_coxa": {
+      "foxglovePanelTitle": "L_front_coxa",
+      "path": "/joint_states.position[0].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_front_femur": {
+      "foxglovePanelTitle": "L_front_femur",
+      "path": "/joint_states.position[1].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_front_tibia": {
+      "foxglovePanelTitle": "L_front_tibia",
+      "path": "/joint_states.position[2].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_mid_coxa": {
+      "foxglovePanelTitle": "L_mid_coxa",
+      "path": "/joint_states.position[3].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_mid_femur": {
+      "foxglovePanelTitle": "L_mid_femur",
+      "path": "/joint_states.position[4].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_mid_tibia": {
+      "foxglovePanelTitle": "L_mid_tibia",
+      "path": "/joint_states.position[5].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_back_coxa": {
+      "foxglovePanelTitle": "L_back_coxa",
+      "path": "/joint_states.position[6].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_back_femur": {
+      "foxglovePanelTitle": "L_back_femur",
+      "path": "/joint_states.position[7].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!L_back_tibia": {
+      "foxglovePanelTitle": "L_back_tibia",
+      "path": "/joint_states.position[8].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_front_coxa": {
+      "foxglovePanelTitle": "R_front_coxa",
+      "path": "/joint_states.position[9].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_front_femur": {
+      "foxglovePanelTitle": "R_front_femur",
+      "path": "/joint_states.position[10].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_front_tibia": {
+      "foxglovePanelTitle": "R_front_tibia",
+      "path": "/joint_states.position[11].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_mid_coxa": {
+      "foxglovePanelTitle": "R_mid_coxa",
+      "path": "/joint_states.position[12].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_mid_femur": {
+      "foxglovePanelTitle": "R_mid_femur",
+      "path": "/joint_states.position[13].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_mid_tibia": {
+      "foxglovePanelTitle": "R_mid_tibia",
+      "path": "/joint_states.position[14].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_back_coxa": {
+      "foxglovePanelTitle": "R_back_coxa",
+      "path": "/joint_states.position[15].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_back_femur": {
+      "foxglovePanelTitle": "R_back_femur",
+      "path": "/joint_states.position[16].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Gauge!R_back_tibia": {
+      "foxglovePanelTitle": "R_back_tibia",
+      "path": "/joint_states.position[17].degrees().add(90)",
+      "style": "bar",
+      "minValue": 0,
+      "maxValue": 180,
+      "showTicks": false,
+      "tickInterval": 45,
+      "colorMode": "gradient",
+      "gradient": [
+        "#338ced",
+        "#338ced"
+      ],
+      "reverse": false
+    },
+    "Plot!joints_index": {
+      "foxglovePanelTitle": "Angles asked for, by index (deg)",
+      "paths": [
+        {
+          "value": "/joint_states.position[:].degrees().add(90)",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "label": "asked for (deg)"
+        }
+      ],
+      "minYValue": 0,
+      "maxYValue": 180,
+      "showLegend": false,
+      "legendDisplay": "floating",
+      "showXAxisLabels": true,
+      "showYAxisLabels": true,
+      "isSynced": false,
+      "xAxisVal": "index",
+      "xAxisLabel": "0-8 left, 9-17 right; in each: front, mid, back; in each: coxa, femur, tibia",
+      "yAxisLabel": "degrees"
     },
     "Plot!coxa": {
       "paths": [
@@ -201,135 +806,114 @@
       "followingViewWidth": 20,
       "foxglovePanelTitle": "Tibia asked for (rad)"
     },
-    "Plot!feet": {
-      "paths": [
-        {
-          "value": "/gait/state.foot_z[0]",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "foot 0"
-        },
-        {
-          "value": "/gait/state.foot_z[1]",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "foot 1"
-        },
-        {
-          "value": "/gait/state.foot_z[2]",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "foot 2"
-        },
-        {
-          "value": "/gait/state.foot_z[3]",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "foot 3"
-        },
-        {
-          "value": "/gait/state.foot_z[4]",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "foot 4"
-        },
-        {
-          "value": "/gait/state.foot_z[5]",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "foot 5"
-        }
-      ],
-      "showLegend": true,
-      "legendDisplay": "floating",
-      "isSynced": true,
-      "xAxisVal": "timestamp",
-      "followingViewWidth": 20,
-      "foxglovePanelTitle": "Feet above the ground (m)"
-    },
-    "Plot!walk": {
-      "paths": [
-        {
-          "value": "/gait/state.speed",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "speed"
-        },
-        {
-          "value": "/gait/state.base_yaw",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "yaw (rad)"
-        },
-        {
-          "value": "/joypad/state.left_x",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "L3 x"
-        },
-        {
-          "value": "/joypad/state.left_y",
-          "enabled": true,
-          "timestampMethod": "receiveTime",
-          "label": "L3 y"
-        }
-      ],
-      "showLegend": true,
-      "legendDisplay": "floating",
-      "isSynced": true,
-      "xAxisVal": "timestamp",
-      "followingViewWidth": 20,
-      "foxglovePanelTitle": "Walk and left stick"
-    },
-    "RawMessages!joypad": {
-      "foxglovePanelTitle": "Joypad",
-      "topicPath": "/joypad/state",
-      "diffEnabled": false,
-      "diffMethod": "custom",
-      "diffTopicPath": "",
-      "showFullMessageForDiff": false
-    },
-    "RawMessages!gait": {
-      "foxglovePanelTitle": "Walk",
-      "topicPath": "/gait/state",
-      "diffEnabled": false,
-      "diffMethod": "custom",
-      "diffTopicPath": "",
-      "showFullMessageForDiff": false
-    },
-    "Tab!data": {
+    "Tab!joints": {
       "activeTabIdx": 0,
       "tabs": [
         {
-          "title": "Joints",
-          "layout": {
-            "direction": "column",
-            "first": "Plot!coxa",
-            "second": {
-              "direction": "column",
-              "first": "Plot!femur",
-              "second": "Plot!tibia",
-              "splitPercentage": 50
-            },
-            "splitPercentage": 33
-          }
-        },
-        {
-          "title": "Walk",
-          "layout": {
-            "direction": "column",
-            "first": "Plot!walk",
-            "second": "Plot!feet",
-            "splitPercentage": 50
-          }
-        },
-        {
-          "title": "Messages",
+          "title": "Angles asked for (0-180 deg)",
           "layout": {
             "direction": "row",
-            "first": "RawMessages!joypad",
-            "second": "RawMessages!gait",
-            "splitPercentage": 50
+            "first": {
+              "direction": "column",
+              "first": "Gauge!L_front_coxa",
+              "second": {
+                "direction": "column",
+                "first": "Gauge!L_front_femur",
+                "second": "Gauge!L_front_tibia",
+                "splitPercentage": 50.0
+              },
+              "splitPercentage": 33.33
+            },
+            "second": {
+              "direction": "row",
+              "first": {
+                "direction": "column",
+                "first": "Gauge!L_mid_coxa",
+                "second": {
+                  "direction": "column",
+                  "first": "Gauge!L_mid_femur",
+                  "second": "Gauge!L_mid_tibia",
+                  "splitPercentage": 50.0
+                },
+                "splitPercentage": 33.33
+              },
+              "second": {
+                "direction": "row",
+                "first": {
+                  "direction": "column",
+                  "first": "Gauge!L_back_coxa",
+                  "second": {
+                    "direction": "column",
+                    "first": "Gauge!L_back_femur",
+                    "second": "Gauge!L_back_tibia",
+                    "splitPercentage": 50.0
+                  },
+                  "splitPercentage": 33.33
+                },
+                "second": {
+                  "direction": "row",
+                  "first": {
+                    "direction": "column",
+                    "first": "Gauge!R_front_coxa",
+                    "second": {
+                      "direction": "column",
+                      "first": "Gauge!R_front_femur",
+                      "second": "Gauge!R_front_tibia",
+                      "splitPercentage": 50.0
+                    },
+                    "splitPercentage": 33.33
+                  },
+                  "second": {
+                    "direction": "row",
+                    "first": {
+                      "direction": "column",
+                      "first": "Gauge!R_mid_coxa",
+                      "second": {
+                        "direction": "column",
+                        "first": "Gauge!R_mid_femur",
+                        "second": "Gauge!R_mid_tibia",
+                        "splitPercentage": 50.0
+                      },
+                      "splitPercentage": 33.33
+                    },
+                    "second": {
+                      "direction": "column",
+                      "first": "Gauge!R_back_coxa",
+                      "second": {
+                        "direction": "column",
+                        "first": "Gauge!R_back_femur",
+                        "second": "Gauge!R_back_tibia",
+                        "splitPercentage": 50.0
+                      },
+                      "splitPercentage": 33.33
+                    },
+                    "splitPercentage": 50.0
+                  },
+                  "splitPercentage": 33.33
+                },
+                "splitPercentage": 25.0
+              },
+              "splitPercentage": 20.0
+            },
+            "splitPercentage": 16.67
+          }
+        },
+        {
+          "title": "By index",
+          "layout": "Plot!joints_index"
+        },
+        {
+          "title": "Over time (rad, 0 at rest)",
+          "layout": {
+            "direction": "row",
+            "first": "Plot!coxa",
+            "second": {
+              "direction": "row",
+              "first": "Plot!femur",
+              "second": "Plot!tibia",
+              "splitPercentage": 50.0
+            },
+            "splitPercentage": 33.33
           }
         }
       ]
@@ -341,19 +925,19 @@
     "speed": 1
   },
   "layout": {
-    "direction": "row",
-    "splitPercentage": 55,
+    "direction": "column",
+    "splitPercentage": 66,
     "first": {
-      "direction": "column",
-      "first": "Image!camera",
-      "second": "Image!depth",
-      "splitPercentage": 62
+      "direction": "row",
+      "splitPercentage": 55,
+      "first": "Tab!camera",
+      "second": {
+        "direction": "column",
+        "splitPercentage": 58,
+        "first": "3D!model",
+        "second": "Tab!status"
+      }
     },
-    "second": {
-      "direction": "column",
-      "first": "3D!model",
-      "second": "Tab!data",
-      "splitPercentage": 45
-    }
+    "second": "Tab!joints"
   }
 }
