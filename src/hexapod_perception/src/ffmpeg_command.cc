@@ -18,12 +18,17 @@ std::vector<std::string> FfmpegCommand(const StreamOptions& t_options, const std
   }
   const std::string rate = std::to_string(t_options.fps);
   std::vector<std::string> command{
-      "ffmpeg", "-hide_banner", "-loglevel",  "warning",
-      "-f",     "rawvideo",     "-pix_fmt",   std::string{t_pixel_format},
-      "-s",     std::to_string(t_width) + "x" + std::to_string(t_height),
-      "-r",     rate,           "-i",         "-",
-      "-c:v",   t_options.encoder, "-b:v",    t_options.bitrate,
-      "-g",     rate,           "-pix_fmt",   "yuv420p",
+      "ffmpeg",    "-hide_banner",
+      "-loglevel", "warning",
+      "-f",        "rawvideo",
+      "-pix_fmt",  std::string{t_pixel_format},
+      "-s",        std::to_string(t_width) + "x" + std::to_string(t_height),
+      "-r",        rate,
+      "-i",        "-",
+      "-c:v",      t_options.encoder,
+      "-b:v",      t_options.bitrate,
+      "-g",        rate,
+      "-pix_fmt",  "yuv420p",
   };
   if (t_options.encoder == "libx264") {
     command.insert(command.end(), {"-preset", "ultrafast", "-tune", "zerolatency"});

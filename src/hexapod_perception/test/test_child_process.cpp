@@ -53,10 +53,9 @@ TEST_F(ChildProcessTest, TheProgramReceivesEveryByteInOrder) {
   std::ifstream file{path, std::ios::binary};
   const std::vector<char> read{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
   ASSERT_EQ(read.size(), sent.size());
-  EXPECT_TRUE(std::equal(sent.begin(), sent.end(), read.begin(),
-                         [](const std::uint8_t t_sent, const char t_read) {
-                           return t_sent == static_cast<std::uint8_t>(t_read);
-                         }));
+  EXPECT_TRUE(std::equal(sent.begin(), sent.end(), read.begin(), [](const std::uint8_t t_sent, const char t_read) {
+    return t_sent == static_cast<std::uint8_t>(t_read);
+  }));
   std::remove(path.c_str());
 }
 

@@ -396,3 +396,11 @@ words:
   - uvcvideo
   - NOLINT
   - replug
+  - bugprone
+  - chgrp
+  - DEVTYPE
+  - remappings
+  # the status, the walk and the obstacles of the dashboard, and the viewer check
+  - DELETEALL
+  - Playwright
+  - rete

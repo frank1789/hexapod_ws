@@ -52,7 +52,8 @@ std::uint16_t At(const std::vector<std::uint8_t>& t_data, const std::size_t t_in
 
 PictureView Depth(const std::vector<std::uint8_t>& t_data, const std::size_t t_width, const std::size_t t_height,
                   const std::size_t t_step) {
-  return {.width = t_width, .height = t_height, .step = t_step, .encoding = "16UC1", .big_endian = false, .data = t_data};
+  return {
+      .width = t_width, .height = t_height, .step = t_step, .encoding = "16UC1", .big_endian = false, .data = t_data};
 }
 
 TEST(Decimate, KeepsOnePixelInTwoOnOneRowInTwo) {

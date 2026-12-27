@@ -65,11 +65,12 @@ TEST(StreamOptions, AValueMayFollowAnEqualsSign) {
 }
 
 TEST(StreamOptions, TheEnvironmentSetsTheDefaults) {
-  const auto options = Parse({"--topic", "/a", "--rtsp", "rtsp://h/p"}, With({{"HEXAPOD_STREAM_FPS", "15"},
-                                                                             {"HEXAPOD_STREAM_ENCODER", "h264_v4l2m2m"},
-                                                                             {"HEXAPOD_STREAM_BITRATE", "800k"},
-                                                                             {"HEXAPOD_STREAM_DEPTH_MIN_M", "0.5"},
-                                                                             {"HEXAPOD_STREAM_DEPTH_MAX_M", "6"}}));
+  const auto options =
+      Parse({"--topic", "/a", "--rtsp", "rtsp://h/p"}, With({{"HEXAPOD_STREAM_FPS", "15"},
+                                                             {"HEXAPOD_STREAM_ENCODER", "h264_v4l2m2m"},
+                                                             {"HEXAPOD_STREAM_BITRATE", "800k"},
+                                                             {"HEXAPOD_STREAM_DEPTH_MIN_M", "0.5"},
+                                                             {"HEXAPOD_STREAM_DEPTH_MAX_M", "6"}}));
   EXPECT_EQ(options.fps, 15);
   EXPECT_EQ(options.encoder, "h264_v4l2m2m");
   EXPECT_EQ(options.bitrate, "800k");

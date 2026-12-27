@@ -118,8 +118,8 @@ TEST(DepthHeatmap, RefusesAPictureShorterThanItSays) {
 TEST(FrameConverter, ColourGoesThroughUntouched) {
   FrameConverter converter{kNear, kFar};
   const std::vector<std::uint8_t> data{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-  const auto frame = converter.Convert(
-      {.width = 2, .height = 2, .step = 6, .encoding = "rgb8", .big_endian = false, .data = data});
+  const auto frame =
+      converter.Convert({.width = 2, .height = 2, .step = 6, .encoding = "rgb8", .big_endian = false, .data = data});
   EXPECT_EQ(frame.pixel_format, "rgb24");
   ASSERT_EQ(frame.bytes.size(), data.size());
   // The same bytes, not a copy of them.
@@ -129,8 +129,8 @@ TEST(FrameConverter, ColourGoesThroughUntouched) {
 TEST(FrameConverter, ColourLosesThePaddingOfItsRows) {
   FrameConverter converter{kNear, kFar};
   const std::vector<std::uint8_t> data{1, 2, 3, 99, 4, 5, 6, 99};
-  const auto frame = converter.Convert(
-      {.width = 1, .height = 2, .step = 4, .encoding = "rgb8", .big_endian = false, .data = data});
+  const auto frame =
+      converter.Convert({.width = 1, .height = 2, .step = 4, .encoding = "rgb8", .big_endian = false, .data = data});
   EXPECT_EQ(std::vector<std::uint8_t>(frame.bytes.begin(), frame.bytes.end()),
             (std::vector<std::uint8_t>{1, 2, 3, 4, 5, 6}));
 }
@@ -141,8 +141,8 @@ TEST(FrameConverter, DepthBecomesAHeatmap) {
   std::vector<std::uint8_t> data;
   Push(data, 0);
   Push(data, kOneMetreMm);
-  const auto frame = converter.Convert(
-      {.width = 2, .height = 1, .step = 4, .encoding = "16UC1", .big_endian = false, .data = data});
+  const auto frame =
+      converter.Convert({.width = 2, .height = 1, .step = 4, .encoding = "16UC1", .big_endian = false, .data = data});
   EXPECT_EQ(frame.pixel_format, "bgr24");
   ASSERT_EQ(frame.bytes.size(), std::size_t{6});
   EXPECT_EQ((Bgr{frame.bytes[0], frame.bytes[1], frame.bytes[2]}), heatmap.Colour(0));
@@ -152,21 +152,21 @@ TEST(FrameConverter, DepthBecomesAHeatmap) {
 TEST(FrameConverter, RefusesWhatItCannotDraw) {
   FrameConverter converter{kNear, kFar};
   const std::vector<std::uint8_t> data(12);
-  EXPECT_THROW(
-      (void)converter.Convert({.width = 2, .height = 2, .step = 6, .encoding = "rgb8", .big_endian = true, .data = data}),
-      std::invalid_argument);
-  EXPECT_THROW(
-      (void)converter.Convert({.width = 2, .height = 2, .step = 6, .encoding = "bgr8", .big_endian = false, .data = data}),
-      std::invalid_argument);
-  EXPECT_THROW(
-      (void)converter.Convert({.width = 0, .height = 2, .step = 6, .encoding = "rgb8", .big_endian = false, .data = data}),
-      std::invalid_argument);
-  EXPECT_THROW(
-      (void)converter.Convert({.width = 2, .height = 2, .step = 5, .encoding = "rgb8", .big_endian = false, .data = data}),
-      std::invalid_argument);
-  EXPECT_THROW(
-      (void)converter.Convert({.width = 2, .height = 3, .step = 6, .encoding = "rgb8", .big_endian = false, .data = data}),
-      std::invalid_argument);
+  EXPECT_THROW((void)converter.Convert(
+                   {.width = 2, .height = 2, .step = 6, .encoding = "rgb8", .big_endian = true, .data = data}),
+               std::invalid_argument);
+  EXPECT_THROW((void)converter.Convert(
+                   {.width = 2, .height = 2, .step = 6, .encoding = "bgr8", .big_endian = false, .data = data}),
+               std::invalid_argument);
+  EXPECT_THROW((void)converter.Convert(
+                   {.width = 0, .height = 2, .step = 6, .encoding = "rgb8", .big_endian = false, .data = data}),
+               std::invalid_argument);
+  EXPECT_THROW((void)converter.Convert(
+                   {.width = 2, .height = 2, .step = 5, .encoding = "rgb8", .big_endian = false, .data = data}),
+               std::invalid_argument);
+  EXPECT_THROW((void)converter.Convert(
+                   {.width = 2, .height = 3, .step = 6, .encoding = "rgb8", .big_endian = false, .data = data}),
+               std::invalid_argument);
 }
 
 }  // namespace

@@ -55,8 +55,8 @@ int main(int argc, char** argv) {
   int result = 0;
   std::shared_ptr<hexapod::perception::StreamNode> node;
   try {
-    const auto options =
-        hexapod::perception::ParseStreamOptions(std::span{arguments}.subspan(arguments.empty() ? 0 : 1), FromEnvironment);
+    const auto options = hexapod::perception::ParseStreamOptions(
+        std::span{arguments}.subspan(arguments.empty() ? 0 : 1), FromEnvironment);
     node = std::make_shared<hexapod::perception::StreamNode>(options);
     rclcpp::spin(node);
   } catch (const std::invalid_argument& error) {
