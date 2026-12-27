@@ -354,7 +354,7 @@ Places as Gaussian splats:
 
 ## Clean-up
 
-- [ ] Remove `src/adafruit`, a duplicate of the drivers in `hexapod_servomotor` that
+- [x] Remove `src/adafruit`, a duplicate of the drivers in `hexapod_servomotor` that
       is never built
 - [ ] Use the same section icons across the README and the other documents
 
