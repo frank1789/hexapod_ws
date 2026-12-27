@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -20,6 +21,7 @@
 
 namespace {
 
+using hexapod::dashboard::CameraReading;
 using hexapod::dashboard::ComposeHud;
 using hexapod::dashboard::Hud;
 using hexapod::dashboard::Readings;
@@ -34,6 +36,9 @@ constexpr double kQuarterTurn{std::numbers::pi / 2.0};
 constexpr double kFarBeyond{7.0};
 /** @brief How far a label of the tape may sit from the middle and still be under the pointer. */
 constexpr double kUnderThePointer{20.0};
+constexpr std::uint32_t kPixelsAcross{640};
+constexpr std::uint32_t kPixelsDown{480};
+constexpr double kCameraRate{29.7};
 
 bool Says(const Hud& t_hud, const std::string_view t_text) {
   return std::ranges::any_of(t_hud.texts,
@@ -44,7 +49,8 @@ Readings Everything() {
   return {.armed = false,
           .servo_ready = true,
           .walk = WalkReading{.gait = "ripple", .selected = "ripple", .pace = 1.0},
-          .sticks = SticksReading{}};
+          .sticks = SticksReading{},
+          .camera = CameraReading{.width = kPixelsAcross, .height = kPixelsDown, .rate_hz = kCameraRate}};
 }
 
 TEST(Hud, ASilentRobotIsShownAsSilent) {
@@ -53,6 +59,7 @@ TEST(Hud, ASilentRobotIsShownAsSilent) {
   EXPECT_TRUE(Says(hud, "SERVOS ABSENT"));
   EXPECT_TRUE(Says(hud, "GAIT SILENT"));
   EXPECT_TRUE(Says(hud, "NO JOYPAD"));
+  EXPECT_TRUE(Says(hud, "CAMERA SILENT"));
   EXPECT_TRUE(hud.circles.empty());
   EXPECT_FALSE(Says(hud, "ARMED"));
 }
@@ -133,6 +140,34 @@ TEST(Hud, AStickThatIsNotANumberIsNotDrawn) {
   const Hud hud = ComposeHud(kWidth, kHeight, readings);
   EXPECT_TRUE(hud.circles.empty());
   EXPECT_TRUE(Says(hud, "JOYPAD UNREADABLE"));
+}
+
+TEST(Hud, SaysTheSizeAndTheRateOfTheCamera) {
+  Readings readings = Everything();
+  const Hud hud = ComposeHud(kWidth, kHeight, readings);
+  EXPECT_TRUE(Says(hud, "640x480 \u00b7 30 Hz"));
+  EXPECT_FALSE(Says(hud, "CAMERA SILENT"));
+  readings.camera->rate_hz = 0.0;
+  EXPECT_TRUE(Says(ComposeHud(kWidth, kHeight, readings), "640x480 \u00b7 0 Hz"));
+}
+
+TEST(Hud, ACameraThatFellSilentIsNotShownAtItsLastRate) {
+  Readings readings = Everything();
+  readings.camera.reset();
+  const Hud hud = ComposeHud(kWidth, kHeight, readings);
+  EXPECT_TRUE(Says(hud, "CAMERA SILENT"));
+  EXPECT_FALSE(Says(hud, "640x480"));
+  EXPECT_FALSE(Says(hud, "Hz"));
+}
+
+TEST(Hud, ARateThatIsNotANumberIsNotShown) {
+  Readings readings = Everything();
+  readings.camera->rate_hz = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_TRUE(Says(ComposeHud(kWidth, kHeight, readings), "CAMERA UNREADABLE"));
+  readings.camera->rate_hz = -1.0;
+  const Hud hud = ComposeHud(kWidth, kHeight, readings);
+  EXPECT_TRUE(Says(hud, "CAMERA UNREADABLE"));
+  EXPECT_FALSE(Says(hud, "Hz"));
 }
 
 TEST(Hud, EverythingStaysInsideThePictureAtAnySize) {

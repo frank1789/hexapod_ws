@@ -31,6 +31,10 @@ constexpr double kFirst{0.1};
 constexpr double kSecond{0.2};
 constexpr double kThird{0.3};
 constexpr double kNoSign{0.5};
+constexpr double kRestDegrees{90.0};
+constexpr double kQuarterDegrees{45.0};
+constexpr double kStraightDegrees{180.0};
+constexpr double kDegreesTolerance{1e-9};
 
 std::array<double, kJointCount> Signs(const double t_sign) {
   std::array<double, kJointCount> signs{};
@@ -84,6 +88,27 @@ TEST(ModelPose, CentresTheAngleAndTurnsItByItsSign) {
   EXPECT_NEAR(pose.angles().at(IndexOf("L_front_tibia_jnt")), -kRest, kTolerance);
 }
 
+TEST(ModelPose, ReadsNinetyDegreesUntilAPoseArrives) {
+  const ModelPose pose{Signs(-1.0)};
+  for (const double degrees : pose.commanded_degrees()) {
+    EXPECT_EQ(degrees, kRestDegrees);
+  }
+}
+
+TEST(ModelPose, KeepsTheDegreesAsCommandedWhateverTheSign) {
+  // Every sign is turned: the URDF bends the other way, the command does not.
+  ModelPose pose{Signs(-1.0)};
+  pose.Update(std::vector<std::string>{"L_coxaA", "R_femurB", "R_tibiaC"},
+              std::vector<double>{kRest + kQuarter, 0.0, std::numbers::pi});
+  EXPECT_NEAR(pose.commanded_degrees().at(IndexOf("L_front_coxa_jnt")), kRestDegrees + kQuarterDegrees,
+              kDegreesTolerance);
+  EXPECT_NEAR(pose.commanded_degrees().at(IndexOf("R_mid_femur_jnt")), 0.0, kDegreesTolerance);
+  EXPECT_NEAR(pose.commanded_degrees().at(IndexOf("R_back_tibia_jnt")), kStraightDegrees, kDegreesTolerance);
+  // A joint the message did not name still reads rest.
+  EXPECT_EQ(pose.commanded_degrees().at(IndexOf("L_mid_coxa_jnt")), kRestDegrees);
+  EXPECT_NEAR(pose.angles().at(IndexOf("L_front_coxa_jnt")), -kQuarter, kTolerance);
+}
+
 TEST(ModelPose, KeepsTheJointsAMessageDoesNotName) {
   ModelPose pose{Signs(1.0)};
   pose.Update(std::vector<std::string>{"R_coxaB"}, std::vector<double>{kRest + kQuarter});
@@ -102,6 +127,9 @@ TEST(ModelPose, AWrongMessageChangesNothing) {
                std::invalid_argument);
   for (const double angle : pose.angles()) {
     EXPECT_EQ(angle, 0.0);
+  }
+  for (const double degrees : pose.commanded_degrees()) {
+    EXPECT_EQ(degrees, kRestDegrees);
   }
 }
 

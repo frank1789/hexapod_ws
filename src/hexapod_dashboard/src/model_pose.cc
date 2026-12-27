@@ -18,6 +18,9 @@ namespace {
 
 /** @brief Where `joint_command` puts a joint at rest. */
 constexpr double kRestRadians{std::numbers::pi / 2.0};
+/** @brief The same in degrees, as the wire format and the servos count. */
+constexpr double kRestDegrees{90.0};
+constexpr double kDegreesPerRadian{180.0 / std::numbers::pi};
 
 }  // namespace
 
@@ -50,6 +53,7 @@ ModelPose::ModelPose(const std::span<const double> t_signs) {
     throw std::invalid_argument("a sign is +1 or -1");
   }
   std::ranges::copy(t_signs, signs_.begin());
+  commanded_degrees_.fill(kRestDegrees);
 }
 
 void ModelPose::Update(const std::span<const std::string> t_motors, const std::span<const double> t_radians) {
@@ -58,6 +62,7 @@ void ModelPose::Update(const std::span<const std::string> t_motors, const std::s
                                 std::to_string(t_radians.size()) + " angles");
   }
   auto angles = angles_;
+  auto commanded_degrees = commanded_degrees_;
   for (std::size_t index = 0; index < t_motors.size(); ++index) {
     const auto* const found = std::ranges::find(kModelJoints, t_motors[index], &ModelJoint::motor);
     if (found == kModelJoints.end()) {
@@ -68,8 +73,10 @@ void ModelPose::Update(const std::span<const std::string> t_motors, const std::s
     }
     const auto joint = static_cast<std::size_t>(found - kModelJoints.begin());
     angles.at(joint) = signs_.at(joint) * (t_radians[index] - kRestRadians);
+    commanded_degrees.at(joint) = t_radians[index] * kDegreesPerRadian;
   }
   angles_ = angles;
+  commanded_degrees_ = commanded_degrees;
 }
 
 }  // namespace hexapod::dashboard

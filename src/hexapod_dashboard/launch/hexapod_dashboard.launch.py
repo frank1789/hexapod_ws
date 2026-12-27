@@ -1,8 +1,14 @@
 """Serve the robot to Foxglove: the model, its joints, the overlay and the bridge.
 
     robot_state_publisher ──▶ /tf, /tf_static, /robot_description
-    hexapod_dashboard     ──▶ joint_states, dashboard/hud
+    hexapod_dashboard     ──▶ joint_states, dashboard/joint_degrees,
+                              dashboard/hud, dashboard/status,
+                              dashboard/track, dashboard/footholds,
+                              /tf (gait_odom ──▶ gait_base)
     foxglove_bridge       ──▶ ws://<robot>:8765
+
+The track, the feet and their two frames are what the walk counted from its
+steps: neither a plan nor a measurement, and joined to no frame of the URDF.
 
 The bridge is started read-only. Its defaults let a viewer publish on any topic
 and call any service, and on this robot that includes `joint_command` and the

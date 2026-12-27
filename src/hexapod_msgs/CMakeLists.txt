@@ -10,6 +10,7 @@ find_package(rosidl_default_generators REQUIRED)
 # declared.
 rosidl_generate_interfaces(
   ${PROJECT_NAME}
+  msg/DashboardStatus.msg
   msg/GaitSettings.msg
   msg/GaitState.msg
   msg/JoypadButton.msg

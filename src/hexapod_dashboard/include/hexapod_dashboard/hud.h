@@ -8,6 +8,7 @@
 #ifndef HEXAPOD_DASHBOARD_HUD_H_
 #define HEXAPOD_DASHBOARD_HUD_H_
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -76,6 +77,13 @@ struct SticksReading {
   double right_y{};
 };
 
+/** @brief The picture of the camera, as its `camera_info` says it. */
+struct CameraReading {
+  std::uint32_t width{};  /**< pixels */
+  std::uint32_t height{}; /**< pixels */
+  double rate_hz{};       /**< messages a second that arrived lately */
+};
+
 /**
  * @brief What the robot said last. A part that is absent fell silent.
  */
@@ -84,16 +92,20 @@ struct Readings {
   std::optional<bool> servo_ready; /**< `servo_ready` */
   std::optional<WalkReading> walk;
   std::optional<SticksReading> sticks;
+  std::optional<CameraReading> camera;
 };
 
 /**
  * @brief Lay the readings over a picture of the given size.
  *
  * In the middle a reticle, above it the heading on a tape; top left whether the
- * robot may move, top right the walk, at the bottom the two sticks and the way
- * walked. A part that fell silent is shown as silent, never as its last value.
+ * robot may move and the size and rate of the camera, top right the walk, at
+ * the bottom the two sticks and the way walked. A part that fell silent is
+ * shown as silent, never as its last value.
  *
  * Sizes follow the height of the picture, so the same drawing fits any stream.
+ * The size given here is the one drawn for; a camera that fell silent has no
+ * reading, and the size it had last is then the one to give.
  *
  * @throws std::invalid_argument unless both sizes are above zero
  */

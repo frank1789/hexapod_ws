@@ -33,6 +33,8 @@ constexpr double kMargin{12.0};
 constexpr double kTextSize{16.0};
 constexpr double kLineHeight{20.0};
 constexpr double kThickness{1.5};
+/** @brief The line of text, counted from the top, that says the size and the rate of the camera. */
+constexpr double kCameraRow{3.0};
 
 constexpr double kReticleGap{6.0};
 constexpr double kReticleArm{16.0};
@@ -155,6 +157,21 @@ void DrawGate(Canvas& t_canvas, const Readings& t_readings) {
   }
 }
 
+/** @brief Under the two lines of the gate: `640x480 · 30 Hz`. */
+void DrawCamera(Canvas& t_canvas, const std::optional<CameraReading>& t_camera) {
+  const Point place{.x = t_canvas.Scaled(kMargin), .y = t_canvas.Scaled(kMargin + (kCameraRow * kLineHeight))};
+  if (!t_camera) {
+    t_canvas.Text(place, "CAMERA SILENT", kAmber);
+    return;
+  }
+  if (const bool usable = std::isfinite(t_camera->rate_hz) && t_camera->rate_hz >= 0.0; !usable) {
+    t_canvas.Text(place, "CAMERA UNREADABLE", kAmber);
+    return;
+  }
+  t_canvas.Text(place, std::format("{}x{} \u00b7 {:.0f} Hz", t_camera->width, t_camera->height, t_camera->rate_hz),
+                kWhite);
+}
+
 void DrawWalk(Canvas& t_canvas, const std::optional<WalkReading>& t_walk) {
   const double first_row = t_canvas.Scaled(kMargin + kLineHeight);
   const double second_row = first_row + t_canvas.Scaled(kLineHeight);
@@ -214,6 +231,7 @@ Hud ComposeHud(const double t_width, const double t_height, const Readings& t_re
   Canvas canvas{t_width, t_height};
   DrawReticle(canvas);
   DrawGate(canvas, t_readings);
+  DrawCamera(canvas, t_readings.camera);
   DrawWalk(canvas, t_readings.walk);
   DrawSticks(canvas, t_readings.sticks);
   return canvas.Take();

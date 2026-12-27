@@ -41,6 +41,10 @@ extern const std::array<ModelJoint, kJointCount> kModelJoints;
  * is a setting: +1 or -1 for each joint, in the order of `kModelJoints`.
  *
  * A model that was sent no pose stands at rest.
+ *
+ * Beside the angles of the URDF it keeps the same pose as it was commanded, in
+ * degrees and before any sign: what a servo was asked for, to be read without
+ * arithmetic.
  */
 class ModelPose {
  public:
@@ -66,9 +70,19 @@ class ModelPose {
   /** @brief The angles in radians, 0 at rest, in the order of `kModelJoints`. */
   [[nodiscard]] const std::array<double, kJointCount>& angles() const { return angles_; }
 
+  /**
+   * @brief The angles as they were commanded, in degrees, in the order of `kModelJoints`.
+   *
+   * `joint_command` turned into degrees and nothing else: 90 at rest, 0 to 180
+   * for a pose the servos accept. No sign is applied and nothing is clamped, so
+   * a pose out of that range reads as it was sent.
+   */
+  [[nodiscard]] const std::array<double, kJointCount>& commanded_degrees() const { return commanded_degrees_; }
+
  private:
   std::array<double, kJointCount> signs_{};
   std::array<double, kJointCount> angles_{};
+  std::array<double, kJointCount> commanded_degrees_{};
 };
 
 }  // namespace hexapod::dashboard

@@ -11,8 +11,34 @@ hexapod_dashboard:
     joint_signs: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
                   1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 
+    # joint_states and dashboard/joint_degrees.
     joint_rate_hz: 20.0
+    # The overlay, dashboard/status, and the walk: its frames, track and feet.
     hud_rate_hz: 10.0
 
-    # A topic that said nothing for this long is drawn as silent.
+    # A topic that said nothing for this long is drawn as silent. Past it the
+    # walk is not published at all, and its feet are deleted from the viewer.
     silence_ms: 1000
+
+    # The rates in dashboard/status and on the overlay count the messages that
+    # arrived within this long. Shorter follows a change sooner and reads
+    # coarser: at 1000 one message more or less is 1 Hz.
+    rate_window_ms: 1000
+
+    # dashboard/track is the way the walk counted from its steps, not a
+    # measurement: a robot that slips is somewhere else. A pose is kept once
+    # the base is further than track_step_m (metres) from the one kept last, or
+    # has turned more than track_turn_rad (radians, at most pi).
+    track_step_m: 0.01
+    track_turn_rad: 0.05
+    # Poses kept, 2 to 10000; the oldest goes first. All of them are sent
+    # hud_rate_hz times a second.
+    track_length: 500
+    # Between two messages the base moves by millimetres. A pose further than
+    # this (metres, above track_step_m) from the one before it is the walk
+    # started again, or messages that were lost: the track starts again too.
+    track_jump_m: 0.1
+
+    # A foot at or below this height (metres, zero or above) is drawn as
+    # standing. It is the height the walk asks for: no foot reports contact.
+    foot_ground_tolerance_m: 0.002

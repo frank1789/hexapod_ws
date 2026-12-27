@@ -5,7 +5,8 @@
   <version>0.1.0</version>
   <description>
     Serves the hexapod to Foxglove: the joints under the names of the URDF, an
-    overlay for the picture of the camera, and a read-only bridge.
+    overlay for the picture of the camera, how old what it heard is, the way
+    the walk counted with its feet, and a read-only bridge.
   </description>
   <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
 
@@ -15,10 +16,14 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>foxglove_msgs</depend>
+  <depend>geometry_msgs</depend>
   <depend>hexapod_msgs</depend>
+  <depend>nav_msgs</depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>visualization_msgs</depend>
 
   <exec_depend>foxglove_bridge</exec_depend>
   <exec_depend>hexapod_description</exec_depend>

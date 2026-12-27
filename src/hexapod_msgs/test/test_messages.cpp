@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include "hexapod_msgs/msg/dashboard_status.hpp"
 #include "hexapod_msgs/msg/gait_settings.hpp"
 #include "hexapod_msgs/msg/gait_state.hpp"
 #include "hexapod_msgs/msg/joypad_button.hpp"
@@ -99,4 +100,29 @@ TEST(GaitSettings, DefaultsToChangingNothing) {
   const hexapod_msgs::msg::GaitSettings message;
   EXPECT_TRUE(message.gait.empty());
   EXPECT_DOUBLE_EQ(message.speed, 0.0);
+}
+
+TEST(DashboardStatus, CarriesAgesRatesAndTheSizeOfThePicture) {
+  hexapod_msgs::msg::DashboardStatus message;
+  message.joint_command_age_s = -1.0F;
+  message.motion_enabled_age_s = 0.1F;
+  message.servo_ready_age_s = 0.2F;
+  message.gait_state_age_s = 0.3F;
+  message.joypad_state_age_s = 0.4F;
+  message.camera_age_s = 0.5F;
+  message.joint_command_rate_hz = 20.0F;
+  message.camera_rate_hz = 30.0F;
+  message.camera_width = 640U;
+  message.camera_height = 480U;
+
+  EXPECT_FLOAT_EQ(message.joint_command_age_s, -1.0F);
+  EXPECT_FLOAT_EQ(message.motion_enabled_age_s, 0.1F);
+  EXPECT_FLOAT_EQ(message.servo_ready_age_s, 0.2F);
+  EXPECT_FLOAT_EQ(message.gait_state_age_s, 0.3F);
+  EXPECT_FLOAT_EQ(message.joypad_state_age_s, 0.4F);
+  EXPECT_FLOAT_EQ(message.camera_age_s, 0.5F);
+  EXPECT_FLOAT_EQ(message.joint_command_rate_hz, 20.0F);
+  EXPECT_FLOAT_EQ(message.camera_rate_hz, 30.0F);
+  EXPECT_EQ(message.camera_width, 640U);
+  EXPECT_EQ(message.camera_height, 480U);
 }

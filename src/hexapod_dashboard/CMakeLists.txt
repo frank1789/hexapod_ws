@@ -33,14 +33,24 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(foxglove_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(hexapod_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
-# The names of the joints and the drawing of the overlay have no ROS in them,
-# so the tests check them in numbers.
-add_library(dashboard_core STATIC src/hud.cc src/model_pose.cc)
+# The names of the joints, the drawing of the overlay, the rates, the track and
+# the feet have no ROS in them, so the tests check them in numbers.
+add_library(
+  dashboard_core STATIC
+  src/footholds.cc
+  src/hud.cc
+  src/model_pose.cc
+  src/rate_meter.cc
+  src/track.cc)
 target_include_directories(dashboard_core PUBLIC include)
 
 add_executable(${PROJECT_NAME}_node src/main.cc src/dashboard_node.cc)
@@ -48,17 +58,27 @@ target_link_libraries(
   ${PROJECT_NAME}_node
   PRIVATE dashboard_core
           rclcpp::rclcpp
+          tf2_ros::tf2_ros
           ${foxglove_msgs_TARGETS}
+          ${geometry_msgs_TARGETS}
           ${hexapod_msgs_TARGETS}
+          ${nav_msgs_TARGETS}
           ${sensor_msgs_TARGETS}
-          ${std_msgs_TARGETS})
+          ${std_msgs_TARGETS}
+          ${visualization_msgs_TARGETS})
 
 install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  ament_add_gtest(test_dashboard test/test_hud.cpp test/test_model_pose.cpp)
+  ament_add_gtest(
+    test_dashboard
+    test/test_footholds.cpp
+    test/test_hud.cpp
+    test/test_model_pose.cpp
+    test/test_rate_meter.cpp
+    test/test_track.cpp)
   if(TARGET test_dashboard)
     target_link_libraries(test_dashboard dashboard_core)
   endif()
