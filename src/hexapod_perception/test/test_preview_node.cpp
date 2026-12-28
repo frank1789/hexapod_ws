@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "hexapod_msgs/msg/dashboard_obstacles.hpp"
@@ -81,13 +82,16 @@ class PreviewNodeTest : public testing::Test {
         return false;
       }
       depth_->publish(Depth());
-      infrared_->publish(Infrared());
+      infrared_->publish(infrared_picture_);
       rclcpp::spin_some(preview_);
       rclcpp::spin_some(other_);
       std::this_thread::sleep_for(10ms);
     }
     return true;
   }
+
+  /** @brief What goes out as the infrared picture from now on, in place of a good one. */
+  void SendAsInfrared(Image t_image) { infrared_picture_ = std::move(t_image); }
 
   /** @brief Longer than the node takes to notice who watches. */
   void SpinAWhile() {
@@ -106,6 +110,7 @@ class PreviewNodeTest : public testing::Test {
   [[nodiscard]] bool Reads(const char* t_topic) const { return other_->count_subscribers(t_topic) > 0; }
 
  private:
+  Image infrared_picture_ = Infrared();
   std::shared_ptr<PreviewNode> preview_ = std::make_shared<PreviewNode>();
   rclcpp::Node::SharedPtr other_ = std::make_shared<rclcpp::Node>("other");
   rclcpp::Publisher<Image>::SharedPtr depth_ = other_->create_publisher<Image>(kDepthIn, 1);
@@ -150,6 +155,33 @@ TEST_F(PreviewNodeTest, PassesTheInfraredOnWhileSomebodyWatches) {
 
   viewer.reset();
   EXPECT_TRUE(Eventually([this] { return !Reads(kInfraredIn); }));
+}
+
+// One process makes both: an exception here would take the depth and the obstacles with it.
+TEST_F(PreviewNodeTest, LeavesOutAnInfraredPictureItCannotReadAndGoesOn) {
+  Image cut_short = Infrared();
+  cut_short.data.pop_back();
+  std::optional<Image> last;
+  int obstacles = 0;
+  const auto viewer = Watch(kInfraredOut, last);
+  const auto other_viewer = CountObstacles(obstacles);
+  // As many as take longer than the picture that was already on its way.
+  const auto more_obstacles = [this, &obstacles] {
+    return Eventually([&obstacles, enough = obstacles + 3] { return obstacles >= enough; });
+  };
+
+  // 16UC1 is a depth picture: small it would be, but no infrared.
+  for (const Image& unreadable : {Picture("rgb8", 3), Picture("16UC1", 2), cut_short}) {
+    SCOPED_TRACE(unreadable.encoding);
+    SendAsInfrared(Infrared());
+    last.reset();
+    ASSERT_TRUE(Eventually([&last] { return last.has_value(); }));
+    SendAsInfrared(unreadable);
+    ASSERT_TRUE(more_obstacles());
+    last.reset();
+    ASSERT_TRUE(more_obstacles());
+    EXPECT_FALSE(last.has_value());
+  }
 }
 
 // The boxes are what every viewer reads, so this is the state without a layer switched on.

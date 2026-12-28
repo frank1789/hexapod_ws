@@ -25,7 +25,9 @@ constexpr double kDefaultInfraredRateHz{10.0};
 constexpr double kDefaultNearM{0.3};
 constexpr double kDefaultFarM{4.0};
 constexpr const char* kColourEncoding{"bgr8"};
+constexpr const char* kInfraredEncoding{"mono8"};
 constexpr std::chrono::milliseconds kViewerPoll{500};
+constexpr std::int64_t kWarnEveryMs{5000};
 
 std::size_t CheckedDecimation(const std::int64_t t_value) {
   if (t_value < 1 || t_value > kMaxDecimation) {
@@ -186,7 +188,18 @@ void PreviewNode::OnInfrared(const sensor_msgs::msg::Image& t_image) {
     return;
   }
   std::vector<std::uint8_t> pixels;
-  const PreviewShape shape = Decimate(ToView(t_image), decimation_, pixels);
+  PreviewShape shape;
+  // Left out rather than thrown on: an exception ends the process, and that also makes the depth and the obstacles.
+  try {
+    if (t_image.encoding != kInfraredEncoding) {
+      throw std::invalid_argument("the picture is " + t_image.encoding + ", expected " + kInfraredEncoding);
+    }
+    shape = Decimate(ToView(t_image), decimation_, pixels);
+  } catch (const std::invalid_argument& error) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kWarnEveryMs, "an infrared picture was left out: %s",
+                         error.what());
+    return;
+  }
   auto preview = EmptyLike(t_image, shape);
   preview.data = std::move(pixels);
   infrared_publisher_->publish(preview);
