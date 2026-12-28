@@ -211,7 +211,6 @@ func test_a_command_is_asked_once_and_its_answer_handed_on() -> void:
 	check_equal([answers[0]["id"], answers[0]["is_accepted"]], [1, true], "it")
 
 
-# Such a gateway throws a command away without a word: a stop would only seem to be sent.
 # The recorded frames are what the gateway is tested with, so the two agree on them.
 func test_asks_for_a_layer_once_and_for_no_other() -> void:
 	var gateway := FakeGateway.new()
@@ -251,6 +250,7 @@ func test_a_lost_connection_watches_nothing() -> void:
 	check_equal([link.is_watching("depth"), link.offers("depth"), link.range_of("depth")], [false, false, {}], "after it")
 
 
+# Such a gateway throws a command away without a word: a stop would only seem to be sent.
 func test_nothing_is_sent_to_a_gateway_that_does_not_offer_it() -> void:
 	for hello in ["hello_without_commands.json", "hello_commands_off.json", "hello_to_strangers.json"]:
 		var gateway := FakeGateway.new()
