@@ -186,6 +186,15 @@ The four services and their profiles are in [running in a container](doc/docker.
       1 h 15 min from an empty cache, about 25 minutes for the second build with the cache
       warm
 - [ ] Run `motion` on the Pi with the servos on, the body supported
+- [ ] **Evaluate a compiler cache for the image build** (ccache through a BuildKit cache
+      mount). `docker/Dockerfile` copies `src` once and runs one `colcon build`, so any
+      change recompiles all thirteen packages: about 22 minutes of C++ on the LattePanda on
+      28 December 2026, one package at a time and two jobs so that the camera keeps running.
+      Not started, and nothing measured with a cache: measure a cold build, one changed
+      `.cc`, one changed `.msg` and no change before deciding
+- [ ] **Evaluate leaving the tests out of the service image.** Whether it compiles them
+      today has not been checked; the check image of `scripts/check-viewer.sh` must keep
+      building and running them
 - [ ] Remove the old container `hexapod` from the Pi, which compose reports as an orphan,
       once nobody wants it back
 - [x] **Make the two machines exchange topics**: `HEXAPOD_ROS_PEERS` on both, wired
