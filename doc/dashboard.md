@@ -117,8 +117,10 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
   do. With the camera's more than 0.2 s ahead the age is `n/a`, and only the silence counts. With
   the camera's behind, its pictures look older than they are, and more than a second behind
   **a live picture says `NOT LIVE`**: nothing here can tell the two apart, and this is the safe
-  mistake. When the clock of the gateway is set, forward or back, the viewer follows with the next
-  message of a topic it already heard.
+  mistake. When the clock of the gateway is set forward, the viewer follows with
+  the next message. Set back, it follows once a topic it already heard comes with an earlier time
+  than before: a step shorter than the pause between two messages of every topic goes unnoticed, up
+  to 2 s when only the sign of life arrives.
 - **A layer whose data do not come is disabled**, and says `not available` under the pointer.
   `Depth` and `IR` always are: the depth preview is no JPEG and the gateway does not carry it, and
   the infrared pictures are off by default and have no preview.
