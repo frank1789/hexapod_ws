@@ -107,8 +107,13 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 - **A picture older than one second is dimmed and says `NOT LIVE` with its age**, because an old
   picture looks like a robot that stands still. The age compares the time stamp of the camera with
   the clock of the gateway, so the clock of the viewer does not matter. How long the fastest frame
-  took to arrive cannot be told from here and is missing in it. When the two clocks disagree the
-  age is `n/a`, and only the silence counts.
+  took to arrive cannot be told from here and is missing in it.
+- **That needs the clocks of the camera and of the gateway to agree**, which on one machine they
+  do. With the camera's more than 0.2 s ahead the age is `n/a`, and only the silence counts. With
+  the camera's behind, its pictures look older than they are, and more than a second behind
+  **a live picture says `NOT LIVE`**: nothing here can tell the two apart, and this is the safe
+  mistake. When the clock of the gateway is set, forward or back, the viewer follows with the next
+  message of a topic it already heard.
 - **A layer whose data do not come is disabled**, and says `not available` under the pointer.
   `Depth` and `IR` always are: the depth preview is no JPEG and the gateway does not carry it, and
   the infrared pictures are off by default and have no preview.

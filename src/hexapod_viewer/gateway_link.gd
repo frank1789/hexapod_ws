@@ -90,7 +90,7 @@ func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
 		return
 	# The sign of life of the gateway goes no further: it brought the time, and itself.
 	var message := GatewayFrame.parse_text(packet.get_string_from_utf8())
-	clock.heard(message.get("stamp_ns"), now_ms)
+	clock.heard(str(message.get("topic", message.get("type"))), message.get("stamp_ns"), now_ms)
 	if typeof(message.get("topic")) == TYPE_STRING and typeof(message.get("data")) == TYPE_DICTIONARY:
 		message_arrived.emit(message["topic"], message["data"])
 

@@ -5,7 +5,8 @@ enum { LIVE, NOT_LIVE, NO_DATA, UNREADABLE }
 
 const LIVE_LIMIT_MS := 1000
 # Two machines agree on the time to some milliseconds. A picture from further in the future
-# than this says that they do not, and its age means nothing.
+# than this says that they do not, and its age means nothing. A camera whose clock is behind
+# cannot be told from a picture that is old, so then a live one says NOT LIVE: the safe mistake.
 const CLOCKS_AGREE_MS := 200
 
 const AgedValue := preload("res://aged_value.gd")
