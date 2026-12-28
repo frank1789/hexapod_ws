@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <functional>
+#include <hexapod_msgs/msg/arm_ticket.hpp>
 #include <hexapod_msgs/msg/gait_settings.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
+#include <hexapod_msgs/srv/arm_with_ticket.hpp>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -44,6 +47,7 @@ constexpr std::array kTopics{
 
 using Json = nlohmann::json;
 using Names = std::vector<std::string>;
+using ArmWithTicket = hexapod_msgs::srv::ArmWithTicket;
 using Trigger = std_srvs::srv::Trigger;
 
 const std::string kStopFrame = R"({"type":"stop","id":1})";
@@ -58,29 +62,47 @@ Names NamesOf(const std::map<std::string, Names>& t_answer) {
   return names;
 }
 
-// The nodes that decide about the robot, as far as the gateway can tell. It confirms a stop at
-// once; the answer to an arm waits for Release() when it is told to be slow.
+// The nodes that decide about the robot, as far as the gateway can tell. Like the bridge, it
+// hands out tickets, and every stop makes the ones before it worthless. Each service can be
+// told to be slow: a stop then acts at once and is confirmed by ConfirmStops() only, an arm
+// reaches the robot no sooner than DeliverArm().
 class FakeRobot {
  public:
+  static constexpr auto kTicketLife = 300ms;
+
   explicit FakeRobot(rclcpp::Node& t_node)
       : stop_(t_node.create_service<Trigger>(
             "/hexapod_bridge/stop",
-            [this](const Trigger::Request::SharedPtr& /*request*/, const Trigger::Response::SharedPtr& t_response) {
-              ++stops;
-              armed = false;
-              t_response->success = true;
-              t_response->message = "stopped";
-            })),
-        arm_(t_node.create_service<Trigger>(
-            "/hexapod_bridge/arm",
             [this](const std::shared_ptr<rclcpp::Service<Trigger>>& /*service*/,
                    const std::shared_ptr<rmw_request_id_t>& t_header, const Trigger::Request::SharedPtr& /*request*/) {
-              ++arms;
-              waiting_ = *t_header;
-              if (!slow) {
-                Release();
+              ++stops;
+              Stop();
+              unconfirmed_.push_back(*t_header);
+              if (!confirms_late) {
+                ConfirmStops();
               }
             })),
+        arm_(t_node.create_service<ArmWithTicket>(
+            "/hexapod_bridge/arm_with_ticket",
+            [this](const std::shared_ptr<rclcpp::Service<ArmWithTicket>>& /*service*/,
+                   const std::shared_ptr<rmw_request_id_t>& t_header,
+                   const ArmWithTicket::Request::SharedPtr& t_request) {
+              ++arms;
+              held_up_ = {*t_header, t_request->ticket};
+              if (!arms_late) {
+                DeliverArm();
+              }
+            })),
+        tickets_(t_node.create_publisher<hexapod_msgs::msg::ArmTicket>("/hexapod_bridge/arm_ticket", 1)),
+        ticket_timer_(t_node.create_wall_timer(20ms,
+                                               [this] {
+                                                 if (hands_out_tickets) {
+                                                   hexapod_msgs::msg::ArmTicket message;
+                                                   message.ticket = ticket_;
+                                                   message.valid_ms = kTicketLife.count();
+                                                   tickets_->publish(message);
+                                                 }
+                                               })),
         settings_(t_node.create_subscription<hexapod_msgs::msg::GaitSettings>(
             "/gait/settings", 10,
             [this](const hexapod_msgs::msg::GaitSettings& t_message) { settings.push_back(t_message); })),
@@ -88,26 +110,51 @@ class FakeRobot {
             "/write_interval", rclcpp::QoS(1).transient_local(),
             [this](const std_msgs::msg::UInt32& t_message) { intervals.push_back(t_message.data); })) {}
 
-  void Release() {
+  // As playstation of the joypad does it, too.
+  void Stop() {
+    armed = false;
+    ++ticket_;
+  }
+
+  void ConfirmStops() {
     Trigger::Response response;
-    response.success = refusal.empty();
-    response.message = refusal.empty() ? "armed" : refusal;
+    response.success = true;
+    response.message = "stopped";
+    for (rmw_request_id_t& header : unconfirmed_) {
+      stop_->send_response(header, response);
+    }
+    unconfirmed_.clear();
+  }
+
+  void DeliverArm() {
+    ArmWithTicket::Response response;
+    response.message = refusal;
+    if (refusal.empty()) {
+      response.success = held_up_.second == ticket_;
+      response.message = response.success ? "armed" : "out of date";
+    }
     armed = armed || response.success;
-    arm_->send_response(waiting_, response);
+    arm_->send_response(held_up_.first, response);
   }
 
   int stops = 0;
   int arms = 0;
   bool armed = false;
-  bool slow = false;
+  bool confirms_late = false;
+  bool arms_late = false;
+  bool hands_out_tickets = true;
   std::string refusal;
   std::vector<hexapod_msgs::msg::GaitSettings> settings;
   std::vector<unsigned> intervals;
 
  private:
-  rmw_request_id_t waiting_{};
+  std::uint64_t ticket_ = 1;
+  std::vector<rmw_request_id_t> unconfirmed_;
+  std::pair<rmw_request_id_t, std::uint64_t> held_up_;
   rclcpp::Service<Trigger>::SharedPtr stop_;
-  rclcpp::Service<Trigger>::SharedPtr arm_;
+  rclcpp::Service<ArmWithTicket>::SharedPtr arm_;
+  rclcpp::Publisher<hexapod_msgs::msg::ArmTicket>::SharedPtr tickets_;
+  rclcpp::TimerBase::SharedPtr ticket_timer_;
   rclcpp::Subscription<hexapod_msgs::msg::GaitSettings>::SharedPtr settings_;
   rclcpp::Subscription<std_msgs::msg::UInt32>::SharedPtr interval_;
 };
@@ -179,14 +226,19 @@ class GatewayNodeTest : public testing::Test {
     return NextAnswer(t_viewer);
   }
 
-  // Until each side of the graph knows the other.
+  // Until each side of the graph knows the other, and the gateway has a ticket.
   bool Met() {
-    return Eventually([this] {
-      return robot_->count_clients("/hexapod_bridge/stop") == 1 && robot_->count_clients("/hexapod_bridge/arm") == 1 &&
+    const bool known = Eventually([this] {
+      return robot_->count_clients("/hexapod_bridge/stop") == 1 &&
+             robot_->count_clients("/hexapod_bridge/arm_with_ticket") == 1 &&
+             robot_->count_subscribers("/hexapod_bridge/arm_ticket") == 1 &&
              robot_->count_publishers("/gait/settings") == 1 && robot_->count_publishers("/write_interval") == 1 &&
              gateway_->count_services("/hexapod_bridge/stop") == 1 &&
-             gateway_->count_services("/hexapod_bridge/arm") == 1;
+             gateway_->count_services("/hexapod_bridge/arm_with_ticket") == 1 &&
+             gateway_->count_publishers("/hexapod_bridge/arm_ticket") == 1;
     });
+    SpinAWhile();
+    return known;
   }
 
   std::shared_ptr<GatewayNode> gateway_ = std::make_shared<GatewayNode>(Options());
@@ -209,7 +261,7 @@ TEST_F(GatewayNodeTest, OffersTheGraphItsNamedCommandsAndNothingElse) {
   EXPECT_EQ(NamesOf(graph->get_publisher_names_and_types_by_node("hexapod_gateway", "/")),
             (Names{"/gait/settings", "/write_interval"}));
   EXPECT_EQ(NamesOf(graph->get_client_names_and_types_by_node("hexapod_gateway", "/")),
-            (Names{"/hexapod_bridge/arm", "/hexapod_bridge/stop"}));
+            (Names{"/hexapod_bridge/arm_with_ticket", "/hexapod_bridge/stop"}));
   EXPECT_EQ(NamesOf(graph->get_service_names_and_types_by_node("hexapod_gateway", "/")), Names{});
 }
 
@@ -319,10 +371,11 @@ TEST_F(GatewayNodeTest, SaysWhenThereIsNobodyToObey) {
   }
 }
 
-// The two are services of their own, and the middleware promises nothing about their order.
-TEST_F(GatewayNodeTest, AStopUndoesAnArmThatIsStillOnItsWay) {
+// The stop and the arm are services of their own, and the middleware promises nothing about
+// their order: here the arm is held up until after the stop.
+TEST_F(GatewayNodeTest, AnArmThatArrivesAfterAStopIsRefusedByTheRobot) {
   FakeRobot robot(*robot_);
-  robot.slow = true;
+  robot.arms_late = true;
   ASSERT_TRUE(Met());
   LoopbackClient one(gateway_->port());
   LoopbackClient other(gateway_->port());
@@ -332,30 +385,121 @@ TEST_F(GatewayNodeTest, AStopUndoesAnArmThatIsStillOnItsWay) {
   ASSERT_TRUE(Eventually([&robot] { return robot.arms == 1; }));
   EXPECT_EQ(Ask(other, kStopFrame)["result"], "accepted");
   EXPECT_EQ(NextAnswer(one)["reason"], "stopped");
-  EXPECT_EQ(robot.stops, 1);
-  robot.Release();
-  EXPECT_TRUE(robot.armed) << "the arm came after the stop";
-  EXPECT_TRUE(Eventually([&robot] { return robot.stops == 2; }));
-  EXPECT_FALSE(robot.armed);
-  // And a new one counts.
-  robot.slow = false;
+  robot.DeliverArm();
+  EXPECT_FALSE(robot.armed) << "the arm came after the stop";
   SpinAWhile();
+  EXPECT_EQ(robot.stops, 1) << "there is nothing to undo";
+  // And a new one counts.
+  robot.arms_late = false;
   EXPECT_EQ(Ask(one, kArmFrame)["result"], "accepted");
   EXPECT_TRUE(robot.armed);
 }
 
-TEST_F(GatewayNodeTest, AnArmThatWasGivenUpDoesNotComeTrueLater) {
-  constexpr int kShortTimeoutMs = 100;
-  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("answer_timeout_ms", kShortTimeoutMs));
+TEST_F(GatewayNodeTest, AStopOfTheJoypadEndsAnArmOnItsWayToo) {
   FakeRobot robot(*robot_);
-  robot.slow = true;
+  robot.arms_late = true;
   ASSERT_TRUE(Met());
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
-  EXPECT_EQ(Ask(viewer, kArmFrame)["reason"], "no_answer");
-  robot.Release();
-  EXPECT_TRUE(Eventually([&robot] { return robot.stops == 1; }));
+  viewer.SendFrame(kText, kArmFrame);
+  ASSERT_TRUE(Eventually([&robot] { return robot.arms == 1; }));
+  robot.Stop();
+  SpinAWhile();  // the gateway knows the next ticket by now, and must not swap it in
+  robot.DeliverArm();
+  const Json answer = NextAnswer(viewer);
+  EXPECT_EQ(answer.value("reason", ""), "robot_refused");
+  EXPECT_EQ(answer.value("detail", ""), "out of date");
   EXPECT_FALSE(robot.armed);
+}
+
+TEST_F(GatewayNodeTest, AnArmWithoutAnAnswerIsGivenUpAfterItsTicketAndNotRepeated) {
+  constexpr int kShortTimeoutMs = 100;
+  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("answer_timeout_ms", kShortTimeoutMs));
+  FakeRobot robot(*robot_);
+  robot.arms_late = true;
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  const auto asked = std::chrono::steady_clock::now();
+  EXPECT_EQ(Ask(viewer, kArmFrame)["reason"], "no_answer");
+  // Before that it might still have come true.
+  EXPECT_GE(std::chrono::steady_clock::now() - asked, FakeRobot::kTicketLife);
+  SpinAWhile();
+  EXPECT_EQ(robot.arms, 1);
+  EXPECT_EQ(robot.stops, 0) << "somebody else may have armed it since";
+  EXPECT_EQ(Ask(viewer, kStopFrame)["result"], "accepted");
+}
+
+TEST_F(GatewayNodeTest, WithoutAFreshTicketNoArmIsSent) {
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  EXPECT_EQ(Ask(viewer, kArmFrame)["result"], "accepted");
+  robot.hands_out_tickets = false;
+  const auto until = std::chrono::steady_clock::now() + FakeRobot::kTicketLife + 100ms;
+  ASSERT_TRUE(Eventually([&until] { return std::chrono::steady_clock::now() > until; }));
+  const Json answer = Ask(viewer, kArmFrame);
+  EXPECT_EQ(answer.value("reason", ""), "robot_unreachable");
+  EXPECT_NE(answer.value("detail", "").find("ticket"), std::string::npos);
+  EXPECT_EQ(robot.arms, 1);
+}
+
+// Pressing STOP again is what a person does when the first one seems not to work.
+TEST_F(GatewayNodeTest, EveryStopIsSentWhileEarlierOnesAreUnconfirmed) {
+  FakeRobot robot(*robot_);
+  robot.confirms_late = true;
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  viewer.SendFrame(kText, kStopFrame);
+  ASSERT_TRUE(Eventually([&robot] { return robot.stops == 1; }));
+  robot.armed = true;  // with the joypad
+  const auto asked = std::chrono::steady_clock::now();
+  viewer.SendFrame(kText, R"({"type":"stop","id":5})");
+  ASSERT_TRUE(Eventually([&robot] { return robot.stops == 2; }));
+  EXPECT_LT(std::chrono::steady_clock::now() - asked, 500ms) << "it waited for the first";
+  EXPECT_FALSE(robot.armed);
+  // Nor does an arm pass while it is not known what became of them.
+  EXPECT_EQ(Ask(viewer, kArmFrame)["reason"], "stopped");
+  robot.ConfirmStops();
+  EXPECT_EQ(NextAnswer(viewer)["result"], "accepted");
+  EXPECT_EQ(NextAnswer(viewer)["result"], "accepted");
+}
+
+TEST_F(GatewayNodeTest, AStopThatIsNeverConfirmedIsSaidToBe) {
+  constexpr int kShortTimeoutMs = 200;
+  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("answer_timeout_ms", kShortTimeoutMs));
+  FakeRobot robot(*robot_);
+  robot.confirms_late = true;
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  EXPECT_EQ(Ask(viewer, kStopFrame)["reason"], "no_answer");
+  EXPECT_EQ(Ask(viewer, kStopFrame)["reason"], "no_answer");
+  EXPECT_EQ(robot.stops, 2);
+  // A late word about them is no news, and the way is free again.
+  robot.ConfirmStops();
+  robot.confirms_late = false;
+  SpinAWhile();
+  EXPECT_EQ(Ask(viewer, kArmFrame)["result"], "accepted");
+}
+
+// The executor may hang; /healthz says so, but STOP must not wait for the restart.
+TEST_F(GatewayNodeTest, StopsAreSentWhileTheNodeDoesNotSpin) {
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  for (int stops = 1; stops <= 3; ++stops) {
+    viewer.SendFrame(kText, kStopFrame);
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (robot.stops < stops && std::chrono::steady_clock::now() < deadline) {
+      rclcpp::spin_some(robot_);
+      std::this_thread::sleep_for(5ms);
+    }
+    ASSERT_EQ(robot.stops, stops);
+  }
 }
 
 TEST_F(GatewayNodeTest, ReadsTheRobotOnlyWhileSomebodyWatches) {

@@ -19,7 +19,7 @@ Watch, and ask for the four [commands](#commands) below: `stop`, `arm`, `gait_se
 - **Nothing a client sends can reach `joint_command`.** Poses come from the rig alone, and the
   bridge decides whether they reach the servos, for a client as for the joypad.
 - **The gateway offers the ROS graph nothing beyond the endpoints of its commands**: it calls
-  `/hexapod_bridge/stop` and `/hexapod_bridge/arm`, and publishes `/gait/settings` and
+  `/hexapod_bridge/stop` and `/hexapod_bridge/arm_with_ticket`, and publishes `/gait/settings` and
   `/write_interval`. The names are fixed in `command_relay.cc`. The test asks the ROS graph for
   the exact list; not even `/rosout` and the parameter services that rclcpp gives every node
   are there.
@@ -161,8 +161,8 @@ in the answer.** `servo_speed` cannot be read back: the servo node does not say 
 | `commands_off` | `allow_commands` is false |
 | `address_not_allowed` | the client is neither on a private network nor on Tailscale, see below |
 | `rate_limited` | more than `command_rate_hz` from this client, or `command_rate_total_hz` from all |
-| `robot_unreachable` | nobody on the ROS graph takes this command |
-| `no_answer` | it was sent, and the bridge did not confirm it within `answer_timeout_ms` |
+| `robot_unreachable` | nobody on the ROS graph takes this command, the bridge hands out no ticket to arm with, or it could not be sent |
+| `no_answer` | it was sent, and the bridge did not confirm it within `answer_timeout_ms`; for an arm not before its ticket has ended |
 | `robot_refused` | the bridge said no; `detail` holds its words |
 | `stopped` | a stop came first |
 
@@ -176,10 +176,29 @@ else may watch, and cannot even stop.
 
 - it is taken from every allowed address however many commands came before it, and no limit
   counts it;
-- it is sent even when no bridge can be seen, and then answered `robot_unreachable`;
-- an arm that is still on its way when it comes is answered `stopped`, and undone by a second
-  stop if the bridge confirms it after all. An arm that got `no_answer` is undone the same way;
-- no arm is sent while a stop is on its way.
+- each one is sent to the bridge at once, by the thread that read it, also while an earlier one
+  has no answer and while the ROS side of the gateway hangs;
+- it is sent even when no bridge can be seen, and then answered `robot_unreachable` at once;
+- an arm that is still on its way when it comes is answered `stopped`, and **the bridge refuses it
+  should it arrive afterwards**;
+- no arm is sent while a stop has no answer yet.
+
+**How a late arm is refused.** The bridge hands out a ticket on `/hexapod_bridge/arm_ticket`, ten
+times a second. An arm carries the newest one the gateway held when it read the client's frame, and
+the bridge takes no arm from the gateway without a ticket that is still good. Every stop, by whomever, and
+everything else that disarms the robot ends all tickets at once; without a stop one lasts for
+`arm_ticket_ms` of the bridge at most, 1 s from the factory. So:
+
+- an arm the gateway sent before a stop never moves the robot after it, however late it arrives;
+- an arm that got `no_answer` or `stopped` cannot come true later: `no_answer` is not said before the ticket
+  has ended. **It may have come true already**, when only the answer was lost: `motion` tells;
+- the gateway sends nothing twice and undoes nothing, so it cannot stop a robot that somebody else
+  armed in the meantime.
+
+**What this does not cover is the way from the client to the gateway.** A frame that TCP
+delivers late counts from when the gateway reads it. A viewer that lost its Wi-Fi right after
+`arm` can therefore still arm the robot when it returns, also after a stop of the joypad in between.
+The viewer gives such a connection up after 10 s of silence.
 
 **The joypad and the clients have the same rights**, and there is no priority between them. For the
 gait, its speed and the update speed the last one wins, the Maya panel included. Either can stop
@@ -187,13 +206,14 @@ what the other armed; while `playstation` is held down nobody can arm. An arm se
 the joypad is a new arm, and counts.
 
 **A client that disconnects does not stop the robot**, and neither does one that falls silent.
-Commands it had already sent are carried out. What stops the robot is the silence of the rig, of the
+Commands the gateway has read from it are carried out: an arm without an answer is not
+sent again, and its ticket ends it within `arm_ticket_ms`. What stops the robot is the silence of the rig, of the
 bridge or of the servo node, as [before](zeromq-bridge.md#arming-and-stopping). This is enough
 only because nothing here makes the robot walk by itself: `goal` and paths will need a heartbeat
 from the client and a cancel on its silence, and `heartbeat_ms` is reserved for that.
 
-A client that is owed more than 64 answers is disconnected, after its last command was handed on;
-so is one that sends a frame longer than 1024 bytes, or one that breaks the WebSocket protocol.
+A client that is owed more than 64 answers is disconnected, after a stop behind them in the same read
+was handed on; so is one that sends a frame longer than 1024 bytes, or one that breaks the WebSocket protocol.
 `/healthz` counts the frames refused by the gateway itself, whatever the reason, in
 `frames_discarded`, and those handed on in `commands_passed`. The log names the address behind
 every command that was handed on.
