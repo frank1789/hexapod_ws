@@ -242,7 +242,11 @@ services:
     # camera node warp depth onto the colour picture, which is work done here,
     # on the robot, for every picture: leave it off unless something reads
     # /d455/aligned_depth_to_color. HEXAPOD_WITH_INFRARED adds the left
-    # infrared picture.
+    # infrared picture, which the layer IR of the viewer shows.
+    #
+    # HEXAPOD_DEPTH_PRESET is how the camera computes the depth: default, hand,
+    # high_accuracy, high_density, medium_density or edge_enhancement. as_is
+    # leaves it to the camera. Any other word ends the launch. See doc/vision.md.
     command:
       - ros2
       - launch
@@ -256,6 +260,7 @@ services:
       - "with_imu:=${HEXAPOD_WITH_IMU:-false}"
       - "with_aligned_depth:=${HEXAPOD_WITH_ALIGNED_DEPTH:-false}"
       - "with_infrared:=${HEXAPOD_WITH_INFRARED:-false}"
+      - "depth_preset:=${HEXAPOD_DEPTH_PRESET:-as_is}"
       - "camera_watchdog_s:=${HEXAPOD_CAMERA_WATCHDOG_S:-15}"
     environment:
       <<: *ros

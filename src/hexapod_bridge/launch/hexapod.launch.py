@@ -27,6 +27,9 @@ onto the colour picture. It is off by default: the camera sends what the sensor
 gives it, and whoever needs the two pictures registered asks for it.
 `with_infrared:=true` adds the left infrared picture, off by default as well.
 
+`depth_preset:=high_density` sets how the camera computes the depth. `as_is`,
+the default, leaves that to the camera. The names are in realsense_d455.launch.py.
+
 `camera_watchdog_s:=15` ends this launch when the camera, having streamed, has
 been silent for fifteen seconds, so that the container is restarted and the
 camera reset. It ends everything started here, the servos included: it is 0,
@@ -87,6 +90,7 @@ def generate_launch_description():
     with_aligned_depth = LaunchConfiguration("with_aligned_depth")
     with_preview = LaunchConfiguration("with_preview")
     with_infrared = LaunchConfiguration("with_infrared")
+    depth_preset = LaunchConfiguration("depth_preset")
     camera_watchdog_s = LaunchConfiguration("camera_watchdog_s")
 
     # Resolved when the include runs rather than now, unlike the two paths
@@ -180,6 +184,12 @@ def generate_launch_description():
                 description="also publish the left infrared picture (needs with_camera)",
             ),
             DeclareLaunchArgument(
+                "depth_preset",
+                default_value="as_is",
+                description="how the camera computes the depth, by the names of "
+                "realsense_d455.launch.py (needs with_camera)",
+            ),
+            DeclareLaunchArgument(
                 "camera_watchdog_s",
                 default_value="0",
                 description="end this launch when the camera, once streaming, is silent for "
@@ -246,6 +256,7 @@ def generate_launch_description():
                     "enable_imu": with_imu,
                     "align_depth": with_aligned_depth,
                     "enable_infrared": with_infrared,
+                    "depth_preset": depth_preset,
                     "watchdog_timeout_s": camera_watchdog_s,
                 }.items(),
                 condition=IfCondition(with_camera),

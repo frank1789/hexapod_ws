@@ -9,13 +9,89 @@ continues without crashing ROS.
 from typing import List
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler
+from launch.actions import (
+    DeclareLaunchArgument,
+    EmitEvent,
+    LogInfo,
+    OpaqueFunction,
+    RegisterEventHandler,
+)
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.actions import Node
+
+# The presets of the depth, by the numbers realsense2_camera 4.59.2 lists for a D455 in
+# `ros2 param describe /d455 depth_module.visual_preset`. It also lists 0, Custom: that is what
+# the camera reports as it starts, and AS_IS leaves it there.
+AS_IS = "as_is"
+DEPTH_PRESETS = {
+    "default": 1,
+    "hand": 2,
+    "high_accuracy": 3,
+    "high_density": 4,
+    "medium_density": 5,
+    "edge_enhancement": 7,
+}
+
+
+def preset_parameters(name):
+    """Give the parameters of the camera node that set a depth preset; none for AS_IS."""
+    if name == AS_IS:
+        return {}
+    if name not in DEPTH_PRESETS:
+        known = ", ".join([AS_IS, *DEPTH_PRESETS])
+        raise ValueError(f"depth_preset is '{name}', not one of: {known}")
+    # The node declares it as an integer and refuses text.
+    return {"depth_module.visual_preset": DEPTH_PRESETS[name]}
+
+
+def _start_camera(context):
+    """Start the camera node with the preset asked for."""
+    camera = Node(
+        package="realsense2_camera",
+        executable="realsense2_camera_node",
+        name=LaunchConfiguration("camera_name"),
+        namespace="",
+        parameters=[
+            {
+                "enable_color": LaunchConfiguration("enable_rgb"),
+                "enable_depth": LaunchConfiguration("enable_depth"),
+                "enable_infra1": LaunchConfiguration("enable_infrared"),
+                "enable_infra2": False,
+                # Named in both cases, never left to the default. Where the
+                # kernel has the HID sensor drivers (an x86 PC, not Raspberry
+                # Pi OS) the node opens the motion module unasked; without
+                # write access to its IIO files it then gives up the whole
+                # camera with "Failed to open scan_element", colour and depth
+                # included. enable_imu:=true needs that access: compose.imu.yaml.
+                "enable_gyro": LaunchConfiguration("enable_imu"),
+                "enable_accel": LaunchConfiguration("enable_imu"),
+                # These two are depth_module.profile and rgb_camera.profile in
+                # realsense2_camera up to 4.51. This image ships a later one, where
+                # the old names are accepted, never read, and silently do nothing:
+                # `ros2 param get /d455 rgb_camera.profile` answers "Parameter not
+                # set" while the camera streams 1280x720, its default, rather than
+                # the 640x480 asked for here. The depth line looked as if it worked
+                # only because 848x480x30 happens to be the default too.
+                "depth_module.depth_profile": "848x480x30",
+                "rgb_camera.color_profile": "640x480x30",
+                # Off unless asked for. Aligning warps every depth picture onto
+                # the colour one inside this node, on the machine that holds the
+                # camera, whether or not anybody reads the result.
+                "align_depth.enable": LaunchConfiguration("align_depth"),
+                "initial_reset": True,
+                **preset_parameters(LaunchConfiguration("depth_preset").perform(context)),
+            }
+        ],
+        output="screen",
+        # ROS will restart the node if it crashes, but won't fail the entire system
+        respawn=False,
+        respawn_delay=2.0,
+    )
+    return [camera]
 
 
 def generate_launch_description():
@@ -54,6 +130,12 @@ def generate_launch_description():
         description="Publish the left infrared picture, which is what the depth is computed from",
     )
 
+    depth_preset_arg = DeclareLaunchArgument(
+        "depth_preset",
+        default_value=AS_IS,
+        description="How the camera computes the depth: " + ", ".join([AS_IS, *DEPTH_PRESETS]),
+    )
+
     watchdog_timeout_arg = DeclareLaunchArgument(
         "watchdog_timeout_s",
         default_value="0",
@@ -65,47 +147,10 @@ def generate_launch_description():
         "camera_name", default_value="d455", description="Camera name prefix for topics"
     )
 
-    # RealSense camera node - only launch if enable_camera is true
-    realsense_camera = Node(
-        condition=IfCondition(LaunchConfiguration("enable_camera")),
-        package="realsense2_camera",
-        executable="realsense2_camera_node",
-        name=LaunchConfiguration("camera_name"),
-        namespace="",
-        parameters=[
-            {
-                "enable_color": LaunchConfiguration("enable_rgb"),
-                "enable_depth": LaunchConfiguration("enable_depth"),
-                "enable_infra1": LaunchConfiguration("enable_infrared"),
-                "enable_infra2": False,
-                # Named in both cases, never left to the default. Where the
-                # kernel has the HID sensor drivers (an x86 PC, not Raspberry
-                # Pi OS) the node opens the motion module unasked; without
-                # write access to its IIO files it then gives up the whole
-                # camera with "Failed to open scan_element", colour and depth
-                # included. enable_imu:=true needs that access: compose.imu.yaml.
-                "enable_gyro": LaunchConfiguration("enable_imu"),
-                "enable_accel": LaunchConfiguration("enable_imu"),
-                # These two are depth_module.profile and rgb_camera.profile in
-                # realsense2_camera up to 4.51. This image ships a later one, where
-                # the old names are accepted, never read, and silently do nothing:
-                # `ros2 param get /d455 rgb_camera.profile` answers "Parameter not
-                # set" while the camera streams 1280x720, its default, rather than
-                # the 640x480 asked for here. The depth line looked as if it worked
-                # only because 848x480x30 happens to be the default too.
-                "depth_module.depth_profile": "848x480x30",
-                "rgb_camera.color_profile": "640x480x30",
-                # Off unless asked for. Aligning warps every depth picture onto
-                # the colour one inside this node, on the machine that holds the
-                # camera, whether or not anybody reads the result.
-                "align_depth.enable": LaunchConfiguration("align_depth"),
-                "initial_reset": True,
-            }
-        ],
-        output="screen",
-        # ROS will restart the node if it crashes, but won't fail the entire system
-        respawn=False,
-        respawn_delay=2.0,
+    # A function, because a preset that is left as it is must not be given to the node at all,
+    # and a wrong name has to end the launch.
+    realsense_camera = OpaqueFunction(
+        function=_start_camera, condition=IfCondition(LaunchConfiguration("enable_camera"))
     )
 
     # The camera can stop delivering while its node stays up and says nothing:
@@ -165,6 +210,7 @@ def generate_launch_description():
             enable_imu_arg,
             align_depth_arg,
             enable_infrared_arg,
+            depth_preset_arg,
             watchdog_timeout_arg,
             camera_name_arg,
             camera_disabled_info,

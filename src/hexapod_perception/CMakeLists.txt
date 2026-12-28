@@ -83,6 +83,12 @@ if(BUILD_TESTING)
   if(TARGET test_stream)
     target_link_libraries(test_stream stream_core)
   endif()
+
+  # Which parameters the camera is started with, asked of the launch file. No
+  # camera and no node.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_depth_preset test/test_depth_preset.py
+                        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 ament_package()
