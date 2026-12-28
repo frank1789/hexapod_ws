@@ -1,13 +1,14 @@
 # The dashboard
 
-**The robot has no viewer today.** The dashboard is to become a Godot application, which
-does not exist yet; its plan is
-[here](../docs/superpowers/plans/2026-12-27-godot-dashboard.md). The viewer used until
-27 December 2026, its layout and its WebSocket bridge were removed that day.
+The dashboard is three programs exported from one Godot project, `src/hexapod_viewer`: **a web
+page, a Linux program and a Windows program**. None has ROS in it. They read the robot
+through `hexapod_gateway`, a read-only server on TCP port 8090, described with its protocol in
+[the gateway](gateway-protocol.md).
 
-What stays is what a viewer reads. `hexapod_dashboard` publishes what the robot does not
-publish by itself, and `hexapod_perception` makes the pictures light. All of it is ROS
-topics. Until the application exists, `ros2 topic echo` and RViz are the ways to look.
+**This is a first slice.** The viewer shows the colour picture, the lines of text of the robot,
+the state of the connection, and `NO DATA` for a topic silent for two seconds. The model, the
+servo bars, the gyroscope and the layers over the picture are [still to be
+built](../TODO.md#dashboard), though most of their data is already published.
 
 ```mermaid
 flowchart LR
@@ -15,10 +16,13 @@ flowchart LR
   S["motion_enabled, servo_ready,<br/>gait/state, joypad/state"] --> D
   I["camera_info of the camera"] --> D
   D -->|"joint_states"| R["robot_state_publisher"]
-  R -->|"/tf, /robot_description"| G["Godot application,<br/>planned"]
-  D -->|"dashboard/hud, dashboard/status,<br/>dashboard/joint_degrees,<br/>dashboard/track, dashboard/footholds"| G
+  R -->|"/tf, /robot_description"| N["not shown yet"]
+  D -->|"dashboard/joint_degrees,<br/>dashboard/track, dashboard/footholds"| N
+  D -->|"dashboard/hud, dashboard/status"| G["hexapod_gateway"]
   K["/d455/color/image_raw<br/>/d455/depth/image_rect_raw"] --> P["the two previews"]
-  P -->|"dashboard/color/compressed<br/>dashboard/depth_preview<br/>dashboard/obstacles"| G
+  P -->|"dashboard/color/compressed"| G
+  P -->|"dashboard/depth_preview<br/>dashboard/obstacles"| N
+  G -->|"port 8090:<br/>HTTP and WebSocket"| V["the viewer: browser,<br/>Linux, Windows"]
 ```
 
 ## Starting it
@@ -32,10 +36,9 @@ docker compose --profile station up -d dashboard             # or by hand, on th
 docker compose --profile robot --profile station up -d       # one machine does everything
 ```
 
-The service listens on no TCP port and has no settings of its own.
-`HEXAPOD_DASHBOARD_PORT` and `HEXAPOD_DASHBOARD_ADDRESS` are gone with the bridge they
-configured, and `HEXAPOD_WITH_DASHBOARD` went before them: starting the service is the
-switch. With the robot on another machine, the station also needs `HEXAPOD_ROS_PEERS`, see
+The service listens on TCP port 8090. `HEXAPOD_GATEWAY_PORT` and `HEXAPOD_GATEWAY_ADDRESS`
+change where; `127.0.0.1` keeps it to the machine.
+With the robot on another machine, the station also needs `HEXAPOD_ROS_PEERS`, see
 [two machines](docker.md#two-machines). That was done on 27 December 2026 with `motion` on
 the Pi: the dashboard read `gait/state` of the robot at 50 Hz.
 
@@ -44,7 +47,43 @@ Without the container:
 ```sh
 ros2 launch hexapod_dashboard hexapod_dashboard.launch.py
 ros2 launch hexapod_perception camera_preview.launch.py      # the two previews
+ros2 launch hexapod_gateway hexapod_gateway.launch.py        # the port the viewer opens
 ```
+
+## Opening it
+
+**In a browser**, on any machine that reaches the station, `http://<station>:8090/`: the
+address of the station on the network, or its Tailscale name or address. The page finds the
+gateway by itself, because the gateway served it. It needs WebGL 2, and downloads about 10 MB
+the first time. An image built on arm64 has no web viewer: the gateway then answers with a
+line that says so, and the two programs still work with it.
+
+**As a program**, for a computer that has neither ROS nor Docker. On an x86-64 machine with
+Docker and this repository:
+
+```sh
+scripts/export-viewer.sh         # writes dist/viewer
+```
+
+| File | For |
+|---|---|
+| `dist/viewer/hexapod-viewer.x86_64` | Linux, x86-64 |
+| `dist/viewer/hexapod-viewer.exe` | Windows, x86-64; **exported and never started**: no Windows machine here. It is not signed, so expect SmartScreen to ask |
+
+Each is one file; copy it where it is needed. At the first start it looks for a gateway on its
+own machine. Type the address of the station at the bottom right, `192.168.1.63` or
+`station:8090`, and press Enter: it is remembered. Or give it on the command line:
+
+```sh
+./hexapod-viewer.x86_64 -- --server=192.168.1.63
+```
+
+Leave the display driver alone: with `--display-driver wayland` Godot 4.8 did not end
+when the window closed in 3 runs of 17 here. With X11 it ended in all of 11. The cause was not
+found.
+
+`--capture=<file.png> --seconds=30` beside it prints the rates every five seconds, saves what
+the window shows, and closes it.
 
 ## What the node publishes
 
@@ -119,7 +158,7 @@ turns them into two topics it can:
 - **The compressed depth topic of the camera node is no substitute.** Its plugin writes
   JPEG, which cannot hold sixteen bits. That is read from the source, not observed.
 
-The JPEG stream measured 2.94 MB/s, see [below](#measured).
+The JPEG stream measured 2.94 MB/s, see [below](#the-previews-measured).
 
 ## Obstacles
 
@@ -183,7 +222,7 @@ Two rules follow:
 - **Show the depth preview, not the full depth**, unless every pixel is needed. The full
   picture is 24 MB/s from the robot to the station and again from the station to the viewer.
 
-### Measured
+### The previews, measured
 
 On the LattePanda on 27 December 2026, everything on one machine, with a client over
 localhost for 20 s, **through the WebSocket bridge that has since been removed**. What a
@@ -230,7 +269,24 @@ off, the robot standing. `dashboard/hud` and `dashboard/obstacles` had another t
 | `/dashboard/hud` | 9.9 a second | |
 | `/dashboard/color/compressed` | 29.7 a second | 3.89 MB/s |
 
-Not measured: a viewer on another machine, over the LAN or through Tailscale.
+### The viewer, measured
+
+On the LattePanda on 28 December 2026: camera, previews, gateway **and the viewer itself on
+that one machine**, load average 10 to 15, the servos off and the robot standing.
+
+| Viewer | Drawn | Pictures a second |
+|---|---|---|
+| Linux program, 1280×720 window on its desktop, 40 s | 31 to 44 frames a second | 11 to 23 shown |
+| Web viewer, Chromium 161 without a screen, on the GPU | 24 frames a second | 19, read once |
+| No viewer, a client that only counts | | 28.4, half of them younger than 26 ms |
+
+Without a GPU Chromium drew 2.5 frames a second: the web viewer needs one.
+
+**With a viewer open, most of the missing pictures never reach the gateway.** An ordinary ROS
+subscriber on the topic got 13.7 pictures a second with a window open, and 28.1 with it closed.
+The likely reason is that drawing and making the JPEG share one busy processor, which was not
+proven. A viewer on another machine, which is what it is for, is **not measured**, neither over
+the LAN nor through Tailscale.
 
 ## The lines of text
 
@@ -278,25 +334,53 @@ two sticks that used to come with it are for the viewer to draw, from `gait/stat
   was wrong. The feet that are drawn are visuals of the tibia links, and do move with the
   legs.
 
-## A viewer must not move the robot
+## A viewer cannot move the robot
 
-Nothing the dashboard publishes is read by the bridge of the poses, the walk or the servos.
-A viewer must stay on that side: it must never publish `joint_command` or
-`motion_enabled`, nor call `~/arm`, or it becomes a second way to move the robot.
+`hexapod_gateway` has no publisher, no service and no client, and discards what a viewer
+sends: a test asks the ROS graph and fails when that changes. A viewer without ROS therefore
+has no way to `joint_command`, `motion_enabled` or `~/arm`. **Keep it that way**: a panel that
+wants to command something is a decision about safety, not a new message.
 
-**Nothing enforces that any more.** The removed bridge refused what a viewer tried to
-publish. A Godot application on the ROS graph is a full member of it, and DDS here has no
-access control: see [SECURITY.md](../SECURITY.md).
+It says nothing about who may look, nor about a program that joins the ROS graph itself: see
+[SECURITY.md](../SECURITY.md).
+
+## Always the latest stable Godot
+
+`docker/Dockerfile` pins the engine and its export templates by version and checksum, and is
+the only place that names them. Nothing is installed on the machine.
+
+```sh
+scripts/check-godot-release.sh   # is there a newer stable release?
+scripts/check-viewer.sh          # does the viewer work with the pinned one?
+```
+
+The first exits with 0 when the pin is the latest stable release, with 1 when a newer one is out and says what
+to change, and with 3 when it could not ask. The second is what a new version has to pass: in
+a container without a network it opens the project in the engine, runs the tests of the
+scripts, and lets the real window, without a display, look for a gateway that is not there yet,
+connect to the real one when it is, show a recorded picture and text, and notice their silence.
+
+The dev container has no Godot: the project is opened, tested and exported by
+`docker/Dockerfile` alone. To edit it, open `src/hexapod_viewer` in a Godot editor of the
+same version.
 
 ## Versions
 
 | Part | Version | Why |
 |---|---|---|
+| Godot, with its export templates | 4.8, the official release | MIT; the latest stable version, see above |
+| uWebSockets | 20.79.0 | Apache-2.0; [why this one](gateway-protocol.md#why-uwebsockets) |
+| IBM Plex Sans, IBM Plex Mono | 1.3.6, 2.5.0 | OFL 1.1; the two fonts of the viewer, licence beside them |
 | `compressed_image_transport` | 4.0.7, from the ROS apt repository | BSD; JPEG instead of 27 MB/s of raw picture |
 | `image_transport` | from the ROS apt repository; version not read | BSD; its `republish` makes the colour preview |
 
-They are ROS packages, so both images take them from apt: `vcpkg.json` holds the C++
-libraries, and has no port for a ROS node.
+The last two are ROS packages, so both images take them from apt: `vcpkg.json` holds the C++
+libraries, uWebSockets among them, and has no port for a ROS node.
+
+The web viewer is exported **without threads**. With them a browser wants the page isolated
+by the `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, and gives that
+only over HTTPS or on `localhost`; the documentation of Godot 4.8 asks for the headers "only
+when exporting with Use Threads".
 
 ## Checked and not checked
 
@@ -309,12 +393,13 @@ over the depth preview.
 
 Not checked:
 
-- **`dashboard/hud` as text and `dashboard/obstacles` in its new message, on the running
-  robot.** The image that runs there is older than both. The nodes were run in a container
-  of their own with a made up depth picture, and both arrived as described above.
+- **`dashboard/obstacles` in its new message, on the running robot**, whose image is older. The
+  node was run in a container of its own with a made up depth picture. `dashboard/hud` as text
+  came from the new node beside the running services, and the viewer showed it.
 - **A robot that walks**: the line of the track and a foot in amber were never seen.
 - The distances of the obstacles against a ruler.
-- Any viewer at all: there is none.
+- The Windows program, on Windows. The web viewer in anything but Chromium, and on a tablet.
+- A viewer open for hours, or one on another machine, over the LAN or through Tailscale.
 
 Nothing joins `camera_link` to `body_jnt` in TF: the URDF has no camera mount. A viewer that
 shows the model has to leave out the frames of the camera, see

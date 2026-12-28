@@ -13,7 +13,7 @@ docker compose --profile dry up   # no I2C hardware
 Without a profile nothing starts, and the script is what chooses them. See
 [services and profiles](#services-and-profiles).
 
-## Two stages
+## The stages
 
 ```
 ┌─ builder ────────────────────────────────┐    ┌─ runtime ──────────────────┐
@@ -26,6 +26,22 @@ Without a profile nothing starts, and the script is what chooses them. See
 └──────────────────────────────────────────┘    └────────────────────────────┘
       discarded: sources, objects, vcpkg              shipped to the robot
 ```
+
+Beside the builder, `viewer-build` exports the [viewer](dashboard.md) with a pinned Godot,
+and only the web page goes into the image, some 10 MB compressed and 32 MB not. The engine and
+its templates stay behind. They are a stage and not a script with a cache of its own, so that
+one `docker compose build` makes an image whose gateway and page belong together, and the
+layer cache keeps the 1.4 GB download. The stage comes before the sources of the workspace
+are looked at, so editing C++ does not export again, and editing the viewer does not compile.
+
+| Target | Makes | Used by |
+|---|---|---|
+| none, the last stage | the image of the robot | `docker compose build` |
+| `viewer-apps` | the Linux and the Windows program, as files | `scripts/export-viewer.sh` |
+| `viewer-check` | that image with the engine and the tests of the viewer | `scripts/check-viewer.sh` |
+
+**On arm64 there is no Godot stage to speak of**: it downloads nothing, the page stays out, and
+the gateway tells a browser so. The Pi serves no viewer; the station does.
 
 The compiler, vcpkg's build trees and the workspace sources never reach the
 runtime image. vcpkg links its libraries statically, so fmt, ZeroMQ and the rest
@@ -69,7 +85,7 @@ a message or a parameter.
 | `robot`, `motion` | `motion` | `hexapod-motion` | joypad, walking cycle, ZeroMQ bridge, servos | 5556 to 5559 |
 | `robot`, `camera` | `camera` | `hexapod-camera` | the RealSense D455, published as the sensor gives it | nothing |
 | `station`, `streaming` | `streaming` | `hexapod-streaming` | MediaMTX, and a stream node for each path somebody watches | 8554, 8888, 8889 |
-| `station`, `dashboard` | `dashboard` | `hexapod-dashboard` | `robot_state_publisher`, the dashboard node, the two previews | nothing |
+| `station`, `dashboard` | `dashboard` | `hexapod-dashboard` | `robot_state_publisher`, the dashboard node, the two previews, the gateway of the viewer | 8090 |
 | `dry` | `hexapod-dry` | `hexapod-dry` | bridge and walking cycle, no hardware | 5556 |
 
 The **robot** is the computer in the body, a Raspberry Pi. The **station** is the
@@ -321,6 +337,8 @@ reboot brings back whatever was set last.
 | `HEXAPOD_STREAM_ENCODER` | `streaming` | ffmpeg encoder, see [streaming the camera](camera-streaming.md#parameters) | `libx264` |
 | `HEXAPOD_STREAM_DEPTH_MIN_M` | `streaming` | near end of the depth heatmap, metres | `0.3` |
 | `HEXAPOD_STREAM_DEPTH_MAX_M` | `streaming` | far end of the depth heatmap, metres | `4.0` |
+| `HEXAPOD_GATEWAY_PORT` | `dashboard` | the port of the web viewer and of the programs, see [the gateway](gateway-protocol.md#parameters) | `8090` |
+| `HEXAPOD_GATEWAY_ADDRESS` | `dashboard` | the address it listens on; `127.0.0.1` keeps it to the machine | `0.0.0.0` |
 | `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE` | `LOCALHOST` |
 | `HEXAPOD_ROS_PEERS` | all four | `ROS_STATIC_PEERS`, the address of the other machine | empty |
 | `ROS_DOMAIN_ID` | all four | the DDS domain | `0` |
@@ -449,14 +467,14 @@ binds, so beside `motion` one of the two needs another `HEXAPOD_BRIDGE_PORT`.
 
 ## Health
 
-No health check asks the ROS graph. Two ask about a socket their service binds, and
-`dashboard`, which binds none, about its programs:
+No health check asks the ROS graph. Three ask about a socket their service binds, and
+`dashboard` about its other programs as well:
 
 | Service | Probe | Every |
 |---|---|---|
 | `motion` | connects to the joypad port of the bridge, 5557, and closes | 30 s |
 | `streaming` | looks for a listening socket on the RTSP port, 8554, in `/proc/net/tcp` | 30 s |
-| `dashboard` | looks for its four programs, each running for ten seconds or more, with `pgrep` | 30 s |
+| `dashboard` | asks the gateway for `/healthz`, and looks for its other four programs, each running for ten seconds or more, with `pgrep` | 30 s |
 | `camera` | none; a [watchdog](#health) ends the service when the camera stalls | |
 
 ```sh
@@ -473,8 +491,10 @@ Neither notices a node that hangs with its sockets open.
 **`dashboard` looks for its programs**: the dashboard node, `robot_state_publisher`, the
 depth preview and `republish`. The launch file starts again a program that ends, so one that
 cannot start may well be there when somebody looks, but not ten seconds old. The check
-replaced one that looked for the port of a bridge that is gone. It does not notice a program
-that hangs, and says nothing about whether a topic arrives.
+does not notice one of these four hanging, and says nothing about whether a topic arrives.
+
+The gateway is asked over HTTP. It answers `503` when its ROS side has not moved for five
+seconds, so a gateway that hangs is noticed, in either half.
 
 `bash` is named because `CMD-SHELL` runs `/bin/sh`, which is `dash` in this image and
 has no `/dev/tcp`. The probe sends nothing: a `PUB` socket ignores a peer that never

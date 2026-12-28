@@ -100,21 +100,29 @@ state of the IMU.
 
 ## Dashboard
 
-**There is no viewer today.** The dashboard becomes a Godot application, not written yet; what
-it will read is in [the dashboard](doc/dashboard.md).
+The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot through
+`hexapod_gateway`. Its first slice shows the colour picture, the lines of text and the state of
+the connection: see [the dashboard](doc/dashboard.md).
 
+- [x] The gateway, read-only, and the viewer as a web page, a Linux and a Windows program
+- [ ] **The panels still to build**, each with its topics added to the gateway:
+  - [ ] the robot in 3D, from the URDF and `joint_states`
+  - [ ] a bar for each servo, from `dashboard/joint_degrees`
+  - [ ] the gyroscope of the camera; the IMU is off by default
+  - [ ] telemetry: the ages and rates of `dashboard/status`, which already arrive
+  - [ ] layers over the picture: the depth preview, which the gateway does not carry because it
+        is no JPEG, the obstacles, the heading and the sticks
+- [ ] Start the Windows program on a Windows machine: it was only ever exported
+- [ ] Leave the viewer open for hours: stability and memory were watched for minutes
+- [ ] Open the web viewer on a tablet and a phone, and in Firefox and Safari
 - [x] `joint_states` under the names of the URDF, the status, the rates, the way walked, the
       feet, the obstacles and the lines of text
 - [x] Light pictures for a viewer: JPEG colour and a small depth preview
 - [x] Remove the old viewer, its bridge and its layout
-- [ ] **Write the Godot application**: the plan is in
-      `docs/superpowers/plans/2026-12-27-godot-dashboard.md`
 - [ ] Rebuild the image on both machines and recreate the services: the running ones still
       hold the old bridge and the old types of `dashboard/hud` and `dashboard/obstacles`
 - [ ] Look at `dashboard/hud` and `dashboard/obstacles` in their new types on the robot, and
       at the health check of `dashboard` in the service itself
-- [ ] Keep the viewer from moving the robot by something stronger than its own code: nothing
-      refuses its messages any more, see [SECURITY.md](SECURITY.md)
 - [ ] **Look at the way walked while the robot walks**: the track and an amber foot were never
       seen, a standing robot has one pose and six feet on the ground
 - [x] Try the obstacles with their default of 0.60 m on a real scene: three boxes, at
@@ -125,7 +133,6 @@ it will read is in [the dashboard](doc/dashboard.md).
 - [ ] Settle how the axes of the gait sit on the model, then join `gait_base` to the URDF
 - [ ] Measure which way each servo turns its joint and set `joint_signs`: all eighteen are
       +1. The model depends on it; `dashboard/joint_degrees` does not
-- [ ] Browser and tablet, a requirement above: find out how the Godot application meets it
 - [x] Measure what the dashboard and its previews cost on one machine: 3.9 MB/s, see
       `doc/dashboard.md`
 - [ ] Record a bag in MCAP and play it back

@@ -32,8 +32,8 @@ ros2 run hexapod_servomotor hexapod_servomotor_node --ros-args --log-level debug
 In containers the robot is four services of `compose.yaml`, all the same image running
 `hexapod.launch.py` with different switches, in two profiles: `robot` (`motion`: joypad,
 gait, bridge, servos; `camera`: the D455, raw pictures only) and `station` (`streaming`:
-MediaMTX and the stream node; `dashboard`: what a viewer reads, and the previews; the viewer
-itself, a Godot application, does not exist yet). **Without a profile
+MediaMTX and the stream node; `dashboard`: what a viewer reads, the previews, and the gateway
+that serves the Godot viewer on port 8090). **Without a profile
 nothing starts.** `scripts/configure-machine.sh` is the entry point: run once on a machine,
 it looks at it (a Pi, a RealSense on USB), writes `COMPOSE_PROFILES` and the device GIDs to
 `.env`, and plain `docker compose up -d` then starts the right services. Each service is
@@ -296,9 +296,23 @@ simulated boards; run it after any change to either.
   `dashboard/status` (how long ago each topic was heard: staleness, not network latency), and
   the way walked from `gait/state` (`gait_odom` → `gait_base`, `dashboard/track`,
   `dashboard/footholds`: counted from the steps, neither a plan nor a measurement, and joined
-  to no frame of the URDF on purpose). **There is no viewer today**: a Godot application is to
-  be written. It must not be a second way to publish `joint_command`, and nothing enforces
-  that. See [doc/dashboard.md](doc/dashboard.md).
+  to no frame of the URDF on purpose). See [doc/dashboard.md](doc/dashboard.md).
+- **`hexapod_gateway`** — serves the dashboard to viewers that have no ROS: the web viewer over
+  HTTP and the topics over a WebSocket, on one port (8090), with uWebSockets. **Read-only, and
+  this package is where that rule lives**: `GatewayNode` has subscriptions and nothing else, not
+  even `/rosout`, and `Server` counts and drops what a client sends. `test_gateway_node` asks the
+  ROS graph and fails when the node offers anything; do not weaken it, a viewer must not be a
+  second way to publish `joint_command`. Each client has one place per topic (`Outbox`), so a slow
+  one misses frames and delays nobody. The protocol is written down in
+  [doc/gateway-protocol.md](doc/gateway-protocol.md); its recorded frames in `test/fixtures` test
+  the C++ and the GDScript alike. Only `gateway_node.cc` and `message_json.cc` know ROS.
+- **`hexapod_viewer`** — the Godot project, a client of the gateway; no ROS package, so colcon
+  ignores it. `docker/Dockerfile` pins the engine, always the latest stable release
+  (`scripts/check-godot-release.sh`), and exports the web page into the image;
+  `scripts/export-viewer.sh` writes the Linux and Windows programs to `dist/viewer`.
+  `scripts/check-viewer.sh` runs its tests and the real window against the real gateway: run it
+  after a change to the viewer, the gateway, the protocol or the version of Godot. `colcon test`
+  does not cover it.
 - **`hexapod_description`** — URDF + Blender/DAE meshes + the RViz configuration, all installed to
   the package share directory because the URDF refers to its meshes through `package://` URIs and
   `display.launch.py` resolves the RViz file the same way. Its joint names are

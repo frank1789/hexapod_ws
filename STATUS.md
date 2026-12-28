@@ -17,12 +17,12 @@ Update the date and the counts in the change that alters them.
 | --- | --- | --- |
 | Maya link, steps of the design | `██████░░░░` | 3 of 5 |
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
-| Packages with tests of their behaviour | `██████████` | 10 of 10 |
+| Packages with tests of their behaviour | `██████████` | 11 of 11 |
 | Services of `compose.yaml` run on one machine | `██████████` | 4 of 4 |
 | Services run across two machines | `████████░░` | 3 of 4: `motion` on the Pi, `streaming` and `dashboard` on the station, one graph over wired Ethernet; `camera` ran on the station, not on the robot |
 | What has crossed between the two machines | `███░░░░░░░` | 1 of 3: the control topics; no raw picture, no command to a servo |
 | Parts of the dashboard mockup with data behind them | `████████░░` | 8 of 10; no battery sensor, no planner |
-| The same, shown by a viewer | `░░░░░░░░░░` | 0 of 8: there is no viewer, the Godot application is not written |
+| The same, shown by the viewer | `███░░░░░░░` | 2 of 8: the colour picture and the lines of text |
 | Project files | `██████████` | 4 of 4 |
 | Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
@@ -55,7 +55,7 @@ flowchart LR
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. The stalls are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
-| Dashboard | 🟡 | **no viewer**: the old one and its bridge were removed on 27 December 2026, and the Godot application that replaces them does not exist yet. The robot publishes what it will read: light pictures, a status, the way walked, the feet, the obstacles and the lines of text. The last two changed type that day and have not run on the robot |
+| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program: the live colour picture and the lines of text were seen in both on 28 December 2026, on the station itself, at 11 to 23 pictures a second of the 28 made. The Windows program was exported and never started. The model, the servo bars, the gyroscope and the layers are still to be built. `hexapod_gateway` feeds it and cannot move the robot. The services still run the older image |
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works as root with `compose.imu.yaml`; not checked as the user of the image, because the udev rules are not installed |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
@@ -84,6 +84,8 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 45 |
+| `hexapod_gateway` | 36 |
+| `hexapod_viewer`, outside `colcon test` | 29 |
 | `hexapod_msgs` | 11 |
 | `hexapod_perception` | 59 |
 
@@ -91,8 +93,6 @@ style checks and CTest entries in its totals. No test touches the hardware.
 container, `hexapod_convert` against its system libraries. The USD file it writes for this
 robot was also read back with OpenUSD 26.11: 218 comparisons with the URDF, none off, and no
 finding from OpenUSD's own validators. No physics engine has loaded it.
-
-`hexapod_dashboard` ran the same day.
 
 On 27 December 2026 `hexapod_perception` replaced its style checks, which failed, with 39 gtest
 cases in `test_stream`, none of which needs a camera. `colcon test` for `hexapod_perception` and
@@ -131,6 +131,18 @@ finding from clang-tidy, LLVM 18.1.3, in a throwaway container out of which the 
 old bridge had been taken first. The two topics were read there from the real nodes, fed a made
 up depth picture, and the health check of `dashboard` was seen to fail and to pass. None of it
 ran in the services or on the robot: the images were not rebuilt.
+
+On 28 December 2026 the gateway and the viewer were added. `colcon test` for `hexapod_gateway`,
+in a container with the dependencies of vcpkg: **38 tests, 0 errors, 0 failures**, 36 of them
+gtest cases, and no finding left from clang-tidy 21.1.8, with one check of the analyser off for
+the code that calls uWebSockets (`src/hexapod_gateway/src/.clang-tidy`). The viewer has 29 tests
+of its scripts and a check of the real window against the real gateway, run by
+`scripts/check-viewer.sh`; both passed on Godot 4.8. That check was broken on purpose four ways
+and failed each time.
+
+A test that failed now and then showed that a viewer could freeze in the middle of a picture:
+uWebSockets forgets the rest of a long frame sent from its own callback. The gateway now sends
+from outside it, and a test that pauses a client sixty times passed 40 runs of 40.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

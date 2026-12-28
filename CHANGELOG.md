@@ -11,15 +11,25 @@ subjects.
 
 ### Removed
 
-- **Foxglove, and with it the only viewer of the robot.** The dashboard is to become a Godot
-  application, which does not exist yet: until then there is no viewer. Gone are
+- **Foxglove, the viewer of the robot until now.** The Godot viewer below replaces it. Gone are
   `foxglove_bridge` and port 8765, `foxglove_msgs`, the layout `tools/foxglove/hexy.json`,
   `HEXAPOD_DASHBOARD_PORT`, `HEXAPOD_DASHBOARD_ADDRESS` and the `port` and `address`
-  arguments of `hexapod_dashboard.launch.py`. The bridge also refused what a viewer tried to
-  publish; nothing does now, see `SECURITY.md`
+  arguments of `hexapod_dashboard.launch.py`
 
 ### Added
 
+- **A viewer of our own**, `src/hexapod_viewer`: a Godot 4.8 project without ROS, as a web page
+  that the station serves on port 8090, and as a program for Linux and one for Windows, which
+  has not been started yet. The first slice shows the colour picture, the lines of text of the
+  robot, the state of the connection and `NO DATA` for a topic that fell silent
+- `hexapod_gateway`, which hands the topics to that viewer over a WebSocket and serves the
+  page, on one port. Read-only: the node has no publisher and no service, and a test fails if
+  it gets one. A slow viewer misses pictures and delays nobody. The protocol is in
+  `doc/gateway-protocol.md`. New: `with_gateway` in `hexapod.launch.py`, on in the `dashboard`
+  service, `HEXAPOD_GATEWAY_PORT` and `HEXAPOD_GATEWAY_ADDRESS`
+- `scripts/check-godot-release.sh`, `scripts/check-viewer.sh` and `scripts/export-viewer.sh`:
+  whether there is a newer stable Godot, whether the viewer works with the pinned one, and the
+  two programs
 - `hexapod_msgs/msg/DashboardObstacles`: the cells of the depth preview with something near
   in them, as parallel arrays in pixels and metres. Empty arrays are what clears a viewer
 - `dashboard/status`, in the new message `hexapod_msgs/msg/DashboardStatus`: how long ago

@@ -33,6 +33,7 @@ ports to the internet.**
 | 8554 | station | camera, RTSP | watch the camera |
 | 8888 | station | camera, HLS | watch the camera |
 | 8889, and 8189/UDP | station | camera, WebRTC | watch the camera |
+| 8090 | station | the viewer: camera and state of the robot, HTTP and WebSocket | watch the camera, read the state; **not** move the robot |
 | DDS, UDP | both | every ROS topic | see below: with the graph opened to another machine, move the robot |
 
 The robot is the machine that runs the `motion` and `camera` services, the station the one
@@ -57,11 +58,16 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   two-machine setup only on a network where every device is trusted, preferably a cable
   between the two. SROS2, or Zenoh with access control, is future work, see `TODO.md`.
   A native build does not set the discovery range at all, so set it yourself.
-- **A viewer on the ROS graph can do everything a node can.** The WebSocket bridge that let
-  a viewer read and refused what it published was removed on 27 December 2026. The Godot
-  application meant to replace the viewer does not exist yet; on the graph it could publish
-  `joint_command` and `motion_enabled` like any other node, and only its own code would keep
-  it from doing so. The `dashboard` service itself listens on no TCP port.
+- **The viewer cannot move the robot; whoever reaches its port can watch.** Port 8090 has no
+  password and no encryption, and listens on every interface: the local network, and Tailscale
+  where it runs, for every device its rules let through. The gateway behind it has no publisher
+  and no service on the ROS graph, discards what a client sends, limits a frame to 1024 bytes
+  and the clients to eight, and refuses a page of another site that tries to read it through
+  somebody's browser. Eight clients that hold their places keep everybody else out. Set
+  `HEXAPOD_GATEWAY_ADDRESS=127.0.0.1` to keep it to the machine.
+- **A program that joins the ROS graph itself can do everything a node can**, a viewer included.
+  The Godot viewer does not join it. Whatever does could publish `joint_command` and
+  `motion_enabled`, and nothing refuses it.
 - **The services share the IPC namespace of the host** (`ipc: host`), which Fast DDS needs
   for its shared memory. The segments are then those of the host: its processes, and other
   containers started the same way, see them, as far as the file permissions allow.

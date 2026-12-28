@@ -147,8 +147,8 @@ docker compose --profile dry up   # no I2C hardware
 The work is split by area and by machine. The **robot**, the Raspberry Pi in the body,
 runs two services: `motion` (joypad, walking cycle, ZeroMQ bridge, servos) and `camera`
 (the RealSense D455, published as the sensor gives it). The **station**, a LattePanda or a
-PC, runs `streaming` (RTSP, HLS, WebRTC) and `dashboard` (what a viewer
-reads). One machine can run both profiles: all four services ran together on a LattePanda on 27 December 2026.
+PC, runs `streaming` (RTSP, HLS, WebRTC) and `dashboard` (the viewer and
+what it reads). One machine can run both profiles: all four services ran together on a LattePanda on 27 December 2026.
 
 Compose cannot look at the machine, so `scripts/configure-machine.sh` does: `motion` on a
 Raspberry Pi, `streaming` and `dashboard` on anything else, `camera` wherever a RealSense
@@ -184,12 +184,20 @@ rtsp://<station>:8554/color       rtsp://<station>:8554/depth
 http://<station>:8889/color/      in a browser, no plugin
 ```
 
-**There is no viewer today.** The dashboard is to become a Godot application, which does not
-exist yet. The `dashboard` service publishes what it will read, as ROS topics: the model, the
-state and how stale it is, the eighteen joints, the way walked and the feet as the gait counts
-them, light copies of the two pictures, and near things found in the depth. No battery and no
-planned path: the robot has neither a sensor nor a planner. See
-[the dashboard](doc/dashboard.md).
+**The dashboard** is served by the station on port 8090:
+
+```text
+http://<station>:8090/     on the local network: the address of the station
+                           over Tailscale: its Tailscale name or address
+```
+
+It shows the camera and what the robot says about itself, and cannot move it. The same viewer
+exists as a program for Linux and one for Windows, which need neither ROS nor Docker:
+`scripts/export-viewer.sh` writes both to `dist/viewer`, and the address of the station goes
+into the field at the bottom right, or after `-- --server=`. The Windows one has never been
+started. The panels for the model, the servos and the gyroscope are still to be built. The port
+has no password: read [SECURITY.md](SECURITY.md), and [the dashboard](doc/dashboard.md) for the
+rest.
 
 The depth path carries a heatmap rather than measurements: sixteen-bit
 millimetres do not fit through H.264, so they are mapped onto a colour ramp for
@@ -280,8 +288,8 @@ ros2 launch hexapod_bridge hexapod.launch.py
 
 Each part can be left out with `with_servos:=false`, `with_joypad:=false`,
 `with_gait:=false` or `with_bridge:=false`. The parts that are off by default are added
-with `with_camera:=true`, `with_streaming:=true`, `with_dashboard:=true` and
-`with_preview:=true`; with the camera, `with_aligned_depth`, `with_infrared` and `with_imu`
+with `with_camera:=true`, `with_streaming:=true`, `with_dashboard:=true`,
+`with_preview:=true` and `with_gateway:=true`; with the camera, `with_aligned_depth`, `with_infrared` and `with_imu`
 add what their names say. The container starts this same file once for each service, each
 with its own switches. The older joypad-only launch still exists:
 
@@ -370,7 +378,9 @@ unpowered instead of holding their last command.
 | `hexapod_description` | URDF model and meshes |
 | `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
 | `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures and the obstacles for the dashboard, and a watchdog for a camera that stops |
-| `hexapod_dashboard` | Publishes what a viewer needs: joints under the names of the URDF and as commanded, a status, the way walked and the feet, lines of text for the camera picture. There is no viewer yet |
+| `hexapod_dashboard` | Publishes what a viewer needs: joints under the names of the URDF and as commanded, a status, the way walked and the feet, lines of text for the camera picture |
+| `hexapod_gateway` | Serves the dashboard on one port, read-only: the web viewer over HTTP, the topics over a WebSocket |
+| `hexapod_viewer` | The viewer, a Godot project without ROS: a web page, a Linux and a Windows program. Not a ROS package |
 
 Subscribing to the remapped topics:
 
@@ -394,7 +404,8 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [Setting up a Raspberry Pi](doc/raspberry-pi.md) | The install script, the supported image, I²C, build memory, troubleshooting |
 | [Running without a robot](doc/simulation.md) | RViz without a GPU on any host, the browser display, what can and cannot be simulated |
 | [Running in a container](doc/docker.md) | The multistage image, the four services and their profiles, two machines, what each container is given |
-| [The dashboard](doc/dashboard.md) | What the robot publishes for a viewer, the previews, the obstacles, and why there is no viewer today |
+| [The dashboard](doc/dashboard.md) | The viewer in a browser, on Linux and on Windows, what the robot publishes for it, the previews, the obstacles |
+| [The gateway](doc/gateway-protocol.md) | The port the viewer connects to: its protocol, its settings, and why it cannot move the robot |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |
 | [How the robot walks](doc/gait.md) | The gaits, the controls, what the walk guarantees, its settings |

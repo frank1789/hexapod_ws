@@ -8,7 +8,7 @@ Four ROS 2 packages, built with `ament_cmake` and `rclcpp`.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | Seven messages generated with `rosidl` |
+| `hexapod_msgs` | Eight messages generated with `rosidl` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
 | `hexapod_servomotor` | Drives the eighteen servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
@@ -19,7 +19,7 @@ never built, has been removed.
 
 This table lists the four packages of the joypad and servo chain, which this page
 describes. The others — `hexapod_bridge`, `hexapod_gait`, `hexapod_model`,
-`hexapod_convert`, `hexapod_perception` and `hexapod_dashboard` — are in the
+`hexapod_convert`, `hexapod_perception`, `hexapod_dashboard` and `hexapod_gateway` — are in the
 [top-level README](../README.md#packages).
 
 ## The joypad chain
