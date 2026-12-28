@@ -184,11 +184,17 @@ COPY src/hexapod_viewer /viewer
 WORKDIR /viewer
 
 # An export that failed may still end with 0, so the files are looked for too.
+#
+# The first import opens the theme before it has imported the fonts the theme
+# names, and complains; they are in the exports all the same. So its words are
+# dropped, and a second import, where everything is there, must have none.
 RUN mkdir -p /out/web /out/linux /out/windows \
     && if [ ! -x /opt/godot/godot ]; then \
         echo "no Godot on $(uname -m): the image will have no web viewer"; \
     else \
-        /opt/godot/godot --headless --import \
+        { /opt/godot/godot --headless --import >/dev/null 2>&1 || true; } \
+        && /opt/godot/godot --headless --import 2>&1 | tee /tmp/import.log \
+        && ! grep -E 'ERROR|Failed' /tmp/import.log \
         && /opt/godot/godot --headless --export-release Web /out/web/index.html \
         && /opt/godot/godot --headless --export-release Linux /out/linux/hexapod-viewer.x86_64 \
         && /opt/godot/godot --headless --export-release Windows /out/windows/hexapod-viewer.exe \
