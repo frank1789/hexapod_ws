@@ -249,10 +249,11 @@ simulated boards; run it after any change to either.
 
 ### Packages
 
-- **`hexapod_msgs`** — eight messages (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
+- **`hexapod_msgs`** — nine messages and a service (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
   `JoypadState`, the whole controller in one message, `GaitState`, `GaitSettings`,
-  `DashboardStatus` and `DashboardObstacles`), all primitive fields but for the time stamp of
-  the last, generated with `rosidl`. Changing a `.msg` requires rebuilding every consumer.
+  `DashboardStatus`, `DashboardObstacles`, `ArmTicket` and `ArmWithTicket.srv`), all primitive fields
+  but for the time stamp of the obstacles, generated with `rosidl`. Changing one requires rebuilding
+  every consumer.
 - **`hexapod_joypad`** — the `Joypad` node subscribes `/joy` and republishes. Raw PS3 axis/button
   indices live in `buttonsmap_ps3joy.h`, human names in `buttonsname.h`; the remap normalizes
   triggers to 0..1 and thumbsticks to Cartesian −1..1, adding magnitude/angle. The ROS 1
@@ -262,11 +263,13 @@ simulated boards; run it after any change to either.
   `ZMQ_CONFLATE` (only the newest message survives, so a stalled link cannot make the robot replay
   stale motion), validates every field, and republishes as `sensor_msgs/msg/JointState` while
   `MotionGate` is armed: `start` or `~/arm` opens it; `playstation`, `~/stop`, a stream silent
-  for `stream_timeout_ms` or a servo node that is not ready closes it. The wire format is
+  for `stream_timeout_ms` or a servo node that is not ready closes it. **What arms over a network
+  calls `~/arm_with_ticket`, never `~/arm`**: it needs the ticket of `~/arm_ticket`, which `ArmTickets`
+  ends at every stop or closure and after `arm_ticket_ms`, so a late arm is refused. The wire format is
   degrees, `JointState` is radians — the conversion happens here. Going the other way, it
   publishes every `joypad/state` as JSON on a `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
   The walk goes out on `gait_endpoint` (5558) and changes to it arrive on `gait_settings_endpoint` (5559).
-  `WireFormat`, `JoypadWire` and `MotionGate` are free of ROS and of ZeroMQ so the tests
+  `WireFormat`, `JoypadWire`, `ArmTickets` and `MotionGate` are free of ROS and of ZeroMQ so the tests
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
@@ -306,7 +309,9 @@ simulated boards; run it after any change to either.
   `/rosout`. `test_gateway_node` asks the graph for the exact list; do not weaken it, a viewer must
   not be a second source of poses. `allow_commands` false creates none of them. Who may command is
   decided by the TCP address alone (`peer_address.h`: private and Tailscale), without a login. A stop
-  is never limited and beats an arm still on its way. Each client has one place per topic
+  is never limited, and goes out at once from the server thread. An arm carries the ticket held when
+  its frame was read, so the bridge refuses it after a stop; a frame late on its way from the client is
+  not covered. Each client has one place per topic
   (`Outbox`), so a slow one misses frames and delays nobody; answers are queued instead. The protocol
   is written down in [doc/gateway-protocol.md](doc/gateway-protocol.md); its recorded frames in
   `test/fixtures` test the C++ and the GDScript alike. Only `gateway_node.cc`, `command_relay.cc` and

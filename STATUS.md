@@ -80,7 +80,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 47 |
+| `hexapod_bridge` | 60 |
 | `hexapod_gait` | 32 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
@@ -88,9 +88,9 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 45 |
-| `hexapod_gateway` | 84 |
-| `hexapod_viewer`, outside `colcon test` | 120 |
-| `hexapod_msgs` | 11 |
+| `hexapod_gateway` | 90 |
+| `hexapod_viewer`, outside `colcon test` | 126 |
+| `hexapod_msgs` | 12 |
 | `hexapod_perception` | 59 |
 
 `hexapod_convert`, `hexapod_gait` and `hexapod_description` ran on 26 December 2026 in the dev
@@ -165,6 +165,14 @@ put into its C++ on purpose were each found. The viewer: 120 tests, 0 failed.
 node, and is refused from an address that may not. `tools/servo_bench/bench.py` passed. clang-tidy
 21.1.8 found nothing in what changed, and six old findings in `message_json.cc` and `test_wire.cpp`,
 names that are too short and joined texts, which were left alone.
+
+A review then found that an arm held up on the network could undo a stop, and that a second stop
+waited for the first. The bridge now hands out tickets for arming, and the gateway sends every stop at once.
+`colcon test` for the seven packages that use `hexapod_msgs`, itself included: **343 tests, 0 errors, 0
+failures**. Of sixteen faults put into the bridge and the gateway on purpose, each was found. The viewer: 126
+tests, 0 failed. `bench.py` and `scripts/check-viewer.sh` passed. With the real bridge and simulated boards,
+tickets from before a stop of the joypad, from before a stop of a client, and older than a second were
+refused. None of it has run on the robot or in the running services.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

@@ -69,7 +69,8 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   loopback, private and Tailscale addresses, as the TCP connection has them. Whatever passes a
   connection on makes everybody look like the machine it runs on, and so allowed: a reverse
   proxy, `tailscale serve` and `tailscale funnel`, an SSH tunnel, Tailscale in userspace
-  networking, a port mapped by Docker. **Never put one of those in front of port 8090 without turning
+  networking, a port mapped by Docker, and a router that forwards a port
+  and writes its own address into what it passes on. **Never put one of those in front of port 8090 without turning
   the commands off.** `100.64.0.0/10` is not Tailscale's alone either: some internet providers give
   it to their customers.
 - **Whoever reaches port 8090 can watch.** The gateway limits a frame to 1024 bytes
@@ -114,9 +115,12 @@ that runs `streaming` and `dashboard`; one machine may be both. See
 
 - **The robot moves only when armed**, and stops when the poses, the bridge or the servo
   node go silent. Anyone who can publish `motion_enabled` and `joint_command` gets past that;
-  anyone who can call `~/arm`, or reach port 8090 from an allowed address, can arm.
+  anyone who can call `~/arm` or `~/arm_with_ticket`, or reach port 8090 from an allowed address, can arm.
 - **A viewer that disconnects does not stop the robot**, and the STOP of the viewer needs the
   network, the gateway, the bridge and the servo node all working.
+- **A ticket keeps a late arm of the gateway from undoing a stop.** It is no secret and no login:
+  whoever is on the ROS graph can read it, or call `~/arm`, which wants none. It does not cover the
+  way from a viewer to the gateway, see [the protocol](doc/gateway-protocol.md#commands).
 - **STOP is not an emergency stop.** `playstation` makes the joints hold their last angles,
   with the servos powered, and it depends on the joypad, the bridge and the servo node all
   working. Losing the joypad does not stop the robot. Keep the power switch within reach.

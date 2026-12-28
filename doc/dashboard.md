@@ -151,7 +151,7 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 
 | Control | Does |
 |---|---|
-| `STOP`, or **the space bar** wherever the focus is | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, and works as long as the window is connected |
+| `STOP`, or **the space bar** | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, and works as long as the window is connected |
 | `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them, from Maya for one, it always says `no valid pose is arriving`** |
 | `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the robot follows the rig when it is armed |
 | `servos` | the time between two motor writes: the robot's own, or slower ones. The robot does not say which it uses, so none is shown as chosen |
@@ -160,6 +160,12 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
   only when `gait/state` has it, and a slider that was moved goes back until then.
 - Beside the controls stands what became of the last command: `accepted`, or `REFUSED` with the
   reason. A stop has a line of its own, which no other command pushes away.
+- **`STOP NOT CONFIRMED: use the joypad or the power switch`** appears when the robot has not said
+  that it is stopped 1.5 s after `STOP`, by the clock of the window, or at once when the connection
+  breaks. Only the robot saying so makes it go away, not an answer and not a new connection.
+- **The space bar works while the window, or the page in the browser, has the keyboard**: not while
+  the address bar, another tab or another program has it. There it does nothing but stop, also in an
+  open list; Enter presses a button and picks an entry.
 - Everything is off, and says why, while there is no connection, when the gateway takes no
   commands, and when the address of this computer may not command.
 - **Closing the window does not stop the robot.** The joypad commands beside it, and
@@ -467,12 +473,13 @@ two sticks that used to come with it are for the viewer to draw, from `gait/stat
   was wrong. The feet that are drawn are visuals of the tibia links, and do move with the
   legs.
 
-## A viewer cannot move the robot
+## A viewer cannot move the robot by itself
 
-`hexapod_gateway` has no publisher, no service and no client, and discards what a viewer
-sends: a test asks the ROS graph and fails when that changes. A viewer without ROS therefore
-has no way to `joint_command`, `motion_enabled` or `~/arm`. **Keep it that way**: a panel that
-wants to command something is a decision about safety, not a new message.
+It can send no pose: `hexapod_gateway` offers the ROS graph [its four
+commands](gateway-protocol.md#commands) and nothing else, and a test that asks the graph fails when
+that changes. A viewer without ROS therefore has no way to `joint_command` or `motion_enabled`.
+**It can arm**, though, and the robot then follows the poses of the rig. **Keep it at that**: another
+command is a decision about safety, not a new message.
 
 It says nothing about who may look, nor about a program that joins the ROS graph itself: see
 [SECURITY.md](../SECURITY.md).

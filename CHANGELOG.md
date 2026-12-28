@@ -27,6 +27,14 @@ subjects.
   a `commands` field in the hello, four commands, one answer to each with a reason from a closed
   list, `goal` reserved. New parameters `command_rate_hz`, `command_rate_total_hz` and
   `answer_timeout_ms`, and `commands_passed` in `/healthz`
+- **An arm that was held up on the network can no longer undo a stop.** The bridge hands out tickets on
+  `~/arm_ticket` and takes a request over the network on `~/arm_with_ticket` only with one that is still
+  good; every stop ends them, and `arm_ticket_ms`, 1000, bounds the rest. New in `hexapod_msgs`:
+  `ArmTicket.msg` and `ArmWithTicket.srv`, so **the bridge and the gateway have to be updated
+  together**: with an older bridge the gateway refuses to arm and still stops. `start`, `~/arm`, the
+  speed and the angles of the servos are unchanged
+- The viewer raises an alarm of its own when the robot has not confirmed a stop after 1.5 s, and in
+  it the space bar does nothing but stop
 - `hexapod_gait` exports its library, so that the gateway checks gaits and speeds against the
   numbers of the engine
 - Research on splats, voxels and paths, in Italian, in
