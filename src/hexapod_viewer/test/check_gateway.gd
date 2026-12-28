@@ -67,7 +67,7 @@ func _process(_delta: float) -> bool:
 	var said: Dictionary = _main.shown()
 	var link: String = said["bar"]["link"]
 	var late := Time.get_ticks_msec() > _deadline_ms
-	_retried = _retried or link.contains("no answer")
+	_retried = _retried or link.contains(Labels.NO_ANSWER)
 	if not _arrived:
 		var missing := _difference(said, EXPECTED)
 		if missing.is_empty() and _main.pictures_shown > 0:

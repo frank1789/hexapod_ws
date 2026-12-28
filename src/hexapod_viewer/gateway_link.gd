@@ -13,6 +13,7 @@ enum State { WAITING, CONNECTING, CONNECTED }
 const Backoff := preload("res://backoff.gd")
 const GatewayClock := preload("res://gateway_clock.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
+const Labels := preload("res://labels.gd")
 
 const SILENCE_LIMIT_MS := 10000
 # One picture must fit; the engine's own 64 KiB would drop the larger ones.
@@ -64,7 +65,7 @@ func poll(now_ms: int) -> void:
 				_take(_peer.get_packet(), _peer.was_string_packet(), now_ms)
 		WebSocketPeer.STATE_CLOSED:
 			# The engine does not say whether nobody was there or a 403 or 503 came back.
-			_retry_later(now_ms, "no answer, or refused" if state == State.CONNECTING else "connection lost")
+			_retry_later(now_ms, Labels.NO_ANSWER_OR_REFUSED if state == State.CONNECTING else Labels.CONNECTION_LOST)
 			return
 	if _peer != null and now_ms - _heard_at_ms >= SILENCE_LIMIT_MS:
 		_retry_later(now_ms, _what_was_silent())
@@ -76,7 +77,7 @@ func _connect(now_ms: int) -> void:
 	_heard_at_ms = now_ms
 	state = State.CONNECTING
 	if _peer.connect_to_url(_url) != OK:
-		_retry_later(now_ms, "not an address")
+		_retry_later(now_ms, Labels.NOT_AN_ADDRESS)
 
 
 func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
@@ -105,17 +106,17 @@ func _take_hello(message: Dictionary, now_ms: int) -> void:
 		problem = ""
 		state = State.CONNECTED
 	elif GatewayFrame.is_hello_of_another_protocol(message):
-		_retry_later(now_ms, "the gateway speaks another protocol: update this viewer")
+		_retry_later(now_ms, Labels.OTHER_PROTOCOL)
 	else:
-		_retry_later(now_ms, "what answers there is no gateway")
+		_retry_later(now_ms, Labels.NO_GATEWAY)
 
 
 func _what_was_silent() -> String:
 	if state == State.CONNECTED:
-		return "the gateway fell silent"
+		return Labels.FELL_SILENT
 	if _peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		return "connected, but no hello came"
-	return "no answer"
+		return Labels.NO_HELLO
+	return Labels.NO_ANSWER
 
 
 func _retry_later(now_ms: int, reason: String) -> void:
