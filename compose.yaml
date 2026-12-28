@@ -362,6 +362,7 @@ services:
       # 0.0.0.0 as an address to connect to is this machine. An IPv6 address
       # needs its brackets, and it is asked as localhost because it refuses a
       # name that HEXAPOD_GATEWAY_HOSTS does not list.
+      # cspell:ignore esac
       #
       # The other four listen on no port, so the programs themselves are
       # looked for: each must have been running for ten seconds. The age is the
