@@ -38,7 +38,9 @@ find_package(rclcpp REQUIRED)
 # The walk is plain geometry with no ROS in it, so the tests walk it in numbers.
 add_library(gait_core STATIC src/gait_engine.cc src/gait_table.cc
                              src/joypad_drive.cc src/planar.cc)
-target_include_directories(gait_core PUBLIC include)
+target_include_directories(
+  gait_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 
 add_executable(${PROJECT_NAME}_node src/main.cc src/gait_node.cc)
 target_link_libraries(${PROJECT_NAME}_node PRIVATE gait_core rclcpp::rclcpp
@@ -46,6 +48,18 @@ target_link_libraries(${PROJECT_NAME}_node PRIVATE gait_core rclcpp::rclcpp
 
 install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+
+# The names of the gaits and the bounds of the pace, for whoever checks a request
+# before it gets here: hexapod_gateway. A copy of them could drift.
+install(
+  FILES include/hexapod_gait/gait_engine.h include/hexapod_gait/gait_table.h
+        include/hexapod_gait/joypad_drive.h include/hexapod_gait/planar.h
+  DESTINATION include/${PROJECT_NAME}/hexapod_gait)
+install(
+  TARGETS gait_core
+  EXPORT export_${PROJECT_NAME}
+  ARCHIVE DESTINATION lib)
+ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
