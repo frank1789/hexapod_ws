@@ -59,7 +59,11 @@ flowchart LR
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works as root with `compose.imu.yaml`; not checked as the user of the image, because the udev rules are not installed |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
-| Places as Gaussian splats | 🔴 | researched: record on the robot, train on a workstation |
+| Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves, and no online producer ready for ROS 2 with a RealSense was found |
+| Splats in the viewer | 🔴 | researched, nothing run: GDGS on the desktop to be tried on Godot 4.8; in the browser still open |
+| Voxels and mesh from the splat | 🔴 | decided and designed on 28 December 2026, nothing built: a separate program beside the viewer, incremental; a throwaway prototype gave the same reachable space incrementally as in a full pass; `splat-transform` itself not run |
+| Paths and commands from the client | 🔴 | decided, nothing built: click a goal, set gait, speed and step; the LattePanda is the fallback. The gait cannot follow a path yet |
+| Write path of the gateway | 🔴 | decided, not built: any client of the local network or Tailscale may arm, without authentication; a stop wins; never joint angles. The gateway is read-only until then |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on, and no camera on it today |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |

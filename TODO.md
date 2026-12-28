@@ -107,7 +107,9 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [x] The gateway, read-only, and the viewer as a web page, a Linux and a Windows program
 - [x] A bar for each servo, the gyroscope, the telemetry, the walk from above, and the obstacles
       and the horizon over the picture
-- [ ] **The robot in 3D**, from the URDF and `joint_states`, which the gateway has yet to carry
+- [ ] **The robot in 3D**, moved by `joint_states`, which the gateway has yet to carry. The
+      model will probably be re-exported from Maya as glTF, from the selection set of the
+      skeletal mesh: the owner supplies the file
 - [ ] The `Depth` layer: the depth preview is sixteen bits raw. It takes a second, coloured JPEG
       from `hexapod_depth_preview_node`, a second picture channel in the gateway and a second
       texture in the viewer
@@ -147,12 +149,24 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
       `doc/dashboard.md`
 - [ ] Record a bag in MCAP and play it back
 
+Splats and maps in the viewer:
+
+- [ ] **One day: splats.** GDGS, Raster backend, on a copy of the viewer with a public scene of
+      100k, 300k and 1M splats. Drop it if it does not start on Godot 4.8, draws under 60 fps
+      at 1M on the RTX 2080 Super or sorts for over 100 ms; no splats in the browser if the
+      sort passes 33 ms at 300k or the mean is under 20 fps
+- [ ] Define tiles (splat, mesh) and their manifest in `doc/gateway-protocol.md`, with recorded
+      fixtures
+- [ ] Serve them from the gateway, with no way out of their folder, with tests
+- [ ] Write in `SECURITY.md`, before serving it, that whoever reaches the port gets a map of
+      the home
+
 In the mockup, and nothing publishes the data:
 
 - [ ] **Battery voltage: a sensor on the robot**, published as
       `sensor_msgs/msg/BatteryState`. There is none
-- [ ] Planned path: a planner, and its `nav_msgs/msg/Path` for the viewer
-      to draw. There is the way walked instead
+- [ ] Planned path: computed by the viewer or by the LattePanda and drawn in the window, see
+      "Commands and paths from the client". There is the way walked instead
 - [ ] Latency of the link in milliseconds: `dashboard/status` says how stale `gait/state` is,
       which is not the same thing. It needs clocks that agree on the two machines
 - [ ] Footholds drawn in the camera picture: it needs the camera mount above
@@ -185,7 +199,8 @@ The four services and their profiles are in [running in a container](doc/docker.
       measure again, with a counter that is not Python
 - [ ] Arm and move the servos with the station on the graph: they were off on the Pi, so
       nothing was armed or moved across the link
-- [ ] Try Wi-Fi and Tailscale as the link: only the cable was used
+- [ ] Try Wi-Fi and Tailscale as the link: only the cable was used. Measure the throughput
+      both ways with `iperf3`, with and without the tunnel
 - [ ] Let a third machine try to join a graph of static peers, and write down what it can
       do
 - [ ] Compressed pictures and `rmw_zenoh` between the two machines, as
@@ -369,11 +384,58 @@ Visual SLAM:
 - [ ] RTAB-Map on the Pi 4, about one map update a second: time, load and temperature
 - [ ] Decide from those numbers: on the Pi, on the workstation, or a Pi 5
 
+Voxels from the splat, the owner's decision of 28 December 2026: computed as in
+<https://youtu.be/vFnYON7xRqM>, on the streaming of a splat made from the colour and depth of
+the D455, to get a mesh for collisions and paths. See
+[the research](docs/research/09-splat-voxel-pathfinding.md). Thresholds are proposals:
+
+- [x] **Decision** (owner): the source of the voxels is the splat
+- [x] **Decision** (owner): the voxels are computed by a separate program, beside the Godot
+      client on its machine, not inside Godot
+- [x] **Decision** (owner): the splat grows while the robot moves
+- [ ] **Research: an online / incremental Gaussian-splat producer from D455 colour + depth.**
+      First, because the splat grows while the robot moves: the offline training does not
+      give that, and no producer ready for ROS 2 with a RealSense was found (online splat
+      SLAM was deferred for its licences and maturity)
+- [ ] **One day: the reference tool.** `splat-transform` on one room of known scale at 5 and
+      2 cm, on the RTX 2080 Super. Drop it if it does not start, takes over 60 s at 2 cm, or
+      writes over 100k triangles or 10 MB a room
+- [ ] Load its GLB in Godot 4.8 as collision and bake a navmesh. Drop it if over 1% of the floor
+      strays by more than one voxel, the bake passes 2 s or one path in five is wrong
+- [ ] Time a full pass at 2 cm on the machine that computes: the baseline of the incremental
+      version
+- [ ] Try the collision generator of GDGS on the same splat, on a copy of the viewer
+- [ ] Score the splat grid against a depth grid of the same room. Drop the splat for planning
+      if over 0.5% of the occupied cells at body height read empty, or a 5 cm box cannot be
+      told from the floor
+- [ ] Write `voxel_core` in C++20, without ROS or Godot: density, threshold, carve, mesh, with
+      tests on known grids
+- [ ] Treat cells never observed as blocked: ask the producer for poses, intrinsics, reduced
+      depth and a revision
+- [ ] Mark the faces the carve invents and keep them out of the navmesh: it closes every hole
+      narrower than the robot
+- [ ] The incremental version, needed because the splat grows: tiles with exact subtraction,
+      labels and portals, each update tested against a full pass
+- [ ] Add a GPU backend only if a measured tile takes over 100 ms on the workstation
+- [ ] Keep footholds on a fresh 2.5D elevation map, never on the splat or the mesh
+
 Places as Gaussian splats:
 
-- [ ] Convert RTAB-Map positions and pictures to the COLMAP or Nerfstudio layout
-- [ ] Train a first splat of one room with Brush, on a workstation with a graphics card
-- [ ] Store each splat with the map of the same place, sharing one origin
+- [ ] Record one room by hand, on the machine with the camera: colour, lossless depth,
+      `camera_info` and tf to MCAP, with boxes of 3, 5 and 10 cm, three known distances, a
+      white wall and chair legs
+- [ ] **One day: splat.** RTAB-Map and a trainer on the recording, one frame in eight held out.
+      Drop the route if tracking is lost more than once or the loop does not close, PSNR is
+      under 22 dB, a distance is off by more than 3%, or 1.5 million splats need more than
+      7.5 GB or one hour
+- [ ] Compare Brush, which uses depth only to initialise, with the metric depth loss of
+      LichtFeld Studio. Drop LichtFeld if it does not build in half a day
+- [ ] Write the converter from the RTAB-Map export to `transforms.json` and `init.ply`, with tests
+- [ ] Add `compressed_depth_image_transport` to the images, or record raw depth for short runs
+- [ ] Count dropped frames and measure the depth compression on the recording machine
+- [ ] Store each splat with its RTAB-Map database and a manifest (`map_id`, frame, units,
+      checksum)
+- [ ] Repeat with footage taken while walking, once the robot walks
 
 ## Defects and gaps
 
@@ -436,3 +498,72 @@ The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
       the steps alone do not see a slip. It needs a reliable IMU and visual SLAM
 - [ ] Walk without Maya: feed `gait/state` to the inverse kinematics of `hexapod_model` and
       publish onto `joint_command`, through the same gate as the poses
+
+## Commands and paths from the client
+
+Decided by the owner on 28 December 2026: the client clicks where the robot is to walk and sets
+gait, servo speed and step from the window; being armed is enough, the joypad is only another
+way to command; without the client, commands come from the other sources.
+**The servos of the real robot stay off until the owner says otherwise**: every test below runs
+with them off.
+
+- [x] **Decision** (owner): the client computes and writes through the gateway, the LattePanda
+      is the fallback; no confirmation on the joypad for each path
+- [ ] **One day: mesh to path in Godot.** Bake from triangles, desktop and web: steps, a table
+      and a door, then the mesh of the recorded room. Drop if the desktop bake passes 2 s, a
+      path query passes 16 ms (33 ms in the web page) or one case stays wrong; if the web page
+      stalls over 500 ms, bake on the desktop only or in chunks
+- [ ] Set a goal by clicking in the viewer
+- [ ] Make the gait follow a path: it takes orders from `joypad/state` alone, and
+      `GaitSettings` has no direction
+- [ ] Add step length and step height to the changes the gait accepts
+- [ ] Set the servo speed from the window, within `min_write_interval_ms` and
+      `max_joint_speed_deg_s`
+- [ ] Measure the step the robot can climb, its footprint radius and height
+- [ ] Join floors over 16 cm stairs: a navmesh with a 2 cm climb does not
+- [ ] Add `path_guard` on the robot: check a proposed path against the robot's own local map and
+      expire it
+- [ ] Stop for a near obstacle on the robot, without the network
+- [ ] **Decision** (owner): what the robot climbs without a special manoeuvre, 2 or 3 cm
+- [ ] **Decision** (owner): may it pass gaps under 48 cm with its legs tucked in? The radius
+      closes them today
+- [ ] **Decision** (owner): is a floor never seen forbidden, or walkable with a warning
+- [ ] **Decision** (owner): is depth to initialise the splat enough, or must it supervise the
+      training
+
+The write path of the gateway. Accepted risk (owner): any client of the local network or
+Tailscale may arm, with no authentication for now.
+
+- [x] **Decision** (owner): writing in the same process as the gateway
+- [x] **Decision** (owner): no authentication for now; writes from private and Tailscale
+      addresses only; a stop always wins and moving again needs a new arm
+- [ ] Design it in `doc/gateway-protocol.md`, with recorded fixtures: an extension of version 1
+      or a version 2
+- [ ] Accept a closed list only: arm, stop, gait, speed, step, servo speed, goal, path, cancel,
+      voxel map and mesh, on topic names fixed in the server. Never `joint_command` or
+      `motion_enabled`
+- [ ] Refuse writes from any other source address, and keep the `Origin` and `Host` check
+- [ ] Validate and limit in C++: closed schema, finite numbers, size and rate limits; close on
+      a violation
+- [ ] Design how maps and meshes are sent: a frame over 1024 bytes ends the connection today
+      and the port takes `GET` only
+- [ ] Check what `stream_timeout_ms` of the bridge does to an arm given by a client
+- [ ] Change `test_gateway_node` to hold the new rule: nothing a client sends can reach
+      `joint_command` or move a servo without the motion gate; a stop wins; nothing is written
+      from a public address
+- [ ] Test each refusal: unknown type, oversized, too fast, public address, arm after stop
+      without a new arm
+- [ ] In the same change as the code, update `CLAUDE.md`, `SECURITY.md`,
+      `doc/gateway-protocol.md`, `doc/dashboard.md`, `README.md` and the comment in
+      `compose.yaml`, which say that the gateway is read-only
+
+Fallback on the LattePanda:
+
+- [ ] One computing client at a time; the station takes over as soon as its silence is seen and
+      hands back when it returns. Choose the heartbeat and any hysteresis by measurement: the
+      owner prefers it to be immediate
+- [ ] Cancel the path of a client that goes silent
+- [ ] Run the voxel program on the station, record its clock, and drop 2 cm there if a tile
+      takes over 1 s
+- [ ] Choose its planner: Recast without Godot, or Nav2 `SmacPlanner2D`. Drop Nav2 if the 95th
+      percentile passes 500 ms, or it takes over 25% of a core or 300 MB

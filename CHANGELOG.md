@@ -18,6 +18,11 @@ subjects.
 
 ### Added
 
+- Research on splats, voxels and paths, in Italian, in
+  `docs/research/09-splat-voxel-pathfinding.md` and its annexes: a Gaussian splat from the D455,
+  voxels and a mesh for collisions and paths, and commands from the viewer. It records the
+  decision to let the gateway write as well as read. Nothing was built or run on the project's
+  hardware, and the gateway is still read-only
 - **A viewer of our own**, `src/hexapod_viewer`: a Godot 4.8 project without ROS, as a web page
   that the station serves on port 8090, and as a program for Linux and one for Windows, which
   has not been started yet. It shows the colour picture with its age, dimmed when it is older than

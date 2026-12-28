@@ -441,3 +441,10 @@ words:
   - usockets
   - optin
   - uwebsockets
+  # splats, voxels and paths, see docs/research/09-splat-voxel-pathfinding.md
+  - GDGS
+  - iperf
+  - LichtFeld
+  - navmesh
+  - PSNR
+  - Smac
