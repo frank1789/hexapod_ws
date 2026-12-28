@@ -113,6 +113,8 @@ const ASKED := "%s: asked…"
 const ACCEPTED := "%s: accepted"
 const REFUSED := "%s: REFUSED, %s"
 const NOT_SENT := "%s: NOT SENT"
+const STILL_NO_ANSWER := "%s: no answer yet"
+const STOP_NOT_CONFIRMED := "STOP NOT CONFIRMED: use the joypad or the power switch"
 const NEVER_ANSWERED := "%s: NO ANSWER, the connection was lost"
 ## The reasons of doc/gateway-protocol.md. The gateway may add words of the robot.
 const REFUSALS := {

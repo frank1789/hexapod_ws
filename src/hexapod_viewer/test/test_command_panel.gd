@@ -86,6 +86,64 @@ func test_the_space_bar_stops() -> void:
 	panel.free()
 
 
+func test_a_stop_without_a_word_becomes_an_alarm() -> void:
+	var panel := _on()
+	var due := HEARD_MS + CommandPanel.ANSWER_LIMIT_MS
+	panel.take_motion({"enabled": true}, HEARD_MS)
+	panel.note_asked("stop", 1, HEARD_MS)
+	panel.refresh(due - 1, true, _commands("hello"))
+	check_equal([panel.shown()["stop"], panel.shown()["alarm"]], ["stop: asked…", ""], "in time")
+	# The link still counts as connected.
+	panel.refresh(due, true, _commands("hello"))
+	check_equal([panel.shown()["stop"], panel.shown()["alarm"]],
+			["stop: no answer yet", Labels.STOP_NOT_CONFIRMED], "too late")
+	panel.note_asked("stop", 2, due)
+	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "pressing again does not hide it")
+	panel.take_answer({"id": 2, "is_accepted": true, "reason": "", "detail": "stopped"})
+	panel.take_motion({"enabled": true}, due)
+	panel.refresh(due, true, _commands("hello"))
+	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "the robot still says that it is armed")
+	panel.take_motion({"enabled": false}, due)
+	panel.refresh(due + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
+	check_equal(panel.shown()["alarm"], "", "the robot says that it is stopped")
+	panel.free()
+
+
+func test_pressing_stop_again_does_not_put_the_alarm_off() -> void:
+	var panel := _on()
+	panel.note_asked("stop", 1, HEARD_MS)
+	panel.note_asked("stop", 2, HEARD_MS + CommandPanel.ANSWER_LIMIT_MS - 1)
+	panel.refresh(HEARD_MS + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
+	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "counted from the first")
+	panel.free()
+
+
+func test_a_stop_that_was_accepted_wants_the_word_of_the_robot() -> void:
+	var panel := _on()
+	panel.note_asked("stop", 1, HEARD_MS)
+	panel.take_answer({"id": 1, "is_accepted": true, "reason": "", "detail": "stopped"})
+	panel.refresh(HEARD_MS + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
+	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "it said nothing")
+	panel.free()
+
+
+func test_a_stop_that_was_not_sent_is_an_alarm_at_once() -> void:
+	var panel := _on()
+	panel.note_asked("stop", GatewayLink.NOT_SENT, HEARD_MS)
+	check_equal([panel.shown()["stop"], panel.shown()["alarm"]], ["stop: NOT SENT", Labels.STOP_NOT_CONFIRMED], "said")
+	panel.free()
+
+
+func test_another_command_without_a_word_says_so() -> void:
+	var panel := _on()
+	panel.note_asked("arm", 1, HEARD_MS)
+	panel.refresh(HEARD_MS + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
+	check_equal([panel.shown()["other"], panel.shown()["alarm"]], ["arm: no answer yet", ""], "late")
+	panel.take_answer(_refused(1))
+	check(panel.shown()["other"].contains("REFUSED"), "its answer is shown when it comes")
+	panel.free()
+
+
 func test_a_wish_is_not_shown_as_a_fact() -> void:
 	var panel := _on()
 	check_equal([panel.shown()["robot"], panel.shown()["gait"]], ["robot n/a", NOTHING], "the robot said nothing")
@@ -97,7 +155,7 @@ func test_a_wish_is_not_shown_as_a_fact() -> void:
 	panel._gait.select(0)
 	_slide(panel, 2.0)
 	panel._arm.pressed.emit()
-	panel.note_asked("arm", 1)
+	panel.note_asked("arm", 1, HEARD_MS)
 	panel.take_answer({"id": 1, "is_accepted": true, "reason": "", "detail": "armed"})
 	panel.refresh(HEARD_MS, true, _commands("hello"))
 	var after := panel.shown()
@@ -112,21 +170,21 @@ func test_a_wish_is_not_shown_as_a_fact() -> void:
 
 func test_what_became_of_a_command_is_said() -> void:
 	var panel := _on()
-	panel.note_asked("arm", 1)
+	panel.note_asked("arm", 1, HEARD_MS)
 	check_equal(panel.shown()["other"], "arm: asked…", "on its way")
 	panel.take_answer(_refused(9))
 	check_equal(panel.shown()["other"], "arm: asked…", "the answer to something else")
 	panel.take_answer(_refused(1))
 	check_equal(panel.shown()["other"], "arm: REFUSED, the robot said no (no valid pose is arriving)", "refused")
-	panel.note_asked("servo_speed", GatewayLink.NOT_SENT)
+	panel.note_asked("servo_speed", GatewayLink.NOT_SENT, HEARD_MS)
 	check_equal(panel.shown()["other"], "servo speed: NOT SENT", "not sent")
 	panel.free()
 
 
 func test_the_answer_to_a_stop_is_not_pushed_away() -> void:
 	var panel := _on()
-	panel.note_asked("stop", 1)
-	panel.note_asked("gait_settings", 2)
+	panel.note_asked("stop", 1, HEARD_MS)
+	panel.note_asked("gait_settings", 2, HEARD_MS)
 	panel.take_answer({"id": 1, "is_accepted": false, "reason": "no_answer", "detail": ""})
 	panel.take_answer({"id": 2, "is_accepted": true, "reason": "", "detail": ""})
 	check_equal(panel.shown()["stop"], "stop: REFUSED, the robot did not confirm it", "stop")
@@ -138,11 +196,13 @@ func test_a_lost_connection_leaves_nothing_behind() -> void:
 	var panel := _on()
 	panel.take_motion({"enabled": true}, HEARD_MS)
 	panel.take_gait(_gait(), HEARD_MS)
-	panel.note_asked("stop", 1)
+	panel.note_asked("stop", 1, HEARD_MS)
 	panel.refresh(HEARD_MS, false, {})
 	check_equal(panel.shown()["stop"], "stop: NO ANSWER, the connection was lost", "the stop that hung")
+	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "and the alarm, without waiting")
 	panel.refresh(HEARD_MS, true, _commands("hello"))
 	check_equal([panel.shown()["robot"], panel.shown()["gait"]], ["robot n/a", NOTHING], "the next may be another robot")
+	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "a new connection is no confirmation")
 	panel.free()
 
 

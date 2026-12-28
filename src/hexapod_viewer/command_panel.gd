@@ -35,6 +35,10 @@ const ARMED_LIMIT_MS := 1000
 ## goes no faster than its own, so only slower ones are offered.
 const SERVO_INTERVALS_MS: Array[int] = [0, 100, 200, 500]
 const NOTHING_CHOSEN := -1
+## How long a command may stay without a word, by the clock of this window: a little more than
+## answer_timeout_ms of the gateway, and far less than it takes to notice a dead link.
+const ANSWER_LIMIT_MS := 1500
+const NOT_WAITING := -1
 
 var _stop := Button.new()
 var _arm := Button.new()
@@ -46,14 +50,17 @@ var _servo := OptionButton.new()
 var _why_not := Label.new()
 var _stop_said := Label.new()
 var _other_said := Label.new()
+var _alarm := Label.new()
 
 var _armed := AgedValue.new()
 var _walk := AgedValue.new()
 var _is_dragging := false
 # The bounds the controls were last made for.
 var _bounds := {}
-# The newest command of each label: {label: {id, command}}. An older answer is not shown.
+# The newest command of each label: {label: {id, name, asked_ms}}. An older answer is not shown.
 var _waiting := {}
+# Since when a stop was asked for and the robot has not said that it is stopped.
+var _stopping_since_ms := NOT_WAITING
 
 
 func _init() -> void:
@@ -110,7 +117,20 @@ func _init() -> void:
 		_named(Labels.SERVO_SPEED, [_servo]), said,
 	]:
 		row.add_child(child)
-	add_child(row)
+	_alarm.text = Labels.STOP_NOT_CONFIRMED
+	_alarm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_alarm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_alarm.add_theme_color_override("font_color", Palette.BACKGROUND)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Palette.ALARM
+	fill.set_content_margin_all(8)
+	_alarm.add_theme_stylebox_override("normal", fill)
+	_alarm.hide()
+	var page := VBoxContainer.new()
+	page.add_child(row)
+	# Below the buttons, so that STOP stays where the hand is when it appears.
+	page.add_child(_alarm)
+	add_child(page)
 	refresh(0, false, {})
 
 
@@ -128,7 +148,12 @@ func stop() -> void:
 
 
 func take_motion(data: Dictionary, now_ms: int) -> void:
-	_armed.take(data.get("enabled"), now_ms)
+	var is_armed: Variant = data.get("enabled")
+	_armed.take(is_armed, now_ms)
+	# Nothing else ends the alarm, not even an answer: only the robot knows.
+	if typeof(is_armed) == TYPE_BOOL and not is_armed:
+		_stopping_since_ms = NOT_WAITING
+		_alarm.hide()
 
 
 func take_gait(data: Dictionary, now_ms: int) -> void:
@@ -136,14 +161,19 @@ func take_gait(data: Dictionary, now_ms: int) -> void:
 
 
 ## A command was handed to the link, which gave it this id, or could not send it.
-func note_asked(command: String, id: int) -> void:
+func note_asked(command: String, id: int, now_ms: int) -> void:
+	# A second press does not begin the wait again.
+	if command == STOP and _stopping_since_ms == NOT_WAITING:
+		_stopping_since_ms = now_ms
 	var label := _label_of(command)
 	var name: String = Labels.COMMAND_NAMES[command]
 	if id == GatewayLink.NOT_SENT:
 		_waiting.erase(label)
 		_say(label, Labels.NOT_SENT % name, Palette.ALARM)
+		if command == STOP:
+			_alarm.show()
 	else:
-		_waiting[label] = {"id": id, "name": name}
+		_waiting[label] = {"id": id, "name": name, "asked_ms": now_ms}
 		_say(label, Labels.ASKED % name, Palette.MUTED)
 
 
@@ -170,6 +200,7 @@ func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
 	_servo.disabled = not types.has(SERVO)
 	if not is_connected:
 		_forget()
+	_watch_the_clock(now_ms)
 	_take_bounds(types.get(GAIT, {}))
 	_show_robot(now_ms, types.has(GAIT))
 
@@ -232,6 +263,15 @@ func _ask_for_speed() -> void:
 	asked.emit(GAIT, {"speed": _speed.value})
 
 
+## Independent of the link, which takes much longer to say that it is dead.
+func _watch_the_clock(now_ms: int) -> void:
+	if _stopping_since_ms != NOT_WAITING and now_ms - _stopping_since_ms >= ANSWER_LIMIT_MS:
+		_alarm.show()
+	for label: Label in _waiting:
+		if now_ms - _waiting[label]["asked_ms"] >= ANSWER_LIMIT_MS:
+			_say(label, Labels.STILL_NO_ANSWER % _waiting[label]["name"], Palette.ALARM)
+
+
 ## The gaits and the bounds of the speed are those of the robot, not of this file.
 func _take_bounds(bounds: Dictionary) -> void:
 	if bounds == _bounds:
@@ -289,6 +329,9 @@ func _index_of(gait: String) -> int:
 func _forget() -> void:
 	_armed = AgedValue.new()
 	_walk = AgedValue.new()
+	# It stays after the next connection is there, until that robot says that it is stopped.
+	if _stopping_since_ms != NOT_WAITING:
+		_alarm.show()
 	for label: Label in _waiting:
 		_say(label, Labels.NEVER_ANSWERED % _waiting[label]["name"], Palette.ALARM)
 	_waiting.clear()
@@ -308,7 +351,8 @@ func _say(label: Label, text: String, colour: Color) -> void:
 ## What the strip says, for a test.
 func shown() -> Dictionary:
 	return {
-		"why_not": _why_not.text, "stop": _stop_said.text, "other": _other_said.text, "robot": _armed_chip.text(),
+		"why_not": _why_not.text, "stop": _stop_said.text, "other": _other_said.text,
+		"alarm": _alarm.text if _alarm.visible else "", "robot": _armed_chip.text(),
 		"gait": _gait.text, "speed": _speed_text.text, "can_stop": not _stop.disabled, "can_arm": not _arm.disabled,
 		"can_walk": not _gait.disabled and _speed.editable,
 	}

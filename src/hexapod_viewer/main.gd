@@ -118,7 +118,7 @@ func _on_message(topic: String, data: Dictionary) -> void:
 
 
 func _on_asked(command: String, fields: Dictionary) -> void:
-	_commands.note_asked(command, _link.ask(command, fields))
+	_commands.note_asked(command, _link.ask(command, fields), _now_ms)
 
 
 func _on_address_typed(typed: String) -> void:
