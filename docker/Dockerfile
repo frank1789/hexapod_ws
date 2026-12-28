@@ -120,9 +120,18 @@ COPY --exclude=hexapod_viewer src /ws/src
 #
 # clang-tidy is not run here. It runs in the dev container, where it is part of
 # the compilation; a release image should not fail to build over a lint finding.
+#
+# How many packages at once, and how many files of each. The robot software may
+# run on the machine that builds, and one file of it takes 1.3 GB to compile:
+# left to itself colcon takes every core, and that has stalled the camera. A
+# machine with nothing else to do can ask for more, see doc/docker.md. Declared
+# here and not above, or changing them would compile the libraries again.
+ARG COLCON_WORKERS=1
+ARG MAKE_JOBS=2
 RUN VCPKG_TRIPLET="$(cat /opt/vcpkg_triplet)" \
     && source "/opt/ros/${ROS_DISTRO}/setup.bash" \
-    && colcon build \
+    && MAKEFLAGS="-j${MAKE_JOBS}" colcon build \
+        --parallel-workers "${COLCON_WORKERS}" \
         --merge-install \
         --cmake-args \
             -DCMAKE_BUILD_TYPE=Release \

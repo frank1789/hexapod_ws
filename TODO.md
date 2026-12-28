@@ -121,9 +121,10 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] Start the Windows program on a Windows machine: it was only ever exported
 - [ ] Leave the viewer open for hours: stability and memory were watched for minutes
 - [ ] Open the web viewer on a real tablet and phone, and in Firefox and Safari
-- [ ] **An image built on the station starves the camera**: colcon compiles four packages at once in
-      `docker/Dockerfile`, the machine swaps, and on 28 December 2026 the watchdog restarted the
-      `camera` service. Give the build a limit that a machine can set
+- [x] An image built on the station starved the camera: colcon now takes one package and two files
+      at a time, `COLCON_WORKERS` and `MAKE_JOBS`
+- [ ] Limit the libraries of vcpkg in the image build as well, the next time `vcpkg.json` changes
+      and that layer is built again anyway
 - [x] `joint_states` under the names of the URDF, the status, the rates, the way walked, the
       feet, the obstacles and the lines of text
 - [x] Light pictures for a viewer: JPEG colour and a small depth preview

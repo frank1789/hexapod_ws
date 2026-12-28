@@ -59,6 +59,26 @@ invalidates the layers after the copy, but not the one that compiled the
 third-party libraries — so a rebuild after changing the bridge is quick, while a
 rebuild after changing a dependency is not. That is the right way round.
 
+## How much of the machine a build takes
+
+The robot software may be running on the machine that builds its image. Left to itself colcon
+takes every core, one file of `hexapod_perception` takes 1.3 GB to compile, and on 28 December 2026
+that made the LattePanda swap until the watchdog restarted the camera. So the Dockerfile compiles
+one package at a time and two files of it. A machine with nothing else to do can ask for more:
+
+```sh
+docker compose build --build-arg COLCON_WORKERS=4 --build-arg MAKE_JOBS=4
+```
+
+| Argument | Default | Is |
+|---|---|---|
+| `COLCON_WORKERS` | 1 | the packages compiled at once |
+| `MAKE_JOBS` | 2 | the files compiled at once for each of them |
+
+Changing one compiles the workspace again, not the libraries. **The libraries of `vcpkg.json` are
+not limited by either**: their layer is built once, by as many jobs as the machine has cores, and
+again when the manifest changes. Do not let that happen while the robot is in use.
+
 ## Building for the Pi from a workstation
 
 The Dockerfile picks the vcpkg triplet from `uname -m`, so the same file builds

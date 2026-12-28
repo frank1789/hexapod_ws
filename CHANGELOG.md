@@ -150,6 +150,8 @@ subjects.
 
 ### Changed
 
+- The image compiles one package and two files at a time, so that a build no longer starves the
+  robot software beside it. `COLCON_WORKERS` and `MAKE_JOBS` ask for more
 - The colour preview is JPEG of quality 80 and no longer 95, the default of the plugin: 60 kB
   instead of 144 kB for a picture of a dark scene. `color_jpeg_quality` of
   `camera_preview.launch.py` sets it

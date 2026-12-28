@@ -429,6 +429,7 @@ words:
   - fullmatch
   - healthz
   - LIBUS
+  - MAKEFLAGS
   - msec
   - nosniff
   - nothreads
