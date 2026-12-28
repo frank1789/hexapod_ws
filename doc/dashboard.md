@@ -124,8 +124,14 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
   nothing joins them to the camera.
 - **Roll and pitch come from the direction of gravity**, so they are right only while the
   camera is not pushed: a sample more than a fifth off 9.81 m/s² gives none. Roll is positive with
-  the right side down, pitch with the front up. They are those of the camera, not of the body: how
-  it is mounted is recorded nowhere. The rates are in its axes, x to the right, y down, z ahead.
+  the right side down, pitch with the front up. **They are those of the camera, not of the body**: how
+  it is mounted is recorded nowhere. The rates are in its axes, x to the right, y down, z ahead, so
+  `gyro z` is how fast it rolls, and no yaw. The window says so, and that **the signs are
+  unconfirmed**: nobody has tilted the camera with its IMU on.
+- **The horizon is approximate.** Its height follows from the pitch and the field of view of the
+  colour lens, 64.3° from top to bottom: 2 atan(480 / 2 / 381.8), from the height and the `fy` of
+  `/d455/color/camera_info`, read from this D455 at 640×480 on 28 December 2026. It is a constant in
+  `picture_overlay.gd`: another size of picture may need another. The distortion of the lens is left out.
 - Battery, network and the load of the computer on the robot are `n/a`: nothing measures them.
 
 The window needs 1100×700 at least; below 1100 wide, on a phone, the panels stand under each other

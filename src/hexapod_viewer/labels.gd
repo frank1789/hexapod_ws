@@ -24,7 +24,7 @@ const SERVO_TOOLTIP := "The servos report no position: what is shown is what was
 
 const VIDEO := "Video"
 const VIDEO_CAPTION := "%s · %s · %s · age %s"
-const VIDEO_NOTE := "Obstacles come from the depth lens beside the colour one: their place on this picture is approximate."
+const VIDEO_NOTE := "Obstacles come from the depth lens beside the colour one: their place on this picture is approximate. So is the horizon, from the tilt of the camera; its directions are unconfirmed."
 const PICTURE_SIZE := "%d×%d"
 const HERTZ := "%.0f Hz"
 const SECONDS := "%.2f s"
@@ -50,9 +50,13 @@ const WALK_TOOLTIP := "Counted from the steps: neither a plan nor a measurement"
 const WALK_IN_THE_AIR := "blue = foot in the air"
 
 const GYROSCOPE := "Gyroscope"
-const ROLL := "roll"
-const PITCH := "pitch"
-const GYRO_Z := "gyro z"
+const ROLL := "camera roll"
+const PITCH := "camera pitch"
+const GYRO_Z := "gyro z · ahead"
+const GYROSCOPE_NOTE := "Of the camera, not the body: x right, y down, z ahead. Turning around z is roll, not yaw. Signs unconfirmed."
+const AXES: Array[String] = ["x", "y", "z"]
+const LEGEND_LINE := "— %s"
+const LEGEND_DASHED := "- - %s"
 const LAST_SECONDS := "last %d s · ±%d °/s"
 
 const SERVO := "Servo activation"

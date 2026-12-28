@@ -11,7 +11,6 @@ const PanelHeading := preload("res://panel_heading.gd")
 const Tile := preload("res://tile.gd")
 
 const GRAPH_HEIGHT := 56.0
-const AXES: Array[String] = ["x", "y", "z"]
 
 var _heading := PanelHeading.new(Labels.GYROSCOPE)
 var _roll := Tile.new(Labels.ROLL)
@@ -42,17 +41,22 @@ func _init() -> void:
 	_graph.add_child(_no_data)
 	column.add_child(_graph)
 	column.add_child(_legend())
+	var note := Label.new()
+	note.theme_type_variation = &"Note"
+	note.text = Labels.GYROSCOPE_NOTE
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(note)
 	add_child(column)
 
 
 func _legend() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	for axis in AXES.size():
+	for axis in Labels.AXES.size():
 		var name_label := Label.new()
 		name_label.theme_type_variation = &"Small"
 		name_label.add_theme_color_override("font_color", GyroGraph.COLOURS[axis])
-		name_label.text = ("- - %s" if axis == GyroGraph.DASHED_AXIS else "— %s") % AXES[axis]
+		name_label.text = (Labels.LEGEND_DASHED if axis == GyroGraph.DASHED_AXIS else Labels.LEGEND_LINE) % Labels.AXES[axis]
 		row.add_child(name_label)
 	_scale.theme_type_variation = &"Small"
 	row.add_child(_scale)

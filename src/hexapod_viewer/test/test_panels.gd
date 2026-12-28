@@ -1,10 +1,12 @@
 extends "res://test/suite.gd"
 ## The panels by themselves, without a window: what they say for what they are given.
 
+const Attitude := preload("res://attitude.gd")
 const Fixtures := preload("res://test/fixtures.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
 const GyroGraph := preload("res://gyro_graph.gd")
 const GyroPanel := preload("res://gyro_panel.gd")
+const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
 const PictureOverlay := preload("res://picture_overlay.gd")
 const PictureState := preload("res://picture_state.gd")
@@ -89,6 +91,50 @@ func test_the_scale_of_the_graph_holds_the_largest() -> void:
 	check_equal(GyroGraph.scale_for(0.0), 10.0, "still")
 	check_equal(GyroGraph.scale_for(11.0), 50.0, "moving")
 	check_equal(GyroGraph.scale_for(99999.0), 2000.0, "more than the sensor can say")
+
+
+func test_the_horizon_of_a_level_camera_is_in_the_middle() -> void:
+	var on := Rect2(100, 50, 640, 480)
+	var level := PictureOverlay.horizon(Vector2.ZERO, on)
+	check(level.origin.is_equal_approx(on.get_center()), "place %s" % level.origin)
+	check(is_zero_approx(level.get_rotation()), "turn")
+
+
+func test_the_front_up_takes_the_horizon_down_as_the_lens_sees_it() -> void:
+	var on := Rect2(0, 0, 640, 480)
+	# fy of the camera_info the field of view was read from.
+	var expected := 381.8 * tan(deg_to_rad(5.0))
+	var up := PictureOverlay.horizon(Vector2(0, 5), on)
+	check(absf(up.origin.y - 240 - expected) < 0.2 and up.origin.x == 320, "5 degrees up: %s" % up.origin)
+	check(PictureOverlay.horizon(Vector2(0, -5), on).origin.y < 240, "down")
+	var edge := PictureOverlay.horizon(Vector2(0, PictureOverlay.FIELD_OF_VIEW_DEGREES / 2), on)
+	check(absf(edge.origin.y - 480) < 0.01, "half the field of view is the edge of the picture")
+	var half := PictureOverlay.horizon(Vector2(0, 5), Rect2(0, 0, 320, 240))
+	check(absf(half.origin.y - 120 - expected / 2) < 0.2, "on a picture shown half as large")
+
+
+# With the right side down the right end of the horizon is the higher one.
+func test_the_right_side_down_lifts_the_right_end_of_the_horizon() -> void:
+	var on := Rect2(0, 0, 640, 480)
+	var turned := PictureOverlay.horizon(Vector2(10, 0), on)
+	check((turned * Vector2(100, 0)).y < (turned * Vector2(-100, 0)).y, "right end above the left")
+	check(is_equal_approx(turned.get_rotation(), deg_to_rad(-10.0)), "by as much")
+
+
+# Every point that is level with the camera is on the line: at right angles to the acceleration.
+func test_the_horizon_is_where_the_recorded_sample_has_it() -> void:
+	var up: Vector3 = JsonValues.axes(_data("accel"))
+	var line := PictureOverlay.horizon(Attitude.tilt(up), Rect2(0, 0, 640, 480))
+	for along: float in [-200.0, 0.0, 200.0]:
+		var pixel := line * Vector2(along, 0)
+		var ray := Vector3(pixel.x - 320, pixel.y - 240, 381.8)
+		check(absf(ray.normalized().dot(up.normalized())) < 0.001, "at %s" % pixel)
+
+
+func test_the_window_says_whose_tilt_it_is() -> void:
+	check(Labels.ROLL.contains("camera") and Labels.PITCH.contains("camera"), "not the body")
+	check(Labels.GYROSCOPE_NOTE.contains("not yaw") and Labels.GYROSCOPE_NOTE.contains("unconfirmed"), "note")
+	check(Labels.VIDEO_NOTE.contains("horizon") and Labels.VIDEO_NOTE.contains("unconfirmed"), "over the picture")
 
 
 func test_obstacles_lie_on_the_shown_picture() -> void:

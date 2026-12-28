@@ -7,8 +7,11 @@ const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
 const PictureFit := preload("res://picture_fit.gd")
 
-# The horizon in shares of the picture, as the mock-up draws it.
-const PITCH_SHARE_PER_DEGREE := 0.015
+# What the colour lens sees from top to bottom: 2 atan(480 / 2 / 381.8), from the height and
+# the fy of /d455/color/camera_info, read from the D455 of this robot at 640x480 on
+# 28 December 2026. Another size of picture can be cut from the sensor in another way.
+const FIELD_OF_VIEW_DEGREES := 64.3
+# The shape of the line in shares of the picture, as the mock-up draws it.
 const HORIZON_ENDS := [0.41, 0.08]
 const HORIZON_DIP := 0.035
 const MARK_SHARE := 0.03
@@ -91,10 +94,18 @@ func _draw_obstacle(box: Rect2, distance: String, right_edge: float) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Palette.ORANGE)
 
 
+## Where the horizon lies on a picture shown at `on`, as the place and the turn of its middle,
+## through a lens without distortion. The front up shows less ground, so it goes down; the
+## right side down turns it to the left. It goes down across itself, not down the screen.
+static func horizon(tilt: Vector2, on: Rect2) -> Transform2D:
+	var focal_length := on.size.y / 2 / tan(deg_to_rad(FIELD_OF_VIEW_DEGREES) / 2)
+	var turned := Transform2D(-deg_to_rad(tilt.x), on.get_center())
+	return turned.translated_local(Vector2(0, focal_length * tan(deg_to_rad(tilt.y))))
+
+
 func _draw_horizon(on: Rect2, tilt: Vector2) -> void:
 	var middle := on.get_center()
-	# The front up shows more sky, so the horizon goes down; the right side down turns it left.
-	draw_set_transform(middle + Vector2(0, tilt.y * PITCH_SHARE_PER_DEGREE * on.size.y), -deg_to_rad(tilt.x))
+	draw_set_transform_matrix(horizon(tilt, on))
 	for side: float in [-1.0, 1.0]:
 		draw_line(Vector2(side * HORIZON_ENDS[0] * on.size.x, 0), Vector2(side * HORIZON_ENDS[1] * on.size.x, 0),
 				Palette.HORIZON, LINE_WIDTH, true)
