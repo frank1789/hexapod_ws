@@ -91,7 +91,7 @@ How the camera computes the depth: which pixels it dares to give a distance. `de
 
 | Name | Number in the camera node | Intel's name |
 |---|---|---|
-| **`as_is`**, the default | none is sent | whatever the camera has, which is `Default` after a start |
+| **`as_is`**, the default | none is sent | whatever the camera has. After a start that is 0, `Custom`: read on 28 December 2026, right after the watchdog had restarted the camera twice |
 | `default` | 1 | Default |
 | `hand` | 2 | Hand |
 | `high_accuracy` | 3 | High Accuracy: fewer pixels, the sure ones |
@@ -112,10 +112,12 @@ docker exec hexapod-camera bash -c \
   'source /opt/ros/$ROS_DISTRO/setup.bash && ros2 param get /d455 depth_module.visual_preset'   # 4
 ```
 
-With High Density set at run time 44.1 % of the pixels of the depth had a value, over 194 pictures
+With High Density set at run time 44.0 % of the pixels of the depth had a value, over 317 pictures
 of one room, on 28 December 2026. **That is a figure for that room**: compare two presets only with the camera
-unmoved. **Not checked on the camera: that the variable takes effect at the start.** From the source
-of the node a value given at the start is applied when the parameter is declared.
+unmoved. **Not checked on the camera: that the variable takes effect at the start.** It is unverified until the
+command above reads 4 back after a start with it. The source of `realsense2_camera` 4.59.2 says it should: `Parameters::setParam()`
+in `src/dynamic_params.cpp` calls the setter of the option when the value the node was started with is not the
+one the camera has, and `SensorParams::set_parameter()` in `src/sensor_params.cpp` then sets it on the sensor.
 
 ### On a LattePanda 3 Delta
 

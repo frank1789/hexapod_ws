@@ -478,14 +478,15 @@ The Linux program at 1440×900 on the same machine, 25 to 30 s each, load averag
 The spread from run to run is larger than what `Depth` costs. The program took 43 % of a core with and
 without it.
 
-**Infrared and IMU do not slow the colour picture down; a busy machine does.** With both on, a client of the
-running gateway got 27.5 to 29.9 pictures and 3.7 to 4.5 messages of obstacles a second, also while one core
-compiled. An hour later, with nothing changed but the load, average 17, it got 22.7, and the camera itself fell to 27
-pictures a second with gaps of 134 ms. Two viewers were connected from other machines then, one core
-analysed code, and the processor ran at 1.3 to 1.5 of its 2.9 GHz, at its limit of 10 W. The watchdog
-restarted the camera three times in twenty minutes. The 16 pictures and 2.3 obstacles a second seen once before were not
-reached again at the running gateway, so that this was their cause as well is likely and not proven.
-Infrared and IMU were not switched off for comparison: that takes a restart of the camera.
+**With infrared and IMU both on, 27.5 to 29.9 pictures a second were still reached**, and 3.7 to 4.5 messages
+of obstacles, by a client of the running gateway, also while one core compiled. An hour later it got 22.7,
+and the camera itself gave 27 pictures a second with gaps of 134 ms. The load average was 17 then, two viewers were connected from
+other machines, one core analysed code, and the processor ran at 1.3 to 1.5 of its 2.9 GHz, at its limit
+of 10 W. The watchdog restarted the camera three times in twenty minutes.
+
+**Why the pictures had once fallen to 16 a second, and the obstacles to 2.3, is open.** That was not seen again at
+the running gateway. Infrared and IMU were not switched off for comparison, which takes a restart of the
+camera, so what they cost the colour picture is not known either.
 
 ### The viewer, measured
 

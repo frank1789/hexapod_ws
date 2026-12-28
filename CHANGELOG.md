@@ -50,7 +50,7 @@ subjects.
   `unwatch` to ask for them. They are no commands: a read-only gateway takes them too. The gateway reads such
   a topic only while a client asks for it
 - **`HEXAPOD_DEPTH_PRESET`**, `depth_preset` in the launch files: the depth preset of the camera by name,
-  `high_density` for one, applied at every start. The default leaves the camera as it is, and an
+  `high_density` for one, handed to the camera node at every start. The default leaves the camera as it is, and an
   unknown name ends the launch
 - `scripts/configure-machine.sh` writes `HEXAPOD_IIO_MAJOR` and `COMPOSE_FILE` when it finds the IMU of the camera
   ready to read. Run it again after an update of the kernel

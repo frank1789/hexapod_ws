@@ -80,7 +80,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 60 |
+| `hexapod_bridge` | 72 |
 | `hexapod_gait` | 32 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
@@ -91,7 +91,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_gateway` | 108 |
 | `hexapod_viewer`, outside `colcon test` | 151 |
 | `hexapod_msgs` | 12 |
-| `hexapod_perception` | 81 |
+| `hexapod_perception` | 82 |
 
 `hexapod_convert`, `hexapod_gait` and `hexapod_description` ran on 26 December 2026 in the dev
 container, `hexapod_convert` against its system libraries. The USD file it writes for this
@@ -180,9 +180,12 @@ In the evening the viewer got its layers `Depth` and `IR`. `colcon test` for `he
 `hexapod_gateway`: **194 tests, 0 errors, 0 failures**, 189 of them cases. The viewer: 151 tests, 0 failed.
 Three faults put into the C++ on purpose were each found. `scripts/check-viewer.sh` passed: its window asks the real
 gateway for both layers and shows recorded pictures of each. **The compilation inside it was left out that time**,
-because every build on that machine made the watchdog restart the camera: the image took the two changed
+because the watchdog had restarted the camera again and again during builds on that machine: the image took the two changed
 packages from the container they were tested in, and the rest from the image of the same day. clang-tidy 21.1.8 has no finding in what
 changed. The layers were also seen over the running camera; the services still run the older image.
+Afterwards `hexapod.launch.py` was started in isolated containers without devices: with every switch off, with only
+servos and camera off, and with the preview and the gateway. `test_robot_launch` now checks what each switch starts and
+that the arguments of the depth reach the nodes. **Not started: the launch file from an image built of this branch.**
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
