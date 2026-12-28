@@ -33,7 +33,7 @@ hexapod_gateway:
     command_rate_hz: 10.0
     command_rate_total_hz: 30.0
     # How long the bridge has to confirm an arm or a stop, 100 to 10000. An arm is given
-    # at least as long as its ticket lasts, arm_ticket_ms of the bridge. The viewer raises its
+    # at least as long as its ticket can last, arm_ticket_ms of the bridge. The viewer raises its
     # own alarm after 1.5 s without a word, whatever stands here.
     answer_timeout_ms: 1000
 

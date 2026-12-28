@@ -6,7 +6,7 @@ const Labels := preload("res://labels.gd")
 
 # What src/hexapod_gateway/test/test_wire.cpp writes into the recorded frames.
 const STAMP_NS := 1798406513123456789
-const TEXT_FEEDS := ["hud", "status", "motion", "joints", "gait", "track", "obstacles", "gyro", "accel"]
+const TEXT_FEEDS := ["hud", "status", "motion", "joints", "gait", "track", "obstacles", "gyro", "accel", "arm_ticket"]
 
 
 func test_recorded_hello() -> void:
@@ -55,6 +55,12 @@ func test_recorded_status() -> void:
 	check(is_equal_approx(data["camera_age_s"], 0.033), "camera_age_s")
 	check(data["motion_enabled_age_s"] == -1, "never heard")
 	check(data["camera_width"] == 640, "camera_width")
+
+
+# A number of JSON would lose its last digits here.
+func test_recorded_arm_ticket() -> void:
+	var data: Dictionary = GatewayFrame.parse_text(Fixtures.text("arm_ticket.json"))["data"]
+	check_equal(data, {"ticket": "13835058055282163713", "valid_ms": 1000.0}, "data")
 
 
 func test_recorded_picture() -> void:

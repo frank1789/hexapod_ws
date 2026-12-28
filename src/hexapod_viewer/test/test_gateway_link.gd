@@ -9,6 +9,8 @@ const LIMIT_MS := GatewayLink.SILENCE_LIMIT_MS
 const PATIENCE_MS := 3000
 # In every recorded frame, see test_wire.cpp of the gateway.
 const STAMP_NS := 1798406513123456789
+# In arm_ticket.json: more than a number of JSON would carry unharmed.
+const TICKET := "13835058055282163713"
 const STAMP_MS := 1798406513123.456789
 # Together far beyond the limit, each a second within it.
 const BEATS := 4
@@ -177,11 +179,12 @@ func test_a_command_is_asked_once_and_its_answer_handed_on() -> void:
 	check_equal(link.ask("stop"), 1, "id of the first")
 	check_equal(link.ask("gait_settings", {"gait": "wave", "speed": 0.5}), 2, "id of the second")
 	check_equal(link.ask("servo_speed", {"interval_ms": 200}), 3, "id of the third")
+	check_equal(link.ask("arm", {"ticket": TICKET}), 4, "id of the fourth")
 	check_equal(link.ask("goal"), GatewayLink.NOT_SENT, "what the hello did not offer")
-	_until(gateway, link, 0, func() -> bool: return gateway.heard.size() == 3)
+	_until(gateway, link, 0, func() -> bool: return gateway.heard.size() == 4)
 	check_equal(gateway.heard, [
 		'{"id":1,"type":"stop"}', '{"gait":"wave","id":2,"speed":0.5,"type":"gait_settings"}',
-		'{"id":3,"interval_ms":200,"type":"servo_speed"}',
+		'{"id":3,"interval_ms":200,"type":"servo_speed"}', '{"id":4,"ticket":"%s","type":"arm"}' % TICKET,
 	], "what was sent, whole numbers as whole numbers")
 	gateway.say('{"type":"answer","id":1,"command":"stop","result":"accepted","detail":"stopped"}')
 	_until(gateway, link, 0, func() -> bool: return not answers.is_empty())

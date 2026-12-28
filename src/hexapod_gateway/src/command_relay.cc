@@ -24,24 +24,26 @@ using ArmClient = rclcpp::Client<hexapod_msgs::srv::ArmWithTicket>;
 
 constexpr const char* kStopService = "/hexapod_bridge/stop";
 constexpr const char* kArmService = "/hexapod_bridge/arm_with_ticket";
-constexpr const char* kTicketTopic = "/hexapod_bridge/arm_ticket";
 constexpr const char* kGaitTopic = "/gait/settings";
 constexpr const char* kIntervalTopic = "/write_interval";
 
 // As the bridge publishes them; the servo node reads its topic as transient local only.
 constexpr int kGaitDepth = 10;
 
+// The highest arm_ticket_ms the bridge accepts, until it says which one it was given.
+constexpr auto kLongestTicketLife = std::chrono::milliseconds(5000);
+
 // How closely the limit of an answer is kept.
 constexpr auto kTimerPeriod = std::chrono::milliseconds(50);
 
 constexpr std::string_view kNoBridge = "no hexapod_bridge on the ROS graph";
-constexpr std::string_view kNoTicket = "hexapod_bridge hands out no ticket: silent, or older than this gateway";
+constexpr std::string_view kNoArmService = "no hexapod_bridge that takes tickets on the ROS graph";
 constexpr std::string_view kNotSent = "it could not be sent";
 constexpr std::string_view kStopFirst = "a stop came first, arm again to move";
 
-void Tell(const std::vector<Reply>& t_waiting, const std::optional<Refusal> t_refusal,
-          const std::string_view t_detail = {}) {
-  for (const Reply& reply : t_waiting) {
+// Once, however often it is called.
+void Tell(Reply& t_waiting, const std::optional<Refusal> t_refusal, const std::string_view t_detail = {}) {
+  if (const Reply reply = std::exchange(t_waiting, nullptr)) {
     reply(t_refusal, t_detail);
   }
 }
@@ -56,6 +58,7 @@ struct Match : Handlers... {
 CommandRelay::CommandRelay(rclcpp::Node* t_node, const std::chrono::milliseconds t_answer_limit)
     : logger_(t_node->get_logger()),
       answer_limit_(t_answer_limit),
+      ticket_life_(kLongestTicketLife),
       stop_client_(t_node->create_client<Trigger>(kStopService)),
       arm_client_(t_node->create_client<ArmWithTicket>(kArmService)),
       gait_publisher_(t_node->create_publisher<hexapod_msgs::msg::GaitSettings>(kGaitTopic, rclcpp::QoS(kGaitDepth))),
@@ -80,9 +83,9 @@ void CommandRelay::Act(const Order& t_order, const std::string& t_peer, Reply t_
     RCLCPP_WARN(logger_, "%s asks for: %s", t_peer.c_str(), t_what.c_str());
   };
   std::visit(Match{[](const Stop&) {},
-                   [&](const Arm&) {
+                   [&](const Arm& t_arm) {
                      log("arm");
-                     SendArm(std::move(t_reply));
+                     SendArm(t_arm, std::move(t_reply));
                    },
                    [&](const GaitChange& t_change) {
                      log("gait '" + t_change.gait + "', speed " + std::to_string(t_change.speed));
@@ -97,7 +100,7 @@ void CommandRelay::Act(const Order& t_order, const std::string& t_peer, Reply t_
 
 void CommandRelay::SendStop(const std::string& t_peer, Reply t_reply) {
   const auto call =
-      std::make_shared<Call>(Call{.deadline = Clock::now() + answer_limit_, .waiting = {std::move(t_reply)}});
+      std::make_shared<Call>(Call{.deadline = Clock::now() + answer_limit_, .waiting = std::move(t_reply)});
   bool is_sent = false;
   bool is_heard = false;
   try {
@@ -122,8 +125,8 @@ void CommandRelay::SendStop(const std::string& t_peer, Reply t_reply) {
     // Many at once make one line; they are not limited in number.
     RCLCPP_WARN(logger_, "%s asks for: stop", t_peer.c_str());
   }
-  AbandonArm(Refusal::kStopped, kStopFirst);
-  if (call->waiting.empty()) {
+  AbandonArms(Refusal::kStopped, kStopFirst);
+  if (!call->waiting) {
     return;  // answered already
   }
   if (is_sent && is_heard) {
@@ -134,41 +137,31 @@ void CommandRelay::SendStop(const std::string& t_peer, Reply t_reply) {
     stop_client_->remove_pending_request(call->request);
   }
   // At once: somebody has to reach for the joypad or the power switch.
-  Tell(std::exchange(call->waiting, {}), Refusal::kRobotUnreachable, is_sent ? kNoBridge : kNotSent);
+  Tell(call->waiting, Refusal::kRobotUnreachable, is_sent ? kNoBridge : kNotSent);
 }
 
 void CommandRelay::OnStopAnswer(const std::shared_ptr<Call>& t_call, const Trigger::Response& t_response) {
   const std::scoped_lock lock(mutex_);
   std::erase(stops_, t_call);
-  Tell(std::exchange(t_call->waiting, {}), t_response.success ? std::nullopt : std::optional(Refusal::kRobotRefused),
-       t_response.message);
+  Tell(t_call->waiting, t_response.success ? std::nullopt : std::optional(Refusal::kRobotRefused), t_response.message);
 }
 
-void CommandRelay::SendArm(Reply t_reply) {
+void CommandRelay::SendArm(const Arm& t_arm, Reply t_reply) {
   GiveUpWhatIsLate();
   if (!stops_.empty()) {
     t_reply(Refusal::kStopped, kStopFirst);
     return;
   }
-  if (arm_) {
-    arm_->waiting.push_back(std::move(t_reply));
-    return;
-  }
   if (!arm_client_->service_is_ready()) {
-    t_reply(Refusal::kRobotUnreachable, kNoBridge);
-    return;
-  }
-  const auto now = Clock::now();
-  if (!ticket_ || now - ticket_->heard >= ticket_->valid) {
-    t_reply(Refusal::kRobotUnreachable, kNoTicket);
+    t_reply(Refusal::kRobotUnreachable, kNoArmService);
     return;
   }
   const auto request = std::make_shared<ArmWithTicket::Request>();
-  request->ticket = ticket_->number;
+  request->ticket = t_arm.ticket;
   // Not before the ticket has ended: whoever is told that nothing was confirmed can rely on
   // this request not arming the robot any more.
   const auto call = std::make_shared<Call>(
-      Call{.deadline = now + std::max(answer_limit_, ticket_->valid), .waiting = {std::move(t_reply)}});
+      Call{.deadline = Clock::now() + std::max(answer_limit_, ticket_life_), .waiting = std::move(t_reply)});
   try {
     call->request = arm_client_
                         ->async_send_request(
@@ -181,32 +174,26 @@ void CommandRelay::SendArm(Reply t_reply) {
     Tell(call->waiting, Refusal::kRobotUnreachable, kNotSent);
     return;
   }
-  arm_ = call;
+  arms_.push_back(call);
 }
 
 void CommandRelay::OnArmAnswer(const std::shared_ptr<Call>& t_call, const ArmWithTicket::Response& t_response) {
   const std::scoped_lock lock(mutex_);
   RCLCPP_WARN(logger_, "arm: %s", t_response.message.c_str());
-  if (arm_ == t_call) {
-    arm_.reset();
-  }
-  Tell(std::exchange(t_call->waiting, {}), t_response.success ? std::nullopt : std::optional(Refusal::kRobotRefused),
-       t_response.message);
+  std::erase(arms_, t_call);
+  Tell(t_call->waiting, t_response.success ? std::nullopt : std::optional(Refusal::kRobotRefused), t_response.message);
 }
 
 void CommandRelay::OnTicket(const hexapod_msgs::msg::ArmTicket& t_message) {
   const std::scoped_lock lock(mutex_);
-  ticket_ =
-      Ticket{.number = t_message.ticket, .valid = std::chrono::milliseconds(t_message.valid_ms), .heard = Clock::now()};
+  ticket_life_ = std::chrono::milliseconds(t_message.valid_ms);
 }
 
-void CommandRelay::AbandonArm(const Refusal t_refusal, const std::string_view t_detail) {
-  if (!arm_) {
-    return;
+void CommandRelay::AbandonArms(const Refusal t_refusal, const std::string_view t_detail) {
+  for (const auto& call : std::exchange(arms_, {})) {
+    arm_client_->remove_pending_request(call->request);
+    Tell(call->waiting, t_refusal, t_detail);
   }
-  arm_client_->remove_pending_request(arm_->request);
-  Tell(std::exchange(arm_->waiting, {}), t_refusal, t_detail);
-  arm_.reset();
 }
 
 void CommandRelay::Send(const GaitChange& t_change, const Reply& t_reply) {
@@ -235,15 +222,17 @@ void CommandRelay::Send(const ServoSpeed& t_speed, const Reply& t_reply) {
 
 void CommandRelay::GiveUpWhatIsLate() {
   const auto now = Clock::now();
-  if (arm_ && now >= arm_->deadline) {
-    RCLCPP_ERROR(logger_, "the bridge did not answer an arm, whose ticket has ended");
-    AbandonArm(Refusal::kNoAnswer, "the bridge did not confirm it");
-  }
   // In the order they were sent, with the same limit for each.
+  while (!arms_.empty() && now >= arms_.front()->deadline) {
+    RCLCPP_ERROR(logger_, "the bridge did not answer an arm, whose ticket has ended");
+    arm_client_->remove_pending_request(arms_.front()->request);
+    Tell(arms_.front()->waiting, Refusal::kNoAnswer, "the bridge did not confirm it");
+    arms_.erase(arms_.begin());
+  }
   while (!stops_.empty() && now >= stops_.front()->deadline) {
     RCLCPP_ERROR(logger_, "the bridge did not confirm a stop");
     stop_client_->remove_pending_request(stops_.front()->request);
-    Tell(std::exchange(stops_.front()->waiting, {}), Refusal::kNoAnswer, "sent, but the bridge did not confirm it");
+    Tell(stops_.front()->waiting, Refusal::kNoAnswer, "sent, but the bridge did not confirm it");
     stops_.erase(stops_.begin());
   }
 }

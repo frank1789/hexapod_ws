@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <variant>
@@ -40,7 +42,7 @@ TEST(Command, TheRecordedOnesAreRead) {
     EXPECT_EQ(ParseCommand(lines[line]).id, static_cast<std::int64_t>(line) + 1) << lines[line];
   }
   EXPECT_NO_THROW(OrderIn<Stop>(lines[0]));
-  EXPECT_NO_THROW(OrderIn<Arm>(lines[1]));
+  EXPECT_EQ(OrderIn<Arm>(lines[1]).ticket, 13'835'058'055'282'163'713U) << "to the last digit";
   EXPECT_EQ(OrderIn<GaitChange>(lines[2]).gait, "wave");
   EXPECT_EQ(OrderIn<GaitChange>(lines[2]).speed, 0.0) << "left as it is";
   EXPECT_EQ(OrderIn<GaitChange>(lines[3]).gait, "") << "left as it is";
@@ -81,19 +83,20 @@ TEST(Command, WhatIsNotAProperFrameIsMalformed) {
                                   R"("arm")",
                                   "{}",
                                   R"({"id":1})",
-                                  R"({"type":"arm"})",
+                                  R"({"type":"arm","ticket":"7"})",
                                   R"({"type":5,"id":1})",
                                   R"({"type":null,"id":1})",
                                   R"({"type":["arm"],"id":1})",
-                                  R"({"type":"arm","id":"1"})",
-                                  R"({"type":"arm","id":-1})",
-                                  R"({"type":"arm","id":1.5})",
-                                  R"({"type":"arm","id":9007199254740992})",
-                                  R"({"type":"arm","id":1)",
-                                  R"({"type":"arm","id":1}{})",
-                                  R"({"type":"arm","id":1,"force":true})",
+                                  R"({"type":"arm","id":"1","ticket":"7"})",
+                                  R"({"type":"arm","id":-1,"ticket":"7"})",
+                                  R"({"type":"arm","id":1.5,"ticket":"7"})",
+                                  R"({"type":"arm","id":9007199254740992,"ticket":"7"})",
+                                  R"({"type":"arm","id":1,"ticket":"7")",
+                                  R"({"type":"arm","id":1,"ticket":"7"}{})",
+                                  R"({"type":"arm","id":1})",
+                                  R"({"type":"arm","id":1,"ticket":"7","force":true})",
                                   R"({"topic":"/joint_command","data":{"position":[0.0]}})",
-                                  "{\"type\":\"arm\",\"id\":1,\"\xFF\":1}"}) {
+                                  "{\"type\":\"arm\",\"id\":1,\"ticket\":\"7\",\"\xFF\":1}"}) {
     EXPECT_EQ(Why(bytes), Refusal::kMalformed) << bytes;
   }
 }
@@ -104,6 +107,23 @@ TEST(Command, OnlyTheListExists) {
     const std::string bytes = R"({"type":")" + type + R"(","id":1})";
     EXPECT_EQ(Why(bytes), Refusal::kUnknownCommand) << type;
     EXPECT_EQ(ParseCommand(bytes).command, "") << "the words of a client are not repeated";
+  }
+}
+
+// Its value is for the bridge to judge, its form is not.
+TEST(Command, ATicketIsAWholeNumberOf64BitsWrittenAsText) {
+  const auto why = [](const std::string& t_ticket) {
+    return Why(R"({"type":"arm","id":1,"ticket":)" + t_ticket + "}");
+  };
+  for (const std::string good : {R"("7")", R"("0")", R"("18446744073709551615")"}) {
+    EXPECT_EQ(why(good), std::nullopt) << good;
+  }
+  EXPECT_EQ(OrderIn<Arm>(R"({"type":"arm","id":1,"ticket":"18446744073709551615"})").ticket,
+            std::numeric_limits<std::uint64_t>::max());
+  for (const std::string bad :
+       {"7", "null", "[]", "{}", "true", R"("")", R"(" 7")", R"("7 ")", R"("+7")", R"("-7")", R"("7.0")", R"("0x7")",
+        R"("1e3")", R"("newest")", R"("7\u0000")", R"("18446744073709551616")", R"("000000000000000000007")"}) {
+    EXPECT_EQ(why(bad), Refusal::kMalformed) << bad;
   }
 }
 

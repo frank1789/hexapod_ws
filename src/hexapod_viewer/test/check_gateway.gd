@@ -28,6 +28,7 @@ const EXPECTED := {
 		"obstacles": ["0.53 m", "0.52 m"],
 		"horizon": true,
 	},
+	"commands": {"can_arm": true},
 	"robot": {"caption": "Walk from above · ripple"},
 	"gyro": {"roll": "+10.0°", "pitch": "+5.0°", "gyro_z": "+20.1 °/s", "no_data": false},
 	"servo": {
@@ -42,6 +43,7 @@ const EXPECTED := {
 const EXPECTED_SILENT := {
 	"bar": {"link": Labels.CONNECTED, "camera": "camera NO DATA", "imu": "IMU NO DATA"},
 	"video": {"state": Labels.NO_DATA, "hud": "", "obstacles": [], "horizon": false, "layers": []},
+	"commands": {"can_arm": false, "why_not": Labels.CANNOT_ARM % Labels.NO_TICKET},
 	"robot": {"caption": "Walk from above · n/a", "pose": {}},
 	"gyro": {"roll": NOTHING, "pitch": NOTHING, "gyro_z": NOTHING, "no_data": true},
 	"servo": {"L_front": {"coxa": NOTHING, "femur": NOTHING, "tibia": NOTHING}},

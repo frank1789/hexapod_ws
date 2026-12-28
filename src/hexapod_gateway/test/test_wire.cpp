@@ -35,7 +35,8 @@ TEST(Wire, HelloIsTheRecordedOne) {
                          text("track", "/dashboard/track"),
                          text("obstacles", "/dashboard/obstacles"),
                          text("gyro", "/d455/gyro/sample"),
-                         text("accel", "/d455/accel/sample")};
+                         text("accel", "/d455/accel/sample"),
+                         text("arm_ticket", "/hexapod_bridge/arm_ticket")};
   EXPECT_EQ(EncodeHello(feeds, CommandsOffered()), Fixture("hello.json"));
   EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kCommandsOff)), Fixture("hello_commands_off.json"));
   EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kAddressNotAllowed)), Fixture("hello_to_strangers.json"));
@@ -68,6 +69,14 @@ TEST(Wire, MotionIsTheRecordedOne) {
   std_msgs::msg::Bool message;
   message.data = true;
   EXPECT_EQ(EncodeMessage("motion", kStamp, ToJson(message)), Fixture("motion.json"));
+}
+
+// More than a double holds, and than a signed number: it has to arrive digit by digit.
+TEST(Wire, ArmTicketIsTheRecordedOne) {
+  hexapod_msgs::msg::ArmTicket message;
+  message.ticket = 13'835'058'055'282'163'713U;
+  message.valid_ms = 1000;
+  EXPECT_EQ(EncodeMessage("arm_ticket", kStamp, ToJson(message)), Fixture("arm_ticket.json"));
 }
 
 TEST(Wire, JointsAreTheRecordedOnes) {

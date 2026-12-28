@@ -555,11 +555,10 @@ Tailscale may arm, with no authentication for now.
       and the port takes `GET` only
 - [x] Check what `stream_timeout_ms` of the bridge does to an arm given by a client: the same as
       to one from the joypad, no arm without a pose in the last 500 ms, and a stop when they end
-- [x] Keep an arm that was held up between the gateway and the bridge from undoing a stop: tickets
-- [ ] The same between the viewer and the gateway, where a frame that TCP delivers late still counts
-      as new. The ticket would have to go to the viewer and come back with its arm
-- [ ] Update the bridge on the robot and the gateway on the station together: with an older bridge the
-      gateway refuses to arm, and says so
+- [x] Keep an arm that was held up on its way, from the press in the viewer to the bridge, from undoing a
+      stop: tickets
+- [ ] Update the gateway on the station before the bridge on the robot, or both at once: a newer gateway
+      refuses to arm with an older bridge, but an older gateway arms a newer bridge without a ticket
 - [x] Change `test_gateway_node` to hold the new rule: nothing a client sends can reach
       `joint_command` or move a servo without the motion gate; a stop wins; nothing is written
       from a public address

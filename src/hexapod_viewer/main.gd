@@ -102,6 +102,8 @@ func _on_message(topic: String, data: Dictionary) -> void:
 		"motion":
 			_telemetry.take_motion(data, _now_ms)
 			_commands.take_motion(data, _now_ms)
+		"arm_ticket":
+			_commands.take_ticket(data, _now_ms)
 		"joints":
 			_servo.take_joints(data, _now_ms)
 		"gait":

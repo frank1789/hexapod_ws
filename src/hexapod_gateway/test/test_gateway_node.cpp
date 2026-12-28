@@ -51,7 +51,8 @@ using ArmWithTicket = hexapod_msgs::srv::ArmWithTicket;
 using Trigger = std_srvs::srv::Trigger;
 
 const std::string kStopFrame = R"({"type":"stop","id":1})";
-const std::string kArmFrame = R"({"type":"arm","id":2})";
+// What a client sends that holds this ticket.
+std::string ArmFrame(const std::string& t_ticket) { return R"({"type":"arm","id":2,"ticket":")" + t_ticket + R"("})"; }
 
 // The names of an answer of the graph, without the types.
 Names NamesOf(const std::map<std::string, Names>& t_answer) {
@@ -125,6 +126,8 @@ class FakeRobot {
     }
     unconfirmed_.clear();
   }
+
+  [[nodiscard]] std::string ticket() const { return std::to_string(ticket_); }
 
   void DeliverArm() {
     ArmWithTicket::Response response;
@@ -221,17 +224,38 @@ class GatewayNodeTest : public testing::Test {
     return answer;
   }
 
+  // The next ticket the feed brings to a client, as it is in the frame.
+  std::string NextTicket(const LoopbackClient& t_viewer) {
+    std::string ticket;
+    Eventually([&ticket, &t_viewer] {
+      while (ticket.empty() && t_viewer.Readable()) {
+        const auto frame = t_viewer.ReadFrame();
+        if (!frame) {
+          return true;
+        }
+        if (frame->opcode == kText && frame->bytes.starts_with(R"({"topic":"arm_ticket")")) {
+          ticket = Json::parse(frame->bytes)["data"].value("ticket", "");
+        }
+      }
+      return !ticket.empty();
+    });
+    return ticket;
+  }
+
+  // What a viewer does when somebody presses the button.
+  Json AskToArm(const LoopbackClient& t_viewer) { return Ask(t_viewer, ArmFrame(NextTicket(t_viewer))); }
+
   Json Ask(const LoopbackClient& t_viewer, const std::string& t_frame) {
     t_viewer.SendFrame(kText, t_frame);
     return NextAnswer(t_viewer);
   }
 
-  // Until each side of the graph knows the other, and the gateway has a ticket.
+  // Until each side of the graph knows the other.
   bool Met() {
     const bool known = Eventually([this] {
       return robot_->count_clients("/hexapod_bridge/stop") == 1 &&
              robot_->count_clients("/hexapod_bridge/arm_with_ticket") == 1 &&
-             robot_->count_subscribers("/hexapod_bridge/arm_ticket") == 1 &&
+             robot_->count_subscribers("/hexapod_bridge/arm_ticket") >= 1 &&
              robot_->count_publishers("/gait/settings") == 1 && robot_->count_publishers("/write_interval") == 1 &&
              gateway_->count_services("/hexapod_bridge/stop") == 1 &&
              gateway_->count_services("/hexapod_bridge/arm_with_ticket") == 1 &&
@@ -330,6 +354,7 @@ TEST_F(GatewayNodeTest, NothingAClientSendsReachesJointCommand) {
   // The orders among them did arrive, so the way was open.
   EXPECT_EQ(robot.stops, 1);
   EXPECT_EQ(robot.arms, 1);
+  EXPECT_FALSE(robot.armed) << "with a ticket nobody was given";
   EXPECT_EQ(robot.settings.size(), 3U);
 
   // And a pose would have been noticed.
@@ -344,12 +369,12 @@ TEST_F(GatewayNodeTest, PassesOrdersOnAndSaysWhatTheRobotSaid) {
   ASSERT_TRUE(Met());
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
-  EXPECT_EQ(Ask(viewer, kArmFrame),
+  EXPECT_EQ(AskToArm(viewer),
             Json::parse(R"({"type":"answer","id":2,"command":"arm","result":"accepted","detail":"armed"})"));
   EXPECT_EQ(Ask(viewer, kStopFrame)["result"], "accepted");
   EXPECT_FALSE(robot.armed);
   robot.refusal = "no valid pose is arriving";
-  const Json refused = Ask(viewer, kArmFrame);
+  const Json refused = AskToArm(viewer);
   EXPECT_EQ(refused["reason"], "robot_refused");
   EXPECT_EQ(refused["detail"], "no valid pose is arriving");
 
@@ -365,7 +390,7 @@ TEST_F(GatewayNodeTest, SaysWhenThereIsNobodyToObey) {
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
   for (const std::string& frame :
-       {kStopFrame, kArmFrame, std::string(R"({"type":"gait_settings","id":3,"gait":"wave"})"),
+       {kStopFrame, ArmFrame("7"), std::string(R"({"type":"gait_settings","id":3,"gait":"wave"})"),
         std::string(R"({"type":"servo_speed","id":4,"interval_ms":200})")}) {
     EXPECT_EQ(Ask(viewer, frame)["reason"], "robot_unreachable") << frame;
   }
@@ -381,7 +406,7 @@ TEST_F(GatewayNodeTest, AnArmThatArrivesAfterAStopIsRefusedByTheRobot) {
   LoopbackClient other(gateway_->port());
   one.Upgrade();
   other.Upgrade();
-  one.SendFrame(kText, kArmFrame);
+  one.SendFrame(kText, ArmFrame(NextTicket(one)));
   ASSERT_TRUE(Eventually([&robot] { return robot.arms == 1; }));
   EXPECT_EQ(Ask(other, kStopFrame)["result"], "accepted");
   EXPECT_EQ(NextAnswer(one)["reason"], "stopped");
@@ -391,7 +416,8 @@ TEST_F(GatewayNodeTest, AnArmThatArrivesAfterAStopIsRefusedByTheRobot) {
   EXPECT_EQ(robot.stops, 1) << "there is nothing to undo";
   // And a new one counts.
   robot.arms_late = false;
-  EXPECT_EQ(Ask(one, kArmFrame)["result"], "accepted");
+  SpinAWhile();
+  EXPECT_EQ(Ask(one, ArmFrame(robot.ticket()))["result"], "accepted");
   EXPECT_TRUE(robot.armed);
 }
 
@@ -401,7 +427,7 @@ TEST_F(GatewayNodeTest, AStopOfTheJoypadEndsAnArmOnItsWayToo) {
   ASSERT_TRUE(Met());
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
-  viewer.SendFrame(kText, kArmFrame);
+  viewer.SendFrame(kText, ArmFrame(NextTicket(viewer)));
   ASSERT_TRUE(Eventually([&robot] { return robot.arms == 1; }));
   robot.Stop();
   SpinAWhile();  // the gateway knows the next ticket by now, and must not swap it in
@@ -412,6 +438,78 @@ TEST_F(GatewayNodeTest, AStopOfTheJoypadEndsAnArmOnItsWayToo) {
   EXPECT_FALSE(robot.armed);
 }
 
+// A radio link that comes back delivers what was sent before it was lost, on a connection that
+// is still open here, while its viewer has long come back on another one and stopped the robot.
+TEST_F(GatewayNodeTest, AStopOnOneConnectionBeatsAnEarlierArmThatArrivesLateOnAnother) {
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient lost(gateway_->port());
+  LoopbackClient back(gateway_->port());
+  lost.Upgrade();
+  back.Upgrade();
+  // Pressed before the stop: half of it is already here.
+  const std::string arm = LoopbackClient::Frame(kText, ArmFrame(NextTicket(lost)));
+  const std::size_t half = arm.size() / 2;
+  lost.Send(arm.substr(0, half));
+  SpinAWhile();
+  EXPECT_EQ(Ask(back, kStopFrame)["result"], "accepted");
+  // The gateway has handed on the next ticket by now, and must not swap it in.
+  ASSERT_FALSE(NextTicket(back).empty());
+  SpinAWhile();
+  lost.Send(arm.substr(half));
+  const Json answer = NextAnswer(lost);
+  EXPECT_EQ(answer.value("reason", ""), "robot_refused");
+  EXPECT_EQ(answer.value("detail", ""), "out of date");
+  EXPECT_EQ(robot.arms, 1) << "it did reach the robot";
+  EXPECT_FALSE(robot.armed);
+  // Whoever has seen the stop, and arms after it, does arm.
+  EXPECT_EQ(Ask(back, ArmFrame(robot.ticket()))["result"], "accepted");
+  EXPECT_TRUE(robot.armed);
+}
+
+TEST_F(GatewayNodeTest, AnArmWithATicketFromBeforeAStopOfTheJoypadIsRefused) {
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  const std::string held = NextTicket(viewer);
+  robot.Stop();
+  SpinAWhile();
+  EXPECT_EQ(Ask(viewer, ArmFrame(held)).value("detail", ""), "out of date");
+  EXPECT_FALSE(robot.armed);
+}
+
+// Nor is a second press answered with what becomes of the first, whose ticket is another.
+TEST_F(GatewayNodeTest, EveryArmCarriesItsOwnTicket) {
+  FakeRobot robot(*robot_);
+  robot.arms_late = true;
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  const std::string held = NextTicket(viewer);
+  viewer.SendFrame(kText, ArmFrame(held));
+  ASSERT_TRUE(Eventually([&robot] { return robot.arms == 1; }));
+  robot.Stop();
+  robot.arms_late = false;
+  EXPECT_EQ(Ask(viewer, ArmFrame(robot.ticket()))["result"], "accepted");
+  EXPECT_EQ(robot.arms, 2);
+}
+
+TEST_F(GatewayNodeTest, AnArmWithoutAProperTicketReachesNobody) {
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  const Names frames{R"({"type":"arm","id":2})", ArmFrame(""), ArmFrame("newest"),
+                     R"({"type":"arm","id":2,"ticket":)" + robot.ticket() + "}"};
+  for (const std::string& frame : frames) {
+    EXPECT_EQ(Ask(viewer, frame)["reason"], "malformed") << frame;
+  }
+  SpinAWhile();
+  EXPECT_EQ(robot.arms, 0);
+  EXPECT_NE(LoopbackClient(gateway_->port()).Get("/healthz").find(R"("frames_discarded":4)"), std::string::npos);
+}
+
 TEST_F(GatewayNodeTest, AnArmWithoutAnAnswerIsGivenUpAfterItsTicketAndNotRepeated) {
   constexpr int kShortTimeoutMs = 100;
   gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("answer_timeout_ms", kShortTimeoutMs));
@@ -420,8 +518,9 @@ TEST_F(GatewayNodeTest, AnArmWithoutAnAnswerIsGivenUpAfterItsTicketAndNotRepeate
   ASSERT_TRUE(Met());
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
+  const std::string ticket = NextTicket(viewer);
   const auto asked = std::chrono::steady_clock::now();
-  EXPECT_EQ(Ask(viewer, kArmFrame)["reason"], "no_answer");
+  EXPECT_EQ(Ask(viewer, ArmFrame(ticket))["reason"], "no_answer");
   // Before that it might still have come true.
   EXPECT_GE(std::chrono::steady_clock::now() - asked, FakeRobot::kTicketLife);
   SpinAWhile();
@@ -430,19 +529,24 @@ TEST_F(GatewayNodeTest, AnArmWithoutAnAnswerIsGivenUpAfterItsTicketAndNotRepeate
   EXPECT_EQ(Ask(viewer, kStopFrame)["result"], "accepted");
 }
 
-TEST_F(GatewayNodeTest, WithoutAFreshTicketNoArmIsSent) {
+// Otherwise a viewer would go on offering an arm nobody can take.
+TEST_F(GatewayNodeTest, TheTicketsEndWhenTheBridgeFallsSilent) {
   FakeRobot robot(*robot_);
   ASSERT_TRUE(Met());
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
-  EXPECT_EQ(Ask(viewer, kArmFrame)["result"], "accepted");
+  EXPECT_EQ(NextTicket(viewer), robot.ticket());
   robot.hands_out_tickets = false;
-  const auto until = std::chrono::steady_clock::now() + FakeRobot::kTicketLife + 100ms;
-  ASSERT_TRUE(Eventually([&until] { return std::chrono::steady_clock::now() > until; }));
-  const Json answer = Ask(viewer, kArmFrame);
-  EXPECT_EQ(answer.value("reason", ""), "robot_unreachable");
-  EXPECT_NE(answer.value("detail", "").find("ticket"), std::string::npos);
-  EXPECT_EQ(robot.arms, 1);
+  SpinAWhile();
+  while (viewer.Readable()) {
+    ASSERT_TRUE(viewer.ReadFrame());
+  }
+  SpinAWhile();
+  while (viewer.Readable()) {
+    const auto frame = viewer.ReadFrame();
+    ASSERT_TRUE(frame);
+    EXPECT_EQ(frame->bytes.find("arm_ticket"), std::string::npos) << "a ticket of its own making";
+  }
 }
 
 // Pressing STOP again is what a person does when the first one seems not to work.
@@ -461,7 +565,7 @@ TEST_F(GatewayNodeTest, EveryStopIsSentWhileEarlierOnesAreUnconfirmed) {
   EXPECT_LT(std::chrono::steady_clock::now() - asked, 500ms) << "it waited for the first";
   EXPECT_FALSE(robot.armed);
   // Nor does an arm pass while it is not known what became of them.
-  EXPECT_EQ(Ask(viewer, kArmFrame)["reason"], "stopped");
+  EXPECT_EQ(Ask(viewer, ArmFrame(robot.ticket()))["reason"], "stopped");
   robot.ConfirmStops();
   EXPECT_EQ(NextAnswer(viewer)["result"], "accepted");
   EXPECT_EQ(NextAnswer(viewer)["result"], "accepted");
@@ -482,7 +586,7 @@ TEST_F(GatewayNodeTest, AStopThatIsNeverConfirmedIsSaidToBe) {
   robot.ConfirmStops();
   robot.confirms_late = false;
   SpinAWhile();
-  EXPECT_EQ(Ask(viewer, kArmFrame)["result"], "accepted");
+  EXPECT_EQ(Ask(viewer, ArmFrame(robot.ticket()))["result"], "accepted");
 }
 
 // The executor may hang; /healthz says so, but STOP must not wait for the restart.

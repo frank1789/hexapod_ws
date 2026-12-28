@@ -54,7 +54,7 @@ ServerOptions Options() {
 }
 
 const std::string kStopFrame = R"({"type":"stop","id":1})";
-const std::string kArmFrame = R"({"type":"arm","id":2})";
+const std::string kArmFrame = R"({"type":"arm","id":2,"ticket":"7"})";
 constexpr std::string_view kAccepted = R"("result":"accepted")";
 
 // The far side of the server: keeps what it is handed, and answers at once unless told not to.

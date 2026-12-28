@@ -37,8 +37,9 @@ constexpr std::size_t kTrackFeed = 6;
 constexpr std::size_t kObstaclesFeed = 7;
 constexpr std::size_t kGyroFeed = 8;
 constexpr std::size_t kAccelFeed = 9;
-constexpr std::size_t kAliveFeed = 10;  // of the gateway itself, so the hello does not announce it
-constexpr std::size_t kFeeds = 11;
+constexpr std::size_t kArmTicketFeed = 10;
+constexpr std::size_t kAliveFeed = 11;  // of the gateway itself, so the hello does not announce it
+constexpr std::size_t kFeeds = 12;
 
 constexpr std::uint8_t kColourChannel = 1;
 
@@ -95,6 +96,7 @@ std::vector<Feed> Announced(rclcpp::Node& t_node) {
   const auto text = [&topic](const std::string& t_feed, const std::string& t_default) {
     return Feed{.name = t_feed, .source = topic(t_feed + "_topic", t_default), .channel = std::nullopt};
   };
+  // The ticket has no parameter: the bridge it comes from is the one CommandRelay arms.
   return {
       Feed{.name = "colour", .source = topic("color_topic", "/dashboard/color/compressed"), .channel = kColourChannel},
       text("hud", "/dashboard/hud"),
@@ -105,7 +107,8 @@ std::vector<Feed> Announced(rclcpp::Node& t_node) {
       text("track", "/dashboard/track"),
       text("obstacles", "/dashboard/obstacles"),
       text("gyro", "/d455/gyro/sample"),
-      text("accel", "/d455/accel/sample")};
+      text("accel", "/d455/accel/sample"),
+      Feed{.name = "arm_ticket", .source = CommandRelay::kTicketTopic, .channel = std::nullopt}};
 }
 
 // A name with a port or a scheme in it would never match, and nobody would know why.
@@ -199,6 +202,7 @@ void GatewayNode::Watch() {
   Carry<hexapod_msgs::msg::DashboardObstacles>(kObstaclesFeed, ToJson);
   Carry<sensor_msgs::msg::Imu>(kGyroFeed, GyroToJson, feed_rate_hz_);
   Carry<sensor_msgs::msg::Imu>(kAccelFeed, AccelToJson, feed_rate_hz_);
+  Carry<hexapod_msgs::msg::ArmTicket>(kArmTicketFeed, ToJson);
 }
 
 void GatewayNode::OnTimer() {

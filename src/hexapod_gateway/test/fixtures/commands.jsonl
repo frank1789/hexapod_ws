@@ -1,5 +1,5 @@
 {"type":"stop","id":1}
-{"type":"arm","id":2}
+{"type":"arm","id":2,"ticket":"13835058055282163713"}
 {"type":"gait_settings","id":3,"gait":"wave"}
 {"type":"gait_settings","id":4,"speed":0.5}
 {"type":"gait_settings","id":5,"gait":"tripod","speed":2.0}

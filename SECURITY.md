@@ -118,9 +118,11 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   anyone who can call `~/arm` or `~/arm_with_ticket`, or reach port 8090 from an allowed address, can arm.
 - **A viewer that disconnects does not stop the robot**, and the STOP of the viewer needs the
   network, the gateway, the bridge and the servo node all working.
-- **A ticket keeps a late arm of the gateway from undoing a stop.** It is no secret and no login:
-  whoever is on the ROS graph can read it, or call `~/arm`, which wants none. It does not cover the
-  way from a viewer to the gateway, see [the protocol](doc/gateway-protocol.md#commands).
+- **A ticket keeps a late arm from undoing a stop**, all the way from the press in the viewer: the arm
+  carries the ticket of that moment, every stop ends all tickets, and one is worth `arm_ticket_ms` at most, 1 s,
+  counted by the bridge. See [the protocol](doc/gateway-protocol.md#commands). It is no secret and no login:
+  whoever may watch gets it, and whoever is on the ROS graph can call `~/arm`, which wants none.
+  **A gateway from before the tickets calls just that**, and is not protected: update it with the bridge.
 - **STOP is not an emergency stop.** `playstation` makes the joints hold their last angles,
   with the servos powered, and it depends on the joypad, the bridge and the servo node all
   working. Losing the joypad does not stop the robot. Keep the power switch within reach.

@@ -46,13 +46,17 @@ namespace hexapod::gateway {
  * middleware.
  *
  * **A stop wins over every arm that was asked for before it, and the bridge sees to that.**
- * An arm carries the ticket of `/hexapod_bridge/arm_ticket` that was the newest when the
- * client's frame was read. The bridge replaces it at every stop, whoever asked for it, and
- * lets it expire, so an arm that was held up is refused there. Nothing is ever sent twice, and
- * nothing has to be undone here.
+ * An arm carries the ticket its client held when the button was pressed, one of those the
+ * gateway hands on as the feed `arm_ticket`. The bridge replaces it at every stop, whoever
+ * asked for it, and lets it expire, so an arm that was held up anywhere on the way is refused
+ * there. **No other ticket is ever put in its place**, nothing is sent twice, and nothing has to
+ * be undone here.
  */
 class CommandRelay {
  public:
+  /** @brief Where the bridge hands out what an arm has to carry. */
+  static constexpr const char* kTicketTopic = "/hexapod_bridge/arm_ticket";
+
   /** @param t_answer_limit how long the bridge has to confirm an arm or a stop */
   CommandRelay(rclcpp::Node* t_node, std::chrono::milliseconds t_answer_limit);
 
@@ -67,25 +71,19 @@ class CommandRelay {
   /** @brief One call of a service of the bridge, and who waits for how it ends. */
   struct Call {
     Clock::time_point deadline;
-    std::vector<Reply> waiting; /**< Empty once they were told. */
-    std::int64_t request{};     /**< By which its client knows it. */
+    Reply waiting;          /**< Empty once it was told. */
+    std::int64_t request{}; /**< By which its client knows it. */
   };
-
-  /** @brief What the bridge last handed out to arm with. */
-  struct Ticket {
-    std::uint64_t number{};
-    std::chrono::milliseconds valid{};
-    Clock::time_point heard;
-  };
+  using Calls = std::vector<std::shared_ptr<Call>>;
 
   // Without the mutex, so that a stop waits for nothing.
   void SendStop(const std::string& t_peer, Reply t_reply);
 
   // All of these are called with the mutex held.
-  void SendArm(Reply t_reply);
+  void SendArm(const Arm& t_arm, Reply t_reply);
   void Send(const GaitChange& t_change, const Reply& t_reply);
   void Send(const ServoSpeed& t_speed, const Reply& t_reply);
-  void AbandonArm(Refusal t_refusal, std::string_view t_detail);
+  void AbandonArms(Refusal t_refusal, std::string_view t_detail);
   void GiveUpWhatIsLate();
 
   void OnStopAnswer(const std::shared_ptr<Call>& t_call, const Trigger::Response& t_response);
@@ -96,9 +94,9 @@ class CommandRelay {
   std::chrono::milliseconds answer_limit_;
 
   std::mutex mutex_;
-  std::vector<std::shared_ptr<Call>> stops_; /**< Sent, and no word yet. */
-  std::shared_ptr<Call> arm_;                /**< On its way and still wanted, or null. */
-  std::optional<Ticket> ticket_;
+  Calls stops_;                           /**< Sent, and no word yet; the oldest first. */
+  Calls arms_;                            /**< On their way and still wanted; the oldest first. */
+  std::chrono::milliseconds ticket_life_; /**< The most one is worth, as the bridge said last. */
 
   rclcpp::Client<Trigger>::SharedPtr stop_client_;
   rclcpp::Client<ArmWithTicket>::SharedPtr arm_client_;

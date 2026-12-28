@@ -53,8 +53,9 @@ is held, when no valid pose arrived in the last 500 ms, or when the servo node i
 ready.
 
 **What arms the robot over a network calls `~/arm_with_ticket` instead of `~/arm`**
-(`hexapod_msgs/srv/ArmWithTicket`), as `hexapod_gateway` does for the viewer. It carries the newest
-ticket of `~/arm_ticket` (`hexapod_msgs/msg/ArmTicket`, every 100 ms), and is refused without one.
+(`hexapod_msgs/srv/ArmWithTicket`), as `hexapod_gateway` does for the viewer. It carries the
+ticket of `~/arm_ticket` (`hexapod_msgs/msg/ArmTicket`, every 100 ms) that was the newest **when the person
+pressed**, not when some program on the way passed the request on, and is refused without one.
 Whatever disarms the robot, and every stop asked for while it is stopped, ends all tickets issued
 before, and none lasts longer than `arm_ticket_ms`. A request that was held up on the way therefore
 cannot arm the robot after a stop. `start` and `~/arm` need no ticket: they are for a person beside the

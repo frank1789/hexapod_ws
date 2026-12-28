@@ -29,9 +29,11 @@ subjects.
   `answer_timeout_ms`, and `commands_passed` in `/healthz`
 - **An arm that was held up on the network can no longer undo a stop.** The bridge hands out tickets on
   `~/arm_ticket` and takes a request over the network on `~/arm_with_ticket` only with one that is still
-  good; every stop ends them, and `arm_ticket_ms`, 1000, bounds the rest. New in `hexapod_msgs`:
-  `ArmTicket.msg` and `ArmWithTicket.srv`, so **the bridge and the gateway have to be updated
-  together**: with an older bridge the gateway refuses to arm and still stops. `start`, `~/arm`, the
+  good; every stop ends them, and `arm_ticket_ms`, 1000, bounds the rest. The gateway passes them on to
+  the viewer as the topic `arm_ticket`, and an `arm` carries the one of the moment it was pressed, so the way
+  from the viewer is covered too. New in `hexapod_msgs`: `ArmTicket.msg` and `ArmWithTicket.srv`, so
+  **the bridge and the gateway have to be updated together**: a newer gateway refuses to arm with an older
+  bridge and still stops, but an older gateway arms a newer bridge without a ticket. `start`, `~/arm`, the
   speed and the angles of the servos are unchanged
 - The viewer raises an alarm of its own when the robot has not confirmed a stop after 1.5 s, and in
   it the space bar does nothing but stop

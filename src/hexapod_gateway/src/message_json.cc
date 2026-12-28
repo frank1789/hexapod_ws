@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <geometry_msgs/msg/vector3.hpp>
+#include <string>
 #include <utility>
 
 namespace hexapod::gateway {
@@ -88,6 +89,10 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::DashboardObstacles& t_mes
           {"width", t_message.width},
           {"height", t_message.height},
           {"distance_m", RoundedList(t_message.distance_m)}};
+}
+
+nlohmann::ordered_json ToJson(const hexapod_msgs::msg::ArmTicket& t_message) {
+  return {{"ticket", std::to_string(t_message.ticket)}, {"valid_ms", t_message.valid_ms}};
 }
 
 nlohmann::ordered_json GyroToJson(const sensor_msgs::msg::Imu& t_message) {

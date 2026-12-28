@@ -37,7 +37,9 @@ func _steps_of_a_friend() -> Array:
 	return [
 		[func() -> void: pass, func(said: Dictionary) -> bool:
 			return said["can_stop"] and said["can_arm"] and said["robot"] == "robot stopped" and said["gait"] == "ripple"],
-		[func() -> void: _press_space(), func(said: Dictionary) -> bool: return said["stop"] == "stop: accepted"],
+		[func() -> void: _press_space(), func(said: Dictionary) -> bool:
+			# With the ticket that comes after the stop.
+			return said["stop"] == "stop: accepted" and said["can_arm"]],
 		[func() -> void: _main._commands._arm.pressed.emit(), func(said: Dictionary) -> bool:
 			return said["other"].contains("no valid pose is arriving") and said["robot"] == "robot stopped"],
 		[func() -> void: _main._commands._gait.item_selected.emit(WAVE), func(said: Dictionary) -> bool:
@@ -62,7 +64,7 @@ func _steps_of_a_stranger() -> Array:
 	return [
 		[func() -> void: pass, func(said: Dictionary) -> bool:
 			return not said["can_stop"] and not said["can_arm"] and said["why_not"].contains("Tailscale")],
-		[func() -> void: _send('{"type":"arm","id":1}'), func(_said: Dictionary) -> bool:
+		[func() -> void: _send('{"type":"arm","id":1,"ticket":"7"}'), func(_said: Dictionary) -> bool:
 			return _was_refused("address_not_allowed")],
 	]
 

@@ -61,6 +61,14 @@ var _bounds := {}
 var _waiting := {}
 # Since when a stop was asked for and the robot has not said that it is stopped.
 var _stopping_since_ms := NOT_WAITING
+# What the bridge hands out to arm with, see take_ticket().
+var _ticket := AgedValue.new()
+var _ticket_life_ms := 0
+# The one that was held when the robot was stopped or the link was lost. It is not taken again.
+var _spent_ticket := ""
+var _was_armed := false
+# Of the last refresh, for the button.
+var _now_ms := 0
 
 
 func _init() -> void:
@@ -78,7 +86,7 @@ func _init() -> void:
 	_arm.text = Labels.ARM
 	_arm.tooltip_text = Labels.ARM_TOOLTIP
 	_arm.custom_minimum_size = ARM_SIZE
-	_arm.pressed.connect(func() -> void: asked.emit(ARM, {}))
+	_arm.pressed.connect(_ask_to_arm)
 	_arm.add_theme_color_override("font_color", Palette.TEXT)
 	# As wide for either word, so that nothing beside it moves when the robot arms.
 	_armed_chip.custom_minimum_size.x = STATE_WIDTH
@@ -145,16 +153,35 @@ func stop() -> void:
 	# So that Enter, pressed next, does not arm again.
 	if _stop.is_inside_tree():
 		_stop.grab_focus()
+	_drop_ticket()
 	asked.emit(STOP, {})
 
 
 func take_motion(data: Dictionary, now_ms: int) -> void:
 	var is_armed: Variant = data.get("enabled")
 	_armed.take(is_armed, now_ms)
+	if typeof(is_armed) != TYPE_BOOL:
+		return
+	# Somebody else stopped it, with the joypad for one.
+	if _was_armed and not is_armed:
+		_drop_ticket()
+	_was_armed = is_armed
 	# Nothing else ends the alarm, not even an answer: only the robot knows.
-	if typeof(is_armed) == TYPE_BOOL and not is_armed:
+	if not is_armed:
 		_stopping_since_ms = NOT_WAITING
 		_alarm.hide()
+
+
+## An arm has to carry a ticket of the bridge, which ends every one it handed out at each stop:
+## an arm that is held up on the way is refused after a stop. That holds only if the ticket is the
+## one from the moment of the press, so none is made up, or kept beyond a stop or a connection.
+func take_ticket(data: Dictionary, now_ms: int) -> void:
+	var ticket := JsonValues.text(data, "ticket")
+	var life_ms := JsonValues.number(data, "valid_ms")
+	if ticket.is_empty() or ticket == _spent_ticket or not is_finite(life_ms):
+		return
+	_ticket.take(ticket, now_ms)
+	_ticket_life_ms = int(life_ms)
 
 
 func take_gait(data: Dictionary, now_ms: int) -> void:
@@ -192,15 +219,19 @@ func take_answer(answer: Dictionary) -> void:
 
 ## `commands` as GatewayFrame.commands_of() has them.
 func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
-	var problem := why_not(is_connected, commands)
+	_now_ms = now_ms
+	if not is_connected:
+		_forget()
 	var types: Dictionary = commands.get("types", {})
+	var has_ticket := not _held_ticket().is_empty()
+	var problem := why_not(is_connected, commands)
+	if problem.is_empty() and types.has(ARM) and not has_ticket:
+		problem = Labels.CANNOT_ARM % Labels.NO_TICKET
 	_why_not.text = problem
 	_why_not.visible = not problem.is_empty()
 	_stop.disabled = not types.has(STOP)
-	_arm.disabled = not types.has(ARM)
+	_arm.disabled = not types.has(ARM) or not has_ticket
 	_servo.disabled = not types.has(SERVO)
-	if not is_connected:
-		_forget()
 	_watch_the_clock(now_ms)
 	_take_bounds(types.get(GAIT, {}))
 	_show_robot(now_ms, types.has(GAIT))
@@ -256,6 +287,28 @@ func _stop_on_key(event: InputEvent) -> bool:
 	if key.pressed and not key.echo:
 		stop()
 	return true
+
+
+func _ask_to_arm() -> void:
+	var ticket := _held_ticket()
+	if ticket.is_empty():
+		_waiting.erase(_label_of(ARM))
+		_say(_label_of(ARM), Labels.NOT_SENT_BECAUSE % [Labels.COMMAND_NAMES[ARM], Labels.NO_TICKET], Palette.ALARM)
+		return
+	asked.emit(ARM, {"ticket": ticket})
+
+
+## Empty when the bridge gave none, or not lately.
+func _held_ticket() -> String:
+	var ticket: Variant = _ticket.fresh(_now_ms, _ticket_life_ms)
+	return "" if ticket == null else ticket
+
+
+func _drop_ticket() -> void:
+	var ticket := _held_ticket()
+	if not ticket.is_empty():
+		_spent_ticket = ticket
+	_ticket = AgedValue.new()
 
 
 func _on_drag_ended(is_changed: bool) -> void:
@@ -341,6 +394,8 @@ func _index_of(gait: String) -> int:
 func _forget() -> void:
 	_armed = AgedValue.new()
 	_walk = AgedValue.new()
+	_was_armed = false
+	_drop_ticket()
 	# It stays after the next connection is there, until that robot says that it is stopped.
 	if _stopping_since_ms != NOT_WAITING:
 		_alarm.show()

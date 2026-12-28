@@ -8,6 +8,8 @@ const GatewayLink := preload("res://gateway_link.gd")
 const Labels := preload("res://labels.gd")
 
 const HEARD_MS := 10000
+const TICKET := "13835058055282163713"
+const TICKET_LIFE_MS := 1000
 const NOTHING := Labels.NOT_AVAILABLE
 
 
@@ -17,6 +19,7 @@ func test_it_is_off_and_says_why() -> void:
 	check_equal(_off(panel, true, _commands("hello_without_commands")), Labels.COMMANDS_UNKNOWN_TO_GATEWAY, "an old gateway")
 	check(_off(panel, true, _commands("hello_commands_off")).contains("switched off"), "commands off")
 	check(_off(panel, true, _commands("hello_to_strangers")).contains("Tailscale"), "a strange address")
+	panel.take_ticket(_ticket(TICKET), HEARD_MS)
 	panel.refresh(HEARD_MS, true, _commands("hello"))
 	var said := panel.shown()
 	check_equal([said["can_stop"], said["can_arm"], said["can_walk"], said["why_not"]], [true, true, true, ""], "on")
@@ -41,14 +44,14 @@ func test_the_bounds_are_those_of_the_robot() -> void:
 func test_every_control_asks_for_its_command() -> void:
 	var panel := _on()
 	var asked := _record(panel)
-	panel._stop.pressed.emit()
 	panel._arm.pressed.emit()
+	panel._stop.pressed.emit()
 	panel._gait.item_selected.emit(2)
 	_slide(panel, 0.5)
 	panel._servo.item_selected.emit(0)
 	panel._servo.item_selected.emit(2)
 	check_equal(asked, [
-		["stop", {}], ["arm", {}], ["gait_settings", {"gait": "wave"}], ["gait_settings", {"speed": 0.5}],
+		["arm", {"ticket": TICKET}], ["stop", {}], ["gait_settings", {"gait": "wave"}], ["gait_settings", {"speed": 0.5}],
 		["servo_speed", {"interval_ms": 0}], ["servo_speed", {"interval_ms": 200}],
 	], "asked")
 	panel.free()
@@ -219,8 +222,81 @@ func test_a_lost_connection_leaves_nothing_behind() -> void:
 	panel.free()
 
 
+func test_an_arm_carries_the_ticket_held_at_the_press() -> void:
+	var panel := _on()
+	var asked := _record(panel)
+	panel._arm.pressed.emit()
+	panel.take_ticket(_ticket("8"), HEARD_MS)
+	check_equal(asked, [["arm", {"ticket": TICKET}]], "the one of then")
+	panel._arm.pressed.emit()
+	check_equal(asked.back(), ["arm", {"ticket": "8"}], "the one of now")
+	panel.free()
+
+
+func test_without_a_ticket_no_arm_is_sent() -> void:
+	var panel := CommandPanel.new()
+	var asked := _record(panel)
+	for odd: Dictionary in [{}, {"ticket": 7.0, "valid_ms": 1000.0}, {"ticket": "", "valid_ms": 1000.0}, {"ticket": "7"}]:
+		panel.take_ticket(odd, HEARD_MS)
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	var said := panel.shown()
+	check_equal([said["can_stop"], said["can_arm"], said["why_not"]],
+			[true, false, Labels.CANNOT_ARM % Labels.NO_TICKET], "off, and why")
+	panel._arm.pressed.emit()
+	check_equal([asked, panel.shown()["other"]], [[], "arm: NOT SENT, " + Labels.NO_TICKET], "pressed all the same")
+	panel.free()
+
+
+func test_a_ticket_does_not_outlast_the_silence_of_the_bridge() -> void:
+	var panel := _on()
+	panel.refresh(HEARD_MS + TICKET_LIFE_MS - 1, true, _commands("hello"))
+	check(panel.shown()["can_arm"], "in time")
+	panel.refresh(HEARD_MS + TICKET_LIFE_MS, true, _commands("hello"))
+	check(not panel.shown()["can_arm"], "too late")
+	panel.free()
+
+
+# The gateway may still be sending the old one: the stop is not there yet.
+func test_a_stop_ends_the_ticket_that_was_held() -> void:
+	var by_hand := func(panel: CommandPanel) -> void: panel.stop()
+	var by_somebody_else := func(panel: CommandPanel) -> void:
+		panel.take_motion({"enabled": true}, HEARD_MS)
+		check_equal(_can_arm(panel), true, "armed")
+		panel.take_motion({"enabled": false}, HEARD_MS)
+	var by_the_link := func(panel: CommandPanel) -> void: panel.refresh(HEARD_MS, false, {})
+	for case: Array in [["own", by_hand], ["of the joypad", by_somebody_else], ["lost connection", by_the_link]]:
+		var panel := _on()
+		check_equal(_can_arm(panel), true, "before")
+		case[1].call(panel)
+		check_equal(_can_arm(panel), false, "dropped: " + case[0])
+		panel.take_ticket(_ticket(TICKET), HEARD_MS)
+		check_equal(_can_arm(panel), false, "the same again: " + case[0])
+		panel.take_ticket(_ticket("8"), HEARD_MS)
+		check_equal(_can_arm(panel), true, "a fresh one: " + case[0])
+		panel.free()
+
+
+# A robot at rest says so ten times a second.
+func test_a_robot_that_stays_stopped_ends_no_ticket() -> void:
+	var panel := _on()
+	for report in 2:
+		panel.take_motion({"enabled": false}, HEARD_MS)
+	check_equal(_can_arm(panel), true, "still held")
+	panel.free()
+
+
+func _can_arm(panel: CommandPanel) -> bool:
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	return panel.shown()["can_arm"]
+
+
+func _ticket(number: String) -> Dictionary:
+	return {"ticket": number, "valid_ms": float(TICKET_LIFE_MS)}
+
+
 func _on() -> CommandPanel:
 	var panel := CommandPanel.new()
+	panel.take_ticket(_ticket(TICKET), HEARD_MS)
 	panel.refresh(HEARD_MS, true, _commands("hello"))
 	return panel
 

@@ -91,7 +91,7 @@ the conversion uses the frequency the board actually produces — see
 |---|---|---|---|
 | `joint_command` | `sensor_msgs/JointState` | bridge → servos | the pose to approach, in radians |
 | `motion_enabled` | `std_msgs/Bool` | bridge → servos | whether the robot may move; every 100 ms |
-| `hexapod_bridge/arm_ticket` | `hexapod_msgs/ArmTicket` | bridge → gateway | what a request to arm over the network has to carry; every 100 ms |
+| `hexapod_bridge/arm_ticket` | `hexapod_msgs/ArmTicket` | bridge → gateway, and on to the viewers | what a request to arm over the network has to carry; every 100 ms |
 | `servo_ready` | `std_msgs/Bool` | servos → bridge | whether that order would be obeyed; every 100 ms |
 | `write_interval` | `std_msgs/UInt32` | bridge, gateway → servos | milliseconds between two motors a sender asks for; 0 for none. The last one wins |
 

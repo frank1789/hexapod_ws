@@ -309,9 +309,9 @@ simulated boards; run it after any change to either.
   `/rosout`. `test_gateway_node` asks the graph for the exact list; do not weaken it, a viewer must
   not be a second source of poses. `allow_commands` false creates none of them. Who may command is
   decided by the TCP address alone (`peer_address.h`: private and Tailscale), without a login. A stop
-  is never limited, and goes out at once from the server thread. An arm carries the ticket held when
-  its frame was read, so the bridge refuses it after a stop; a frame late on its way from the client is
-  not covered. Each client has one place per topic
+  is never limited, and goes out at once from the server thread. An arm carries the ticket
+  its client held at the press (feed `arm_ticket`), so the bridge refuses it after a stop, wherever it was
+  held up; **the gateway must never put a newer one in its place**. Each client has one place per topic
   (`Outbox`), so a slow one misses frames and delays nobody; answers are queued instead. The protocol
   is written down in [doc/gateway-protocol.md](doc/gateway-protocol.md); its recorded frames in
   `test/fixtures` test the C++ and the GDScript alike. Only `gateway_node.cc`, `command_relay.cc` and

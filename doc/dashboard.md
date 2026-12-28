@@ -152,7 +152,7 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 | Control | Does |
 |---|---|
 | `STOP`, or **the space bar** | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, and works as long as the window is connected |
-| `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them, from Maya for one, it always says `no valid pose is arriving`** |
+| `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them, from Maya for one, it always says `no valid pose is arriving`**. It is off for a moment after every stop, and as long as the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with; the strip then says so |
 | `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the robot follows the rig when it is armed |
 | `servos` | the time between two motor writes: the robot's own, or slower ones. The robot does not say which it uses, so none is shown as chosen |
 
@@ -163,6 +163,9 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 - **`STOP NOT CONFIRMED: use the joypad or the power switch`** appears when the robot has not said
   that it is stopped 1.5 s after `STOP`, by the clock of the window, or at once when the connection
   breaks. Only the robot saying so makes it go away, not an answer and not a new connection.
+- **An arm that was held up never undoes a stop**, whoever stopped: it carries the ticket of the
+  moment it was pressed, and a stop ends all tickets. `NO ANSWER` to an arm therefore means that it
+  counted within a second or not at all; `robot armed` or `robot stopped` tells which.
 - **The space bar works while the window, or the page in the browser, has the keyboard**: not while
   the address bar, another tab or another program has it. There it does nothing but stop, also in an
   open list; Enter presses a button and picks an entry.

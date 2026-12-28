@@ -49,7 +49,8 @@ The first frame of every connection, as text:
   {"name":"track","kind":"text","source":"/dashboard/track"},
   {"name":"obstacles","kind":"text","source":"/dashboard/obstacles"},
   {"name":"gyro","kind":"text","source":"/d455/gyro/sample"},
-  {"name":"accel","kind":"text","source":"/d455/accel/sample"}],
+  {"name":"accel","kind":"text","source":"/d455/accel/sample"},
+  {"name":"arm_ticket","kind":"text","source":"/hexapod_bridge/arm_ticket"}],
  "commands":{"allowed":true,"types":[
   {"name":"stop"},{"name":"arm"},
   {"name":"gait_settings","gaits":["tripod","ripple","wave"],"speed_min":0.05,"speed_max":2.0},
@@ -85,6 +86,7 @@ that the hello did not offer.**
 | `obstacles` | the fields of `hexapod_msgs/msg/DashboardObstacles` [under their own names](dashboard.md#obstacles), without its `stamp` |
 | `gyro` | `x`, `y`, `z`: the angular velocity in rad/s, in the axes of the camera: x to its right, y down, z ahead |
 | `accel` | `x`, `y`, `z`: the acceleration in m/s², gravity included, in the same axes |
+| `arm_ticket` | `ticket`: what an [`arm`](#commands) sent now has to carry, a whole number of 64 bits **as text**, because a client may read numbers as doubles; `valid_ms`: the longest it is worth anything, counted from when the bridge issued it. About ten times a second. **None at all means that nobody can arm**: no bridge, a silent one, or one from before the tickets |
 
 - Numbers that are measured or calculated are rounded to a thousandth.
 - `joints`, `gait`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
@@ -130,7 +132,7 @@ A client sends a command as a text frame, one JSON object of 1024 bytes at most:
 | Command | Fields | Does |
 |---|---|---|
 | `{"type":"stop","id":1}` | none; whatever else is in the frame, and whatever is wrong with its `id`, is ignored | the same as `playstation`: the joints hold their last angles, and moving again needs a new arm |
-| `{"type":"arm","id":2}` | none | the same as a press of `start`: the bridge lets the poses of the rig reach the servos, or says why not |
+| `{"type":"arm","id":2,"ticket":"13835058055282163713"}` | `ticket`: the text of the newest `arm_ticket` the client had **when the person pressed**, 1 to 20 digits | the same as a press of `start`: the bridge lets the poses of the rig reach the servos, or says why not |
 | `{"type":"gait_settings","id":3,"gait":"wave","speed":0.5}` | `gait`, `speed`, or both: a name and a number within the bounds of the hello | changes the walk. It needs no arm, because it moves nothing by itself; a robot that is armed and follows the walk follows the change |
 | `{"type":"servo_speed","id":6,"interval_ms":200}` | a whole number of milliseconds between two motor writes; 0 is the robot's own setting | asks for another [update speed](servos.md#the-update-speed). The servo node keeps it between its floor and 1000 ms. From the factory the floor is its own setting, so a client can only make it slower |
 | `{"type":"goal","id":7,"frame":"gait_odom","x":1.25,"y":-0.5,"heartbeat_ms":500}` | | **reserved, always `not_implemented`** |
@@ -154,14 +156,14 @@ in the answer.** `servo_speed` cannot be read back: the servo node does not say 
 
 | `reason` | Because |
 |---|---|
-| `malformed` | no JSON object, a binary frame, or a field that is missing, unknown or of the wrong type |
+| `malformed` | no JSON object, a binary frame, or a field that is missing, unknown or of the wrong type: also an `arm` without a ticket |
 | `unknown_command` | a `type` that is not in the table |
 | `not_implemented` | a `type` that is reserved |
 | `out_of_range` | a number outside its bounds, or no such gait |
 | `commands_off` | `allow_commands` is false |
 | `address_not_allowed` | the client is neither on a private network nor on Tailscale, see below |
 | `rate_limited` | more than `command_rate_hz` from this client, or `command_rate_total_hz` from all |
-| `robot_unreachable` | nobody on the ROS graph takes this command, the bridge hands out no ticket to arm with, or it could not be sent |
+| `robot_unreachable` | nobody on the ROS graph takes this command, the bridge is one from before the tickets, or it could not be sent |
 | `no_answer` | it was sent, and the bridge did not confirm it within `answer_timeout_ms`; for an arm not before its ticket has ended |
 | `robot_refused` | the bridge said no; `detail` holds its words |
 | `stopped` | a stop came first |
@@ -183,22 +185,32 @@ else may watch, and cannot even stop.
   should it arrive afterwards**;
 - no arm is sent while a stop has no answer yet.
 
-**How a late arm is refused.** The bridge hands out a ticket on `/hexapod_bridge/arm_ticket`, ten
-times a second. An arm carries the newest one the gateway held when it read the client's frame, and
-the bridge takes no arm from the gateway without a ticket that is still good. Every stop, by whomever, and
-everything else that disarms the robot ends all tickets at once; without a stop one lasts for
+**How a late arm is refused.** The bridge hands out tickets, and the gateway passes them on as the
+topic `arm_ticket`. An arm carries the one its client held at the press. The gateway checks the form
+alone, and **never puts another ticket in its place**: the bridge is the only judge, and refuses with
+`robot_refused`. Every stop, by whomever, and everything else that disarms the robot ends all tickets at once; without a stop one lasts for
 `arm_ticket_ms` of the bridge at most, 1 s from the factory. So:
 
-- an arm the gateway sent before a stop never moves the robot after it, however late it arrives;
+- **an arm pressed before a stop never moves the robot after it**, wherever it was held up: in the
+  radio of a tablet, in a connection the viewer has long given up, in the gateway or in ROS. It does not
+  matter whether the stop came from the joypad, from the same viewer or from another one;
+- **`arm_ticket_ms` is the whole bound, end to end.** The bridge counts it by its own clock, from when
+  it issued the ticket to when the arm reaches it. The way to the client, the time the client held it and
+  the way back are all inside. No clock of another machine and no timeout of a connection comes into it;
 - an arm that got `no_answer` or `stopped` cannot come true later: `no_answer` is not said before the ticket
   has ended. **It may have come true already**, when only the answer was lost: `motion` tells;
 - the gateway sends nothing twice and undoes nothing, so it cannot stop a robot that somebody else
   armed in the meantime.
 
-**What this does not cover is the way from the client to the gateway.** A frame that TCP
-delivers late counts from when the gateway reads it. A viewer that lost its Wi-Fi right after
-`arm` can therefore still arm the robot when it returns, also after a stop of the joypad in between.
-The viewer gives such a connection up after 10 s of silence.
+What a client has to do for it: send the ticket of the press and never a newer one, make none up, and **take no
+ticket it held before it saw a stop or lost the connection**. The viewer switches `Arm` off, and says why,
+until the next ticket comes.
+
+**What remains.** Without a stop, an arm whose viewer has just lost its connection can still count for the rest
+of `arm_ticket_ms`. And on a slow link an arm can be refused as out of date although nobody stopped: a ticket
+is up to 0.6 s old when it is sent on, and what is left of the second is for the way there and back. Pressing
+again helps, unless the link always takes that long; then `arm_ticket_ms` has to be longer. The tickets
+bind what comes through the gateway: `start` of the joypad and a call of `~/arm` need none.
 
 **The joypad and the clients have the same rights**, and there is no priority between them. For the
 gait, its speed and the update speed the last one wins, the Maya panel included. Either can stop
@@ -284,6 +296,20 @@ raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 An older viewer ignores both and still shows the camera, where a version 2 would have made it
 refuse the connection; a new viewer sees an old gateway by the missing field, and says that it
 takes no commands.
+
+**`ticket` became a field of `arm` after the commands were first written down**, and that is no
+compatible change: an `arm` without it is `malformed`. The version stayed 1 because no gateway with
+commands had been deployed anywhere by then. A viewer built from the days between cannot arm, and
+stops as before.
+
+**Bridge and gateway belong together**, though they may run on two machines:
+
+| Bridge | Gateway | Arming from a viewer |
+|---|---|---|
+| without tickets | this one | refused: no ticket comes, `Arm` is off. Stopping works |
+| this one | from before the tickets | **not refused, and not protected**: it calls `~/arm`, which the bridge takes without a ticket, so an arm that is held up can undo a stop |
+
+So update the gateway first, or both at once.
 
 ## Parameters
 

@@ -8,6 +8,7 @@
 #ifndef HEXAPOD_GATEWAY_MESSAGE_JSON_H_
 #define HEXAPOD_GATEWAY_MESSAGE_JSON_H_
 
+#include <hexapod_msgs/msg/arm_ticket.hpp>
 #include <hexapod_msgs/msg/dashboard_obstacles.hpp>
 #include <hexapod_msgs/msg/dashboard_status.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
@@ -43,6 +44,9 @@ namespace hexapod::gateway {
 
 /** @brief `dashboard/obstacles`, without its stamp. */
 [[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::DashboardObstacles& t_message);
+
+/** @brief `hexapod_bridge/arm_ticket`: the ticket as text, because a client may read numbers as doubles. */
+[[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::ArmTicket& t_message);
 
 /** @brief The gyroscope of the camera: `x`, `y`, `z` of the angular velocity, in rad/s. */
 [[nodiscard]] nlohmann::ordered_json GyroToJson(const sensor_msgs::msg::Imu& t_message);

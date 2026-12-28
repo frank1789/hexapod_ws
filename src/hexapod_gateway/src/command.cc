@@ -9,9 +9,11 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <initializer_list>
 #include <limits>
+#include <system_error>
 
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/gait_table.h"
@@ -33,6 +35,10 @@ constexpr std::string_view kId = "id";
 constexpr std::string_view kGait = "gait";
 constexpr std::string_view kSpeed = "speed";
 constexpr std::string_view kInterval = "interval_ms";
+constexpr std::string_view kTicket = "ticket";
+
+// What the largest number of 64 bits takes.
+constexpr std::size_t kLongestTicket = std::numeric_limits<std::uint64_t>::digits10 + 1;
 
 /** @brief Whether the frame has no field beside `type`, `id` and these. */
 bool HasOnly(const Json& t_frame, const std::initializer_list<std::string_view> t_fields) {
@@ -46,7 +52,21 @@ bool HasOnly(const Json& t_frame, const std::initializer_list<std::string_view> 
 // stopping for.
 Content ReadStop(const Json& /*frame*/) { return Stop{}; }
 
-Content ReadArm(const Json& t_frame) { return HasOnly(t_frame, {}) ? Content(Arm{}) : Refusal::kMalformed; }
+// As text, because a JSON number of that size is rounded by a client that reads doubles.
+Content ReadArm(const Json& t_frame) {
+  const auto field = t_frame.find(kTicket);
+  if (!HasOnly(t_frame, {kTicket}) || field == t_frame.end() || !field->is_string()) {
+    return Refusal::kMalformed;
+  }
+  const auto& digits = field->get_ref<const std::string&>();
+  Arm arm;
+  const char* const end = digits.data() + digits.size();
+  const auto read = std::from_chars(digits.data(), end, arm.ticket);
+  if (digits.size() > kLongestTicket || read.ec != std::errc{} || read.ptr != end) {
+    return Refusal::kMalformed;
+  }
+  return arm;
+}
 
 Content ReadGaitChange(const Json& t_frame) {
   const auto name = t_frame.find(kGait);

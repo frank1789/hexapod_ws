@@ -38,8 +38,16 @@ enum class Refusal : std::uint8_t {
 /** @brief Hold the last angles, as the button `playstation` does. */
 struct Stop {};
 
-/** @brief Let the poses reach the servos, as the button `start` does. */
-struct Arm {};
+/**
+ * @brief Let the poses reach the servos, as the button `start` does.
+ *
+ * The ticket is the one the client held when somebody pressed the button. Only the bridge
+ * knows whether it is still good, and it is never replaced by a newer one on the way: that
+ * would make a press that was held up look like one of now.
+ */
+struct Arm {
+  std::uint64_t ticket{};
+};
 
 /** @brief A change to the walk, as in GaitSettings.msg: an empty name or a zero leaves it as it is. */
 struct GaitChange {
