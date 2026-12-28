@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "hexapod_gateway/command.h"
 #include "hexapod_gateway/message_json.h"
 #include "hexapod_gateway/rate_limit.h"
 
@@ -57,6 +58,11 @@ constexpr double kDefaultFeedRateHz = 15.0;
 constexpr double kDefaultTrackRateHz = 2.0;
 constexpr double kLowestRateHz = 0.1;
 constexpr double kHighestRateHz = 100.0;
+constexpr double kDefaultCommandRateHz = 10.0;
+constexpr double kDefaultCommandTotalRateHz = 30.0;
+constexpr int kDefaultAnswerTimeoutMs = 1000;
+constexpr int kShortestAnswerTimeoutMs = 100;
+constexpr int kLongestAnswerTimeoutMs = 10000;
 
 // Newest only, and from either kind of publisher.
 rclcpp::QoS Newest() { return rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(); }
@@ -124,14 +130,19 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
   if (site.empty()) {
     RCLCPP_WARN(get_logger(), "no web viewer in '%s': only the WebSocket is served", web_root.c_str());
   }
+  auto commands = Commands();
+  const bool commanded = commands.has_value();
   server_ = std::make_unique<Server>(
-      ServerOptions{.address = declare_parameter<std::string>("address", "0.0.0.0"),
-                    .port = InRange("port", declare_parameter<int>("port", kDefaultPort), 0, kHighestPort),
-                    .feeds = kFeeds,
-                    .hello = EncodeHello(feeds_),
-                    .max_clients = static_cast<std::size_t>(InRange(
-                        "max_clients", declare_parameter<int>("max_clients", kDefaultClients), 1, kMostClients)),
-                    .allowed_hosts = Names(declare_parameter("allowed_hosts", std::vector<std::string>{}))},
+      ServerOptions{
+          .address = declare_parameter<std::string>("address", "0.0.0.0"),
+          .port = InRange("port", declare_parameter<int>("port", kDefaultPort), 0, kHighestPort),
+          .feeds = kFeeds,
+          .hello = EncodeHello(feeds_, commanded ? CommandsOffered() : CommandsRefused(Refusal::kCommandsOff)),
+          .hello_to_strangers = EncodeHello(feeds_, CommandsRefused(Refusal::kAddressNotAllowed)),
+          .max_clients = static_cast<std::size_t>(
+              InRange("max_clients", declare_parameter<int>("max_clients", kDefaultClients), 1, kMostClients)),
+          .allowed_hosts = Names(declare_parameter("allowed_hosts", std::vector<std::string>{})),
+          .commands = std::move(commands)},
       std::move(site));
 
   timer_ = create_wall_timer(kTimerPeriod, [this] { OnTimer(); });
@@ -140,7 +151,26 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
                                                        kShortestAlivePeriodMs, kLongestAlivePeriodMs));
   alive_timer_ = create_wall_timer(alive_period,
                                    [this] { server_->Publish(kAliveFeed, EncodeAlive(now().nanoseconds()), false); });
-  RCLCPP_INFO(get_logger(), "read-only gateway on %s port %d", get_parameter("address").as_string().c_str(), port());
+  RCLCPP_INFO(get_logger(), "gateway on %s port %d, %s", get_parameter("address").as_string().c_str(), port(),
+              commanded ? "and any client on a private network or Tailscale may command the robot" : "read-only");
+}
+
+std::optional<CommandRules> GatewayNode::Commands() {
+  // Declared in any case, so that a mistake in one is found also while they are not used.
+  const double client_rate_hz = Rate(*this, "command_rate_hz", kDefaultCommandRateHz);
+  const double total_rate_hz = Rate(*this, "command_rate_total_hz", kDefaultCommandTotalRateHz);
+  const std::chrono::milliseconds answer_timeout(
+      InRange("answer_timeout_ms", declare_parameter<int>("answer_timeout_ms", kDefaultAnswerTimeoutMs),
+              kShortestAnswerTimeoutMs, kLongestAnswerTimeoutMs));
+  if (!declare_parameter<bool>("allow_commands", true)) {
+    return std::nullopt;
+  }
+  relay_ = std::make_unique<CommandRelay>(this, answer_timeout);
+  return CommandRules{.client_rate_hz = client_rate_hz,
+                      .total_rate_hz = total_rate_hz,
+                      .act = [relay = relay_.get()](const Order& t_order, const std::string& t_peer, Reply t_reply) {
+                        relay->Act(t_order, t_peer, std::move(t_reply));
+                      }};
 }
 
 template <typename Message>
@@ -211,7 +241,7 @@ void GatewayNode::LogTraffic() {
     RCLCPP_INFO(get_logger(), "%" PRIu64 " frames dropped for slow clients so far", stats.frames_dropped);
   }
   if (stats.frames_discarded != logged_.frames_discarded) {
-    RCLCPP_WARN(get_logger(), "%" PRIu64 " frames sent by clients so far, discarded unread", stats.frames_discarded);
+    RCLCPP_WARN(get_logger(), "%" PRIu64 " frames of clients refused so far", stats.frames_discarded);
   }
   logged_ = stats;
 }

@@ -24,6 +24,18 @@ hexapod_gateway:
     # The same for the track, whose every message holds up to 500 points.
     track_rate_hz: 2.0
 
+    # Whether clients may command the robot: arm, stop, gait, speed. Nothing asks who
+    # they are: any address of a private network or of Tailscale will do. false makes
+    # the gateway read-only. HEXAPOD_GATEWAY_COMMANDS=false does the same.
+    allow_commands: true
+    # Commands a second at most, from one client and from all of them, 0.1 to 100.
+    # One second's worth may come at once. A stop is never counted.
+    command_rate_hz: 10.0
+    command_rate_total_hz: 30.0
+    # How long the bridge has to confirm an arm or a stop, 100 to 10000. An arm that is
+    # confirmed later is undone.
+    answer_timeout_ms: 1000
+
     # The topics, and what a client knows them as: the name before _topic, and
     # colour for the picture, which must be JPEG and is passed on as it is. All
     # of them are read only while a client is connected.

@@ -2,14 +2,14 @@
 
 #include <array>
 #include <cstdint>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "fixture.h"
+#include "hexapod_gateway/command.h"
 #include "hexapod_gateway/message_json.h"
 #include "hexapod_gateway/wire.h"
 
@@ -20,16 +20,7 @@ namespace {
 // its own tests. A frame that changes here changes the protocol: see its document.
 constexpr std::int64_t kStamp = 1'798'406'513'123'456'789;
 
-std::string Fixture(const std::string& t_name) {
-  std::ifstream file(std::string(FIXTURES) + "/" + t_name, std::ios::binary);
-  EXPECT_TRUE(file) << t_name;
-  std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  // The text ones end like every text file here; the frame does not.
-  if (t_name.ends_with(".json")) {
-    bytes.pop_back();
-  }
-  return bytes;
-}
+using test::Fixture;
 
 TEST(Wire, HelloIsTheRecordedOne) {
   const auto text = [](const std::string& t_name, const std::string& t_source) {
@@ -45,7 +36,9 @@ TEST(Wire, HelloIsTheRecordedOne) {
                          text("obstacles", "/dashboard/obstacles"),
                          text("gyro", "/d455/gyro/sample"),
                          text("accel", "/d455/accel/sample")};
-  EXPECT_EQ(EncodeHello(feeds), Fixture("hello.json"));
+  EXPECT_EQ(EncodeHello(feeds, CommandsOffered()), Fixture("hello.json"));
+  EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kCommandsOff)), Fixture("hello_commands_off.json"));
+  EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kAddressNotAllowed)), Fixture("hello_to_strangers.json"));
 }
 
 TEST(Wire, HudIsTheRecordedOne) {

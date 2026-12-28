@@ -33,7 +33,7 @@ ports to the internet.**
 | 8554 | station | camera, RTSP | watch the camera |
 | 8888 | station | camera, HLS | watch the camera |
 | 8889, and 8189/UDP | station | camera, WebRTC | watch the camera |
-| 8090 | station | the viewer: camera and state of the robot, HTTP and WebSocket | watch the camera, read the state; **not** move the robot |
+| 8090 | station | the viewer: camera and state of the robot, and commands, HTTP and WebSocket | watch the camera, read the state; from a private or Tailscale address also **arm the robot, stop it and change its walk** |
 | DDS, UDP | both | every ROS topic | see below: with the graph opened to another machine, move the robot |
 
 The robot is the machine that runs the `motion` and `camera` services, the station the one
@@ -58,16 +58,28 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   two-machine setup only on a network where every device is trusted, preferably a cable
   between the two. SROS2, or Zenoh with access control, is future work, see `TODO.md`.
   A native build does not set the discovery range at all, so set it yourself.
-- **The viewer cannot move the robot; whoever reaches its port can watch.** Port 8090 has no
-  password and no encryption, and listens on every interface: the local network, and Tailscale
-  where it runs, for every device its rules let through. The gateway behind it has no publisher
-  and no service on the ROS graph, discards what a client sends, limits a frame to 1024 bytes
+- **Any device on the local network or on Tailscale can arm the robot, without a password.** That
+  is the owner's decision of 28 December 2026. Port 8090 has no login and no encryption, and
+  listens on every interface. Through it a client can arm, stop, choose the gait and its speed, and
+  slow the servos down; [the list](doc/gateway-protocol.md#commands) is closed, checked in C++
+  and limited in rate. It can send no pose: arming lets those of the rig through, by the same gate
+  as `start` on the joypad, and is refused while none arrive. **Turn it off** with
+  `HEXAPOD_GATEWAY_COMMANDS=false` in `.env`: the gateway is then read-only.
+- **The check of the address is no login, and a proxy defeats it.** Commands are taken from
+  loopback, private and Tailscale addresses, as the TCP connection has them. Whatever passes a
+  connection on makes everybody look like the machine it runs on, and so allowed: a reverse
+  proxy, `tailscale serve` and `tailscale funnel`, an SSH tunnel, Tailscale in userspace
+  networking, a port mapped by Docker. **Never put one of those in front of port 8090 without turning
+  the commands off.** `100.64.0.0/10` is not Tailscale's alone either: some internet providers give
+  it to their customers.
+- **Whoever reaches port 8090 can watch.** The gateway limits a frame to 1024 bytes
   and the clients to eight, and serves a browser only when the page came from the gateway itself and
   under an IP address, `localhost` or a name in `HEXAPOD_GATEWAY_HOSTS`, none by default. That keeps
   out a page of another site, also one whose name was pointed at the robot (DNS rebinding). It is
   no login: a program can write any header it likes, and on `/ws` one that sends no `Origin` is let
   in by any name. The page, its files and `/healthz` check the name whoever asks. A
-  listed name is trusted as far as whoever answers for it in DNS. Eight clients that hold their places keep everybody else out. Set
+  listed name is trusted as far as whoever answers for it in DNS. Eight clients that hold their places keep everybody else out, a person who wants to
+  press STOP in the viewer included: use the joypad or the power switch. Set
   `HEXAPOD_GATEWAY_ADDRESS=127.0.0.1` to keep it to the machine.
 - **A program that joins the ROS graph itself can do everything a node can**, a viewer included.
   The Godot viewer does not join it. Whatever does could publish `joint_command` and
@@ -101,8 +113,10 @@ that runs `streaming` and `dashboard`; one machine may be both. See
 ## Physical safety
 
 - **The robot moves only when armed**, and stops when the poses, the bridge or the servo
-  node go silent. Anyone who can publish `motion_enabled` and `joint_command`, or call
-  `~/arm`, gets past that.
+  node go silent. Anyone who can publish `motion_enabled` and `joint_command` gets past that;
+  anyone who can call `~/arm`, or reach port 8090 from an allowed address, can arm.
+- **A viewer that disconnects does not stop the robot**, and the STOP of the viewer needs the
+  network, the gateway, the bridge and the servo node all working.
 - **STOP is not an emergency stop.** `playstation` makes the joints hold their last angles,
   with the servos powered, and it depends on the joypad, the bridge and the servo node all
   working. Losing the joypad does not stop the robot. Keep the power switch within reach.
@@ -120,6 +134,8 @@ Arming and stopping are described in
       machine needs the topics
 - [ ] Before the servos are switched on at the Pi, look at who can reach its address: the
       peers are set there today
+- [ ] Set `HEXAPOD_GATEWAY_COMMANDS=false` where the viewer is only there to watch, and always
+      behind a proxy or a tunnel
 - [ ] Stop the `streaming` and `dashboard` services when nobody is watching
 - [ ] Start the camera without `compose.imu.yaml` unless the IMU is needed
 - [ ] Put a firewall on the host in front of ports 5556 to 5559 if other devices share the

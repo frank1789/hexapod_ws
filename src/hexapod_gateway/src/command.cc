@@ -1,0 +1,200 @@
+/**
+ * @file command.cc
+ * @brief What a client may ask of the robot, and the answer it gets: see doc/gateway-protocol.md.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "hexapod_gateway/command.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <initializer_list>
+#include <limits>
+
+#include "hexapod_gait/gait_engine.h"
+#include "hexapod_gait/gait_table.h"
+
+namespace hexapod::gateway {
+
+namespace {
+
+using Json = nlohmann::ordered_json;
+using Content = std::variant<Refusal, Order>;
+using gait::GaitEngine;
+
+// The largest whole number every client can hold: JavaScript and GDScript read a double.
+constexpr std::int64_t kHighestId = (std::int64_t{1} << 53U) - 1;
+
+constexpr std::string_view kStop = "stop";
+constexpr std::string_view kType = "type";
+constexpr std::string_view kId = "id";
+constexpr std::string_view kGait = "gait";
+constexpr std::string_view kSpeed = "speed";
+constexpr std::string_view kInterval = "interval_ms";
+
+/** @brief Whether the frame has no field beside `type`, `id` and these. */
+bool HasOnly(const Json& t_frame, const std::initializer_list<std::string_view> t_fields) {
+  return std::ranges::all_of(t_frame.get_ref<const Json::object_t&>(), [&t_fields](const auto& t_field) {
+    const std::string_view name = t_field.first;
+    return name == kType || name == kId || std::ranges::find(t_fields, name) != t_fields.end();
+  });
+}
+
+// Whatever else is in the frame, and whatever is wrong with its id: nothing is worth not
+// stopping for.
+Content ReadStop(const Json& /*frame*/) { return Stop{}; }
+
+Content ReadArm(const Json& t_frame) { return HasOnly(t_frame, {}) ? Content(Arm{}) : Refusal::kMalformed; }
+
+Content ReadGaitChange(const Json& t_frame) {
+  const auto name = t_frame.find(kGait);
+  const auto speed = t_frame.find(kSpeed);
+  const bool has_name = name != t_frame.end();
+  const bool has_speed = speed != t_frame.end();
+  if (!HasOnly(t_frame, {kGait, kSpeed}) || (!has_name && !has_speed) || (has_name && !name->is_string()) ||
+      (has_speed && !speed->is_number())) {
+    return Refusal::kMalformed;
+  }
+  GaitChange change;
+  if (has_name) {
+    change.gait = name->get<std::string>();
+    if (!gait::FindGait(change.gait)) {
+      return Refusal::kOutOfRange;
+    }
+  }
+  if (has_speed) {
+    change.speed = speed->get<double>();
+    if (const bool usable = change.speed >= GaitEngine::kMinPace && change.speed <= GaitEngine::kMaxPace; !usable) {
+      return Refusal::kOutOfRange;
+    }
+  }
+  return change;
+}
+
+Content ReadServoSpeed(const Json& t_frame) {
+  const auto interval = t_frame.find(kInterval);
+  if (!HasOnly(t_frame, {kInterval}) || interval == t_frame.end() || !interval->is_number_integer()) {
+    return Refusal::kMalformed;
+  }
+  // The servo node knows its bounds and keeps to them. This is only what the message can hold.
+  if (!interval->is_number_unsigned() || interval->get<std::uint64_t>() > std::numeric_limits<std::uint32_t>::max()) {
+    return Refusal::kOutOfRange;
+  }
+  return ServoSpeed{.interval_ms = interval->get<std::uint32_t>()};
+}
+
+Content ReadReserved(const Json& /*frame*/) { return Refusal::kNotImplemented; }
+
+struct CommandType {
+  std::string_view name;
+  Content (*read)(const Json& t_frame);
+};
+
+/** @brief The whole list. What is not in it does not exist. */
+constexpr std::array kCommandTypes{
+    CommandType{.name = kStop, .read = ReadStop}, CommandType{.name = "arm", .read = ReadArm},
+    CommandType{.name = "gait_settings", .read = ReadGaitChange},
+    CommandType{.name = "servo_speed", .read = ReadServoSpeed}, CommandType{.name = "goal", .read = ReadReserved}};
+
+std::optional<std::int64_t> ReadId(const Json& t_frame) {
+  const auto field = t_frame.find(kId);
+  if (field == t_frame.end() || !field->is_number_unsigned() ||
+      field->get<std::uint64_t>() > std::uint64_t{kHighestId}) {
+    return std::nullopt;
+  }
+  return field->get<std::int64_t>();
+}
+
+}  // namespace
+
+std::string_view NameOf(const Refusal t_refusal) {
+  switch (t_refusal) {
+    case Refusal::kMalformed:
+      return "malformed";
+    case Refusal::kUnknownCommand:
+      return "unknown_command";
+    case Refusal::kNotImplemented:
+      return "not_implemented";
+    case Refusal::kOutOfRange:
+      return "out_of_range";
+    case Refusal::kCommandsOff:
+      return "commands_off";
+    case Refusal::kAddressNotAllowed:
+      return "address_not_allowed";
+    case Refusal::kRateLimited:
+      return "rate_limited";
+    case Refusal::kRobotUnreachable:
+      return "robot_unreachable";
+    case Refusal::kNoAnswer:
+      return "no_answer";
+    case Refusal::kRobotRefused:
+      return "robot_refused";
+    case Refusal::kStopped:
+      return "stopped";
+  }
+  return "malformed";
+}
+
+CommandFrame ParseCommand(const std::string_view t_bytes) {
+  CommandFrame frame;
+  const auto json = Json::parse(t_bytes, nullptr, false);
+  if (!json.is_object()) {
+    return frame;
+  }
+  frame.id = ReadId(json);
+  const auto type = json.find(kType);
+  if (type == json.end() || !type->is_string()) {
+    return frame;
+  }
+  const auto* const known =
+      std::ranges::find(kCommandTypes, std::string_view(type->get_ref<const std::string&>()), &CommandType::name);
+  if (known != kCommandTypes.end()) {
+    frame.command = known->name;
+  }
+  if (!frame.id && frame.command != kStop) {
+    return frame;
+  }
+  frame.content = known == kCommandTypes.end() ? Content(Refusal::kUnknownCommand) : known->read(json);
+  return frame;
+}
+
+std::string EncodeAnswer(const std::optional<std::int64_t> t_id, const std::string_view t_command,
+                         const std::optional<Refusal> t_refusal, const std::string_view t_detail) {
+  Json answer{{"type", "answer"}, {"id", nullptr}, {"command", nullptr}};
+  if (t_id) {
+    answer["id"] = *t_id;
+  }
+  if (!t_command.empty()) {
+    answer["command"] = t_command;
+  }
+  answer["result"] = t_refusal ? "refused" : "accepted";
+  if (t_refusal) {
+    answer["reason"] = NameOf(*t_refusal);
+  }
+  if (!t_detail.empty()) {
+    answer["detail"] = t_detail;
+  }
+  return answer.dump(-1, ' ', false, Json::error_handler_t::replace);
+}
+
+nlohmann::ordered_json CommandsOffered() {
+  Json gaits = Json::array();
+  for (const auto& gait : gait::kGaits) {
+    gaits.push_back(gait.name);
+  }
+  return Json{{"allowed", true},
+              {"types", Json::array({Json{{"name", kStop}}, Json{{"name", "arm"}},
+                                     Json{{"name", "gait_settings"},
+                                          {"gaits", std::move(gaits)},
+                                          {"speed_min", GaitEngine::kMinPace},
+                                          {"speed_max", GaitEngine::kMaxPace}},
+                                     Json{{"name", "servo_speed"}}})}};
+}
+
+nlohmann::ordered_json CommandsRefused(const Refusal t_reason) {
+  return Json{{"allowed", false}, {"reason", NameOf(t_reason)}};
+}
+
+}  // namespace hexapod::gateway

@@ -4,13 +4,20 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <mutex>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "hexapod_gateway/server.h"
@@ -36,7 +43,75 @@ constexpr std::size_t kTooLong = 60'000;
 constexpr auto kFeederGone = 5200ms;
 
 ServerOptions Options() {
-  return {.address = "127.0.0.1", .port = 0, .feeds = 2, .hello = "hello", .max_clients = 3, .allowed_hosts = {}};
+  return {.address = "127.0.0.1",
+          .port = 0,
+          .feeds = 2,
+          .hello = "hello",
+          .hello_to_strangers = "stranger",
+          .max_clients = 3,
+          .allowed_hosts = {},
+          .commands = std::nullopt};
+}
+
+const std::string kStopFrame = R"({"type":"stop","id":1})";
+const std::string kArmFrame = R"({"type":"arm","id":2})";
+constexpr std::string_view kAccepted = R"("result":"accepted")";
+
+// The far side of the server: keeps what it is handed, and answers at once unless told not to.
+class Robot {
+ public:
+  CommandRules Rules(const double t_client_rate_hz = 5.0, const double t_total_rate_hz = 100.0) {
+    return {.client_rate_hz = t_client_rate_hz,
+            .total_rate_hz = t_total_rate_hz,
+            .act = [this](const Order& t_order, const std::string& t_peer, const Reply& t_reply) {
+              const std::scoped_lock lock(mutex_);
+              (std::holds_alternative<Stop>(t_order) ? stops_ : others_) += 1;
+              peer_ = t_peer;
+              replies_.push_back(t_reply);
+              if (answers_) {
+                t_reply(std::nullopt, {});
+              }
+            }};
+  }
+
+  void KeepQuiet() { answers_ = false; }
+  void AnswerAll() {
+    const std::scoped_lock lock(mutex_);
+    for (const Reply& reply : replies_) {
+      reply(Refusal::kRobotRefused, "no");
+    }
+  }
+  int stops() const {
+    const std::scoped_lock lock(mutex_);
+    return stops_;
+  }
+  int others() const {
+    const std::scoped_lock lock(mutex_);
+    return others_;
+  }
+  std::string peer() const {
+    const std::scoped_lock lock(mutex_);
+    return peer_;
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  bool answers_ = true;
+  int stops_ = 0;
+  int others_ = 0;
+  std::string peer_;
+  std::vector<Reply> replies_;
+};
+
+ServerOptions With(CommandRules t_rules) {
+  ServerOptions options = Options();
+  options.commands = std::move(t_rules);
+  return options;
+}
+
+std::string Next(const LoopbackClient& t_client) {
+  const auto frame = t_client.ReadFrame();
+  return frame ? frame->bytes : "nothing came";
 }
 
 bool Eventually(const std::function<bool()>& t_condition) {
@@ -141,17 +216,157 @@ TEST(Server, FramesOvertakenInsideAreNoFaultOfAClient) {
   EXPECT_EQ(server.stats().frames_dropped, 0U) << "nobody was connected";
 }
 
-TEST(Server, WhatAClientSendsIsCountedAndForgotten) {
+TEST(Server, WithoutCommandsEveryFrameIsRefusedAndForgotten) {
   Server server(Options(), StaticSite());
   LoopbackClient client(server.port());
   Join(client);
+  client.SendFrame(kText, kStopFrame);
+  EXPECT_EQ(Next(client), R"({"type":"answer","id":1,"command":"stop","result":"refused","reason":"commands_off"})");
   client.SendFrame(kText, R"({"topic":"/joint_command","data":{}})");
+  EXPECT_NE(Next(client).find("commands_off"), std::string::npos);
   client.SendFrame(kBinary, std::string("\x00\xFF\x01", 3));
-  EXPECT_TRUE(Eventually([&server] { return server.stats().frames_discarded == 2; }));
-  server.Publish(kTextFeed, "still here", false);
-  const auto frame = client.ReadFrame();
-  ASSERT_TRUE(frame);
-  EXPECT_EQ(frame->bytes, "still here");
+  EXPECT_NE(Next(client).find("commands_off"), std::string::npos);
+  EXPECT_EQ(server.stats().frames_discarded, 3U);
+  EXPECT_EQ(server.stats().commands_passed, 0U);
+}
+
+TEST(Server, HandsAnOrderOnAndAnswersOnce) {
+  Robot robot;
+  Server server(With(robot.Rules()), StaticSite());
+  LoopbackClient client(server.port());
+  Join(client);
+  client.SendFrame(kText, kArmFrame);
+  EXPECT_EQ(Next(client), R"({"type":"answer","id":2,"command":"arm","result":"accepted"})");
+  EXPECT_EQ(robot.others(), 1);
+  EXPECT_EQ(robot.peer(), "127.0.0.1");
+  // The next frame is the next answer: there was one, and it went to nobody else.
+  LoopbackClient other(server.port());
+  Join(other);
+  client.SendFrame(kText, kStopFrame);
+  EXPECT_EQ(Next(client), R"({"type":"answer","id":1,"command":"stop","result":"accepted"})");
+  server.Publish(kTextFeed, "text", false);
+  EXPECT_EQ(Next(other), "text");
+  EXPECT_EQ(server.stats().commands_passed, 2U);
+  EXPECT_EQ(server.stats().frames_discarded, 0U);
+}
+
+TEST(Server, HostileFramesReachNobody) {
+  Robot robot;
+  Server server(With(robot.Rules()), StaticSite());
+  LoopbackClient client(server.port());
+  Join(client);
+  client.SendFrame(kText, R"({"type":"joint_command","id":9,"position":[0.0]})");
+  EXPECT_NE(Next(client).find("unknown_command"), std::string::npos);
+  client.SendFrame(kText, "garbage");
+  EXPECT_NE(Next(client).find("malformed"), std::string::npos);
+  client.SendFrame(kBinary, kArmFrame);
+  EXPECT_NE(Next(client).find("malformed"), std::string::npos) << "a command is text";
+  client.SendFrame(kText, R"({"type":"goal","id":4,"x":1})");
+  EXPECT_NE(Next(client).find("not_implemented"), std::string::npos);
+  EXPECT_EQ(robot.others(), 0);
+  EXPECT_EQ(server.stats().frames_discarded, 4U);
+  // Nothing of it is held against a stop.
+  client.SendFrame(kText, kStopFrame);
+  EXPECT_NE(Next(client).find(kAccepted), std::string::npos);
+  EXPECT_EQ(robot.stops(), 1);
+}
+
+TEST(Server, AStrangerIsToldSoAndCannotEvenStop) {
+  Robot robot;
+  CommandRules rules = robot.Rules();
+  rules.may_command = [](const std::span<const std::uint8_t> t_address) {
+    EXPECT_EQ(t_address.size(), 4U);
+    return false;
+  };
+  Server server(With(std::move(rules)), StaticSite());
+  LoopbackClient client(server.port());
+  EXPECT_TRUE(client.Upgrade("X-Forwarded-For: 192.168.1.2\r\n").starts_with("HTTP/1.1 101"));
+  EXPECT_EQ(Next(client), "stranger");
+  for (const std::string& frame : {kArmFrame, kStopFrame}) {
+    client.SendFrame(kText, frame);
+    EXPECT_NE(Next(client).find(R"("reason":"address_not_allowed")"), std::string::npos);
+  }
+  EXPECT_EQ(robot.others() + robot.stops(), 0);
+  EXPECT_EQ(server.stats().frames_discarded, 2U);
+  server.Publish(kTextFeed, "text", false);
+  EXPECT_EQ(Next(client), "text") << "it may still watch";
+}
+
+TEST(Server, TooManyCommandsAreRefusedAndAStopNever) {
+  Robot robot;
+  Server server(With(robot.Rules(5.0)), StaticSite());
+  LoopbackClient client(server.port());
+  Join(client);
+  int refused = 0;
+  constexpr int kCommands = 20;
+  for (int number = 0; number < kCommands; ++number) {
+    client.SendFrame(kText, kArmFrame);
+    refused += Next(client).find("rate_limited") == std::string::npos ? 0 : 1;
+  }
+  EXPECT_GE(refused, kCommands - 7) << "five at once, and what a slow machine gives time for";
+  EXPECT_EQ(robot.others(), kCommands - refused);
+  for (int number = 0; number < kCommands; ++number) {
+    client.SendFrame(kText, kStopFrame);
+    EXPECT_NE(Next(client).find(kAccepted), std::string::npos);
+  }
+  EXPECT_EQ(robot.stops(), kCommands);
+}
+
+TEST(Server, TheLimitOfAllClientsIsShared) {
+  Robot robot;
+  Server server(With(robot.Rules(10.0, 1.0)), StaticSite());
+  LoopbackClient first(server.port());
+  LoopbackClient second(server.port());
+  Join(first);
+  Join(second);
+  first.SendFrame(kText, kArmFrame);
+  EXPECT_NE(Next(first).find(kAccepted), std::string::npos);
+  second.SendFrame(kText, kArmFrame);
+  EXPECT_NE(Next(second).find("rate_limited"), std::string::npos);
+  second.SendFrame(kText, kStopFrame);
+  EXPECT_NE(Next(second).find(kAccepted), std::string::npos);
+}
+
+TEST(Server, AnAnswerForSomebodyWhoLeftIsForgotten) {
+  Robot robot;
+  robot.KeepQuiet();
+  Server server(With(robot.Rules()), StaticSite());
+  {
+    LoopbackClient client(server.port());
+    Join(client);
+    client.SendFrame(kText, kArmFrame);
+    EXPECT_TRUE(Eventually([&robot] { return robot.others() == 1; }));
+  }
+  EXPECT_TRUE(Eventually([&server] { return server.stats().clients == 0; }));
+  LoopbackClient next(server.port());
+  Join(next);
+  robot.AnswerAll();
+  server.Publish(kTextFeed, "text", false);
+  EXPECT_EQ(Next(next), "text") << "it was not for this one";
+}
+
+// Answers are not replaced by newer ones, so a client must not be able to pile them up.
+TEST(Server, AClientOwedTooManyAnswersIsDisconnectedAndItsStopsWereTaken) {
+  Robot robot;
+  robot.KeepQuiet();
+  Server server(With(robot.Rules()), StaticSite());
+  LoopbackClient client(server.port());
+  Join(client);
+  constexpr int kMostUnanswered = 64;
+  for (int number = 0; number < 2 * kMostUnanswered; ++number) {
+    client.SendFrame(kText, kStopFrame);
+  }
+  EXPECT_TRUE(Eventually([&server] { return server.stats().clients == 0; }));
+  EXPECT_EQ(robot.stops(), kMostUnanswered + 1);
+  robot.AnswerAll();
+  LoopbackClient next(server.port());
+  Join(next);
+}
+
+TEST(Server, RefusesARateThatIsNone) {
+  Robot robot;
+  EXPECT_THROW(Server(With(robot.Rules(0.0)), StaticSite()), std::invalid_argument);
+  EXPECT_THROW(Server(With(robot.Rules(1.0, 0.0)), StaticSite()), std::invalid_argument);
 }
 
 TEST(Server, ClosesOnAFrameThatIsTooLongOrMalformedAndServesTheOthers) {

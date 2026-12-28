@@ -11,16 +11,21 @@ exported from `src/hexapod_viewer`. It is one node and one TCP port, 8090.
 | `GET /healthz` | the counters as JSON; `503` when the ROS side has been stuck for five seconds |
 | anything else | `404`; a method other than `GET` gets `405` |
 
-## Read-only
+## What a client can do
 
-**The gateway cannot move the robot, and a viewer cannot make it.** The node has
-subscriptions and nothing else: no publisher, no service, no client, not even `/rosout` and
-the parameter services that rclcpp gives every node. `test_gateway_node` asks the ROS graph
-what the node offers and fails when there is anything.
+Watch, and ask for the four [commands](#commands) below: `stop`, `arm`, `gait_settings`,
+`servo_speed`. The rule of the package has two halves, and `test_gateway_node` holds both:
 
-What a client sends is counted, logged every ten seconds at most, and forgotten in the
-server: there is no way from there to the ROS side. A frame longer than 1024 bytes, or one
-that breaks the WebSocket protocol, ends that connection and no other.
+- **Nothing a client sends can reach `joint_command`.** Poses come from the rig alone, and the
+  bridge decides whether they reach the servos, for a client as for the joypad.
+- **The gateway offers the ROS graph nothing beyond the endpoints of its commands**: it calls
+  `/hexapod_bridge/stop` and `/hexapod_bridge/arm`, and publishes `/gait/settings` and
+  `/write_interval`. The names are fixed in `command_relay.cc`. The test asks the ROS graph for
+  the exact list; not even `/rosout` and the parameter services that rclcpp gives every node
+  are there.
+
+With `allow_commands` false, or `HEXAPOD_GATEWAY_COMMANDS=false`, none of the four exists: the
+node has subscriptions alone, and every command is refused.
 
 Nothing asks who is there: see [SECURITY.md](../SECURITY.md).
 
@@ -44,7 +49,11 @@ The first frame of every connection, as text:
   {"name":"track","kind":"text","source":"/dashboard/track"},
   {"name":"obstacles","kind":"text","source":"/dashboard/obstacles"},
   {"name":"gyro","kind":"text","source":"/d455/gyro/sample"},
-  {"name":"accel","kind":"text","source":"/d455/accel/sample"}]}
+  {"name":"accel","kind":"text","source":"/d455/accel/sample"}],
+ "commands":{"allowed":true,"types":[
+  {"name":"stop"},{"name":"arm"},
+  {"name":"gait_settings","gaits":["tripod","ripple","wave"],"speed_min":0.05,"speed_max":2.0},
+  {"name":"servo_speed"}]}}
 ```
 
 On the wire it is one line, without the breaks. `topics` is what may come, not what is
@@ -52,6 +61,12 @@ coming: a topic nobody publishes is announced all the same. `source` is for a pe
 read. A client must close the connection when `protocol` is not a number it knows, and must
 ignore a topic, a channel, a field or a later frame of a `type` it does not know. The viewer takes
 a `channel` that is no whole number from 0 to 255 for a broken hello, and says so.
+
+`commands` is what **this** client may ask for, with the bounds of the package that walks. A
+client that may not is told `{"allowed":false,"reason":"commands_off"}` or
+`{"allowed":false,"reason":"address_not_allowed"}`. **A gateway from before the commands sends
+no such field, and throws away whatever it is sent without a word: a client must send nothing
+that the hello did not offer.**
 
 ### Text frames
 
@@ -108,6 +123,81 @@ gateway never decodes one.
 
 A picture that does not begin like a JPEG is not sent, and the log says so.
 
+### Commands
+
+A client sends a command as a text frame, one JSON object of 1024 bytes at most:
+
+| Command | Fields | Does |
+|---|---|---|
+| `{"type":"stop","id":1}` | none; whatever else is in the frame, and whatever is wrong with its `id`, is ignored | the same as `playstation`: the joints hold their last angles, and moving again needs a new arm |
+| `{"type":"arm","id":2}` | none | the same as a press of `start`: the bridge lets the poses of the rig reach the servos, or says why not |
+| `{"type":"gait_settings","id":3,"gait":"wave","speed":0.5}` | `gait`, `speed`, or both: a name and a number within the bounds of the hello | changes the walk. It needs no arm, because it moves nothing by itself; a robot that is armed and follows the walk follows the change |
+| `{"type":"servo_speed","id":6,"interval_ms":200}` | a whole number of milliseconds between two motor writes; 0 is the robot's own setting | asks for another [update speed](servos.md#the-update-speed). The servo node keeps it between its floor and 1000 ms. From the factory the floor is its own setting, so a client can only make it slower |
+| `{"type":"goal","id":7,"frame":"gait_odom","x":1.25,"y":-0.5,"heartbeat_ms":500}` | | **reserved, always `not_implemented`** |
+
+`id` is a whole number from 0 to 2⁵³−1, chosen by the client. A field that is not in the table
+makes the frame `malformed`, except in a `stop`.
+
+**Every frame gets exactly one answer**, with the `id` and the name of the command; both are
+`null` when they could not be read, the name also when it is not on the list. It comes before
+any topic that waits, and is never replaced by a newer frame.
+
+```json
+{"type":"answer","id":2,"command":"arm","result":"accepted","detail":"armed"}
+{"type":"answer","id":2,"command":"arm","result":"refused","reason":"robot_refused","detail":"no valid pose is arriving"}
+```
+
+`accepted` means for `stop` and `arm` that the bridge confirmed it, and for the other two that it
+was published to somebody who listens. **What the robot then does is in `motion` and `gait`, not
+in the answer.** `servo_speed` cannot be read back: the servo node does not say which it uses.
+`detail` is for a person, and may be missing. The list of reasons is closed:
+
+| `reason` | Because |
+|---|---|
+| `malformed` | no JSON object, a binary frame, or a field that is missing, unknown or of the wrong type |
+| `unknown_command` | a `type` that is not in the table |
+| `not_implemented` | a `type` that is reserved |
+| `out_of_range` | a number outside its bounds, or no such gait |
+| `commands_off` | `allow_commands` is false |
+| `address_not_allowed` | the client is neither on a private network nor on Tailscale, see below |
+| `rate_limited` | more than `command_rate_hz` from this client, or `command_rate_total_hz` from all |
+| `robot_unreachable` | nobody on the ROS graph takes this command |
+| `no_answer` | it was sent, and the bridge did not confirm it within `answer_timeout_ms` |
+| `robot_refused` | the bridge said no; `detail` holds its words |
+| `stopped` | a stop came first |
+
+**Who may command** is decided by the address of the other end of the TCP connection, never by a
+header: loopback, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, IPv6 `fc00::/7` and
+`fe80::/10`, and [the addresses of Tailscale](https://tailscale.com/docs/reference/reserved-ip-addresses),
+`100.64.0.0/10` and `fd7a:115c:a1e0::/48`. The table is `kCommandRanges` in `peer_address.h`. Anybody
+else may watch, and cannot even stop.
+
+**A stop wins:**
+
+- it is taken from every allowed address however many commands came before it, and no limit
+  counts it;
+- it is sent even when no bridge can be seen, and then answered `robot_unreachable`;
+- an arm that is still on its way when it comes is answered `stopped`, and undone by a second
+  stop if the bridge confirms it after all. An arm that got `no_answer` is undone the same way;
+- no arm is sent while a stop is on its way.
+
+**The joypad and the clients have the same rights**, and there is no priority between them. For the
+gait, its speed and the update speed the last one wins, the Maya panel included. Either can stop
+what the other armed; while `playstation` is held down nobody can arm. An arm sent after a stop of
+the joypad is a new arm, and counts.
+
+**A client that disconnects does not stop the robot**, and neither does one that falls silent.
+Commands it had already sent are carried out. What stops the robot is the silence of the rig, of the
+bridge or of the servo node, as [before](zeromq-bridge.md#arming-and-stopping). This is enough
+only because nothing here makes the robot walk by itself: `goal` and paths will need a heartbeat
+from the client and a cancel on its silence, and `heartbeat_ms` is reserved for that.
+
+A client that is owed more than 64 answers is disconnected, after its last command was handed on;
+so is one that sends a frame longer than 1024 bytes, or one that breaks the WebSocket protocol.
+`/healthz` counts the frames refused by the gateway itself, whatever the reason, in
+`frames_discarded`, and those handed on in `commands_passed`. The log names the address behind
+every command that was handed on.
+
 ### What a slow client gets
 
 The newest, and never a queue. The gateway keeps **one frame a topic for each client**, and
@@ -126,7 +216,7 @@ was 27 ms.
 
 ### Coming and going
 
-- A client sends nothing after the handshake. It must answer the pings of the server, which
+- A client need not send anything after the handshake. It must answer the pings of the server, which
   every WebSocket library does by itself: a client silent for 30 s is dropped.
 - For the same reason a client cannot tell a dead link from a quiet one by sending. The
   viewer gives up a link on which nothing at all came for 10 s, not even the sign of life, and
@@ -157,7 +247,8 @@ open the page by a name, the Tailscale name of the station for one, that name ha
 `HEXAPOD_GATEWAY_HOSTS=station,station.local` in `.env`.
 
 The Linux and the Windows program send no `Origin`, and connect by any name. This keeps other
-people's web pages out, not people: whoever reaches the port can watch.
+people's web pages out, not people: whoever reaches the port can watch, and from an address that
+[may command](#commands) also command.
 
 ### Not carried
 
@@ -169,16 +260,25 @@ people's web pages out, not people: whoever reaches the port can watch.
 A new topic, a new channel, a new field or a new `type` keeps the version. Anything an older client would read wrongly
 raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 
+**The commands kept version 1** for that reason: they are a new field of the hello and new types.
+An older viewer ignores both and still shows the camera, where a version 2 would have made it
+refuse the connection; a new viewer sees an old gateway by the missing field, and says that it
+takes no commands.
+
 ## Parameters
 
-`src/hexapod_gateway/config/gateway.yaml`; the first three also as environment variables, which
-`compose.yaml` passes on.
+`src/hexapod_gateway/config/gateway.yaml`; those with a name in capitals also as
+environment variables, which `compose.yaml` passes on.
 
 | Parameter | Default | Meaning |
 |---|---|---|
 | `port` | 8090, or `HEXAPOD_GATEWAY_PORT` | nothing else of this project uses it: the bridge has 5556 to 5559, MediaMTX 8554, 8888 and 8889 |
 | `address` | `0.0.0.0`, or `HEXAPOD_GATEWAY_ADDRESS` | every interface; `127.0.0.1` keeps it to the machine |
 | `allowed_hosts` | none, or `HEXAPOD_GATEWAY_HOSTS`, with commas between them | the names a browser may use beside `localhost` and an IP address, without a port; see [which pages](#which-pages-may-read-it) |
+| `allow_commands` | true, or `HEXAPOD_GATEWAY_COMMANDS` | false makes the gateway read-only |
+| `command_rate_hz` | 10 | commands a second from one client, 0.1 to 100; one second's worth may come at once. Stops are not counted |
+| `command_rate_total_hz` | 30 | the same for all clients together |
+| `answer_timeout_ms` | 1000 | how long the bridge has to confirm an arm or a stop, 100 to 10 000 |
 | `alive_period_ms` | 2000 | how often the sign of life goes out, 100 to 4000 |
 | `max_clients` | 8 | 1 to 64 |
 | `feed_rate_hz` | 15 | the most a client gets of `joints`, `gait`, `gyro` and `accel` each, a second; 0.1 to 100 |

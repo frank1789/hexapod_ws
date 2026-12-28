@@ -47,7 +47,34 @@ TEST(RateLimit, RefusesARateThatIsNone) {
   for (const double rate :
        {0.0, -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
     EXPECT_THROW(RateLimit{rate}, std::invalid_argument) << rate;
+    EXPECT_THROW(Allowance{rate}, std::invalid_argument) << rate;
   }
+}
+
+TEST(Allowance, GivesOneSecondsWorthAtOnceAndThenItsRate) {
+  constexpr double kRateHz = 5.0;
+  Allowance allowance(kRateHz);
+  const auto start = Allowance::Clock::time_point{} + 1h;
+  for (int number = 0; number < 5; ++number) {
+    EXPECT_TRUE(allowance.Take(start)) << number;
+  }
+  EXPECT_FALSE(allowance.Take(start));
+  EXPECT_FALSE(allowance.Take(start + 199ms));
+  EXPECT_TRUE(allowance.Take(start + 201ms));
+  EXPECT_FALSE(allowance.Take(start + 202ms));
+  int taken = 0;
+  for (int number = 0; number < 100; ++number) {
+    taken += allowance.Take(start + 1h) ? 1 : 0;
+  }
+  EXPECT_EQ(taken, 5) << "an hour earns no more than a second";
+}
+
+TEST(Allowance, ARateBelowOneStillGivesOne) {
+  Allowance allowance(0.5);
+  const auto start = Allowance::Clock::time_point{} + 1h;
+  EXPECT_TRUE(allowance.Take(start));
+  EXPECT_FALSE(allowance.Take(start + 1s));
+  EXPECT_TRUE(allowance.Take(start + 2s));
 }
 
 }  // namespace

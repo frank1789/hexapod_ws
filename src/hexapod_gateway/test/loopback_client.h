@@ -10,6 +10,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -109,6 +110,12 @@ class LoopbackClient {
          "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
          std::string(t_extra) + "\r\n");
     return ReadHeader();
+  }
+
+  /** @brief Whether a read would find something at once. */
+  [[nodiscard]] bool Readable() const {
+    pollfd descriptor{.fd = socket_, .events = POLLIN, .revents = 0};
+    return ::poll(&descriptor, 1, 0) > 0;
   }
 
   std::optional<Received> ReadFrame() const {

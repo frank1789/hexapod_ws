@@ -324,7 +324,8 @@ services:
   # What a viewer needs, as ROS topics: the model and its joints, the status, the
   # way walked, the lines of text for the picture, and the two pictures made
   # light. And the gateway, which hands them to the viewer, in a browser or as a
-  # program, on port 8090: read-only, see doc/gateway-protocol.md. It is here and
+  # program, on port 8090, and takes their commands: arm, stop, the walk. Never a
+  # pose, see doc/gateway-protocol.md. It is here and
   # not a service of its own because it is of no use without the other four, and
   # they are of little use without it.
   dashboard:
@@ -347,12 +348,15 @@ services:
       <<: *ros
       # Where viewers connect, a browser included. Whoever can reach the port
       # sees the camera, without a password: 127.0.0.1 keeps it to this machine.
-      # Nobody can move the robot through it. See SECURITY.md.
+      # From a private or Tailscale address they can also arm the robot. See
+      # SECURITY.md.
       HEXAPOD_GATEWAY_ADDRESS: "${HEXAPOD_GATEWAY_ADDRESS:-0.0.0.0}"
       HEXAPOD_GATEWAY_PORT: "${HEXAPOD_GATEWAY_PORT:-8090}"
       # The names a browser may open it by, with commas between them: the
       # Tailscale name of this machine, for example. An IP address always works.
       HEXAPOD_GATEWAY_HOSTS: "${HEXAPOD_GATEWAY_HOSTS:-}"
+      # false makes the gateway read-only: nobody can arm or stop through it.
+      HEXAPOD_GATEWAY_COMMANDS: "${HEXAPOD_GATEWAY_COMMANDS:-true}"
     healthcheck:
       # The gateway answers for itself, and says 503 when its ROS side hangs.
       # 0.0.0.0 as an address to connect to is this machine.

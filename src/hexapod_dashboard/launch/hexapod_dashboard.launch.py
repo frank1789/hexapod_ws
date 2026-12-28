@@ -10,9 +10,9 @@ The track, the feet and their two frames are what the walk counted from its
 steps: neither a plan nor a measurement, and joined to no frame of the URDF.
 
 Both only publish, and neither listens on a TCP port. Viewers
-connect to `hexapod_gateway`, which reads these topics. A viewer must not become
-a second way to move the robot, so nothing here offers `joint_command` or the
-arming of the motion gate.
+connect to `hexapod_gateway`, which reads these topics and alone passes on what a
+viewer may command. Nothing here offers `joint_command` or the arming of the
+motion gate.
 """
 
 import os

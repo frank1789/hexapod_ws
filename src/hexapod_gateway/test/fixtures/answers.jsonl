@@ -1,0 +1,15 @@
+{"type":"answer","id":1,"command":"stop","result":"accepted","detail":"stopped"}
+{"type":"answer","id":2,"command":"arm","result":"accepted","detail":"armed"}
+{"type":"answer","id":3,"command":"gait_settings","result":"accepted"}
+{"type":"answer","id":6,"command":"servo_speed","result":"accepted"}
+{"type":"answer","id":null,"command":null,"result":"refused","reason":"malformed"}
+{"type":"answer","id":8,"command":null,"result":"refused","reason":"unknown_command"}
+{"type":"answer","id":7,"command":"goal","result":"refused","reason":"not_implemented"}
+{"type":"answer","id":4,"command":"gait_settings","result":"refused","reason":"out_of_range"}
+{"type":"answer","id":2,"command":"arm","result":"refused","reason":"commands_off"}
+{"type":"answer","id":2,"command":"arm","result":"refused","reason":"address_not_allowed"}
+{"type":"answer","id":3,"command":"gait_settings","result":"refused","reason":"rate_limited"}
+{"type":"answer","id":6,"command":"servo_speed","result":"refused","reason":"robot_unreachable","detail":"no hexapod_servomotor on the ROS graph"}
+{"type":"answer","id":1,"command":"stop","result":"refused","reason":"no_answer","detail":"sent, but the bridge did not confirm it"}
+{"type":"answer","id":2,"command":"arm","result":"refused","reason":"robot_refused","detail":"no valid pose is arriving"}
+{"type":"answer","id":2,"command":"arm","result":"refused","reason":"stopped","detail":"a stop came first, arm again to move"}

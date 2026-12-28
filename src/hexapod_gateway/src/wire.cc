@@ -24,7 +24,7 @@ std::string Dump(const Json& t_json) { return t_json.dump(-1, ' ', false, Json::
 
 }  // namespace
 
-std::string EncodeHello(const std::span<const Feed> t_feeds) {
+std::string EncodeHello(const std::span<const Feed> t_feeds, const Json& t_commands) {
   Json topics = Json::array();
   for (const Feed& feed : t_feeds) {
     Json entry{{"name", feed.name}, {"kind", feed.channel ? "picture" : "text"}, {"source", feed.source}};
@@ -33,7 +33,8 @@ std::string EncodeHello(const std::span<const Feed> t_feeds) {
     }
     topics.push_back(std::move(entry));
   }
-  return Dump(Json{{"type", "hello"}, {"protocol", kProtocolVersion}, {"topics", std::move(topics)}});
+  return Dump(
+      Json{{"type", "hello"}, {"protocol", kProtocolVersion}, {"topics", std::move(topics)}, {"commands", t_commands}});
 }
 
 std::string EncodeMessage(const std::string_view t_feed, const std::int64_t t_stamp_ns, const Json& t_data) {

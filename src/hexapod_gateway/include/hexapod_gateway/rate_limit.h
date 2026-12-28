@@ -34,6 +34,28 @@ class RateLimit {
   Clock::time_point due_;
 };
 
+/**
+ * @brief For what people do: a few at once are fine, a stream of them is not.
+ *
+ * It holds one second's worth, one at least, and fills up at its rate.
+ */
+class Allowance {
+ public:
+  using Clock = std::chrono::steady_clock;
+
+  /** @throws std::invalid_argument unless the rate is above zero and finite */
+  explicit Allowance(double t_rate_hz);
+
+  /** @brief Spend one, if there is one. */
+  [[nodiscard]] bool Take(Clock::time_point t_now);
+
+ private:
+  double rate_hz_;
+  double most_;
+  double left_;
+  Clock::time_point filled_at_;
+};
+
 }  // namespace hexapod::gateway
 
 #endif  // HEXAPOD_GATEWAY_RATE_LIMIT_H_

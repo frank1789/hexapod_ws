@@ -41,8 +41,9 @@ the lines of text for the picture of the camera, the status and the way walked.
 It is off by default and opens no TCP port.
 
 `with_gateway:=true` serves that dashboard to viewers, a browser or the Godot
-application, on TCP port 8090. It is off by default, asks for no password, and
-is read-only: what a viewer sends is thrown away.
+application, on TCP port 8090. It is off by default and asks for no password. A
+viewer on a private network can also arm the robot, stop it and set its walk,
+unless HEXAPOD_GATEWAY_COMMANDS is false.
 
 `with_preview:=true` turns the two pictures of the camera into topics light
 enough for that dashboard. It belongs on the station, not on the robot,
@@ -202,7 +203,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "with_gateway",
                 default_value="false",
-                description="serve the dashboard to viewers on a TCP port, read-only",
+                description="serve the dashboard to viewers on a TCP port, and take their commands",
             ),
             Node(
                 package="joy",

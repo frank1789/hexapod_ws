@@ -1,0 +1,162 @@
+#include <gtest/gtest.h>
+
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "fixture.h"
+#include "hexapod_gait/gait_engine.h"
+#include "hexapod_gait/gait_table.h"
+#include "hexapod_gateway/command.h"
+
+namespace hexapod::gateway {
+namespace {
+
+using gait::GaitEngine;
+using test::FixtureLines;
+
+// Why a frame is refused, or nothing when it is an order.
+std::optional<Refusal> Why(const std::string& t_bytes) {
+  const CommandFrame frame = ParseCommand(t_bytes);
+  const auto* const refusal = std::get_if<Refusal>(&frame.content);
+  return refusal == nullptr ? std::nullopt : std::optional(*refusal);
+}
+
+template <typename Kind>
+Kind OrderIn(const std::string& t_bytes) {
+  const CommandFrame frame = ParseCommand(t_bytes);
+  return std::get<Kind>(std::get<Order>(frame.content));
+}
+
+std::string WithSpeed(const double t_speed) {
+  return R"({"type":"gait_settings","id":1,"speed":)" + std::to_string(t_speed) + "}";
+}
+
+TEST(Command, TheRecordedOnesAreRead) {
+  const auto lines = FixtureLines("commands.jsonl");
+  ASSERT_EQ(lines.size(), 7U);
+  for (std::size_t line = 0; line < lines.size(); ++line) {
+    EXPECT_EQ(ParseCommand(lines[line]).id, static_cast<std::int64_t>(line) + 1) << lines[line];
+  }
+  EXPECT_NO_THROW(OrderIn<Stop>(lines[0]));
+  EXPECT_NO_THROW(OrderIn<Arm>(lines[1]));
+  EXPECT_EQ(OrderIn<GaitChange>(lines[2]).gait, "wave");
+  EXPECT_EQ(OrderIn<GaitChange>(lines[2]).speed, 0.0) << "left as it is";
+  EXPECT_EQ(OrderIn<GaitChange>(lines[3]).gait, "") << "left as it is";
+  EXPECT_EQ(OrderIn<GaitChange>(lines[3]).speed, 0.5);
+  EXPECT_EQ(OrderIn<GaitChange>(lines[4]).gait, "tripod");
+  EXPECT_EQ(OrderIn<GaitChange>(lines[4]).speed, 2.0);
+  EXPECT_EQ(OrderIn<ServoSpeed>(lines[5]).interval_ms, 200U);
+  EXPECT_EQ(Why(lines[6]), Refusal::kNotImplemented);
+  EXPECT_EQ(ParseCommand(lines[6]).command, "goal");
+}
+
+TEST(Command, TheRecordedAnswersAreWritten) {
+  const std::vector<std::string> answers{
+      EncodeAnswer(1, "stop", std::nullopt, "stopped"),
+      EncodeAnswer(2, "arm", std::nullopt, "armed"),
+      EncodeAnswer(3, "gait_settings", std::nullopt),
+      EncodeAnswer(6, "servo_speed", std::nullopt),
+      EncodeAnswer(std::nullopt, "", Refusal::kMalformed),
+      EncodeAnswer(8, "", Refusal::kUnknownCommand),
+      EncodeAnswer(7, "goal", Refusal::kNotImplemented),
+      EncodeAnswer(4, "gait_settings", Refusal::kOutOfRange),
+      EncodeAnswer(2, "arm", Refusal::kCommandsOff),
+      EncodeAnswer(2, "arm", Refusal::kAddressNotAllowed),
+      EncodeAnswer(3, "gait_settings", Refusal::kRateLimited),
+      EncodeAnswer(6, "servo_speed", Refusal::kRobotUnreachable, "no hexapod_servomotor on the ROS graph"),
+      EncodeAnswer(1, "stop", Refusal::kNoAnswer, "sent, but the bridge did not confirm it"),
+      EncodeAnswer(2, "arm", Refusal::kRobotRefused, "no valid pose is arriving"),
+      EncodeAnswer(2, "arm", Refusal::kStopped, "a stop came first, arm again to move")};
+  EXPECT_EQ(answers, FixtureLines("answers.jsonl"));
+}
+
+TEST(Command, WhatIsNotAProperFrameIsMalformed) {
+  for (const std::string bytes : {"",
+                                  "garbage",
+                                  "null",
+                                  "[]",
+                                  "7",
+                                  R"("arm")",
+                                  "{}",
+                                  R"({"id":1})",
+                                  R"({"type":"arm"})",
+                                  R"({"type":5,"id":1})",
+                                  R"({"type":null,"id":1})",
+                                  R"({"type":["arm"],"id":1})",
+                                  R"({"type":"arm","id":"1"})",
+                                  R"({"type":"arm","id":-1})",
+                                  R"({"type":"arm","id":1.5})",
+                                  R"({"type":"arm","id":9007199254740992})",
+                                  R"({"type":"arm","id":1)",
+                                  R"({"type":"arm","id":1}{})",
+                                  R"({"type":"arm","id":1,"force":true})",
+                                  R"({"topic":"/joint_command","data":{"position":[0.0]}})",
+                                  "{\"type\":\"arm\",\"id\":1,\"\xFF\":1}"}) {
+    EXPECT_EQ(Why(bytes), Refusal::kMalformed) << bytes;
+  }
+}
+
+TEST(Command, OnlyTheListExists) {
+  for (const std::string type :
+       {"joint_command", "motion_enabled", "disarm", "ARM", "arm ", "", "/hexapod_bridge/arm"}) {
+    const std::string bytes = R"({"type":")" + type + R"(","id":1})";
+    EXPECT_EQ(Why(bytes), Refusal::kUnknownCommand) << type;
+    EXPECT_EQ(ParseCommand(bytes).command, "") << "the words of a client are not repeated";
+  }
+}
+
+// The one frame that is carried out with a mistake in it: whoever sent it wants stillness.
+TEST(Command, AStopNeedsNothingButItsName) {
+  for (const std::string bytes :
+       {R"({"type":"stop"})", R"({"type":"stop","id":"x"})", R"({"type":"stop","id":3,"why":1})"}) {
+    EXPECT_EQ(Why(bytes), std::nullopt) << bytes;
+  }
+  EXPECT_EQ(Why(R"({"type":"stop")"), Refusal::kMalformed) << "half a frame says nothing";
+}
+
+// Against the package that walks, not against a copy of its numbers.
+TEST(Command, TheBoundsOfTheWalkAreThoseOfTheGaitNode) {
+  for (const auto& gait : gait::kGaits) {
+    EXPECT_EQ(OrderIn<GaitChange>(R"({"type":"gait_settings","id":1,"gait":")" + std::string(gait.name) + "\"}").gait,
+              gait.name);
+  }
+  EXPECT_EQ(Why(WithSpeed(GaitEngine::kMinPace)), std::nullopt);
+  EXPECT_EQ(Why(WithSpeed(GaitEngine::kMaxPace)), std::nullopt);
+  EXPECT_EQ(Why(WithSpeed(GaitEngine::kMinPace - 0.001)), Refusal::kOutOfRange);
+  EXPECT_EQ(Why(WithSpeed(GaitEngine::kMaxPace + 0.001)), Refusal::kOutOfRange);
+  const auto offered = CommandsOffered();
+  EXPECT_EQ(offered["types"][2]["speed_min"], GaitEngine::kMinPace);
+  EXPECT_EQ(offered["types"][2]["speed_max"], GaitEngine::kMaxPace);
+  EXPECT_EQ(offered["types"][2]["gaits"].size(), gait::kGaits.size());
+}
+
+TEST(Command, AWalkThatMakesNoSenseIsRefused) {
+  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1})"), Refusal::kMalformed) << "it changes nothing";
+  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"gait":5})"), Refusal::kMalformed);
+  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":"1"})"), Refusal::kMalformed);
+  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":null})"), Refusal::kMalformed);
+  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":1,"step_length":0.1})"), Refusal::kMalformed);
+  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":1e999})"), Refusal::kMalformed);
+  for (const std::string gait : {"", "gallop", "WAVE"}) {
+    EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":1,"gait":")" + gait + "\"}"), Refusal::kOutOfRange) << gait;
+  }
+  EXPECT_EQ(Why(WithSpeed(0.0)), Refusal::kOutOfRange) << "in the message of ROS it means: as it is";
+}
+
+TEST(Command, AServoSpeedIsAWholeNumberThatTheMessageHolds) {
+  const auto why = [](const std::string& t_interval) {
+    return Why(R"({"type":"servo_speed","id":1,"interval_ms":)" + t_interval + "}");
+  };
+  EXPECT_EQ(why("0"), std::nullopt) << "the robot's own";
+  EXPECT_EQ(why("4294967295"), std::nullopt) << "the servo node limits it, not the gateway";
+  EXPECT_EQ(why("4294967296"), Refusal::kOutOfRange);
+  EXPECT_EQ(why("-1"), Refusal::kOutOfRange);
+  EXPECT_EQ(why("99.5"), Refusal::kMalformed);
+  EXPECT_EQ(why("\"100\""), Refusal::kMalformed);
+  EXPECT_EQ(Why(R"({"type":"servo_speed","id":1})"), Refusal::kMalformed);
+}
+
+}  // namespace
+}  // namespace hexapod::gateway

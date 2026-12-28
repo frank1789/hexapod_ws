@@ -4,17 +4,26 @@
 #include <array>
 #include <chrono>
 #include <functional>
+#include <hexapod_msgs/msg/gait_settings.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
+#include <map>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/compressed_image.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/u_int32.hpp>
+#include <std_srvs/srv/trigger.hpp>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
+#include "fixture.h"
 #include "hexapod_gateway/gateway_node.h"
 #include "hexapod_gateway/wire.h"
 #include "loopback_client.h"
@@ -32,6 +41,76 @@ constexpr std::array kTopics{
     "/dashboard/color/compressed", "/dashboard/hud",    "/dashboard/status", "/motion_enabled",
     "/dashboard/joint_degrees",    "/gait/state",       "/dashboard/track",  "/dashboard/obstacles",
     "/d455/gyro/sample",           "/d455/accel/sample"};
+
+using Json = nlohmann::json;
+using Names = std::vector<std::string>;
+using Trigger = std_srvs::srv::Trigger;
+
+const std::string kStopFrame = R"({"type":"stop","id":1})";
+const std::string kArmFrame = R"({"type":"arm","id":2})";
+
+// The names of an answer of the graph, without the types.
+Names NamesOf(const std::map<std::string, Names>& t_answer) {
+  Names names;
+  for (const auto& [name, types] : t_answer) {
+    names.push_back(name);
+  }
+  return names;
+}
+
+// The nodes that decide about the robot, as far as the gateway can tell. It confirms a stop at
+// once; the answer to an arm waits for Release() when it is told to be slow.
+class FakeRobot {
+ public:
+  explicit FakeRobot(rclcpp::Node& t_node)
+      : stop_(t_node.create_service<Trigger>(
+            "/hexapod_bridge/stop",
+            [this](const Trigger::Request::SharedPtr& /*request*/, const Trigger::Response::SharedPtr& t_response) {
+              ++stops;
+              armed = false;
+              t_response->success = true;
+              t_response->message = "stopped";
+            })),
+        arm_(t_node.create_service<Trigger>(
+            "/hexapod_bridge/arm",
+            [this](const std::shared_ptr<rclcpp::Service<Trigger>>& /*service*/,
+                   const std::shared_ptr<rmw_request_id_t>& t_header, const Trigger::Request::SharedPtr& /*request*/) {
+              ++arms;
+              waiting_ = *t_header;
+              if (!slow) {
+                Release();
+              }
+            })),
+        settings_(t_node.create_subscription<hexapod_msgs::msg::GaitSettings>(
+            "/gait/settings", 10,
+            [this](const hexapod_msgs::msg::GaitSettings& t_message) { settings.push_back(t_message); })),
+        interval_(t_node.create_subscription<std_msgs::msg::UInt32>(
+            "/write_interval", rclcpp::QoS(1).transient_local(),
+            [this](const std_msgs::msg::UInt32& t_message) { intervals.push_back(t_message.data); })) {}
+
+  void Release() {
+    Trigger::Response response;
+    response.success = refusal.empty();
+    response.message = refusal.empty() ? "armed" : refusal;
+    armed = armed || response.success;
+    arm_->send_response(waiting_, response);
+  }
+
+  int stops = 0;
+  int arms = 0;
+  bool armed = false;
+  bool slow = false;
+  std::string refusal;
+  std::vector<hexapod_msgs::msg::GaitSettings> settings;
+  std::vector<unsigned> intervals;
+
+ private:
+  rmw_request_id_t waiting_{};
+  rclcpp::Service<Trigger>::SharedPtr stop_;
+  rclcpp::Service<Trigger>::SharedPtr arm_;
+  rclcpp::Subscription<hexapod_msgs::msg::GaitSettings>::SharedPtr settings_;
+  rclcpp::Subscription<std_msgs::msg::UInt32>::SharedPtr interval_;
+};
 
 class GatewayNodeTest : public testing::Test {
  protected:
@@ -76,22 +155,76 @@ class GatewayNodeTest : public testing::Test {
     return frame;
   }
 
+  // The next answer, while both nodes go on working.
+  Json NextAnswer(const LoopbackClient& t_viewer) {
+    Json answer;
+    Eventually([&answer, &t_viewer] {
+      while (t_viewer.Readable()) {
+        const auto frame = t_viewer.ReadFrame();
+        if (!frame) {
+          return true;
+        }
+        if (frame->opcode == kText && frame->bytes.starts_with(R"({"type":"answer")")) {
+          answer = Json::parse(frame->bytes);
+          return true;
+        }
+      }
+      return false;
+    });
+    return answer;
+  }
+
+  Json Ask(const LoopbackClient& t_viewer, const std::string& t_frame) {
+    t_viewer.SendFrame(kText, t_frame);
+    return NextAnswer(t_viewer);
+  }
+
+  // Until each side of the graph knows the other.
+  bool Met() {
+    return Eventually([this] {
+      return robot_->count_clients("/hexapod_bridge/stop") == 1 && robot_->count_clients("/hexapod_bridge/arm") == 1 &&
+             robot_->count_publishers("/gait/settings") == 1 && robot_->count_publishers("/write_interval") == 1 &&
+             gateway_->count_services("/hexapod_bridge/stop") == 1 &&
+             gateway_->count_services("/hexapod_bridge/arm") == 1;
+    });
+  }
+
   std::shared_ptr<GatewayNode> gateway_ = std::make_shared<GatewayNode>(Options());
   rclcpp::Node::SharedPtr robot_ = std::make_shared<rclcpp::Node>("robot");
 };
 
-// The rule of this package. If it fails, somebody gave viewers a way to the robot.
-TEST_F(GatewayNodeTest, OffersNothingToTheGraph) {
+// The rule of this package, first half: the exact list. If it fails, somebody gave viewers
+// another way to the robot. Think of joint_command before the list is made longer.
+TEST_F(GatewayNodeTest, OffersTheGraphItsNamedCommandsAndNothingElse) {
   const auto graph = robot_->get_node_graph_interface();
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
   // Until the subscriptions that wait for a viewer are there: the graph is then complete.
   ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
+  // After a client has asked for something, too: nothing it sends may open another way out.
+  EXPECT_EQ(Ask(viewer, R"({"topic":"/joint_command","data":{"position":[0.0]}})")["reason"], "malformed");
+  EXPECT_NE(LoopbackClient(gateway_->port()).Get("/healthz").find(R"("frames_discarded":1)"), std::string::npos);
+  SpinAWhile();
+
+  EXPECT_EQ(NamesOf(graph->get_publisher_names_and_types_by_node("hexapod_gateway", "/")),
+            (Names{"/gait/settings", "/write_interval"}));
+  EXPECT_EQ(NamesOf(graph->get_client_names_and_types_by_node("hexapod_gateway", "/")),
+            (Names{"/hexapod_bridge/arm", "/hexapod_bridge/stop"}));
+  EXPECT_EQ(NamesOf(graph->get_service_names_and_types_by_node("hexapod_gateway", "/")), Names{});
+}
+
+// The rule as it was before viewers could command, for whoever switches that off.
+TEST_F(GatewayNodeTest, WithCommandsOffItOffersNothingToTheGraph) {
+  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("allow_commands", false));
+  FakeRobot robot(*robot_);
+  const auto graph = robot_->get_node_graph_interface();
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
   // The graph knows the node by its name, so an empty answer below means nothing is offered.
   const auto heard = graph->get_subscriber_names_and_types_by_node("hexapod_gateway", "/");
   EXPECT_TRUE(std::ranges::all_of(kTopics, [&heard](const char* t_topic) { return heard.contains(t_topic); }));
 
-  // After a client has asked for something, too: nothing it sends may open a way out.
   viewer.SendFrame(kText, R"({"topic":"/joint_command","data":{"position":[0.0]}})");
   SpinAWhile();
   EXPECT_NE(LoopbackClient(gateway_->port()).Get("/healthz").find(R"("frames_discarded":1)"), std::string::npos);
@@ -104,6 +237,125 @@ TEST_F(GatewayNodeTest, OffersNothingToTheGraph) {
   const auto publisher = robot_->create_publisher<std_msgs::msg::String>("/joint_command", 1);
   EXPECT_TRUE(Eventually(
       [&graph] { return graph->get_publisher_names_and_types_by_node("robot", "/").contains("/joint_command"); }));
+
+  EXPECT_EQ(NextAnswer(viewer)["reason"], "commands_off");
+  for (const std::string& frame : test::FixtureLines("commands.jsonl")) {
+    EXPECT_EQ(Ask(viewer, frame)["reason"], "commands_off") << frame;
+  }
+  EXPECT_EQ(robot.stops + robot.arms, 0);
+}
+
+// The second half: whatever a client sends, no pose comes of it, and nothing says "move" but
+// the bridge.
+TEST_F(GatewayNodeTest, NothingAClientSendsReachesJointCommand) {
+  int poses = 0;
+  const auto joints = robot_->create_subscription<sensor_msgs::msg::JointState>(
+      "/joint_command", 10, [&poses](const sensor_msgs::msg::JointState& /*message*/) { ++poses; });
+  const auto gate = robot_->create_subscription<std_msgs::msg::Bool>(
+      "/motion_enabled", 10, [&poses](const std_msgs::msg::Bool& /*message*/) { ++poses; });
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  Names frames = test::FixtureLines("commands.jsonl");
+  for (const std::string hostile :
+       {R"({"type":"joint_command","id":1,"name":["L_coxaA"],"position":[1.0]})", R"({"type":"/joint_command","id":1})",
+        R"({"type":"motion_enabled","id":1,"data":true})",
+        R"({"type":"arm","id":1,"topic":"/joint_command","position":[1.0]})",
+        R"({"type":"gait_settings","id":1,"gait":"wave","position":[1.0]})",
+        R"({"type":"goal","id":1,"topic":"/joint_command","position":[1.0]})",
+        R"({"topic":"/joint_command","data":{}})", "[]", "garbage"}) {
+    frames.push_back(hostile);
+  }
+  for (const std::string& frame : frames) {
+    const Json answer = Ask(viewer, frame);
+    EXPECT_EQ(answer["type"], "answer") << frame;
+  }
+  SpinAWhile();
+  EXPECT_EQ(robot_->count_publishers("/joint_command"), 0U);
+  EXPECT_EQ(robot_->count_publishers("/motion_enabled"), 0U);
+  EXPECT_EQ(poses, 0);
+  // The orders among them did arrive, so the way was open.
+  EXPECT_EQ(robot.stops, 1);
+  EXPECT_EQ(robot.arms, 1);
+  EXPECT_EQ(robot.settings.size(), 3U);
+
+  // And a pose would have been noticed.
+  const auto publisher = robot_->create_publisher<sensor_msgs::msg::JointState>("/joint_command", 1);
+  ASSERT_TRUE(Eventually([&publisher] { return publisher->get_subscription_count() == 1; }));
+  publisher->publish(sensor_msgs::msg::JointState());
+  EXPECT_TRUE(Eventually([&poses] { return poses == 1; }));
+}
+
+TEST_F(GatewayNodeTest, PassesOrdersOnAndSaysWhatTheRobotSaid) {
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  EXPECT_EQ(Ask(viewer, kArmFrame),
+            Json::parse(R"({"type":"answer","id":2,"command":"arm","result":"accepted","detail":"armed"})"));
+  EXPECT_EQ(Ask(viewer, kStopFrame)["result"], "accepted");
+  EXPECT_FALSE(robot.armed);
+  robot.refusal = "no valid pose is arriving";
+  const Json refused = Ask(viewer, kArmFrame);
+  EXPECT_EQ(refused["reason"], "robot_refused");
+  EXPECT_EQ(refused["detail"], "no valid pose is arriving");
+
+  EXPECT_EQ(Ask(viewer, R"({"type":"gait_settings","id":3,"gait":"wave","speed":0.5})")["result"], "accepted");
+  EXPECT_EQ(Ask(viewer, R"({"type":"servo_speed","id":4,"interval_ms":200})")["result"], "accepted");
+  EXPECT_TRUE(Eventually([&robot] { return robot.settings.size() == 1 && robot.intervals.size() == 1; }));
+  EXPECT_EQ(robot.settings.at(0).gait, "wave");
+  EXPECT_EQ(robot.settings.at(0).speed, 0.5);
+  EXPECT_EQ(robot.intervals.at(0), 200U);
+}
+
+TEST_F(GatewayNodeTest, SaysWhenThereIsNobodyToObey) {
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  for (const std::string& frame :
+       {kStopFrame, kArmFrame, std::string(R"({"type":"gait_settings","id":3,"gait":"wave"})"),
+        std::string(R"({"type":"servo_speed","id":4,"interval_ms":200})")}) {
+    EXPECT_EQ(Ask(viewer, frame)["reason"], "robot_unreachable") << frame;
+  }
+}
+
+// The two are services of their own, and the middleware promises nothing about their order.
+TEST_F(GatewayNodeTest, AStopUndoesAnArmThatIsStillOnItsWay) {
+  FakeRobot robot(*robot_);
+  robot.slow = true;
+  ASSERT_TRUE(Met());
+  LoopbackClient one(gateway_->port());
+  LoopbackClient other(gateway_->port());
+  one.Upgrade();
+  other.Upgrade();
+  one.SendFrame(kText, kArmFrame);
+  ASSERT_TRUE(Eventually([&robot] { return robot.arms == 1; }));
+  EXPECT_EQ(Ask(other, kStopFrame)["result"], "accepted");
+  EXPECT_EQ(NextAnswer(one)["reason"], "stopped");
+  EXPECT_EQ(robot.stops, 1);
+  robot.Release();
+  EXPECT_TRUE(robot.armed) << "the arm came after the stop";
+  EXPECT_TRUE(Eventually([&robot] { return robot.stops == 2; }));
+  EXPECT_FALSE(robot.armed);
+  // And a new one counts.
+  robot.slow = false;
+  SpinAWhile();
+  EXPECT_EQ(Ask(one, kArmFrame)["result"], "accepted");
+  EXPECT_TRUE(robot.armed);
+}
+
+TEST_F(GatewayNodeTest, AnArmThatWasGivenUpDoesNotComeTrueLater) {
+  constexpr int kShortTimeoutMs = 100;
+  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("answer_timeout_ms", kShortTimeoutMs));
+  FakeRobot robot(*robot_);
+  robot.slow = true;
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  EXPECT_EQ(Ask(viewer, kArmFrame)["reason"], "no_answer");
+  robot.Release();
+  EXPECT_TRUE(Eventually([&robot] { return robot.stops == 1; }));
+  EXPECT_FALSE(robot.armed);
 }
 
 TEST_F(GatewayNodeTest, ReadsTheRobotOnlyWhileSomebodyWatches) {
@@ -216,10 +468,14 @@ TEST_F(GatewayNodeTest, RefusesParametersOutOfRange) {
   EXPECT_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", kShortestAlivePeriodMs - 1)),
                std::invalid_argument);
   EXPECT_NO_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", kShortestAlivePeriodMs)));
-  for (const std::string name : {"feed_rate_hz", "track_rate_hz"}) {
+  for (const std::string name : {"feed_rate_hz", "track_rate_hz", "command_rate_hz", "command_rate_total_hz"}) {
     for (const double rate : {0.0, -1.0, 101.0}) {
       EXPECT_THROW(GatewayNode(Options().append_parameter_override(name, rate)), std::invalid_argument) << name << rate;
     }
+  }
+  for (const int timeout_ms : {99, 10001}) {
+    EXPECT_THROW(GatewayNode(Options().append_parameter_override("answer_timeout_ms", timeout_ms)),
+                 std::invalid_argument);
   }
   EXPECT_THROW(GatewayNode(rclcpp::NodeOptions().append_parameter_override("port", 65536)), std::invalid_argument);
   EXPECT_THROW(GatewayNode(rclcpp::NodeOptions().append_parameter_override("port", 0).append_parameter_override(

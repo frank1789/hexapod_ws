@@ -92,7 +92,11 @@ the conversion uses the frequency the board actually produces — see
 | `joint_command` | `sensor_msgs/JointState` | bridge → servos | the pose to approach, in radians |
 | `motion_enabled` | `std_msgs/Bool` | bridge → servos | whether the robot may move; every 100 ms |
 | `servo_ready` | `std_msgs/Bool` | servos → bridge | whether that order would be obeyed; every 100 ms |
-| `write_interval` | `std_msgs/UInt32` | bridge → servos | milliseconds between two motors a sender asks for; 0 for none |
+| `write_interval` | `std_msgs/UInt32` | bridge, gateway → servos | milliseconds between two motors a sender asks for; 0 for none. The last one wins |
+
+The bridge is asked to arm and to stop by the joypad and through its two services, `~/arm` and
+`~/stop`. `hexapod_gateway` calls those for a [client of the dashboard](gateway-protocol.md#commands);
+it publishes neither `joint_command` nor `motion_enabled`.
 
 `MotionGate` in the bridge decides *whether* the robot moves: it knows the joypad and the
 stream. `MotionLimiter` in the servo node decides *how fast*: it knows the last angles.

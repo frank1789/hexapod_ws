@@ -5,7 +5,8 @@
   <version>0.1.0</version>
   <description>
     Hands the topics of the dashboard to viewers that have no ROS, over a
-    WebSocket, and serves the web viewer on the same port. Read-only.
+    WebSocket, serves the web viewer on the same port, and passes on a closed
+    list of commands: stop, arm, gait, speed of the servos. Never a pose.
   </description>
   <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
 
@@ -15,11 +16,13 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>geometry_msgs</depend>
+  <depend>hexapod_gait</depend>
   <depend>hexapod_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

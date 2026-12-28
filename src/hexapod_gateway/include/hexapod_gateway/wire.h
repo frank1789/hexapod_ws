@@ -30,8 +30,12 @@ struct Feed {
   std::optional<std::uint8_t> channel; /**< of a picture; a feed without one is text */
 };
 
-/** @brief The first frame of every connection. */
-[[nodiscard]] std::string EncodeHello(std::span<const Feed> t_feeds);
+/**
+ * @brief The first frame of every connection.
+ *
+ * @param t_commands what this client may ask of the robot, from command.h
+ */
+[[nodiscard]] std::string EncodeHello(std::span<const Feed> t_feeds, const nlohmann::ordered_json& t_commands);
 
 /**
  * @brief A small message, as JSON.

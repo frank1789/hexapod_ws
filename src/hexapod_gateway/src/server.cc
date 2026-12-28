@@ -12,9 +12,12 @@
 #include <sys/socket.h>
 #include <uwebsockets/App.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <format>
 #include <future>
 #include <mutex>
@@ -23,9 +26,11 @@
 #include <thread>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "hexapod_gateway/outbox.h"
+#include "hexapod_gateway/rate_limit.h"
 
 namespace hexapod::gateway {
 
@@ -33,8 +38,11 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// Nothing a client sends is read, so there is no reason to accept much of it.
+// The longest command is a tenth of it. A longer frame ends the connection.
 constexpr unsigned kLongestClientFrame = 1024;
+// Answers a client may be owed. A person never gets there, only a program that does not read.
+constexpr std::size_t kMostUnanswered = 64;
+constexpr int kPolicyViolation = 1008;  // RFC 6455
 // Without a word for this long, pings and their answers included, a client is gone.
 constexpr std::uint16_t kIdleTimeoutS = 30;
 // What the kernel may hold for a client beyond what is on its way. Its own limit grows to
@@ -51,7 +59,12 @@ constexpr std::string_view kUnknownNamePage =
     "name to allowed_hosts (HEXAPOD_GATEWAY_HOSTS), see doc/gateway-protocol.md.\n";
 
 struct Client {
-  Outbox outbox{0};  // uWebSockets wants a default; Upgrade() gives the real size
+  Outbox outbox{0};        // uWebSockets wants a default; Upgrade() gives the real size
+  std::uint64_t number{};  // never used twice, unlike the address of its socket
+  bool may_command{};
+  std::optional<Allowance> allowance;
+  std::deque<std::string> answers;  // these are never replaced by newer ones
+  std::size_t unanswered{};         // handed on, and no word yet
 };
 
 using Socket = uWS::WebSocket<false, true, Client>;
@@ -61,6 +74,12 @@ int DescriptorOf(Socket* t_socket) {
   // uSockets hands the descriptor over inside a pointer.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
   return static_cast<int>(reinterpret_cast<std::intptr_t>(t_socket->getNativeHandle()));
+}
+
+std::span<const std::uint8_t> AddressOf(Socket* t_socket) {
+  const std::string_view bytes = t_socket->getRemoteAddress();
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  return {reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()};
 }
 
 // Sends what the connection takes now and the rest whenever it takes more, without a copy.
@@ -103,6 +122,11 @@ class Server::Impl {
  public:
   Impl(ServerOptions t_options, StaticSite t_site)
       : options_(std::move(t_options)), site_(std::move(t_site)), mailbox_(options_.feeds) {
+    if (options_.commands) {
+      allowance_.emplace(options_.commands->total_rate_hz);
+      // Made and thrown away: a rate that makes no sense must stop the start, not a client.
+      static_cast<void>(Allowance(options_.commands->client_rate_hz));
+    }
     Beat();
     std::promise<int> listening;
     std::future<int> port = listening.get_future();
@@ -149,7 +173,8 @@ class Server::Impl {
     return {.clients = client_count_,
             .frames_overtaken = frames_overtaken_,
             .frames_dropped = frames_dropped_,
-            .frames_discarded = frames_discarded_};
+            .frames_discarded = frames_discarded_,
+            .commands_passed = commands_passed_};
   }
 
  private:
@@ -198,15 +223,9 @@ class Server::Impl {
     // Not from inside this callback: uSockets 0.8.8 stops waiting for room when it returns,
     // unless a write failed, and us_socket_write2, which sends the long frames, does not say
     // that it did. The rest of a frame written in part would stay here until the next ping.
-    behaviour.drain = [this](Socket* t_socket) {
-      loop_->defer([this, t_socket] {
-        if (clients_.contains(t_socket)) {
-          Pump(t_socket);
-        }
-      });
-    };
-    behaviour.message = [this](Socket* /*socket*/, std::string_view /*bytes*/, uWS::OpCode /*code*/) {
-      ++frames_discarded_;
+    behaviour.drain = [this](Socket* t_socket) { PumpSoon(t_socket); };
+    behaviour.message = [this](Socket* t_socket, std::string_view t_bytes, uWS::OpCode t_code) {
+      Take(t_socket, t_code == uWS::OpCode::TEXT ? ParseCommand(t_bytes) : CommandFrame{});
     };
     behaviour.close = [this](Socket* t_socket, int /*code*/, std::string_view /*reason*/) {
       clients_.erase(t_socket);
@@ -239,7 +258,10 @@ class Server::Impl {
       t_response->writeStatus("503 Service Unavailable")->end("too many viewers\n");
       return;
     }
-    t_response->upgrade<Client>({.outbox = Outbox(options_.feeds)}, t_request->getHeader("sec-websocket-key"),
+    Client client;
+    client.outbox = Outbox(options_.feeds);
+    client.number = ++last_number_;
+    t_response->upgrade<Client>(std::move(client), t_request->getHeader("sec-websocket-key"),
                                 t_request->getHeader("sec-websocket-protocol"),
                                 t_request->getHeader("sec-websocket-extensions"), t_context);
   }
@@ -250,7 +272,83 @@ class Server::Impl {
     static_cast<void>(setsockopt(DescriptorOf(t_socket), IPPROTO_TCP, TCP_NOTSENT_LOWAT, &limit, sizeof(limit)));
     clients_.insert(t_socket);
     client_count_ = clients_.size();
-    t_socket->send(options_.hello, uWS::OpCode::TEXT);
+    if (!options_.commands) {
+      t_socket->send(options_.hello, uWS::OpCode::TEXT);
+      return;
+    }
+    // From the connection itself: a header is only what the client says of itself.
+    Client& client = *t_socket->getUserData();
+    client.may_command = options_.commands->may_command(AddressOf(t_socket));
+    client.allowance.emplace(options_.commands->client_rate_hz);
+    t_socket->send(client.may_command ? options_.hello : options_.hello_to_strangers, uWS::OpCode::TEXT);
+  }
+
+  // Why a frame is not handed on; nothing when it is.
+  std::optional<Refusal> WhyNot(Client& t_client, const CommandFrame& t_frame) {
+    if (!options_.commands) {
+      return Refusal::kCommandsOff;
+    }
+    if (!t_client.may_command) {
+      return Refusal::kAddressNotAllowed;
+    }
+    if (const auto* const refusal = std::get_if<Refusal>(&t_frame.content)) {
+      return *refusal;
+    }
+    // Before the rates: a stop is taken however much was asked before it, and by whom.
+    if (std::holds_alternative<Stop>(std::get<Order>(t_frame.content))) {
+      return std::nullopt;
+    }
+    const auto now = Allowance::Clock::now();
+    if (!t_client.allowance->Take(now) || !allowance_->Take(now)) {
+      return Refusal::kRateLimited;
+    }
+    return std::nullopt;
+  }
+
+  void Take(Socket* t_socket, const CommandFrame& t_frame) {
+    Client& client = *t_socket->getUserData();
+    if (const auto refusal = WhyNot(client, t_frame)) {
+      ++frames_discarded_;
+      client.answers.push_back(EncodeAnswer(t_frame.id, t_frame.command, refusal));
+      PumpSoon(t_socket);
+    } else {
+      ++commands_passed_;
+      ++client.unanswered;
+      options_.commands->act(
+          std::get<Order>(t_frame.content), std::string(t_socket->getRemoteAddressAsText()),
+          [this, number = client.number, frame_id = t_frame.id, command = t_frame.command](
+              const std::optional<Refusal> t_refusal, const std::string_view t_detail) {
+            loop_->defer([this, number, answer = EncodeAnswer(frame_id, command, t_refusal, t_detail)]() mutable {
+              Answer(number, std::move(answer));
+            });
+          });
+    }
+    // Last, because it closes the connection: the order itself, a stop perhaps, was handed on.
+    if (client.unanswered + client.answers.size() > kMostUnanswered) {
+      t_socket->end(kPolicyViolation, "too many frames without reading the answers");
+    }
+  }
+
+  // The client may have left since it asked.
+  void Answer(const std::uint64_t t_number, std::string t_answer) {
+    const auto found = std::ranges::find_if(
+        clients_, [t_number](Socket* t_socket) { return t_socket->getUserData()->number == t_number; });
+    if (found == clients_.end()) {
+      return;
+    }
+    Client& client = *(*found)->getUserData();
+    --client.unanswered;
+    client.answers.push_back(std::move(t_answer));
+    Pump(*found);
+  }
+
+  // Not from inside a callback of the socket, see Behaviour().
+  void PumpSoon(Socket* t_socket) {
+    loop_->defer([this, t_socket] {
+      if (clients_.contains(t_socket)) {
+        Pump(t_socket);
+      }
+    });
   }
 
   void Deliver() {
@@ -273,10 +371,16 @@ class Server::Impl {
   }
 
   // One frame at a time, and only into an empty buffer: what waits longer is replaced in
-  // the outbox by something newer.
+  // the outbox by something newer. An answer goes before any of them.
   static void Pump(Socket* t_socket) {
+    Client& client = *t_socket->getUserData();
     while (t_socket->getBufferedAmount() == 0) {
-      const std::optional<Frame> frame = t_socket->getUserData()->outbox.Take();
+      if (!client.answers.empty()) {
+        t_socket->send(client.answers.front(), uWS::OpCode::TEXT);
+        client.answers.pop_front();
+        continue;
+      }
+      const std::optional<Frame> frame = client.outbox.Take();
       if (!frame) {
         return;
       }
@@ -291,9 +395,9 @@ class Server::Impl {
     t_response->writeStatus(healthy ? "200 OK" : "503 Service Unavailable")
         ->writeHeader("Content-Type", "application/json")
         ->end(std::format(
-            R"({{"healthy":{},"clients":{},"frames_overtaken":{},"frames_dropped":{},"frames_discarded":{}}})"
+            R"({{"healthy":{},"clients":{},"frames_overtaken":{},"frames_dropped":{},"frames_discarded":{},"commands_passed":{}}})"
             "\n",
-            healthy, now.clients, now.frames_overtaken, now.frames_dropped, now.frames_discarded));
+            healthy, now.clients, now.frames_overtaken, now.frames_dropped, now.frames_discarded, now.commands_passed));
   }
 
   void AnswerFile(Response* t_response, uWS::HttpRequest* t_request) const {
@@ -322,9 +426,12 @@ class Server::Impl {
   std::atomic<std::uint64_t> frames_overtaken_;
   std::atomic<std::uint64_t> frames_dropped_;
   std::atomic<std::uint64_t> frames_discarded_;
+  std::atomic<std::uint64_t> commands_passed_;
 
   // Only the thread of the server touches these, once it runs.
   std::unordered_set<Socket*> clients_;
+  std::uint64_t last_number_{};
+  std::optional<Allowance> allowance_;
   uWS::App* app_{};
   uWS::Loop* loop_{};
 

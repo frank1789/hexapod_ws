@@ -228,7 +228,8 @@ Maya/Blender → ZeroMQ (JSON, degrees) → hexapod_bridge
 
 **The chain is connected, but only from the ZeroMQ side.** `ServoController` subscribes to
 `joint_command` and approaches whatever pose arrives, while `motion_enabled` allows it. The
-joypad can only *arm* and *stop* — it commands no angles of its own. `hexapod_gait` says where the
+joypad, and a client of `hexapod_gateway` through the services of the bridge, can only *arm* and
+*stop* — they command no angles of their own. `hexapod_gait` says where the
 feet go, but nothing connects it to the inverse kinematics of `hexapod_model`, nor those to the
 servos: the robot walks only by following the Maya rig. A node that turns `gait/state` into
 eighteen joint angles is unimplemented work, not a regression; when it exists it publishes onto `joint_command` and has to pass the same gate.
@@ -298,14 +299,18 @@ simulated boards; run it after any change to either.
   `dashboard/footholds`: counted from the steps, neither a plan nor a measurement, and joined
   to no frame of the URDF on purpose). See [doc/dashboard.md](doc/dashboard.md).
 - **`hexapod_gateway`** — serves the dashboard to viewers that have no ROS: the web viewer over
-  HTTP and the topics over a WebSocket, on one port (8090), with uWebSockets. **Read-only, and
-  this package is where that rule lives**: `GatewayNode` has subscriptions and nothing else, not
-  even `/rosout`, and `Server` counts and drops what a client sends. `test_gateway_node` asks the
-  ROS graph and fails when the node offers anything; do not weaken it, a viewer must not be a
-  second way to publish `joint_command`. Each client has one place per topic (`Outbox`), so a slow
-  one misses frames and delays nobody. The protocol is written down in
-  [doc/gateway-protocol.md](doc/gateway-protocol.md); its recorded frames in `test/fixtures` test
-  the C++ and the GDScript alike. Only `gateway_node.cc` and `message_json.cc` know ROS.
+  HTTP and the topics over a WebSocket, on one port (8090), with uWebSockets. A client may also
+  command, from a closed list in `command.cc`: `stop`, `arm`, `gait_settings`, `servo_speed`. **The
+  rule that lives here: nothing a client sends can reach `joint_command`, and the gateway offers
+  the ROS graph nothing beyond the named command endpoints**, those of `CommandRelay`, not even
+  `/rosout`. `test_gateway_node` asks the graph for the exact list; do not weaken it, a viewer must
+  not be a second source of poses. `allow_commands` false creates none of them. Who may command is
+  decided by the TCP address alone (`peer_address.h`: private and Tailscale), without a login. A stop
+  is never limited and beats an arm still on its way. Each client has one place per topic
+  (`Outbox`), so a slow one misses frames and delays nobody; answers are queued instead. The protocol
+  is written down in [doc/gateway-protocol.md](doc/gateway-protocol.md); its recorded frames in
+  `test/fixtures` test the C++ and the GDScript alike. Only `gateway_node.cc`, `command_relay.cc` and
+  `message_json.cc` know ROS.
 - **`hexapod_viewer`** — the Godot project, a client of the gateway; no ROS package, so colcon
   ignores it. `docker/Dockerfile` pins the engine, always the latest stable release
   (`scripts/check-godot-release.sh`), and exports the web page into the image;

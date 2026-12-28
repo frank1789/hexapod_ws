@@ -1,0 +1,7 @@
+{"type":"stop","id":1}
+{"type":"arm","id":2}
+{"type":"gait_settings","id":3,"gait":"wave"}
+{"type":"gait_settings","id":4,"speed":0.5}
+{"type":"gait_settings","id":5,"gait":"tripod","speed":2.0}
+{"type":"servo_speed","id":6,"interval_ms":200}
+{"type":"goal","id":7,"frame":"gait_odom","x":1.25,"y":-0.5,"heartbeat_ms":500}

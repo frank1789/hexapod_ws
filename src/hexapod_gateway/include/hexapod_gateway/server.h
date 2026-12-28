@@ -10,21 +10,49 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "hexapod_gateway/command.h"
+#include "hexapod_gateway/peer_address.h"
 #include "hexapod_gateway/static_site.h"
 
 namespace hexapod::gateway {
+
+/**
+ * @brief How an order ended: nothing when it was accepted, else why not; and words for a person.
+ *
+ * To be called once at most, from any thread, and not after the server is gone.
+ */
+using Reply = std::function<void(std::optional<Refusal> t_refusal, std::string_view t_detail)>;
+
+/** @brief What the server needs to let clients command. */
+struct CommandRules {
+  double client_rate_hz{}; /**< orders a second from one client; a stop is never counted */
+  double total_rate_hz{};  /**< the same from all of them */
+
+  /** @brief Carries an order out. Called on the thread of the server, and must not wait. */
+  std::function<void(const Order& t_order, const std::string& t_peer, Reply t_reply)> act;
+
+  /** @brief Whose orders are taken. Replaced only by a test, which has no foreign address. */
+  std::function<bool(std::span<const std::uint8_t> t_address)> may_command = MayCommand;
+};
 
 struct ServerOptions {
   std::string address; /**< to listen on; 0.0.0.0 is every interface */
   int port{};          /**< 0 lets the system choose one, for a test */
   std::size_t feeds{}; /**< how many there are; a frame names one by its number */
   std::string hello;   /**< the first frame of every connection */
+  /** @brief The same for a client whose address may not command; unused without `commands`. */
+  std::string hello_to_strangers;
   std::size_t max_clients{};
   std::vector<std::string> allowed_hosts; /**< names a browser may call it by, see HostAllowed() */
+  std::optional<CommandRules> commands;   /**< without it every frame of a client is refused */
 };
 
 /** @brief Counted since the start, but for the clients, who are the ones connected now. */
@@ -32,14 +60,18 @@ struct ServerStats {
   std::uint64_t clients{};
   std::uint64_t frames_overtaken{}; /**< replaced before the server came to them: this machine is busy */
   std::uint64_t frames_dropped{};   /**< replaced by a newer one before a client could take them */
-  std::uint64_t frames_discarded{}; /**< sent by clients, and not read */
+  std::uint64_t frames_discarded{}; /**< sent by clients and refused here, whatever the reason */
+  std::uint64_t commands_passed{};  /**< sent by clients and handed to CommandRules::act */
 };
 
 /**
- * @brief Sends what it is given to every client, and does nothing with what they send.
+ * @brief Sends what it is given to every client, and hands on what they may ask for.
  *
- * It runs on a thread of its own. There is no callback out of it: what a client sends is
- * counted and forgotten here, so it cannot reach the ROS side at all.
+ * It runs on a thread of its own. The one way out of it is CommandRules::act, which gets an
+ * Order: a frame that is not on the list of command.h, or comes from an address that may not
+ * command, is answered with the reason and forgotten here.
+ *
+ * Every frame gets one answer. A client that lets too many of them pile up is disconnected.
  *
  * | Address | Answers |
  * |---|---|

@@ -12,7 +12,7 @@
 | [Streaming the camera](camera-streaming.md) | The D455 topics as RTSP for Frigate and Home Assistant, why the depth stream is a heatmap, and what it costs |
 | [Seeing: camera, detection, SLAM and splats](vision.md) | What the D455 delivers, measured; which detectors a Pi 4 can run; the state of the art for visual SLAM and Gaussian splatting |
 | [The dashboard](dashboard.md) | The viewer in a browser, on Linux and on Windows, what the robot publishes for it, the light pictures, the obstacles, the lines of text, and what is not measured |
-| [The gateway and its protocol](gateway-protocol.md) | `hexapod_gateway`: the port the viewer connects to, every frame it sends, what a slow client gets, its settings, and why it cannot move the robot |
+| [The gateway and its protocol](gateway-protocol.md) | `hexapod_gateway`: the port the viewer connects to, every frame it sends, what a client may command and who may, what a slow client gets, and its settings |
 | [Converting the description of the robot](convert.md) | `hexapod_convert`: deriving mass and inertia from the meshes, checking a model, writing it as USD, and the plan for FBX |
 | [The servos](servos.md) | What is known about the HXT12K, how to tune the update speed, and the bench procedure |
 | [The PCA9685 servo board](pca9685.md) | How the hardware generates PWM, its registers and timing, the wiring, and what the driver validates |

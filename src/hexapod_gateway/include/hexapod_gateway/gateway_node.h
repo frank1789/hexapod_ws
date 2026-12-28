@@ -17,18 +17,21 @@
 #include <sensor_msgs/msg/compressed_image.hpp>
 #include <vector>
 
+#include "hexapod_gateway/command_relay.h"
 #include "hexapod_gateway/server.h"
 #include "hexapod_gateway/wire.h"
 
 namespace hexapod::gateway {
 
 /**
- * @brief Read-only by construction: subscriptions, and nothing else.
+ * @brief Subscriptions, and the few ways to the robot that CommandRelay holds.
  *
- * The node has no publisher, no service and no client, not even those rclcpp gives every
- * node: /rosout, /parameter_events and the parameter services are switched off. A
- * viewer therefore has no way to the robot through here, and test_gateway_node fails when
- * the ROS graph shows one.
+ * **Nothing a client sends can reach `joint_command`, and the node offers the graph nothing
+ * beyond the endpoints of CommandRelay.** Not even what rclcpp gives every node: /rosout,
+ * /parameter_events and the parameter services are switched off. test_gateway_node asks the
+ * graph for the exact list and fails when it is another one.
+ *
+ * With `allow_commands` false there is no CommandRelay, and the node has subscriptions alone.
  *
  * Every topic is subscribed to only while a client is connected: the previews make the
  * picture and look for obstacles only while somebody reads them, and the camera sends nothing
@@ -54,6 +57,9 @@ class GatewayNode : public rclcpp::Node {
   void Carry(std::size_t t_feed, nlohmann::ordered_json (*t_to_json)(const Message&),
              std::optional<double> t_rate_hz = std::nullopt);
 
+  /** @brief What the server may let clients ask for; nothing when `allow_commands` is false. */
+  [[nodiscard]] std::optional<CommandRules> Commands();
+
   void OnTimer();
   void OnPicture(const sensor_msgs::msg::CompressedImage& t_message);
   void LogTraffic();
@@ -61,6 +67,8 @@ class GatewayNode : public rclcpp::Node {
   std::vector<Feed> feeds_;
   double feed_rate_hz_;
   double track_rate_hz_;
+  // Before the server, whose thread calls it: it has to be there first and go last.
+  std::unique_ptr<CommandRelay> relay_;
   std::unique_ptr<Server> server_;
   ServerStats logged_;
   std::chrono::steady_clock::time_point log_due_;
