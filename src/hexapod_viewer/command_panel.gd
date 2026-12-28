@@ -38,7 +38,11 @@ const NOTHING_CHOSEN := -1
 ## How long a command may stay without a word, by the clock of this window: a little more than
 ## answer_timeout_ms of the gateway, and far less than it takes to notice a dead link.
 const ANSWER_LIMIT_MS := 1500
-const NOT_WAITING := -1
+## How much later than a stop a report of the robot must seem to be, to be one from after it. The
+## clock of the gateway is known but for the time its fastest frame was on the way, which is
+## taken to be less than this. The robot reports ten times a second, so waiting for a later
+## report ends long before ANSWER_LIMIT_MS.
+const REPORT_MARGIN_MS := 500
 
 var _stop := Button.new()
 var _arm := Button.new()
@@ -59,8 +63,8 @@ var _is_dragging := false
 var _bounds := {}
 # The newest command of each label: {label: {id, name, asked_ms}}. An older answer is not shown.
 var _waiting := {}
-# Since when a stop was asked for and the robot has not said that it is stopped.
-var _stopping_since_ms := NOT_WAITING
+# When the stops were asked for after which the robot has not said yet that it is stopped.
+var _unconfirmed_stops: Array[int] = []
 # What the bridge hands out to arm with, see take_ticket().
 var _ticket := AgedValue.new()
 var _ticket_life_ms := 0
@@ -157,7 +161,8 @@ func stop() -> void:
 	asked.emit(STOP, {})
 
 
-func take_motion(data: Dictionary, now_ms: int) -> void:
+## `age_ms` is how long ago the gateway sent it.
+func take_motion(data: Dictionary, now_ms: int, age_ms: float) -> void:
 	var is_armed: Variant = data.get("enabled")
 	_armed.take(is_armed, now_ms)
 	if typeof(is_armed) != TYPE_BOOL:
@@ -166,10 +171,8 @@ func take_motion(data: Dictionary, now_ms: int) -> void:
 	if _was_armed and not is_armed:
 		_drop_ticket()
 	_was_armed = is_armed
-	# Nothing else ends the alarm, not even an answer: only the robot knows.
 	if not is_armed:
-		_stopping_since_ms = NOT_WAITING
-		_alarm.hide()
+		_confirm_stops(now_ms - age_ms)
 
 
 ## An arm has to carry a ticket of the bridge, which ends every one it handed out at each stop:
@@ -190,9 +193,8 @@ func take_gait(data: Dictionary, now_ms: int) -> void:
 
 ## A command was handed to the link, which gave it this id, or could not send it.
 func note_asked(command: String, id: int, now_ms: int) -> void:
-	# A second press does not begin the wait again.
-	if command == STOP and _stopping_since_ms == NOT_WAITING:
-		_stopping_since_ms = now_ms
+	if command == STOP:
+		_unconfirmed_stops.append(now_ms)
 	var label := _label_of(command)
 	var name: String = Labels.COMMAND_NAMES[command]
 	if id == GatewayLink.NOT_SENT:
@@ -311,6 +313,16 @@ func _drop_ticket() -> void:
 	_ticket = AgedValue.new()
 
 
+## The robot said at `said_at_ms` that it is stopped. That ends the alarm about the stops before
+## it, and nothing else does, not even an answer: only the robot knows.
+func _confirm_stops(said_at_ms: float) -> void:
+	# NAN confirms nothing.
+	_unconfirmed_stops.assign(_unconfirmed_stops.filter(
+			func(asked_ms: int) -> bool: return not said_at_ms - asked_ms >= REPORT_MARGIN_MS))
+	if _unconfirmed_stops.is_empty():
+		_alarm.hide()
+
+
 func _on_drag_ended(is_changed: bool) -> void:
 	_is_dragging = false
 	if is_changed:
@@ -330,7 +342,7 @@ func _ask_for_speed() -> void:
 
 ## Independent of the link, which takes much longer to say that it is dead.
 func _watch_the_clock(now_ms: int) -> void:
-	if _stopping_since_ms != NOT_WAITING and now_ms - _stopping_since_ms >= ANSWER_LIMIT_MS:
+	if not _unconfirmed_stops.is_empty() and now_ms - _unconfirmed_stops[0] >= ANSWER_LIMIT_MS:
 		_alarm.show()
 	for label: Label in _waiting:
 		if now_ms - _waiting[label]["asked_ms"] >= ANSWER_LIMIT_MS:
@@ -397,7 +409,7 @@ func _forget() -> void:
 	_was_armed = false
 	_drop_ticket()
 	# It stays after the next connection is there, until that robot says that it is stopped.
-	if _stopping_since_ms != NOT_WAITING:
+	if not _unconfirmed_stops.is_empty():
 		_alarm.show()
 	for label: Label in _waiting:
 		_say(label, Labels.NEVER_ANSWERED % _waiting[label]["name"], Palette.ALARM)

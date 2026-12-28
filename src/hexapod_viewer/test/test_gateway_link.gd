@@ -59,7 +59,7 @@ func test_a_gateway_that_only_says_it_is_alive_is_kept() -> void:
 	var gateway := FakeGateway.new()
 	var link := _opened(gateway)
 	var heard := []
-	link.message_arrived.connect(func(topic: String, _data: Dictionary) -> void: heard.append(topic))
+	link.message_arrived.connect(func(topic: String, _data: Dictionary, _age_ms: float) -> void: heard.append(topic))
 	gateway.say(Fixtures.text("hello.json"))
 	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
 	var now := 0
@@ -85,6 +85,25 @@ func test_tells_the_clock_and_the_sources() -> void:
 	gateway.say(Fixtures.text("alive.json"))
 	_until(gateway, link, 0, func() -> bool: return not is_nan(link.clock.clock_ms(0)))
 	check(absf(link.clock.clock_ms(0) - STAMP_MS) < 1.0, "the clock of the frame")
+
+
+# The clock is learnt from the frames themselves, so the first is as young as it can be.
+func test_says_how_old_a_message_is() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	var ages := []
+	link.message_arrived.connect(func(_topic: String, _data: Dictionary, age_ms: float) -> void: ages.append(age_ms))
+	gateway.say(Fixtures.text("hello.json"))
+	gateway.say(Fixtures.text("motion.json"))
+	_until(gateway, link, 0, func() -> bool: return ages.size() == 1)
+	gateway.say(Fixtures.text("motion.json"))
+	_until(gateway, link, 700, func() -> bool: return ages.size() == 2)
+	gateway.say('{"topic":"motion","data":{"enabled":false}}')
+	_until(gateway, link, 700, func() -> bool: return ages.size() == 3)
+	check_equal(ages.size(), 3, "all arrived")
+	check(absf(ages[0]) < 1.0, "the first")
+	check(absf(ages[1] - 700) < 1.0, "the same stamp 700 ms later")
+	check(is_nan(ages[2]), "without a stamp")
 
 
 func test_hands_on_the_stamp_of_a_picture() -> void:
@@ -158,7 +177,7 @@ func test_odd_frames_after_the_hello_change_nothing() -> void:
 	var gateway := FakeGateway.new()
 	var link := _opened(gateway)
 	var heard := []
-	link.message_arrived.connect(func(topic: String, _data: Dictionary) -> void: heard.append(topic))
+	link.message_arrived.connect(func(topic: String, _data: Dictionary, _age_ms: float) -> void: heard.append(topic))
 	gateway.say(Fixtures.text("hello.json"))
 	for frame in ["garbage", '{"type":5}', '{"type":null}', '{"topic":"hud","data":7}', '{"topic":5,"data":{}}']:
 		gateway.say(frame)

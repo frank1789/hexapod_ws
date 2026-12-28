@@ -92,7 +92,7 @@ func _on_picture(topic: String, jpeg: PackedByteArray, stamp_ns: int) -> void:
 		pictures_arrived += 1
 
 
-func _on_message(topic: String, data: Dictionary) -> void:
+func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 	match topic:
 		"hud":
 			_video.take_hud(data, _now_ms)
@@ -101,7 +101,7 @@ func _on_message(topic: String, data: Dictionary) -> void:
 			_telemetry.take_status(data, _now_ms)
 		"motion":
 			_telemetry.take_motion(data, _now_ms)
-			_commands.take_motion(data, _now_ms)
+			_commands.take_motion(data, _now_ms, age_ms)
 		"arm_ticket":
 			_commands.take_ticket(data, _now_ms)
 		"joints":

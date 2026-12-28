@@ -6,7 +6,8 @@ extends RefCounted
 ## not noticed by TCP. A link on which nothing at all arrives is therefore given up. The
 ## gateway says every other second that it is alive, so quiet topics are not that.
 
-signal message_arrived(topic: String, data: Dictionary)
+## `age_ms` as GatewayClock.age_ms() has it; NAN when the frame does not say when it left.
+signal message_arrived(topic: String, data: Dictionary, age_ms: float)
 signal picture_arrived(name: String, jpeg: PackedByteArray, stamp_ns: int)
 ## To a command of this link, see GatewayFrame.answer_of().
 signal answer_arrived(answer: Dictionary)
@@ -16,6 +17,7 @@ enum State { WAITING, CONNECTING, CONNECTED }
 const Backoff := preload("res://backoff.gd")
 const GatewayClock := preload("res://gateway_clock.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
+const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
 
 const SILENCE_LIMIT_MS := 10000
@@ -114,7 +116,9 @@ func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
 	var message := GatewayFrame.parse_text(packet.get_string_from_utf8())
 	clock.heard(str(message.get("topic", message.get("type"))), message.get("stamp_ns"), now_ms)
 	if typeof(message.get("topic")) == TYPE_STRING and typeof(message.get("data")) == TYPE_DICTIONARY:
-		message_arrived.emit(message["topic"], message["data"])
+		var stamp_ns := JsonValues.number(message, "stamp_ns")
+		var age_ms := clock.age_ms(int(stamp_ns), now_ms) if is_finite(stamp_ns) else NAN
+		message_arrived.emit(message["topic"], message["data"], age_ms)
 		return
 	var answer := GatewayFrame.answer_of(message)
 	if not answer.is_empty():

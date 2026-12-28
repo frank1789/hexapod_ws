@@ -162,7 +162,8 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
   reason. A stop has a line of its own, which no other command pushes away.
 - **`STOP NOT CONFIRMED: use the joypad or the power switch`** appears when the robot has not said
   that it is stopped 1.5 s after `STOP`, by the clock of the window, or at once when the connection
-  breaks. Only the robot saying so makes it go away, not an answer and not a new connection.
+  breaks. Only the robot saying so makes it go away, not an answer and not a new connection, and only
+  in a report from after the press: one that was under way already counts for nothing. That takes half a second longer.
 - **An arm that was held up never undoes a stop**, whoever stopped: it carries the ticket of the
   moment it was pressed, and a stop ends all tickets. `NO ANSWER` to an arm therefore means that it
   counted within a second or not at all; `robot armed` or `robot stopped` tells which.

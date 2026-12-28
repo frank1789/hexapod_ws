@@ -35,7 +35,8 @@ subjects.
   **the bridge and the gateway have to be updated together**: a newer gateway refuses to arm with an older
   bridge and still stops, but an older gateway arms a newer bridge without a ticket. `start`, `~/arm`, the
   speed and the angles of the servos are unchanged
-- The viewer raises an alarm of its own when the robot has not confirmed a stop after 1.5 s, and in
+- The viewer raises an alarm of its own when the robot has not confirmed a stop after 1.5 s, takes no
+  report from before the stop for that, and in
   it the space bar does nothing but stop
 - `hexapod_gait` exports its library, so that the gateway checks gaits and speeds against the
   numbers of the engine

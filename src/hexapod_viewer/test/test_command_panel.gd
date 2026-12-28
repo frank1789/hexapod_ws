@@ -8,6 +8,7 @@ const GatewayLink := preload("res://gateway_link.gd")
 const Labels := preload("res://labels.gd")
 
 const HEARD_MS := 10000
+const FRESH_MS := 5.0
 const TICKET := "13835058055282163713"
 const TICKET_LIFE_MS := 1000
 const NOTHING := Labels.NOT_AVAILABLE
@@ -105,7 +106,7 @@ func test_the_space_bar_does_nothing_but_stop() -> void:
 func test_a_stop_without_a_word_becomes_an_alarm() -> void:
 	var panel := _on()
 	var due := HEARD_MS + CommandPanel.ANSWER_LIMIT_MS
-	panel.take_motion({"enabled": true}, HEARD_MS)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
 	panel.note_asked("stop", 1, HEARD_MS)
 	panel.refresh(due - 1, true, _commands("hello"))
 	check_equal([panel.shown()["stop"], panel.shown()["alarm"]], ["stop: asked…", ""], "in time")
@@ -116,12 +117,40 @@ func test_a_stop_without_a_word_becomes_an_alarm() -> void:
 	panel.note_asked("stop", 2, due)
 	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "pressing again does not hide it")
 	panel.take_answer({"id": 2, "is_accepted": true, "reason": "", "detail": "stopped"})
-	panel.take_motion({"enabled": true}, due)
+	panel.take_motion({"enabled": true}, due, FRESH_MS)
 	panel.refresh(due, true, _commands("hello"))
 	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "the robot still says that it is armed")
-	panel.take_motion({"enabled": false}, due)
-	panel.refresh(due + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
+	var later := due + CommandPanel.REPORT_MARGIN_MS + int(FRESH_MS)
+	panel.take_motion({"enabled": false}, later, FRESH_MS)
+	panel.refresh(later + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
 	check_equal(panel.shown()["alarm"], "", "the robot says that it is stopped")
+	panel.free()
+
+
+# Whether it waited in a buffer or was on its way when the button was pressed.
+func test_a_report_from_before_the_stop_does_not_end_the_alarm() -> void:
+	var panel := _on()
+	var due := HEARD_MS + CommandPanel.ANSWER_LIMIT_MS
+	panel.note_asked("stop", 1, HEARD_MS)
+	panel.refresh(due, true, _commands("hello"))
+	for age_ms: float in [due - HEARD_MS + 200.0, float(due - HEARD_MS), NAN]:
+		panel.take_motion({"enabled": false}, due, age_ms)
+		check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "%.0f ms old" % age_ms)
+	panel.take_motion({"enabled": false}, due, float(due - HEARD_MS - CommandPanel.REPORT_MARGIN_MS))
+	check_equal(panel.shown()["alarm"], "", "from after it")
+	panel.free()
+
+
+func test_a_report_confirms_only_the_stops_before_it() -> void:
+	var panel := _on()
+	var second := HEARD_MS + CommandPanel.REPORT_MARGIN_MS
+	panel.note_asked("stop", 1, HEARD_MS)
+	panel.note_asked("stop", 2, second)
+	panel.take_motion({"enabled": false}, second, 0.0)
+	panel.refresh(HEARD_MS + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
+	check_equal(panel.shown()["alarm"], "", "the first was confirmed")
+	panel.refresh(second + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
+	check_equal(panel.shown()["alarm"], Labels.STOP_NOT_CONFIRMED, "the second was not")
 	panel.free()
 
 
@@ -163,7 +192,7 @@ func test_another_command_without_a_word_says_so() -> void:
 func test_a_wish_is_not_shown_as_a_fact() -> void:
 	var panel := _on()
 	check_equal([panel.shown()["robot"], panel.shown()["gait"]], ["robot n/a", NOTHING], "the robot said nothing")
-	panel.take_motion({"enabled": false}, HEARD_MS)
+	panel.take_motion({"enabled": false}, HEARD_MS, FRESH_MS)
 	panel.take_gait(_gait(), HEARD_MS)
 	panel.refresh(HEARD_MS, true, _commands("hello"))
 	var before := panel.shown()
@@ -176,7 +205,7 @@ func test_a_wish_is_not_shown_as_a_fact() -> void:
 	panel.refresh(HEARD_MS, true, _commands("hello"))
 	var after := panel.shown()
 	check_equal([after["robot"], after["gait"], after["speed"]], ["robot stopped", "wave", "×0.50"], "until it says otherwise")
-	panel.take_motion({"enabled": true}, HEARD_MS)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
 	panel.refresh(HEARD_MS, true, _commands("hello"))
 	check_equal(panel.shown()["robot"], "robot armed", "now it does")
 	panel.refresh(HEARD_MS + CommandPanel.ARMED_LIMIT_MS, true, _commands("hello"))
@@ -210,7 +239,7 @@ func test_the_answer_to_a_stop_is_not_pushed_away() -> void:
 
 func test_a_lost_connection_leaves_nothing_behind() -> void:
 	var panel := _on()
-	panel.take_motion({"enabled": true}, HEARD_MS)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
 	panel.take_gait(_gait(), HEARD_MS)
 	panel.note_asked("stop", 1, HEARD_MS)
 	panel.refresh(HEARD_MS, false, {})
@@ -260,9 +289,9 @@ func test_a_ticket_does_not_outlast_the_silence_of_the_bridge() -> void:
 func test_a_stop_ends_the_ticket_that_was_held() -> void:
 	var by_hand := func(panel: CommandPanel) -> void: panel.stop()
 	var by_somebody_else := func(panel: CommandPanel) -> void:
-		panel.take_motion({"enabled": true}, HEARD_MS)
+		panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
 		check_equal(_can_arm(panel), true, "armed")
-		panel.take_motion({"enabled": false}, HEARD_MS)
+		panel.take_motion({"enabled": false}, HEARD_MS, FRESH_MS)
 	var by_the_link := func(panel: CommandPanel) -> void: panel.refresh(HEARD_MS, false, {})
 	for case: Array in [["own", by_hand], ["of the joypad", by_somebody_else], ["lost connection", by_the_link]]:
 		var panel := _on()
@@ -280,7 +309,7 @@ func test_a_stop_ends_the_ticket_that_was_held() -> void:
 func test_a_robot_that_stays_stopped_ends_no_ticket() -> void:
 	var panel := _on()
 	for report in 2:
-		panel.take_motion({"enabled": false}, HEARD_MS)
+		panel.take_motion({"enabled": false}, HEARD_MS, FRESH_MS)
 	check_equal(_can_arm(panel), true, "still held")
 	panel.free()
 
