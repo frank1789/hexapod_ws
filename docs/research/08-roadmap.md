@@ -5,6 +5,9 @@ Legenda: **[V]** verificato sulla fonte primaria, **[R]** riportato da terzi, **
 non aggiunge fatti. Le soglie delle fasi vengono da [04-locomozione.md](04-locomozione.md), dove
 sono già marcate come proposte [S]; quelle aggiunte qui sono segnalate una per una.
 
+Su splat, voxel, percorsi e comandi dal client c'è una ricerca successiva, non incorporata qui:
+[09-splat-voxel-pathfinding.md](09-splat-voxel-pathfinding.md).
+
 ## Conclusione
 
 Cinque fasi, dal banco alla scala, più una ricostruzione se i servo cambiano. Le fasi 0-2 e parte

@@ -155,5 +155,7 @@ Tra i documenti, non risolti dalla ricerca:
   stato dell'URDF, ritorno dei dati in Maya e Houdini.
 - [07-dashboard-rust.md](07-dashboard-rust.md): sei opzioni a confronto, Rust sì o no.
 - [08-roadmap.md](08-roadmap.md): fasi, criteri misurabili, cancello sui servo, sforzo.
+- [09-splat-voxel-pathfinding.md](09-splat-voxel-pathfinding.md): splat dalla D455, voxel, mesh,
+  percorsi e comandi dal client (28 dicembre 2026, con gli allegati da 09a a 09f).
 - [fonti.md](fonti.md): tutte le fonti dei documenti 01-07 in un'unica tabella.
 - [scratch/](scratch/README.md): le due misure eseguite, gli script, le note grezze per area.
