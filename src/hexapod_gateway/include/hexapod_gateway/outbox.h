@@ -41,6 +41,9 @@ class Outbox {
    */
   bool Put(Frame t_frame);
 
+  /** @brief Forget what waits in the place of a feed, if anything does. */
+  void Clear(std::size_t t_feed);
+
   /** @brief Take the next frame, the feeds in turn, so that none starves another. */
   [[nodiscard]] std::optional<Frame> Take();
 

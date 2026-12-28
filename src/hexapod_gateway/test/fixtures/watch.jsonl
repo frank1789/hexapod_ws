@@ -1,0 +1,3 @@
+{"type":"watch","id":1,"topic":"depth"}
+{"type":"unwatch","id":2,"topic":"depth"}
+{"type":"watch","id":3,"topic":"infrared"}

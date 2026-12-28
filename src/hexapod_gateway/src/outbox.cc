@@ -20,6 +20,8 @@ bool Outbox::Put(Frame t_frame) {
   return replaced;
 }
 
+void Outbox::Clear(const std::size_t t_feed) { places_.at(t_feed).reset(); }
+
 std::optional<Frame> Outbox::Take() {
   for (std::size_t step = 0; step < places_.size(); ++step) {
     std::optional<Frame>& place = places_[next_];

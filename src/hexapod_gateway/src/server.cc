@@ -63,10 +63,11 @@ struct Client {
   std::uint64_t number{};  // never used twice, unlike the address of its socket
   bool may_command{};
   std::optional<Allowance> allowance;
-  std::deque<std::string> answers;  // these are never replaced by newer ones
-  std::size_t unanswered{};         // handed on, and no word yet
-  bool is_leaving{};                // owed too much; closed as soon as this read is through
-  bool is_stopped{};                // since it is leaving
+  std::unordered_set<std::size_t> watched;  // the optional feeds it asked for
+  std::deque<std::string> answers;          // these are never replaced by newer ones
+  std::size_t unanswered{};                 // handed on, and no word yet
+  bool is_leaving{};                        // owed too much; closed as soon as this read is through
+  bool is_stopped{};                        // since it is leaving
 };
 
 using Socket = uWS::WebSocket<false, true, Client>;
@@ -123,7 +124,14 @@ void SendAsset(Response* t_response, uWS::HttpRequest* t_request, const Asset& t
 class Server::Impl {
  public:
   Impl(ServerOptions t_options, StaticSite t_site)
-      : options_(std::move(t_options)), site_(std::move(t_site)), mailbox_(options_.feeds) {
+      : options_(std::move(t_options)),
+        site_(std::move(t_site)),
+        mailbox_(options_.feeds),
+        is_optional_(options_.feeds),
+        watchers_(options_.feeds) {
+    for (const auto& [name, feed] : options_.optional_feeds) {
+      is_optional_.at(feed) = true;
+    }
     if (options_.commands) {
       allowance_.emplace(options_.commands->total_rate_hz);
       // Made and thrown away: a rate that makes no sense must stop the start, not a client.
@@ -166,6 +174,8 @@ class Server::Impl {
     }
     loop_->defer([this] { Deliver(); });
   }
+
+  [[nodiscard]] std::size_t Watchers(const std::size_t t_feed) const { return watchers_.at(t_feed); }
 
   void Beat() { fed_at_ = Clock::now().time_since_epoch().count(); }
 
@@ -232,6 +242,7 @@ class Server::Impl {
     behaviour.close = [this](Socket* t_socket, int /*code*/, std::string_view /*reason*/) {
       clients_.erase(t_socket);
       client_count_ = clients_.size();
+      CountWatchers();
     };
     return behaviour;
   }
@@ -313,7 +324,12 @@ class Server::Impl {
       TakeLastStop(t_socket, t_frame);
       return;
     }
-    if (const auto refusal = WhyNot(client, t_frame)) {
+    if (IsAboutWatching(t_frame)) {
+      const auto refusal = ChangeWatched(client, t_frame);
+      frames_discarded_ += refusal ? 1 : 0;
+      client.answers.push_back(EncodeAnswer(t_frame.id, t_frame.command, refusal));
+      PumpSoon(t_socket);
+    } else if (const auto refusal = WhyNot(client, t_frame)) {
       ++frames_discarded_;
       client.answers.push_back(EncodeAnswer(t_frame.id, t_frame.command, refusal));
       PumpSoon(t_socket);
@@ -328,6 +344,34 @@ class Server::Impl {
           t_socket->end(kPolicyViolation, "too many frames without reading the answers");
         }
       });
+    }
+  }
+
+  // Asked before WhyNot(), so that it needs neither allow_commands nor an address that may
+  // command: whoever may see the robot may choose what to see.
+  std::optional<Refusal> ChangeWatched(Client& t_client, const CommandFrame& t_frame) {
+    if (const auto* const refusal = std::get_if<Refusal>(&t_frame.content)) {
+      return *refusal;
+    }
+    const auto& request = std::get<WatchRequest>(t_frame.content);
+    const auto feed = options_.optional_feeds.find(request.topic);
+    if (feed == options_.optional_feeds.end()) {
+      return Refusal::kOutOfRange;
+    }
+    if (request.wanted) {
+      t_client.watched.insert(feed->second);
+    } else {
+      t_client.watched.erase(feed->second);
+      t_client.outbox.Clear(feed->second);
+    }
+    CountWatchers();
+    return std::nullopt;
+  }
+
+  void CountWatchers() {
+    for (const auto& [name, feed] : options_.optional_feeds) {
+      watchers_.at(feed) = static_cast<std::size_t>(std::ranges::count_if(
+          clients_, [feed = feed](Socket* t_socket) { return t_socket->getUserData()->watched.contains(feed); }));
     }
   }
 
@@ -390,8 +434,12 @@ class Server::Impl {
       }
     }
     for (Socket* const socket : clients_) {
+      Client& client = *socket->getUserData();
       for (const Frame& frame : frames) {
-        if (socket->getUserData()->outbox.Put(frame)) {
+        if (is_optional_.at(frame.feed) && !client.watched.contains(frame.feed)) {
+          continue;
+        }
+        if (client.outbox.Put(frame)) {
           ++frames_dropped_;
         }
       }
@@ -450,6 +498,9 @@ class Server::Impl {
   Outbox mailbox_;
   bool delivery_due_{};
 
+  std::vector<bool> is_optional_;                   // by the number of the feed
+  std::vector<std::atomic<std::size_t>> watchers_;  // the same
+
   std::atomic<Clock::rep> fed_at_;
   std::atomic<std::uint64_t> client_count_;
   std::atomic<std::uint64_t> frames_overtaken_;
@@ -477,6 +528,8 @@ void Server::Publish(const std::size_t t_feed, std::string t_bytes, const bool t
   impl_->Publish(
       {.feed = t_feed, .bytes = std::make_shared<const std::string>(std::move(t_bytes)), .binary = t_binary});
 }
+
+std::size_t Server::Watchers(const std::size_t t_feed) const { return impl_->Watchers(t_feed); }
 
 void Server::Beat() { impl_->Beat(); }
 

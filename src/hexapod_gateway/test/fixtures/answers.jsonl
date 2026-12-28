@@ -13,3 +13,6 @@
 {"type":"answer","id":1,"command":"stop","result":"refused","reason":"no_answer","detail":"sent, but the bridge did not confirm it"}
 {"type":"answer","id":2,"command":"arm","result":"refused","reason":"robot_refused","detail":"no valid pose is arriving"}
 {"type":"answer","id":2,"command":"arm","result":"refused","reason":"stopped","detail":"a stop came first, arm again to move"}
+{"type":"answer","id":1,"command":"watch","result":"accepted"}
+{"type":"answer","id":2,"command":"unwatch","result":"accepted"}
+{"type":"answer","id":3,"command":"watch","result":"refused","reason":"out_of_range"}

@@ -22,7 +22,7 @@ enum class Refusal : std::uint8_t {
   kMalformed,         /**< no JSON object, or a field that is missing, unknown or of the wrong type */
   kUnknownCommand,    /**< a type that is not on the list */
   kNotImplemented,    /**< a type that is reserved for later */
-  kOutOfRange,        /**< a number outside its bounds, or no such gait */
+  kOutOfRange,        /**< a number outside its bounds, no such gait, or no such optional topic */
   kCommandsOff,       /**< `allow_commands` is false */
   kAddressNotAllowed, /**< the client is neither on a private network nor on Tailscale */
   kRateLimited,       /**< too many commands a second */
@@ -67,15 +67,29 @@ struct ServoSpeed {
  */
 using Order = std::variant<Stop, Arm, GaitChange, ServoSpeed>;
 
+/**
+ * @brief Send this client a topic the hello marks as optional, or stop sending it.
+ *
+ * No order, on purpose: it goes no further than the gateway, changes nothing for anybody else,
+ * and is answered whether or not the client may command.
+ */
+struct WatchRequest {
+  std::string topic; /**< as the client wrote it; the server knows which exist */
+  bool wanted{};
+};
+
 /** @brief One frame of a client, taken apart. */
 struct CommandFrame {
   std::optional<std::int64_t> id; /**< chosen by the client; none when it could not be read */
   std::string_view command;       /**< its type, when that is one on the list; else empty */
-  std::variant<Refusal, Order> content{Refusal::kMalformed};
+  std::variant<Refusal, Order, WatchRequest> content{Refusal::kMalformed};
 };
 
 /** @brief Read a frame. Whatever is wrong with it becomes a reason; nothing is thrown. */
 [[nodiscard]] CommandFrame ParseCommand(std::string_view t_bytes);
+
+/** @brief Whether a frame is about what is sent to the client, right or wrong, and not about the robot. */
+[[nodiscard]] bool IsAboutWatching(const CommandFrame& t_frame);
 
 /** @brief The answer to a frame: accepted, or refused with the reason. `t_detail` is for a person. */
 [[nodiscard]] std::string EncodeAnswer(std::optional<std::int64_t> t_id, std::string_view t_command,

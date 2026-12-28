@@ -12,6 +12,7 @@
 #include <hexapod_msgs/msg/gait_settings.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
 #include <hexapod_msgs/srv/arm_with_ticket.hpp>
+#include <limits>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -49,6 +50,8 @@ constexpr std::array kTopics{
     "/dashboard/color/compressed", "/dashboard/hud",    "/dashboard/status", "/motion_enabled",
     "/dashboard/joint_degrees",    "/gait/state",       "/dashboard/track",  "/dashboard/obstacles",
     "/d455/gyro/sample",           "/d455/accel/sample"};
+constexpr const char* kDepthTopic = "/dashboard/depth/compressed";
+constexpr const char* kInfraredTopic = "/dashboard/infrared/compressed";
 
 using Json = nlohmann::json;
 using Names = std::vector<std::string>;
@@ -285,6 +288,8 @@ TEST_F(GatewayNodeTest, OffersTheGraphItsNamedCommandsAndNothingElse) {
   // After a client has asked for something, too: nothing it sends may open another way out.
   EXPECT_EQ(Ask(viewer, R"({"topic":"/joint_command","data":{"position":[0.0]}})")["reason"], "malformed");
   EXPECT_NE(LoopbackClient(gateway_->port()).Get("/healthz").find(R"("frames_discarded":1)"), std::string::npos);
+  EXPECT_EQ(Ask(viewer, R"({"type":"watch","id":7,"topic":"depth"})")["result"], "accepted");
+  ASSERT_TRUE(Eventually([this] { return robot_->count_subscribers(kDepthTopic) == 1; }));
   SpinAWhile();
 
   EXPECT_EQ(NamesOf(graph->get_publisher_names_and_types_by_node("hexapod_gateway", "/")),
@@ -760,7 +765,52 @@ TEST_F(GatewayNodeTest, TakesTheNamesItMayBeCalledBy) {
   }
 }
 
+// With commands off, as the station runs: a layer is no command.
+TEST_F(GatewayNodeTest, ReadsALayerOnlyWhileAClientAsksForIt) {
+  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("allow_commands", false));
+  const auto pictures = robot_->create_publisher<sensor_msgs::msg::CompressedImage>(kDepthTopic, 1);
+  LoopbackClient plain(gateway_->port());
+  plain.Upgrade();
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
+  SpinAWhile();
+  EXPECT_EQ(robot_->count_subscribers(kDepthTopic), 0U) << "two clients, and neither asked";
+
+  EXPECT_EQ(Ask(viewer, R"({"type":"watch","id":7,"topic":"depth"})")["result"], "accepted");
+  ASSERT_TRUE(Eventually([&pictures] { return pictures->get_subscription_count() == 1; }));
+  EXPECT_EQ(robot_->count_subscribers(kInfraredTopic), 0U) << "nobody asked for that one";
+  sensor_msgs::msg::CompressedImage picture;
+  picture.data = {0xFF, 0xD8, 0xFF, 0xE0};
+  picture.header.stamp.nanosec = 5;
+  pictures->publish(picture);
+  SpinAWhile();
+  auto frame = ReadTopic(viewer);
+  ASSERT_TRUE(frame);
+  EXPECT_EQ(frame->bytes, std::string("\x01\x02\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\xFF\xD8\xFF\xE0", 16));
+
+  EXPECT_EQ(Ask(viewer, R"({"type":"unwatch","id":8,"topic":"depth"})")["result"], "accepted");
+  EXPECT_TRUE(Eventually([this] { return robot_->count_subscribers(kDepthTopic) == 0; }));
+  EXPECT_EQ(Heard(), kTopics.size()) << "everything else goes on";
+}
+
+TEST_F(GatewayNodeTest, TellsTheEndsOfTheColoursOfTheDepth) {
+  gateway_ = std::make_shared<GatewayNode>(
+      Options().append_parameter_override("depth_near_m", 0.5).append_parameter_override("depth_far_m", 2.5));
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  const auto hello = viewer.ReadFrame();
+  ASSERT_TRUE(hello);
+  EXPECT_NE(hello->bytes.find(R"("optional":true,"near_m":0.5,"far_m":2.5)"), std::string::npos) << hello->bytes;
+}
+
 TEST_F(GatewayNodeTest, RefusesParametersOutOfRange) {
+  // Behind the default far end, below zero, and no number.
+  for (const double near_m : {4.0, -0.1, std::numeric_limits<double>::quiet_NaN()}) {
+    EXPECT_THROW(GatewayNode(Options().append_parameter_override("depth_near_m", near_m)), std::invalid_argument);
+  }
+  EXPECT_THROW(GatewayNode(Options().append_parameter_override("depth_far_m", std::numeric_limits<double>::infinity())),
+               std::invalid_argument);
   EXPECT_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", kLongestAlivePeriodMs + 1)),
                std::invalid_argument);
   EXPECT_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", kShortestAlivePeriodMs - 1)),

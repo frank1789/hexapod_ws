@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -47,7 +48,9 @@ struct ServerOptions {
   std::string address; /**< to listen on; 0.0.0.0 is every interface */
   int port{};          /**< 0 lets the system choose one, for a test */
   std::size_t feeds{}; /**< how many there are; a frame names one by its number */
-  std::string hello;   /**< the first frame of every connection */
+  /** @brief The feeds a client gets only while it asks for them with `watch`: name and number. */
+  std::map<std::string, std::size_t, std::less<>> optional_feeds{};
+  std::string hello; /**< the first frame of every connection */
   /** @brief The same for a client whose address may not command; unused without `commands`. */
   std::string hello_to_strangers;
   std::size_t max_clients{};
@@ -70,6 +73,9 @@ struct ServerStats {
  * It runs on a thread of its own. The one way out of it is CommandRules::act, which gets an
  * Order: a frame that is not on the list of command.h, or comes from an address that may not
  * command, is answered with the reason and forgotten here.
+ *
+ * A client may also choose which optional feeds it gets. That is between the two of them: it
+ * never reaches CommandRules::act, and any client may.
  *
  * Every frame gets one answer. A client that lets too many of them pile up is disconnected.
  *
@@ -98,11 +104,15 @@ class Server {
   Server(Server&&) = delete;
   Server& operator=(Server&&) = delete;
 
-  /** @brief Give a frame to every client. Never waits for one; from any thread. */
+  /** @brief Give a frame to every client, of an optional feed to those that asked. Never waits for one; from any
+   * thread. */
   void Publish(std::size_t t_feed, std::string t_bytes, bool t_binary);
 
   /** @brief Say that the program that feeds this server is alive. */
   void Beat();
+
+  /** @brief How many clients ask for an optional feed now; from any thread. */
+  [[nodiscard]] std::size_t Watchers(std::size_t t_feed) const;
 
   /** @brief The port it listens on, also when the system chose it. */
   [[nodiscard]] int port() const;

@@ -14,6 +14,7 @@
 #include <initializer_list>
 #include <limits>
 #include <system_error>
+#include <utility>
 
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/gait_table.h"
@@ -23,19 +24,22 @@ namespace hexapod::gateway {
 namespace {
 
 using Json = nlohmann::ordered_json;
-using Content = std::variant<Refusal, Order>;
+using Content = std::variant<Refusal, Order, WatchRequest>;
 using gait::GaitEngine;
 
 // The largest whole number every client can hold: JavaScript and GDScript read a double.
 constexpr std::int64_t kHighestId = (std::int64_t{1} << 53U) - 1;
 
 constexpr std::string_view kStop = "stop";
+constexpr std::string_view kWatch = "watch";
+constexpr std::string_view kUnwatch = "unwatch";
 constexpr std::string_view kType = "type";
 constexpr std::string_view kId = "id";
 constexpr std::string_view kGait = "gait";
 constexpr std::string_view kSpeed = "speed";
 constexpr std::string_view kInterval = "interval_ms";
 constexpr std::string_view kTicket = "ticket";
+constexpr std::string_view kTopic = "topic";
 
 // What the largest number of 64 bits takes.
 constexpr std::size_t kLongestTicket = std::numeric_limits<std::uint64_t>::digits10 + 1;
@@ -50,7 +54,7 @@ bool HasOnly(const Json& t_frame, const std::initializer_list<std::string_view> 
 
 // Whatever else is in the frame, and whatever is wrong with its id: nothing is worth not
 // stopping for.
-Content ReadStop(const Json& /*frame*/) { return Stop{}; }
+Content ReadStop(const Json& /*frame*/) { return Order(Stop{}); }
 
 // As text, because a JSON number of that size is rounded by a client that reads doubles.
 Content ReadArm(const Json& t_frame) {
@@ -65,7 +69,7 @@ Content ReadArm(const Json& t_frame) {
   if (digits.size() > kLongestTicket || read.ec != std::errc{} || read.ptr != end) {
     return Refusal::kMalformed;
   }
-  return arm;
+  return Order(arm);
 }
 
 Content ReadGaitChange(const Json& t_frame) {
@@ -90,7 +94,7 @@ Content ReadGaitChange(const Json& t_frame) {
       return Refusal::kOutOfRange;
     }
   }
-  return change;
+  return Order(std::move(change));
 }
 
 Content ReadServoSpeed(const Json& t_frame) {
@@ -102,8 +106,20 @@ Content ReadServoSpeed(const Json& t_frame) {
   if (!interval->is_number_unsigned() || interval->get<std::uint64_t>() > std::numeric_limits<std::uint32_t>::max()) {
     return Refusal::kOutOfRange;
   }
-  return ServoSpeed{.interval_ms = interval->get<std::uint32_t>()};
+  return Order(ServoSpeed{.interval_ms = interval->get<std::uint32_t>()});
 }
+
+Content ReadWatchRequest(const Json& t_frame, const bool t_wanted) {
+  const auto topic = t_frame.find(kTopic);
+  if (!HasOnly(t_frame, {kTopic}) || topic == t_frame.end() || !topic->is_string()) {
+    return Refusal::kMalformed;
+  }
+  return WatchRequest{.topic = topic->get<std::string>(), .wanted = t_wanted};
+}
+
+Content ReadWatch(const Json& t_frame) { return ReadWatchRequest(t_frame, true); }
+
+Content ReadUnwatch(const Json& t_frame) { return ReadWatchRequest(t_frame, false); }
 
 Content ReadReserved(const Json& /*frame*/) { return Refusal::kNotImplemented; }
 
@@ -113,10 +129,13 @@ struct CommandType {
 };
 
 /** @brief The whole list. What is not in it does not exist. */
-constexpr std::array kCommandTypes{
-    CommandType{.name = kStop, .read = ReadStop}, CommandType{.name = "arm", .read = ReadArm},
-    CommandType{.name = "gait_settings", .read = ReadGaitChange},
-    CommandType{.name = "servo_speed", .read = ReadServoSpeed}, CommandType{.name = "goal", .read = ReadReserved}};
+constexpr std::array kCommandTypes{CommandType{.name = kStop, .read = ReadStop},
+                                   CommandType{.name = "arm", .read = ReadArm},
+                                   CommandType{.name = "gait_settings", .read = ReadGaitChange},
+                                   CommandType{.name = "servo_speed", .read = ReadServoSpeed},
+                                   CommandType{.name = "goal", .read = ReadReserved},
+                                   CommandType{.name = kWatch, .read = ReadWatch},
+                                   CommandType{.name = kUnwatch, .read = ReadUnwatch}};
 
 std::optional<std::int64_t> ReadId(const Json& t_frame) {
   const auto field = t_frame.find(kId);
@@ -179,6 +198,8 @@ CommandFrame ParseCommand(const std::string_view t_bytes) {
   frame.content = known == kCommandTypes.end() ? Content(Refusal::kUnknownCommand) : known->read(json);
   return frame;
 }
+
+bool IsAboutWatching(const CommandFrame& t_frame) { return t_frame.command == kWatch || t_frame.command == kUnwatch; }
 
 std::string EncodeAnswer(const std::optional<std::int64_t> t_id, const std::string_view t_command,
                          const std::optional<Refusal> t_refusal, const std::string_view t_detail) {

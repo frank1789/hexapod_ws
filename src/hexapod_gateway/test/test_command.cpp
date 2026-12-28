@@ -70,8 +70,47 @@ TEST(Command, TheRecordedAnswersAreWritten) {
       EncodeAnswer(6, "servo_speed", Refusal::kRobotUnreachable, "no hexapod_servomotor on the ROS graph"),
       EncodeAnswer(1, "stop", Refusal::kNoAnswer, "sent, but the bridge did not confirm it"),
       EncodeAnswer(2, "arm", Refusal::kRobotRefused, "no valid pose is arriving"),
-      EncodeAnswer(2, "arm", Refusal::kStopped, "a stop came first, arm again to move")};
+      EncodeAnswer(2, "arm", Refusal::kStopped, "a stop came first, arm again to move"),
+      EncodeAnswer(1, "watch", std::nullopt),
+      EncodeAnswer(2, "unwatch", std::nullopt),
+      EncodeAnswer(3, "watch", Refusal::kOutOfRange)};
   EXPECT_EQ(answers, FixtureLines("answers.jsonl"));
+}
+
+TEST(Command, TheRecordedWatchesAreReadAndAreNoOrders) {
+  const auto lines = FixtureLines("watch.jsonl");
+  ASSERT_EQ(lines.size(), 3U);
+  const auto expect = [&lines](const std::size_t t_line, const std::string& t_topic, const bool t_wanted) {
+    const CommandFrame frame = ParseCommand(lines[t_line]);
+    EXPECT_EQ(frame.id, static_cast<std::int64_t>(t_line) + 1);
+    EXPECT_TRUE(IsAboutWatching(frame));
+    EXPECT_FALSE(std::holds_alternative<Order>(frame.content)) << "the robot must never hear of it";
+    const auto* const request = std::get_if<WatchRequest>(&frame.content);
+    ASSERT_NE(request, nullptr) << lines[t_line];
+    EXPECT_EQ(request->topic, t_topic);
+    EXPECT_EQ(request->wanted, t_wanted);
+  };
+  expect(0, "depth", true);
+  expect(1, "depth", false);
+  expect(2, "infrared", true);
+  for (const std::string& line : FixtureLines("commands.jsonl")) {
+    EXPECT_FALSE(IsAboutWatching(ParseCommand(line))) << line;
+  }
+}
+
+TEST(Command, AWatchNamesOneTopicAndNothingElse) {
+  for (const std::string bytes :
+       {R"({"type":"watch","id":1})", R"({"type":"watch","topic":"depth"})", R"({"type":"watch","id":1,"topic":2})",
+        R"({"type":"unwatch","id":1,"topic":["depth"]})", R"({"type":"unwatch","id":1,"topic":null})",
+        R"({"type":"watch","id":1,"topic":"depth","rate_hz":30})"}) {
+    EXPECT_EQ(Why(bytes), Refusal::kMalformed) << bytes;
+    EXPECT_TRUE(IsAboutWatching(ParseCommand(bytes))) << bytes;
+  }
+}
+
+// An old viewer shows the types of the hello as what it can command.
+TEST(Command, WatchingIsNotOfferedAsACommandOfTheRobot) {
+  EXPECT_EQ(CommandsOffered().dump().find("watch"), std::string::npos);
 }
 
 TEST(Command, WhatIsNotAProperFrameIsMalformed) {

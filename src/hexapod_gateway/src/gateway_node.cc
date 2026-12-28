@@ -8,9 +8,12 @@
 #include "hexapod_gateway/gateway_node.h"
 
 #include <cinttypes>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -38,10 +41,14 @@ constexpr std::size_t kObstaclesFeed = 7;
 constexpr std::size_t kGyroFeed = 8;
 constexpr std::size_t kAccelFeed = 9;
 constexpr std::size_t kArmTicketFeed = 10;
-constexpr std::size_t kAliveFeed = 11;  // of the gateway itself, so the hello does not announce it
-constexpr std::size_t kFeeds = 12;
+constexpr std::size_t kDepthFeed = 11;
+constexpr std::size_t kInfraredFeed = 12;
+constexpr std::size_t kAliveFeed = 13;  // of the gateway itself, so the hello does not announce it
+constexpr std::size_t kFeeds = 14;
 
 constexpr std::uint8_t kColourChannel = 1;
+constexpr std::uint8_t kDepthChannel = 2;
+constexpr std::uint8_t kInfraredChannel = 3;
 
 constexpr auto kTimerPeriod = std::chrono::milliseconds(500);
 constexpr auto kLogPeriod = std::chrono::seconds(10);
@@ -59,6 +66,9 @@ constexpr double kDefaultFeedRateHz = 15.0;
 constexpr double kDefaultTrackRateHz = 2.0;
 constexpr double kLowestRateHz = 0.1;
 constexpr double kHighestRateHz = 100.0;
+// Those of the preview, which draws the colours: see camera_preview.launch.py.
+constexpr double kDefaultDepthNearM = 0.3;
+constexpr double kDefaultDepthFarM = 4.0;
 constexpr double kDefaultCommandRateHz = 10.0;
 constexpr double kDefaultCommandTotalRateHz = 30.0;
 constexpr int kDefaultAnswerTimeoutMs = 1000;
@@ -89,6 +99,28 @@ double Rate(rclcpp::Node& t_node, const std::string& t_name, const double t_defa
   return rate_hz;
 }
 
+DepthRange ReadDepthRange(rclcpp::Node& t_node) {
+  const DepthRange range{.near_m = t_node.declare_parameter<double>("depth_near_m", kDefaultDepthNearM),
+                         .far_m = t_node.declare_parameter<double>("depth_far_m", kDefaultDepthFarM)};
+  if (const bool usable = range.near_m >= 0.0 && range.far_m > range.near_m && std::isfinite(range.far_m); !usable) {
+    throw std::invalid_argument(
+        std::format("depth_near_m is {} and depth_far_m {}: the far one must be beyond the near one, and neither "
+                    "below zero",
+                    range.near_m, range.far_m));
+  }
+  return range;
+}
+
+std::map<std::string, std::size_t, std::less<>> OptionalOf(const std::vector<Feed>& t_feeds) {
+  std::map<std::string, std::size_t, std::less<>> optional;
+  for (std::size_t feed = 0; feed < t_feeds.size(); ++feed) {
+    if (t_feeds[feed].optional) {
+      optional.emplace(t_feeds[feed].name, feed);
+    }
+  }
+  return optional;
+}
+
 std::vector<Feed> Announced(rclcpp::Node& t_node) {
   const auto topic = [&t_node](const std::string& t_name, const std::string& t_default) {
     return t_node.declare_parameter<std::string>(t_name, t_default);
@@ -108,7 +140,16 @@ std::vector<Feed> Announced(rclcpp::Node& t_node) {
       text("obstacles", "/dashboard/obstacles"),
       text("gyro", "/d455/gyro/sample"),
       text("accel", "/d455/accel/sample"),
-      Feed{.name = "arm_ticket", .source = CommandRelay::kTicketTopic, .channel = std::nullopt}};
+      Feed{.name = "arm_ticket", .source = CommandRelay::kTicketTopic, .channel = std::nullopt},
+      Feed{.name = "depth",
+           .source = topic("depth_topic", "/dashboard/depth/compressed"),
+           .channel = kDepthChannel,
+           .optional = true,
+           .range = ReadDepthRange(t_node)},
+      Feed{.name = "infrared",
+           .source = topic("infrared_topic", "/dashboard/infrared/compressed"),
+           .channel = kInfraredChannel,
+           .optional = true}};
 }
 
 // A name with a port or a scheme in it would never match, and nobody would know why.
@@ -140,6 +181,7 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
           .address = declare_parameter<std::string>("address", "0.0.0.0"),
           .port = InRange("port", declare_parameter<int>("port", kDefaultPort), 0, kHighestPort),
           .feeds = kFeeds,
+          .optional_feeds = OptionalOf(feeds_),
           .hello = EncodeHello(feeds_, commanded ? CommandsOffered() : CommandsRefused(Refusal::kCommandsOff)),
           .hello_to_strangers = EncodeHello(feeds_, CommandsRefused(Refusal::kAddressNotAllowed)),
           .max_clients = static_cast<std::size_t>(
@@ -190,9 +232,7 @@ void GatewayNode::Carry(const std::size_t t_feed, nlohmann::ordered_json (*t_to_
 }
 
 void GatewayNode::Watch() {
-  subscriptions_.push_back(create_subscription<sensor_msgs::msg::CompressedImage>(
-      feeds_.at(kColourFeed).source, Newest(),
-      [this](const sensor_msgs::msg::CompressedImage& t_message) { OnPicture(t_message); }));
+  subscriptions_.push_back(SubscribeToPicture(kColourFeed));
   Carry<std_msgs::msg::String>(kHudFeed, ToJson);
   Carry<hexapod_msgs::msg::DashboardStatus>(kStatusFeed, ToJson);
   Carry<std_msgs::msg::Bool>(kMotionFeed, ToJson);
@@ -213,18 +253,32 @@ void GatewayNode::OnTimer() {
   } else if (!watched) {
     subscriptions_.clear();
   }
+  for (const std::size_t feed : {kDepthFeed, kInfraredFeed}) {
+    if (server_->Watchers(feed) == 0) {
+      optional_subscriptions_.erase(feed);
+    } else if (!optional_subscriptions_.contains(feed)) {
+      optional_subscriptions_.emplace(feed, SubscribeToPicture(feed));
+    }
+  }
   LogTraffic();
 }
 
-void GatewayNode::OnPicture(const sensor_msgs::msg::CompressedImage& t_message) {
+rclcpp::SubscriptionBase::SharedPtr GatewayNode::SubscribeToPicture(const std::size_t t_feed) {
+  return create_subscription<sensor_msgs::msg::CompressedImage>(
+      feeds_.at(t_feed).source, Newest(),
+      [this, t_feed](const sensor_msgs::msg::CompressedImage& t_message) { OnPicture(t_feed, t_message); });
+}
+
+void GatewayNode::OnPicture(const std::size_t t_feed, const sensor_msgs::msg::CompressedImage& t_message) {
+  const Feed& feed = feeds_.at(t_feed);
   if (!LooksLikeJpeg(t_message.data)) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kWarningPeriodMs, "a picture on %s is no JPEG (%s), not sent",
-                         feeds_.at(kColourFeed).source.c_str(), t_message.format.c_str());
+                         feed.source.c_str(), t_message.format.c_str());
     return;
   }
-  server_->Publish(kColourFeed,
-                   EncodePicture(kColourChannel, rclcpp::Time(t_message.header.stamp).nanoseconds(), t_message.data),
-                   true);
+  server_->Publish(
+      t_feed, EncodePicture(feed.channel.value(), rclcpp::Time(t_message.header.stamp).nanoseconds(), t_message.data),
+      true);
 }
 
 void GatewayNode::LogTraffic() {

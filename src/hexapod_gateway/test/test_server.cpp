@@ -33,6 +33,7 @@ constexpr int kText = 1;
 constexpr int kBinary = 2;
 constexpr std::size_t kPictureFeed = 0;
 constexpr std::size_t kTextFeed = 1;
+constexpr std::size_t kLayerFeed = 2;
 
 // Its buffer is small, but larger than a segment of the loopback: below that TCP crawls.
 constexpr int kSmallBuffer = 256 * 1024;
@@ -45,7 +46,8 @@ constexpr auto kFeederGone = 5200ms;
 ServerOptions Options() {
   return {.address = "127.0.0.1",
           .port = 0,
-          .feeds = 2,
+          .feeds = 3,
+          .optional_feeds = {{"layer", kLayerFeed}},
           .hello = "hello",
           .hello_to_strangers = "stranger",
           .max_clients = 3,
@@ -248,6 +250,98 @@ TEST(Server, HandsAnOrderOnAndAnswersOnce) {
   EXPECT_EQ(Next(other), "text");
   EXPECT_EQ(server.stats().commands_passed, 2U);
   EXPECT_EQ(server.stats().frames_discarded, 0U);
+}
+
+const std::string kWatchFrame = R"({"type":"watch","id":5,"topic":"layer"})";
+const std::string kUnwatchFrame = R"({"type":"unwatch","id":6,"topic":"layer"})";
+
+// With commands off, which is what the station runs with: seeing is not commanding.
+TEST(Server, SendsAnOptionalFeedOnlyToWhoAskedAndOnlyUntilItDoesNotWantIt) {
+  Server server(Options(), StaticSite());
+  LoopbackClient viewer(server.port());
+  LoopbackClient other(server.port());
+  Join(viewer);
+  Join(other);
+  EXPECT_EQ(server.Watchers(kLayerFeed), 0U);
+  server.Publish(kLayerFeed, "for nobody", true);
+  viewer.SendFrame(kText, kWatchFrame);
+  EXPECT_EQ(Next(viewer), R"({"type":"answer","id":5,"command":"watch","result":"accepted"})")
+      << "and nothing from before";
+  EXPECT_EQ(server.Watchers(kLayerFeed), 1U);
+  EXPECT_EQ(server.Watchers(kTextFeed), 0U) << "counted for optional feeds only";
+
+  server.Publish(kLayerFeed, "layer", true);
+  EXPECT_EQ(Next(viewer), "layer");
+  server.Publish(kTextFeed, "text", false);
+  EXPECT_EQ(Next(viewer), "text");
+  EXPECT_EQ(Next(other), "text") << "it never asked, so this is the first it gets";
+
+  viewer.SendFrame(kText, kUnwatchFrame);
+  EXPECT_EQ(Next(viewer), R"({"type":"answer","id":6,"command":"unwatch","result":"accepted"})");
+  EXPECT_EQ(server.Watchers(kLayerFeed), 0U);
+  server.Publish(kLayerFeed, "too late", true);
+  server.Publish(kTextFeed, "after", false);
+  EXPECT_EQ(Next(viewer), "after");
+  EXPECT_EQ(server.stats().frames_discarded, 0U);
+  EXPECT_EQ(server.stats().commands_passed, 0U);
+}
+
+TEST(Server, WatchingTwiceIsWatchingOnceAndLeavingEndsIt) {
+  Server server(Options(), StaticSite());
+  {
+    LoopbackClient viewer(server.port());
+    Join(viewer);
+    viewer.SendFrame(kText, kWatchFrame);
+    viewer.SendFrame(kText, kWatchFrame);
+    EXPECT_NE(Next(viewer).find(kAccepted), std::string::npos);
+    EXPECT_NE(Next(viewer).find(kAccepted), std::string::npos);
+    EXPECT_EQ(server.Watchers(kLayerFeed), 1U);
+  }
+  EXPECT_TRUE(Eventually([&server] { return server.Watchers(kLayerFeed) == 0; }));
+}
+
+TEST(Server, RefusesToWatchWhatIsNotOptional) {
+  Server server(Options(), StaticSite());
+  LoopbackClient viewer(server.port());
+  Join(viewer);
+  for (const std::string topic : {"text", "", "2", "/joint_command", "LAYER"}) {
+    viewer.SendFrame(kText, R"({"type":"watch","id":5,"topic":")" + topic + "\"}");
+    EXPECT_NE(Next(viewer).find(R"("reason":"out_of_range")"), std::string::npos) << topic;
+  }
+  viewer.SendFrame(kText, R"({"type":"watch","id":5})");
+  EXPECT_NE(Next(viewer).find(R"("reason":"malformed")"), std::string::npos) << "and not commands_off";
+  EXPECT_EQ(server.Watchers(kLayerFeed), 0U);
+  EXPECT_EQ(server.stats().frames_discarded, 6U);
+}
+
+TEST(Server, WhoMayNotCommandMayStillChooseWhatToSee) {
+  Robot robot;
+  CommandRules rules = robot.Rules();
+  rules.may_command = [](const std::span<const std::uint8_t> /*address*/) { return false; };
+  Server server(With(std::move(rules)), StaticSite());
+  LoopbackClient viewer(server.port());
+  viewer.Upgrade();
+  EXPECT_EQ(Next(viewer), "stranger");
+  viewer.SendFrame(kText, kWatchFrame);
+  EXPECT_NE(Next(viewer).find(kAccepted), std::string::npos);
+  EXPECT_EQ(robot.others() + robot.stops(), 0);
+}
+
+// A viewer that switches a layer on and off all day must not use up what it may ask of the robot.
+TEST(Server, WatchingReachesNoRobotAndCountsForNoRate) {
+  Robot robot;
+  Server server(With(robot.Rules(1.0, 1.0)), StaticSite());
+  LoopbackClient viewer(server.port());
+  Join(viewer);
+  constexpr int kTimes = 20;
+  for (int time = 0; time < kTimes; ++time) {
+    viewer.SendFrame(kText, kWatchFrame);
+    EXPECT_NE(Next(viewer).find(kAccepted), std::string::npos);
+  }
+  EXPECT_EQ(robot.others() + robot.stops(), 0);
+  viewer.SendFrame(kText, kArmFrame);
+  EXPECT_NE(Next(viewer).find(kAccepted), std::string::npos);
+  EXPECT_EQ(robot.others(), 1);
 }
 
 TEST(Server, HostileFramesReachNobody) {

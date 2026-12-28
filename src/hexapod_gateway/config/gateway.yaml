@@ -51,6 +51,12 @@ hexapod_gateway:
     # Absent unless the camera runs with enable_imu:=true.
     gyro_topic: "/d455/gyro/sample"
     accel_topic: "/d455/accel/sample"
+    # The layers of the picture, JPEG too. Each is read only while a client asks for
+    # it with `watch`. Infrared is absent unless the camera runs with it.
+    depth_topic: "/dashboard/depth/compressed"
+    infrared_topic: "/dashboard/infrared/compressed"
+    # depth_near_m and depth_far_m, for the legend of a viewer, are arguments of
+    # the launch file: they have to be those the preview draws with.
 
     # The web viewer, where docker/Dockerfile puts it. Without it the gateway
     # still serves the WebSocket, and says so to a browser.

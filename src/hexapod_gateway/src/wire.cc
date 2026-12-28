@@ -31,6 +31,13 @@ std::string EncodeHello(const std::span<const Feed> t_feeds, const Json& t_comma
     if (feed.channel) {
       entry["channel"] = *feed.channel;
     }
+    if (feed.optional) {
+      entry["optional"] = true;
+    }
+    if (feed.range) {
+      entry["near_m"] = feed.range->near_m;
+      entry["far_m"] = feed.range->far_m;
+    }
     topics.push_back(std::move(entry));
   }
   return Dump(

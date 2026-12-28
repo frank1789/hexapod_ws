@@ -10,6 +10,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -35,7 +36,8 @@ namespace hexapod::gateway {
  *
  * Every topic is subscribed to only while a client is connected: the previews make the
  * picture and look for obstacles only while somebody reads them, and the camera sends nothing
- * for them otherwise.
+ * for them otherwise. The optional ones, the layers of the viewer, are subscribed to only while
+ * a client asks for them with `watch`.
  */
 class GatewayNode : public rclcpp::Node {
  public:
@@ -49,7 +51,7 @@ class GatewayNode : public rclcpp::Node {
   [[nodiscard]] int port() const { return server_->port(); }
 
  private:
-  /** @brief Subscribe to everything the hello announces. */
+  /** @brief Subscribe to everything the hello announces, but for what is optional. */
   void Watch();
 
   /** @brief Subscribe to one topic and pass it on as text, so many times a second at most. */
@@ -61,7 +63,8 @@ class GatewayNode : public rclcpp::Node {
   [[nodiscard]] std::optional<CommandRules> Commands();
 
   void OnTimer();
-  void OnPicture(const sensor_msgs::msg::CompressedImage& t_message);
+  [[nodiscard]] rclcpp::SubscriptionBase::SharedPtr SubscribeToPicture(std::size_t t_feed);
+  void OnPicture(std::size_t t_feed, const sensor_msgs::msg::CompressedImage& t_message);
   void LogTraffic();
 
   std::vector<Feed> feeds_;
@@ -74,6 +77,8 @@ class GatewayNode : public rclcpp::Node {
   std::chrono::steady_clock::time_point log_due_;
 
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
+  // Of the optional feeds, by their number: here only while a client asks for one.
+  std::map<std::size_t, rclcpp::SubscriptionBase::SharedPtr> optional_subscriptions_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::TimerBase::SharedPtr alive_timer_;
 };

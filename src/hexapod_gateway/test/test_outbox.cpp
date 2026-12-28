@@ -47,8 +47,19 @@ TEST(Outbox, ABusyFeedDoesNotStarveTheOthers) {
   EXPECT_EQ(outbox.Take()->feed, 1U);
 }
 
+TEST(Outbox, ForgetsWhatWaitsOfOneFeed) {
+  Outbox outbox(2);
+  outbox.Put(Make(0, "a"));
+  outbox.Put(Make(1, "b"));
+  outbox.Clear(0);
+  outbox.Clear(0);
+  EXPECT_EQ(outbox.Take()->feed, 1U);
+  EXPECT_FALSE(outbox.Take());
+}
+
 TEST(Outbox, RefusesAFeedThatDoesNotExist) {
   Outbox outbox(2);
+  EXPECT_THROW(outbox.Clear(2), std::out_of_range);
   EXPECT_THROW(outbox.Put(Make(2, "x")), std::out_of_range);
 }
 

@@ -26,17 +26,24 @@ TEST(Wire, HelloIsTheRecordedOne) {
   const auto text = [](const std::string& t_name, const std::string& t_source) {
     return Feed{.name = t_name, .source = t_source, .channel = std::nullopt};
   };
-  const std::array feeds{Feed{.name = "colour", .source = "/dashboard/color/compressed", .channel = 1},
-                         text("hud", "/dashboard/hud"),
-                         text("status", "/dashboard/status"),
-                         text("motion", "/motion_enabled"),
-                         text("joints", "/dashboard/joint_degrees"),
-                         text("gait", "/gait/state"),
-                         text("track", "/dashboard/track"),
-                         text("obstacles", "/dashboard/obstacles"),
-                         text("gyro", "/d455/gyro/sample"),
-                         text("accel", "/d455/accel/sample"),
-                         text("arm_ticket", "/hexapod_bridge/arm_ticket")};
+  const std::array feeds{
+      Feed{.name = "colour", .source = "/dashboard/color/compressed", .channel = 1},
+      text("hud", "/dashboard/hud"),
+      text("status", "/dashboard/status"),
+      text("motion", "/motion_enabled"),
+      text("joints", "/dashboard/joint_degrees"),
+      text("gait", "/gait/state"),
+      text("track", "/dashboard/track"),
+      text("obstacles", "/dashboard/obstacles"),
+      text("gyro", "/d455/gyro/sample"),
+      text("accel", "/d455/accel/sample"),
+      text("arm_ticket", "/hexapod_bridge/arm_ticket"),
+      Feed{.name = "depth",
+           .source = "/dashboard/depth/compressed",
+           .channel = 2,
+           .optional = true,
+           .range = DepthRange{.near_m = 0.3, .far_m = 4.0}},
+      Feed{.name = "infrared", .source = "/dashboard/infrared/compressed", .channel = 3, .optional = true}};
   EXPECT_EQ(EncodeHello(feeds, CommandsOffered()), Fixture("hello.json"));
   EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kCommandsOff)), Fixture("hello_commands_off.json"));
   EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kAddressNotAllowed)), Fixture("hello_to_strangers.json"));
@@ -152,10 +159,14 @@ TEST(Wire, GyroAndAccelAreTheRecordedOnes) {
   EXPECT_EQ(EncodeMessage("accel", kStamp, AccelToJson(message)), Fixture("accel.json"));
 }
 
-TEST(Wire, PictureIsTheRecordedOne) {
-  const std::string jpeg = Fixture("sample.jpg");
-  const std::vector<std::uint8_t> bytes(jpeg.begin(), jpeg.end());
-  EXPECT_EQ(EncodePicture(1, kStamp, bytes), Fixture("colour.bin"));
+TEST(Wire, PicturesAreTheRecordedOnes) {
+  const auto encode = [](const std::uint8_t t_channel, const std::string& t_jpeg) {
+    const std::string jpeg = Fixture(t_jpeg);
+    return EncodePicture(t_channel, kStamp, std::vector<std::uint8_t>(jpeg.begin(), jpeg.end()));
+  };
+  EXPECT_EQ(encode(1, "sample.jpg"), Fixture("colour.bin"));
+  EXPECT_EQ(encode(2, "sample_depth.jpg"), Fixture("depth.bin"));
+  EXPECT_EQ(encode(3, "sample_infrared.jpg"), Fixture("infrared.bin"));
 }
 
 TEST(Wire, PictureHeaderIsLittleEndianAndTheJpegUntouched) {

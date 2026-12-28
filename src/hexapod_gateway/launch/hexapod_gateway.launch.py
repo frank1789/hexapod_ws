@@ -11,7 +11,10 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def _names(raw):
@@ -54,8 +57,23 @@ def generate_launch_description():
     parameters = os.path.join(
         get_package_share_directory("hexapod_gateway"), "config", "gateway.yaml"
     )
+    depth_range = {
+        name: ParameterValue(LaunchConfiguration(name), value_type=float)
+        for name in ("depth_near_m", "depth_far_m")
+    }
     return LaunchDescription(
         [
+            # The gateway only passes them on: camera_preview.launch.py is what draws with them.
+            DeclareLaunchArgument(
+                "depth_near_m",
+                default_value="0.3",
+                description="the near end of the colours of the depth layer, metres",
+            ),
+            DeclareLaunchArgument(
+                "depth_far_m",
+                default_value="4.0",
+                description="the far end of the colours of the depth layer, metres",
+            ),
             Node(
                 package="hexapod_gateway",
                 executable="hexapod_gateway_node",
@@ -63,7 +81,7 @@ def generate_launch_description():
                 output="screen",
                 respawn=True,
                 respawn_delay=2.0,
-                parameters=[parameters, environment_overrides()],
+                parameters=[parameters, depth_range, environment_overrides()],
             ),
         ]
     )

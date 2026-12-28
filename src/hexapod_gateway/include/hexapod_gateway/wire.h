@@ -23,11 +23,19 @@ inline constexpr std::uint8_t kProtocolVersion = 1;
 /** @brief Bytes in front of the JPEG: version, channel, two zeros, and the stamp. */
 inline constexpr std::size_t kPictureHeaderSize = 12;
 
+/** @brief The ends of the colours a depth picture is drawn in. */
+struct DepthRange {
+  double near_m{};
+  double far_m{};
+};
+
 /** @brief One thing a client can expect, as the hello announces it. */
 struct Feed {
   std::string name;                    /**< what the messages call it */
   std::string source;                  /**< the ROS topic it comes from */
   std::optional<std::uint8_t> channel; /**< of a picture; a feed without one is text */
+  bool optional{};                     /**< sent only to a client that asked with `watch` */
+  std::optional<DepthRange> range{};   /**< of a depth picture, for the legend of a viewer */
 };
 
 /**
