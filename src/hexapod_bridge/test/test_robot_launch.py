@@ -177,3 +177,17 @@ def test_compose_hands_every_service_the_profiles_it_needs():
     for name, default in [("depth", "848x480x30"), ("color", "640x480x30")]:
         line = f'- "{name}_profile:=${{HEXAPOD_{name.upper()}_PROFILE:-{default}}}"'
         assert compose.count(line) == 2
+
+
+def test_the_camera_never_outranks_the_legs():
+    """Both in one slice, and the legs at the most Docker takes: see doc/docker.md."""
+    compose = (SOURCES.parent / "compose.yaml").read_text()
+    motion, camera = (
+        compose.split(f"container_name: hexapod-{name}\n")[1].split("container_name:")[0]
+        for name in ("motion", "camera")
+    )
+    parent = 'cgroup_parent: "${HEXAPOD_CGROUP_PARENT:-hexapod.slice}"'
+    assert parent in motion and parent in camera
+    shares = r"cpu_shares: \$\{HEXAPOD_%s_CPU_SHARES:-(\d+)\}"
+    assert int(re.search(shares % "MOTION", motion)[1]) == 262144
+    assert int(re.search(shares % "CAMERA", camera)[1]) < 262144

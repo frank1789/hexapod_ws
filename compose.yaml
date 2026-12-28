@@ -101,6 +101,14 @@ services:
     profiles: ["robot", "motion"]
     container_name: hexapod-motion
 
+    # The legs and the camera get a branch of the CPU of their own, apart from the
+    # other containers and from whoever is logged in: see `camera`. Inside it the
+    # legs come first. 262144 is the most Docker takes, so no value of the camera
+    # can outrank it, only a lower one here can. It costs nothing while the
+    # processor has time left.
+    cgroup_parent: "${HEXAPOD_CGROUP_PARENT:-hexapod.slice}"
+    cpu_shares: ${HEXAPOD_MOTION_CPU_SHARES:-262144}
+
     # The hardware — two PCA9685 boards and a joystick — is on the host, and
     # either may be absent. That rules out `devices:`, which is not a request
     # but a preflight condition:
@@ -225,6 +233,15 @@ services:
     <<: *service
     profiles: ["robot", "camera"]
     container_name: hexapod-camera
+
+    # The camera delivers thirty times a second or loses pictures. Shares alone
+    # would put it before the other containers only: these sit in system.slice,
+    # and the kernel first divides the processor between that and user.slice, the
+    # desktop. A slice of its own, beside those two, gets as much as either of
+    # them when all three want more than there is. No limit and no real-time
+    # class: what the camera leaves is free for all. See doc/docker.md.
+    cgroup_parent: "${HEXAPOD_CGROUP_PARENT:-hexapod.slice}"
+    cpu_shares: ${HEXAPOD_CAMERA_CPU_SHARES:-10240}
     volumes:
       - /dev:/dev
     group_add:
