@@ -22,6 +22,12 @@
 # from one distribution to the next and are otherwise the defaults of the Pi
 # compose.yaml was written on.
 #
+# And, where the IMU of a D455 can be read, the two lines compose.imu.yaml needs:
+# HEXAPOD_IIO_MAJOR and COMPOSE_FILE. The kernel gives the number out anew when it
+# starts, and another one leaves the camera node without its IMU and then without
+# any picture: run this again after an update of the kernel. HEXAPOD_WITH_IMU=true
+# is still yours to write: it is what switches the IMU on.
+#
 # Only the lines this script owns are replaced. Anything else in .env stays.
 
 set -euo pipefail
@@ -33,6 +39,10 @@ readonly IMAGE_GROUP="1000"
 readonly REALSENSE_VENDOR="8086"
 # D415, D435, D435i, D455: the depth cameras the image has a driver for.
 readonly REALSENSE_PRODUCTS="0ad3 0b07 0b3a 0b5c"
+# How the path of an IIO device of the D455 names the camera it sits in.
+readonly IMU_IN_PATH="8086:0B5C"
+readonly IMU_GROUP="video"
+readonly IMU_COMPOSE_FILES="compose.yaml:compose.imu.yaml"
 
 is_raspberry_pi() {
   [ -r /proc/device-tree/model ] && grep -qa "Raspberry Pi" /proc/device-tree/model
@@ -49,6 +59,33 @@ has_realsense() {
     fi
   done
   return 1
+}
+
+# Says of the IMU of the camera: none, closed or open. Closed is one the kernel
+# shows and the container could not use, because the rules of
+# docker/99-hexapod-realsense-imu.rules were not applied to it. That is asked of
+# the devices and not of /etc: a rule that is installed may not have run yet.
+imu_state() {
+  local device state="none"
+  for device in /sys/bus/iio/devices/iio:device*; do
+    [[ "$(readlink -f "${device}")" == *"${IMU_IN_PATH}"* ]] || continue
+    if [ "$(stat -c %G "/dev/$(basename "${device}")" 2>/dev/null)" != "${IMU_GROUP}" ]; then
+      echo "closed"
+      return
+    fi
+    state="open"
+  done
+  echo "${state}"
+}
+
+iio_major() {
+  awk '$2 == "iio" {print $1}' /proc/devices
+}
+
+# The value a variable has in .env, or nothing.
+value_of() {
+  [ -f "${ENV_FILE}" ] || return 0
+  sed -n "s/^$1=//p" "${ENV_FILE}" | tail -n 1
 }
 
 # Prints the number of a group. A machine with no such group has no such
@@ -117,6 +154,20 @@ set_variable HEXAPOD_I2C_GID "$(group_id i2c)"
 set_variable HEXAPOD_INPUT_GID "$(group_id input)"
 set_variable HEXAPOD_VIDEO_GID "$(group_id video)"
 
+compose_files="$(value_of COMPOSE_FILE)"
+imu="$(imu_state)"
+if [ "${imu}" = "open" ]; then
+  set_variable HEXAPOD_IIO_MAJOR "$(iio_major)"
+  if [ -z "${compose_files}" ]; then
+    set_variable COMPOSE_FILE "${IMU_COMPOSE_FILES}"
+  elif [[ ":${compose_files}:" != *":compose.imu.yaml:"* ]]; then
+    echo "configure-machine: COMPOSE_FILE is yours and stays; the IMU needs compose.imu.yaml in it" >&2
+  fi
+elif [ "${compose_files}" = "${IMU_COMPOSE_FILES}" ]; then
+  set_variable COMPOSE_FILE ""
+  set_variable HEXAPOD_IIO_MAJOR ""
+fi
+
 if is_raspberry_pi; then
   machine="a Raspberry Pi"
 else
@@ -129,6 +180,17 @@ else
 fi
 
 echo "configure-machine: ${machine}, ${camera}"
+case "${imu}" in
+  open) echo "configure-machine: its IMU can be read; HEXAPOD_WITH_IMU=true in .env switches it on" ;;
+  closed)
+    echo "configure-machine: its IMU cannot be read by the group ${IMU_GROUP}: install" >&2
+    echo "  docker/99-hexapod-realsense-imu.rules as it says, and run this again" >&2
+    ;;
+esac
+if [ "${imu}" != "open" ] && [ "$(value_of HEXAPOD_WITH_IMU)" = "true" ]; then
+  echo "configure-machine: HEXAPOD_WITH_IMU=true, and there is no IMU to read: the camera" >&2
+  echo "  will send no picture at all until that line is gone or the IMU is there" >&2
+fi
 echo "configure-machine: profiles ${chosen// /, } (${reason})"
 echo "configure-machine: wrote ${ENV_FILE}:"
 sed 's/^/  /' "${ENV_FILE}"
