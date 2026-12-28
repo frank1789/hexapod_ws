@@ -1,0 +1,110 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1_main"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_main")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.0784314, 0.0901961, 0.101961, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Rows" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Panels" type="HBoxContainer" parent="Margin/Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="Colour" type="PanelContainer" parent="Margin/Rows/Panels"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Column" type="VBoxContainer" parent="Margin/Rows/Panels/Colour"]
+layout_mode = 2
+
+[node name="Heading" type="Label" parent="Margin/Rows/Panels/Colour/Column"]
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Colour camera"
+
+[node name="Picture" type="TextureRect" parent="Margin/Rows/Panels/Colour/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Hud" type="PanelContainer" parent="Margin/Rows/Panels"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Margin/Rows/Panels/Hud"]
+layout_mode = 2
+
+[node name="Heading" type="Label" parent="Margin/Rows/Panels/Hud/Column"]
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Robot"
+
+[node name="HudText" type="Label" parent="Margin/Rows/Panels/Hud/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"Reading"
+autowrap_mode = 3
+clip_text = true
+
+[node name="Status" type="PanelContainer" parent="Margin/Rows"]
+layout_mode = 2
+
+[node name="Row" type="HBoxContainer" parent="Margin/Rows/Status"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StatusText" type="Label" parent="Margin/Rows/Status/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Reading"
+clip_text = true
+
+[node name="AddressRow" type="HBoxContainer" parent="Margin/Rows/Status/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Caption" type="Label" parent="Margin/Rows/Status/Row/AddressRow"]
+layout_mode = 2
+theme_type_variation = &"Heading"
+text = "Gateway"
+
+[node name="Address" type="LineEdit" parent="Margin/Rows/Status/Row/AddressRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+placeholder_text = "robot:8090"
+
+[node name="Connect" type="Button" parent="Margin/Rows/Status/Row/AddressRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Connect"

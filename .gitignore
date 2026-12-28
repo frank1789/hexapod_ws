@@ -96,3 +96,9 @@ compile_commands.json
 
 # What scripts/configure-machine.sh found on this machine: profiles and group numbers.
 .env
+
+# What Godot writes into a project it opens
+.godot/
+
+# The viewer as programs, written by scripts/export-viewer.sh
+/dist/

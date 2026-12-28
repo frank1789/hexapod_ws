@@ -1,0 +1,100 @@
+extends RefCounted
+## The WebSocket to the gateway. Listens, and tries again whenever it is lost.
+##
+## Nothing is ever sent, so a machine at the other end that vanished without a word is
+## not noticed by TCP. A link on which nothing at all arrives is therefore given up.
+
+signal message_arrived(topic: String, data: Dictionary)
+signal picture_arrived(name: String, jpeg: PackedByteArray)
+
+enum State { WAITING, CONNECTING, CONNECTED }
+
+const Backoff := preload("res://backoff.gd")
+const GatewayFrame := preload("res://gateway_frame.gd")
+
+const SILENCE_LIMIT_MS := 10000
+# One picture must fit; the engine's own 64 KiB would drop the larger ones.
+const INBOUND_BUFFER_SIZE := 4 * 1024 * 1024
+
+var state := State.WAITING
+## Why the last attempt ended, for the person who waits.
+var problem := ""
+
+var _url := ""
+var _peer: WebSocketPeer
+var _backoff := Backoff.new()
+var _retry_at_ms := 0
+var _heard_at_ms := 0
+var _channels := {}
+
+
+## Leave the gateway there may be, and go to this one at the next poll.
+func open(url: String) -> void:
+	_drop()
+	_url = url
+	_backoff.reset()
+	_retry_at_ms = 0
+	problem = ""
+
+
+## Call once per rendered frame. Emits the signals.
+func poll(now_ms: int) -> void:
+	if _url.is_empty():
+		return
+	if _peer == null:
+		if now_ms >= _retry_at_ms:
+			_connect(now_ms)
+		return
+	_peer.poll()
+	match _peer.get_ready_state():
+		WebSocketPeer.STATE_OPEN:
+			# A handler may open another gateway, which takes this peer away.
+			while _peer != null and _peer.get_available_packet_count() > 0:
+				_heard_at_ms = now_ms
+				_take(_peer.get_packet(), _peer.was_string_packet(), now_ms)
+		WebSocketPeer.STATE_CLOSED:
+			_retry_later(now_ms, "no answer" if state == State.CONNECTING else "connection lost")
+			return
+	if _peer != null and now_ms - _heard_at_ms >= SILENCE_LIMIT_MS:
+		_retry_later(now_ms, "the gateway fell silent")
+
+
+func _connect(now_ms: int) -> void:
+	_peer = WebSocketPeer.new()
+	_peer.inbound_buffer_size = INBOUND_BUFFER_SIZE
+	_heard_at_ms = now_ms
+	state = State.CONNECTING
+	if _peer.connect_to_url(_url) != OK:
+		_retry_later(now_ms, "not an address")
+
+
+func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
+	if not is_text:
+		var picture := GatewayFrame.parse_picture(packet)
+		if _channels.has(picture.get("channel")):
+			picture_arrived.emit(_channels[picture["channel"]], picture["jpeg"])
+		return
+	var message := GatewayFrame.parse_text(packet.get_string_from_utf8())
+	if GatewayFrame.is_hello(message):
+		_channels = GatewayFrame.channels_of(message)
+		_backoff.reset()
+		problem = ""
+		state = State.CONNECTED
+	elif message.get("type") == "hello":
+		_retry_later(now_ms, "the gateway speaks another protocol: update this viewer")
+	elif state == State.CONNECTED and typeof(message.get("data")) == TYPE_DICTIONARY:
+		message_arrived.emit(str(message.get("topic", "")), message["data"])
+
+
+func _retry_later(now_ms: int, reason: String) -> void:
+	_drop()
+	problem = reason
+	_retry_at_ms = now_ms + _backoff.next_ms()
+
+
+func _drop() -> void:
+	if _peer != null:
+		_peer.close()
+	_peer = null
+	_channels = {}
+	state = State.WAITING
