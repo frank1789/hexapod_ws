@@ -1,0 +1,19 @@
+# What the gateway serves, and where. See doc/gateway-protocol.md.
+hexapod_gateway:
+  ros__parameters:
+    # Every interface, so that a browser on the network can open the viewer.
+    # Nothing asks for a password: 127.0.0.1 keeps it to this machine.
+    address: "0.0.0.0"
+    port: 8090
+    # More than this are refused. Each one costs its share of the network.
+    max_clients: 8
+
+    # The topics, and what a client knows them as: colour, hud, status.
+    # The picture must be JPEG; it is passed on as it is.
+    color_topic: "/dashboard/color/compressed"
+    hud_topic: "/dashboard/hud"
+    status_topic: "/dashboard/status"
+
+    # The web viewer, where docker/Dockerfile puts it. Without it the gateway
+    # still serves the WebSocket, and says so to a browser.
+    web_root: "/opt/hexapod-viewer/web"

@@ -1,0 +1,149 @@
+# The gateway and its protocol
+
+`hexapod_gateway` hands the topics of the [dashboard](dashboard.md) to viewers that have no
+ROS: the web viewer in a browser, the Linux program and the Windows program, all three
+exported from `src/hexapod_viewer`. It is one node and one TCP port, 8090.
+
+| Address | Answers |
+|---|---|
+| `GET /` and its files | the web viewer, from `web_root` |
+| `GET /ws` with an upgrade | the WebSocket described below |
+| `GET /healthz` | the counters as JSON; `503` when the ROS side has been stuck for five seconds |
+| anything else | `404`; a method other than `GET` gets `405` |
+
+## Read-only
+
+**The gateway cannot move the robot, and a viewer cannot make it.** The node has
+subscriptions and nothing else: no publisher, no service, no client, not even `/rosout` and
+the parameter services that rclcpp gives every node. `test_gateway_node` asks the ROS graph
+what the node offers and fails when there is anything.
+
+What a client sends is counted, logged every ten seconds at most, and forgotten in the
+server: there is no way from there to the ROS side. A frame longer than 1024 bytes, or one
+that breaks the WebSocket protocol, ends that connection and no other.
+
+Nothing asks who is there: see [SECURITY.md](../SECURITY.md).
+
+## Version 1
+
+The frames below are those of `src/hexapod_gateway/test/fixtures`. The C++ that writes them
+and the GDScript that reads them are both tested against these files, byte for byte.
+
+### The hello
+
+The first frame of every connection, as text:
+
+```json
+{"type":"hello","protocol":1,"topics":[
+  {"name":"colour","kind":"picture","source":"/dashboard/color/compressed","channel":1},
+  {"name":"hud","kind":"text","source":"/dashboard/hud"},
+  {"name":"status","kind":"text","source":"/dashboard/status"}]}
+```
+
+On the wire it is one line, without the breaks. `topics` is what may come, not what is
+coming: a topic nobody publishes is announced all the same. `source` is for a person to
+read. A client must close the connection when `protocol` is not a number it knows, and must
+ignore a topic, a channel or a field it does not know.
+
+### Text frames
+
+```json
+{"topic":"hud","stamp_ns":1798406513123456789,"data":{"text":"ARMED\nSERVOS READY"}}
+```
+
+| Name | `data` |
+|---|---|
+| `hud` | `text`: [the lines of text](dashboard.md#the-lines-of-text), separated by `\n` |
+| `status` | the fields of `hexapod_msgs/msg/DashboardStatus` [under their own names](dashboard.md#the-status), numbers to a thousandth |
+
+- `stamp_ns` is when **the gateway received** the message, in nanoseconds since 1970: neither
+  message carries a time of its own. A client that reads JSON numbers as doubles loses the
+  last few hundred nanoseconds.
+- A number that is not finite becomes `null`, and bytes that are not UTF-8 become `U+FFFD`.
+
+### Binary frames: pictures
+
+Twelve bytes, little-endian, and then the JPEG **exactly as the topic carried it**. The
+gateway never decodes one.
+
+| Offset | Size | Type | Holds |
+|---|---|---|---|
+| 0 | 1 | `uint8` | the version of the protocol, 1 |
+| 1 | 1 | `uint8` | the channel, as the hello announced it; `colour` is 1 |
+| 2 | 2 | | zero |
+| 4 | 8 | `int64` | `header.stamp` of the picture in nanoseconds: when the camera took it |
+| 12 | | | the JPEG |
+
+A picture that does not begin like a JPEG is not sent, and the log says so.
+
+### What a slow client gets
+
+The newest, and never a queue. The gateway keeps **one frame a topic for each client**, and
+gives it to the connection only when what went before has left. A newer one takes its place,
+and `frames_dropped` of `/healthz` counts that. No client waits for another. What the kernel
+holds unsent is limited to 128 KiB as well, because its own limit is megabytes: seconds of
+pictures, all of them old. **What the client's own machine has already accepted cannot be
+taken back**: a program that reads slower than its network delivers sees pictures that waited in
+its own receive buffer, about ten seconds of them in the test below.
+
+Measured on the LattePanda on 28 December 2026, live camera, everything on one machine, pictures
+of 144 kB: a client alone got 28.4 pictures a second, and 28.4 beside one that read 0.1 MB/s,
+which got 0.6 a second while `frames_dropped` rose by 900. Their median age at the fast client
+was 27 ms.
+
+### Coming and going
+
+- A client sends nothing after the handshake. It must answer the pings of the server, which
+  every WebSocket library does by itself: a client silent for 30 s is dropped.
+- For the same reason a client cannot tell a dead link from a quiet one by sending. The
+  viewer gives up a link on which nothing at all came for 10 s, and tries again after 0.5 s,
+  then 1, 2, 4 and 8.
+- The handshake is refused with `403` when a browser names a page of another site in
+  `Origin`, and with `503` past `max_clients`.
+- **The colour picture is read from ROS only while a client is connected**, so that the
+  preview and the camera rest when nobody looks. The first one comes up to half a second
+  after the hello, plus the time ROS needs to find the publisher.
+
+### Not carried
+
+- **The depth preview.** `/dashboard/depth_preview` is a raw `sensor_msgs/msg/Image` of
+  sixteen bits, not a JPEG, so it has no place in a binary frame of version 1.
+- The joints, the track, the feet and the obstacles, until the panels that show them exist.
+
+A new topic or a new field keeps the version. Anything an older client would read wrongly
+raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
+
+## Parameters
+
+`src/hexapod_gateway/config/gateway.yaml`; the first two also as environment variables, which
+`compose.yaml` passes on.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `port` | 8090, or `HEXAPOD_GATEWAY_PORT` | nothing else of this project uses it: the bridge has 5556 to 5559, MediaMTX 8554, 8888 and 8889 |
+| `address` | `0.0.0.0`, or `HEXAPOD_GATEWAY_ADDRESS` | every interface; `127.0.0.1` keeps it to the machine |
+| `max_clients` | 8 | 1 to 64 |
+| `color_topic`, `hud_topic`, `status_topic` | `/dashboard/…` | what is carried as `colour`, `hud`, `status` |
+| `web_root` | `/opt/hexapod-viewer/web` | read once, at the start |
+
+The files are read into memory when the node starts, and an address is only looked up among
+them. No path is put together from what a client sent, so `..` leads nowhere.
+
+## Why uWebSockets
+
+The server needs HTTP and WebSocket on one port, and to know when a connection is full.
+Everything was looked up in the baseline `vcpkg-configuration.json` pins, on 27 December 2026.
+
+| Library | Version | Why, or why not |
+|---|---|---|
+| **uWebSockets**, with uSockets | 20.79.0, 0.8.8 | Apache-2.0. Headers and one small C library: the least to build, and **a Raspberry Pi builds this too**. Both on one port, one thread for every client, and it says how much a connection still holds |
+| Boost.Beast | 1.91.0 | does it all, and depends on 57 Boost ports, which the Pi would have to fetch and build |
+| IXWebSocket | 12.0.1 | one thread a client, and a queue to each without a limit |
+
+On the LattePanda the two took vcpkg **5.1 s** of an image build whose dependencies took 47
+minutes, 36 of them for assimp. Changing `vcpkg.json` makes that whole layer build again,
+once: here that was the real price, and it will be on the Pi.
+
+vcpkg builds uSockets without TLS and uWebSockets without compression, which is what is
+wanted: a JPEG does not compress. Debian packages neither, so a build without vcpkg fetches
+the same two versions.

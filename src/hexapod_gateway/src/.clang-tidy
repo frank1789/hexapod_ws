@@ -1,0 +1,9 @@
+---
+# uWebSockets keeps bit flags in an enumeration (TopicTree.h, IteratorFlags),
+# and the analyser follows our calls into that header and reports the casts.
+# The finding is not in our code and cannot be annotated there. Everything else
+# in the parent configuration still applies.
+InheritParentConfig: true
+Checks: >
+        -clang-analyzer-optin.core.EnumCastOutOfRange,
+...

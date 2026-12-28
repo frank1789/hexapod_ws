@@ -1,0 +1,54 @@
+/**
+ * @file wire.h
+ * @brief What goes over the WebSocket, version 1: see doc/gateway-protocol.md.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#ifndef HEXAPOD_GATEWAY_WIRE_H_
+#define HEXAPOD_GATEWAY_WIRE_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace hexapod::gateway {
+
+inline constexpr std::uint8_t kProtocolVersion = 1;
+
+/** @brief Bytes in front of the JPEG: version, channel, two zeros, and the stamp. */
+inline constexpr std::size_t kPictureHeaderSize = 12;
+
+/** @brief One thing a client can expect, as the hello announces it. */
+struct Feed {
+  std::string name;                    /**< what the messages call it */
+  std::string source;                  /**< the ROS topic it comes from */
+  std::optional<std::uint8_t> channel; /**< of a picture; a feed without one is text */
+};
+
+/** @brief The first frame of every connection. */
+[[nodiscard]] std::string EncodeHello(std::span<const Feed> t_feeds);
+
+/**
+ * @brief A small message, as JSON.
+ *
+ * Bytes that are not UTF-8 are replaced and a number that is not finite becomes null, so
+ * nothing the robot says can make a frame that a client cannot parse.
+ */
+[[nodiscard]] std::string EncodeMessage(std::string_view t_feed, std::int64_t t_stamp_ns,
+                                        const nlohmann::ordered_json& t_data);
+
+/** @brief A picture: the header, and the bytes of the JPEG as they came. */
+[[nodiscard]] std::string EncodePicture(std::uint8_t t_channel, std::int64_t t_stamp_ns,
+                                        std::span<const std::uint8_t> t_jpeg);
+
+/** @brief Whether the bytes begin like a JPEG. Nothing here decodes one. */
+[[nodiscard]] bool LooksLikeJpeg(std::span<const std::uint8_t> t_bytes);
+
+}  // namespace hexapod::gateway
+
+#endif  // HEXAPOD_GATEWAY_WIRE_H_

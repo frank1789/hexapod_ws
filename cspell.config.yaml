@@ -10,6 +10,11 @@ ignorePaths:
   - "install/**"
   - "log/**"
   - ".git/**"
+  # Written by Godot: identifiers, import settings, and the names of its options.
+  - "src/hexapod_viewer/**/*.uid"
+  - "src/hexapod_viewer/**/*.import"
+  - "src/hexapod_viewer/**/*.tres"
+  - "src/hexapod_viewer/export_presets.cfg"
   # The research and this plan are written in Italian.
   - "docs/research/**"
   - "docs/superpowers/plans/2026-12-27-godot-dashboard.md"
@@ -408,3 +413,22 @@ words:
   - rete
   - bcmgenet
   - rmem
+  # the gateway and the Godot viewer
+  - absf
+  - autowrap
+  - cmdline
+  - elif
+  - fullmatch
+  - healthz
+  - LIBUS
+  - msec
+  - nosniff
+  - nothreads
+  - onready
+  - printerr
+  - rfind
+  - tres
+  - tscn
+  - usockets
+  - optin
+  - uwebsockets
