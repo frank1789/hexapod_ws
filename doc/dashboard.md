@@ -53,7 +53,9 @@ ros2 launch hexapod_gateway hexapod_gateway.launch.py        # the port the view
 ## Opening it
 
 **In a browser**, on any machine that reaches the station, `http://<station>:8090/`: the
-address of the station on the network, or its Tailscale name or address. The page finds the
+address of the station on the network, or its Tailscale address. A name, `raspberrypi4` say, is
+refused until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it, see
+[which pages](gateway-protocol.md#which-pages-may-read-it). The page finds the
 gateway by itself, because the gateway served it. It needs WebGL 2, and downloads about 10 MB
 the first time. An image built on arm64 has no web viewer: the gateway then answers with a
 line that says so, and the two programs still work with it.
@@ -358,7 +360,8 @@ The first exits with 0 when the pin is the latest stable release, with 1 when a 
 to change, and with 3 when it could not ask. The second is what a new version has to pass: in
 a container without a network it opens the project in the engine, runs the tests of the
 scripts, and lets the real window, without a display, look for a gateway that is not there yet,
-connect to the real one when it is, show a recorded picture and text, and notice their silence.
+connect to the real one when it is, show a recorded picture and text, notice their silence, and stay
+connected through it.
 
 The dev container has no Godot: the project is opened, tested and exported by
 `docker/Dockerfile` alone. To edit it, open `src/hexapod_viewer` in a Godot editor of the

@@ -84,8 +84,8 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 45 |
-| `hexapod_gateway` | 36 |
-| `hexapod_viewer`, outside `colcon test` | 29 |
+| `hexapod_gateway` | 43 |
+| `hexapod_viewer`, outside `colcon test` | 39 |
 | `hexapod_msgs` | 11 |
 | `hexapod_perception` | 59 |
 
@@ -133,9 +133,9 @@ up depth picture, and the health check of `dashboard` was seen to fail and to pa
 ran in the services or on the robot: the images were not rebuilt.
 
 On 28 December 2026 the gateway and the viewer were added. `colcon test` for `hexapod_gateway`,
-in a container with the dependencies of vcpkg: **38 tests, 0 errors, 0 failures**, 36 of them
+in a container with the dependencies of vcpkg: **45 tests, 0 errors, 0 failures**, 43 of them
 gtest cases, and no finding left from clang-tidy 21.1.8, with one check of the analyser off for
-the code that calls uWebSockets (`src/hexapod_gateway/src/.clang-tidy`). The viewer has 29 tests
+the code that calls uWebSockets (`src/hexapod_gateway/src/.clang-tidy`). The viewer has 39 tests
 of its scripts and a check of the real window against the real gateway, run by
 `scripts/check-viewer.sh`; both passed on Godot 4.8. That check was broken on purpose four ways
 and failed each time.

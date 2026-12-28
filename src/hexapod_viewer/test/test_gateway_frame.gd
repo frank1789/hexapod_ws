@@ -52,6 +52,32 @@ func test_refuses_another_protocol() -> void:
 	check_equal(GatewayFrame.parse_picture(later), {}, "a later picture")
 
 
+func test_refuses_a_hello_of_the_wrong_types() -> void:
+	for type: Variant in [5.0, null, {}, [], true]:
+		check(not GatewayFrame.is_hello({"type": type, "protocol": 1.0, "topics": []}), "type %s" % [type])
+	for protocol: Variant in ["1", null, {}, [], true, 1.5]:
+		check(not GatewayFrame.is_hello({"type": "hello", "protocol": protocol, "topics": []}), "protocol %s" % [protocol])
+	for topics: Variant in ["colour", null, {}, 1.0]:
+		check(not GatewayFrame.is_hello({"type": "hello", "protocol": 1.0, "topics": topics}), "topics %s" % [topics])
+
+
+# Taken as a hello, it would connect and then show no picture, without a word.
+func test_refuses_a_channel_that_is_no_byte() -> void:
+	for channel: Variant in [{}, null, "1", [], true, -1.0, 256.0, 1.5]:
+		var hello := {"type": "hello", "protocol": 1.0, "topics": [{"name": "colour", "channel": channel}]}
+		check(not GatewayFrame.is_hello(hello), "channel %s" % [channel])
+		check_equal(GatewayFrame.channels_of(hello), {}, "channels of %s" % [channel])
+	for name: Variant in [5.0, null, {}]:
+		var hello := {"type": "hello", "protocol": 1.0, "topics": [{"name": name, "channel": 1.0}]}
+		check(not GatewayFrame.is_hello(hello), "name %s" % [name])
+
+
+func test_the_sign_of_life_is_no_hello_and_no_message() -> void:
+	var message := GatewayFrame.parse_text(Fixtures.text("alive.json"))
+	check_equal(message, {"type": "alive"}, "the frame")
+	check(not GatewayFrame.is_hello(message), "no hello")
+
+
 func test_refuses_a_picture_without_bytes() -> void:
 	check_equal(GatewayFrame.parse_picture(PackedByteArray()), {}, "empty")
 	check_equal(GatewayFrame.parse_picture(Fixtures.bytes("colour.bin").slice(0, 12)), {}, "a header alone")

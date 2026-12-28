@@ -1,0 +1,140 @@
+extends "res://test/suite.gd"
+## The link against a server in this process. The clock is made up: ten seconds of silence
+## take no time.
+
+const Fixtures := preload("res://test/fixtures.gd")
+const GatewayLink := preload("res://gateway_link.gd")
+
+const LIMIT_MS := GatewayLink.SILENCE_LIMIT_MS
+const PATIENCE_MS := 3000
+
+
+## A server of one client that says what a test tells it to.
+class FakeGateway:
+	extends RefCounted
+	var _listener := TCPServer.new()
+	var _peer := WebSocketPeer.new()
+
+	func _init() -> void:
+		_listener.listen(0, "127.0.0.1")
+
+	func url() -> String:
+		return "ws://127.0.0.1:%d/ws" % _listener.get_local_port()
+
+	func poll() -> void:
+		if _listener.is_connection_available():
+			_peer.accept_stream(_listener.take_connection())
+		_peer.poll()
+
+	func is_open() -> bool:
+		return _peer.get_ready_state() == WebSocketPeer.STATE_OPEN
+
+	func say(text: String) -> void:
+		_peer.send_text(text)
+
+
+func test_the_hello_connects() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	gateway.say(Fixtures.text("hello.json"))
+	check(_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED), "connected")
+	check_equal(link.problem, "", "problem")
+
+
+func test_a_gateway_that_only_says_it_is_alive_is_kept() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	var heard := []
+	link.message_arrived.connect(func(topic: String, _data: Dictionary) -> void: heard.append(topic))
+	gateway.say(Fixtures.text("hello.json"))
+	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
+	var now := 0
+	for beat in 4:
+		now += LIMIT_MS - 1000
+		gateway.say(Fixtures.text("alive.json"))
+		check(_until(gateway, link, now, func() -> bool: return link._heard_at_ms == now), "beat %d heard" % beat)
+		check_equal(link.state, GatewayLink.State.CONNECTED, "state after beat %d" % beat)
+	check_equal(heard, [], "nothing the window would show")
+	link.poll(now + LIMIT_MS)
+	check_equal(link.state, GatewayLink.State.WAITING, "state after real silence")
+	check_equal(link.problem, "the gateway fell silent", "problem")
+
+
+func test_says_that_nobody_answered() -> void:
+	# It accepts the connection and never the WebSocket.
+	var listener := TCPServer.new()
+	listener.listen(0, "127.0.0.1")
+	var link := GatewayLink.new()
+	link.open("ws://127.0.0.1:%d/ws" % listener.get_local_port())
+	link.poll(0)
+	link.poll(LIMIT_MS)
+	check_equal(link.state, GatewayLink.State.WAITING, "state")
+	check_equal(link.problem, "no answer", "problem")
+
+
+func test_says_that_no_hello_came() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	link.poll(LIMIT_MS)
+	check_equal(link.state, GatewayLink.State.WAITING, "state")
+	check_equal(link.problem, "connected, but no hello came", "problem")
+
+
+func test_a_first_frame_that_is_no_hello_is_named() -> void:
+	for frame in [
+		"garbage",
+		'{"type":5}',
+		'{"type":"alive"}',
+		'{"type":"hello","protocol":"1","topics":[]}',
+		'{"type":"hello","protocol":1,"topics":[{"name":"colour","channel":{}}]}',
+		'{"type":"hello","protocol":1,"topics":[{"name":"colour","channel":null}]}',
+	]:
+		check_equal(_problem_after(frame), "what answers there is no gateway", frame)
+
+
+func test_another_protocol_is_named() -> void:
+	check_equal(
+			_problem_after('{"type":"hello","protocol":2,"topics":[]}'),
+			"the gateway speaks another protocol: update this viewer", "problem")
+
+
+func test_odd_frames_after_the_hello_change_nothing() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	var heard := []
+	link.message_arrived.connect(func(topic: String, _data: Dictionary) -> void: heard.append(topic))
+	gateway.say(Fixtures.text("hello.json"))
+	for frame in ["garbage", '{"type":5}', '{"type":null}', '{"topic":"hud","data":7}', '{"topic":5,"data":{}}']:
+		gateway.say(frame)
+	gateway.say('{"topic":"last","data":{}}')
+	check(_until(gateway, link, 0, func() -> bool: return "last" in heard), "the last one arrived")
+	check_equal(heard, ["last"], "heard")
+	check_equal(link.state, GatewayLink.State.CONNECTED, "state")
+
+
+func _opened(gateway: FakeGateway) -> GatewayLink:
+	var link := GatewayLink.new()
+	link.open(gateway.url())
+	check(_until(gateway, link, 0, func() -> bool:
+		return gateway.is_open() and link._peer.get_ready_state() == WebSocketPeer.STATE_OPEN), "opened")
+	return link
+
+
+func _problem_after(first_frame: String) -> String:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	gateway.say(first_frame)
+	_until(gateway, link, 0, func() -> bool: return not link.problem.is_empty())
+	return link.problem
+
+
+## Poll both ends, the link at the made up time, until it is so or patience ends.
+func _until(gateway: FakeGateway, link: GatewayLink, now_ms: int, condition: Callable) -> bool:
+	var deadline := Time.get_ticks_msec() + PATIENCE_MS
+	while not condition.call():
+		if Time.get_ticks_msec() > deadline:
+			return false
+		gateway.poll()
+		link.poll(now_ms)
+		OS.delay_msec(1)
+	return true

@@ -2,7 +2,8 @@ extends RefCounted
 ## The WebSocket to the gateway. Listens, and tries again whenever it is lost.
 ##
 ## Nothing is ever sent, so a machine at the other end that vanished without a word is
-## not noticed by TCP. A link on which nothing at all arrives is therefore given up.
+## not noticed by TCP. A link on which nothing at all arrives is therefore given up. The
+## gateway says every other second that it is alive, so quiet topics are not that.
 
 signal message_arrived(topic: String, data: Dictionary)
 signal picture_arrived(name: String, jpeg: PackedByteArray)
@@ -56,7 +57,7 @@ func poll(now_ms: int) -> void:
 			_retry_later(now_ms, "no answer" if state == State.CONNECTING else "connection lost")
 			return
 	if _peer != null and now_ms - _heard_at_ms >= SILENCE_LIMIT_MS:
-		_retry_later(now_ms, "the gateway fell silent")
+		_retry_later(now_ms, _what_was_silent())
 
 
 func _connect(now_ms: int) -> void:
@@ -69,21 +70,39 @@ func _connect(now_ms: int) -> void:
 
 
 func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
+	if state != State.CONNECTED:
+		_take_hello(GatewayFrame.parse_text(packet.get_string_from_utf8()) if is_text else {}, now_ms)
+		return
 	if not is_text:
 		var picture := GatewayFrame.parse_picture(packet)
 		if _channels.has(picture.get("channel")):
 			picture_arrived.emit(_channels[picture["channel"]], picture["jpeg"])
 		return
+	# The sign of life of the gateway ends here too: to have arrived is all it is for.
 	var message := GatewayFrame.parse_text(packet.get_string_from_utf8())
+	if typeof(message.get("topic")) == TYPE_STRING and typeof(message.get("data")) == TYPE_DICTIONARY:
+		message_arrived.emit(message["topic"], message["data"])
+
+
+## The first frame of a connection. Anything else than a hello ends it, and says why.
+func _take_hello(message: Dictionary, now_ms: int) -> void:
 	if GatewayFrame.is_hello(message):
 		_channels = GatewayFrame.channels_of(message)
 		_backoff.reset()
 		problem = ""
 		state = State.CONNECTED
-	elif message.get("type") == "hello":
+	elif GatewayFrame.is_hello_of_another_protocol(message):
 		_retry_later(now_ms, "the gateway speaks another protocol: update this viewer")
-	elif state == State.CONNECTED and typeof(message.get("data")) == TYPE_DICTIONARY:
-		message_arrived.emit(str(message.get("topic", "")), message["data"])
+	else:
+		_retry_later(now_ms, "what answers there is no gateway")
+
+
+func _what_was_silent() -> String:
+	if state == State.CONNECTED:
+		return "the gateway fell silent"
+	if _peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		return "connected, but no hello came"
+	return "no answer"
 
 
 func _retry_later(now_ms: int, reason: String) -> void:

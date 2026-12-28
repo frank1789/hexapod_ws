@@ -17,21 +17,47 @@ static func parse_text(text: String) -> Dictionary:
 
 
 ## The pictures a hello announces, as channel number -> name. Empty unless it is a hello
-## of this version.
+## of this version. What it does not know, it ignores.
 static func channels_of(hello: Dictionary) -> Dictionary:
 	var channels := {}
 	for topic: Variant in hello["topics"] if is_hello(hello) else []:
 		if typeof(topic) == TYPE_DICTIONARY and topic.has("channel"):
-			channels[int(topic["channel"])] = str(topic.get("name", ""))
+			channels[int(topic["channel"])] = topic["name"]
 	return channels
 
 
+## Whether it is a hello of this version, every type in it the right one. GDScript stops at
+## a comparison of, say, a number with a text, so the type is always asked first.
 static func is_hello(message: Dictionary) -> bool:
 	return (
-		message.get("type") == "hello"
-		and message.get("protocol") == PROTOCOL
+		_says_hello(message)
+		and _is_whole(message.get("protocol"))
+		and message["protocol"] == PROTOCOL
 		and typeof(message.get("topics")) == TYPE_ARRAY
+		and message["topics"].all(_is_topic)
 	)
+
+
+## A hello of a gateway that is older or newer than this viewer.
+static func is_hello_of_another_protocol(message: Dictionary) -> bool:
+	return _says_hello(message) and _is_whole(message.get("protocol")) and message["protocol"] != PROTOCOL
+
+
+static func _says_hello(message: Dictionary) -> bool:
+	return typeof(message.get("type")) == TYPE_STRING and message["type"] == "hello"
+
+
+# A picture nobody could be shown would otherwise be ignored without a word.
+static func _is_topic(topic: Variant) -> bool:
+	if typeof(topic) != TYPE_DICTIONARY or not topic.has("channel"):
+		return true
+	var channel: Variant = topic["channel"]
+	return _is_whole(channel) and channel >= 0 and channel <= 255 and typeof(topic.get("name")) == TYPE_STRING
+
+
+## JSON knows one kind of number, which the engine reads as a float.
+static func _is_whole(value: Variant) -> bool:
+	return typeof(value) == TYPE_INT or (typeof(value) == TYPE_FLOAT and value == floor(value))
 
 
 ## A binary frame as {channel, stamp_ns, jpeg}; empty when it is none of this version.
