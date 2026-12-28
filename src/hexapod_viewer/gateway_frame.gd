@@ -4,6 +4,8 @@ extends RefCounted
 ## The recorded frames of src/hexapod_gateway/test/fixtures test this file and the C++
 ## that writes them, so the two cannot drift apart unnoticed.
 
+const JsonValues := preload("res://json_values.gd")
+
 const PROTOCOL := 1
 const PICTURE_HEADER_SIZE := 12
 # The channel is one byte of the header.
@@ -39,6 +41,37 @@ static func sources_of(hello: Dictionary) -> Dictionary:
 		):
 			sources[topic["name"]] = topic["source"]
 	return sources
+
+
+## What this client may ask of the robot: {reason, types}. `types` is command -> its bounds,
+## and empty when it may ask nothing; then `reason` says why, in the word of the gateway. An
+## older gateway says nothing about commands, and has an empty reason.
+static func commands_of(hello: Dictionary) -> Dictionary:
+	var types := {}
+	var said: Variant = hello.get("commands") if is_hello(hello) else null
+	if typeof(said) != TYPE_DICTIONARY:
+		return {"reason": "", "types": types}
+	var is_allowed: bool = typeof(said.get("allowed")) == TYPE_BOOL and said["allowed"]
+	if is_allowed and typeof(said.get("types")) == TYPE_ARRAY:
+		for type: Variant in said["types"]:
+			if typeof(type) == TYPE_DICTIONARY and typeof(type.get("name")) == TYPE_STRING:
+				types[type["name"]] = type
+	return {"reason": JsonValues.text(said, "reason"), "types": types}
+
+
+## The answer to a command as {id, command, is_accepted, reason, detail}; empty for any other
+## frame. The id is -1 when the gateway could not read the one it was sent.
+static func answer_of(message: Dictionary) -> Dictionary:
+	if JsonValues.text(message, "type") != "answer":
+		return {}
+	var id := JsonValues.number(message, "id")
+	return {
+		"id": -1 if is_nan(id) else int(id),
+		"command": JsonValues.text(message, "command"),
+		"is_accepted": JsonValues.text(message, "result") == "accepted",
+		"reason": JsonValues.text(message, "reason"),
+		"detail": JsonValues.text(message, "detail"),
+	}
 
 
 ## Whether it is a hello of this version, every type in it the right one. GDScript stops at

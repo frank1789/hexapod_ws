@@ -1,12 +1,15 @@
 extends RefCounted
-## The WebSocket to the gateway. Listens, and tries again whenever it is lost.
+## The WebSocket to the gateway. Listens, and tries again whenever it is lost. What it sends
+## is a command somebody has just given: nothing is repeated, and nothing is kept for later.
 ##
-## Nothing is ever sent, so a machine at the other end that vanished without a word is
+## Mostly nothing is sent, so a machine at the other end that vanished without a word is
 ## not noticed by TCP. A link on which nothing at all arrives is therefore given up. The
 ## gateway says every other second that it is alive, so quiet topics are not that.
 
 signal message_arrived(topic: String, data: Dictionary)
 signal picture_arrived(name: String, jpeg: PackedByteArray, stamp_ns: int)
+## To a command of this link, see GatewayFrame.answer_of().
+signal answer_arrived(answer: Dictionary)
 
 enum State { WAITING, CONNECTING, CONNECTED }
 
@@ -18,12 +21,15 @@ const Labels := preload("res://labels.gd")
 const SILENCE_LIMIT_MS := 10000
 # One picture must fit; the engine's own 64 KiB would drop the larger ones.
 const INBOUND_BUFFER_SIZE := 4 * 1024 * 1024
+const NOT_SENT := -1
 
 var state := State.WAITING
 ## Why the last attempt ended, for the person who waits.
 var problem := ""
 ## The clock of this gateway, told by its frames.
 var clock := GatewayClock.new()
+## What may be asked of the robot here, see GatewayFrame.commands_of(); empty without a hello.
+var commands := {}
 
 var _url := ""
 var _peer: WebSocketPeer
@@ -32,6 +38,8 @@ var _retry_at_ms := 0
 var _heard_at_ms := 0
 var _channels := {}
 var _sources := {}
+# Goes on counting when the link is lost, so no answer is taken for that to another command.
+var _last_id := 0
 
 
 ## Leave the gateway there may be, and go to this one at the next poll.
@@ -46,6 +54,19 @@ func open(url: String) -> void:
 ## The ROS topic a feed comes from, as the hello said; empty when it did not.
 func source_of(feed: String) -> String:
 	return _sources.get(feed, "")
+
+
+## Ask for something the hello offered. Returns the id its answer will carry, or NOT_SENT: a
+## gateway that did not offer it may be one that throws it away without a word.
+func ask(command: String, fields := {}) -> int:
+	if state != State.CONNECTED or not commands["types"].has(command):
+		return NOT_SENT
+	var frame := {"type": command, "id": _last_id + 1}
+	frame.merge(fields)
+	if _peer.send_text(JSON.stringify(frame)) != OK:
+		return NOT_SENT
+	_last_id += 1
+	return _last_id
 
 
 ## Call once per rendered frame. Emits the signals.
@@ -94,6 +115,10 @@ func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
 	clock.heard(str(message.get("topic", message.get("type"))), message.get("stamp_ns"), now_ms)
 	if typeof(message.get("topic")) == TYPE_STRING and typeof(message.get("data")) == TYPE_DICTIONARY:
 		message_arrived.emit(message["topic"], message["data"])
+		return
+	var answer := GatewayFrame.answer_of(message)
+	if not answer.is_empty():
+		answer_arrived.emit(answer)
 
 
 ## The first frame of a connection. Anything else than a hello ends it, and says why.
@@ -101,6 +126,7 @@ func _take_hello(message: Dictionary, now_ms: int) -> void:
 	if GatewayFrame.is_hello(message):
 		_channels = GatewayFrame.channels_of(message)
 		_sources = GatewayFrame.sources_of(message)
+		commands = GatewayFrame.commands_of(message)
 		clock.reset()
 		_backoff.reset()
 		problem = ""
@@ -130,4 +156,5 @@ func _drop() -> void:
 		_peer.close()
 	_peer = null
 	_channels = {}
+	commands = {}
 	state = State.WAITING

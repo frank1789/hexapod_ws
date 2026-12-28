@@ -104,7 +104,7 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 `hexapod_gateway`. It looks like the mockup, and every panel with a source has its data: see
 [the dashboard](doc/dashboard.md#what-the-window-shows).
 
-- [x] The gateway, read-only, and the viewer as a web page, a Linux and a Windows program
+- [x] The gateway, and the viewer as a web page, a Linux and a Windows program
 - [x] A bar for each servo, the gyroscope, the telemetry, the walk from above, and the obstacles
       and the horizon over the picture
 - [ ] **The robot in 3D**, moved by `joint_states`, which the gateway has yet to carry. The
@@ -517,8 +517,11 @@ with them off.
 - [ ] Make the gait follow a path: it takes orders from `joypad/state` alone, and
       `GaitSettings` has no direction
 - [ ] Add step length and step height to the changes the gait accepts
-- [ ] Set the servo speed from the window, within `min_write_interval_ms` and
-      `max_joint_speed_deg_s`
+- [x] Set the servo speed from the window, within `min_write_interval_ms`:
+      `max_joint_speed_deg_s` is read at the start only, and has no control
+- [ ] Let the servo node say which write interval it uses: the window cannot show it today
+- [ ] **Decision** (owner): arming from the window is refused while no pose stream runs. Is that
+      right until a node turns `gait/state` into joint angles?
 - [ ] Measure the step the robot can climb, its footprint radius and height
 - [ ] Join floors over 16 cm stairs: a navmesh with a 2 cm climb does not
 - [ ] Add `path_guard` on the robot: check a proposed path against the robot's own local map and
@@ -537,23 +540,24 @@ Tailscale may arm, with no authentication for now.
 - [x] **Decision** (owner): writing in the same process as the gateway
 - [x] **Decision** (owner): no authentication for now; writes from private and Tailscale
       addresses only; a stop always wins and moving again needs a new arm
-- [ ] Design it in `doc/gateway-protocol.md`, with recorded fixtures: an extension of version 1
-      or a version 2
-- [ ] Accept a closed list only: arm, stop, gait, speed, step, servo speed, goal, path, cancel,
-      voxel map and mesh, on topic names fixed in the server. Never `joint_command` or
-      `motion_enabled`
-- [ ] Refuse writes from any other source address, and keep the `Origin` and `Host` check
-- [ ] Validate and limit in C++: closed schema, finite numbers, size and rate limits; close on
-      a violation
+- [x] Design it in `doc/gateway-protocol.md`, with recorded fixtures: an extension of version 1
+- [x] Accept a closed list only, on names fixed in the server: arm, stop, gait, speed, servo
+      speed. Never `joint_command` or `motion_enabled`
+- [ ] Add to that list: step, goal, path, cancel, voxel map and mesh. A goal or a path needs a
+      heartbeat of the client and a cancel on its silence: today a client that disconnects does
+      not stop the robot
+- [x] Refuse writes from any other source address, and keep the `Origin` and `Host` check
+- [x] Validate and limit in C++: closed schema, finite numbers, size and rate limits
 - [ ] Design how maps and meshes are sent: a frame over 1024 bytes ends the connection today
       and the port takes `GET` only
-- [ ] Check what `stream_timeout_ms` of the bridge does to an arm given by a client
-- [ ] Change `test_gateway_node` to hold the new rule: nothing a client sends can reach
+- [x] Check what `stream_timeout_ms` of the bridge does to an arm given by a client: the same as
+      to one from the joypad, no arm without a pose in the last 500 ms, and a stop when they end
+- [x] Change `test_gateway_node` to hold the new rule: nothing a client sends can reach
       `joint_command` or move a servo without the motion gate; a stop wins; nothing is written
       from a public address
-- [ ] Test each refusal: unknown type, oversized, too fast, public address, arm after stop
+- [x] Test each refusal: unknown type, oversized, too fast, public address, arm after stop
       without a new arm
-- [ ] In the same change as the code, update `CLAUDE.md`, `SECURITY.md`,
+- [x] In the same change as the code, update `CLAUDE.md`, `SECURITY.md`,
       `doc/gateway-protocol.md`, `doc/dashboard.md`, `README.md` and the comment in
       `compose.yaml`, which say that the gateway is read-only
 

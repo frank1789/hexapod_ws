@@ -18,11 +18,22 @@ subjects.
 
 ### Added
 
+- **The viewer commands the robot.** A strip in the window arms, stops, also with the space bar,
+  chooses the gait and its speed, and slows the servos down. It shows what the robot reports and
+  what became of each command, not what was asked. **Anybody on the local network or Tailscale
+  can do it, without a password**; `HEXAPOD_GATEWAY_COMMANDS=false`, or `allow_commands`, makes
+  the gateway read-only as it was. Arming goes through the same gate as `start`, so it is refused
+  while no poses arrive, and no client can send a pose. In the protocol, still version 1:
+  a `commands` field in the hello, four commands, one answer to each with a reason from a closed
+  list, `goal` reserved. New parameters `command_rate_hz`, `command_rate_total_hz` and
+  `answer_timeout_ms`, and `commands_passed` in `/healthz`
+- `hexapod_gait` exports its library, so that the gateway checks gaits and speeds against the
+  numbers of the engine
 - Research on splats, voxels and paths, in Italian, in
   `docs/research/09-splat-voxel-pathfinding.md` and its annexes: a Gaussian splat from the D455,
   voxels and a mesh for collisions and paths, and commands from the viewer. It records the
   decision to let the gateway write as well as read. Nothing was built or run on the project's
-  hardware, and the gateway is still read-only
+  hardware
 - **A viewer of our own**, `src/hexapod_viewer`: a Godot 4.8 project without ROS, as a web page
   that the station serves on port 8090, and as a program for Linux and one for Windows, which
   has not been started yet. It shows the colour picture with its age, dimmed when it is older than
@@ -30,8 +41,7 @@ subjects.
   feet from above; the gyroscope; a bar for each servo; and the telemetry. What has no source says
   `n/a`, what fell silent `NO DATA`. The model in 3D has a place and is not built
 - `hexapod_gateway`, which hands the topics to that viewer over a WebSocket and serves the
-  page, on one port. Read-only: the node has no publisher and no service, and a test fails if
-  it gets one. A slow viewer misses pictures and delays nobody. The protocol is in
+  page, on one port. A slow viewer misses pictures and delays nobody. The protocol is in
   `doc/gateway-protocol.md`. New: `with_gateway` in `hexapod.launch.py`, on in the `dashboard`
   service, `HEXAPOD_GATEWAY_PORT`, `HEXAPOD_GATEWAY_ADDRESS` and `HEXAPOD_GATEWAY_HOSTS`, the
   names a browser may open the page by; under any other name it gets `403`. The parameters

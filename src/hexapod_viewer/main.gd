@@ -38,6 +38,7 @@ var _refresh_at_ms := 0
 var _now_ms := 0
 
 @onready var _top_bar: Control = %TopBar
+@onready var _commands: Control = %Commands
 @onready var _video: Control = %Video
 @onready var _robot: Control = %Robot
 @onready var _gyro: Control = %Gyro
@@ -48,6 +49,8 @@ var _now_ms := 0
 func _ready() -> void:
 	_link.message_arrived.connect(_on_message)
 	_link.picture_arrived.connect(_on_picture)
+	_link.answer_arrived.connect(_commands.take_answer)
+	_commands.asked.connect(_on_asked)
 	_top_bar.address_typed.connect(_on_address_typed)
 	_video.layer_toggled.connect(_robot.toggle)
 	_let_touches_through(self)
@@ -98,10 +101,12 @@ func _on_message(topic: String, data: Dictionary) -> void:
 			_telemetry.take_status(data, _now_ms)
 		"motion":
 			_telemetry.take_motion(data, _now_ms)
+			_commands.take_motion(data, _now_ms)
 		"joints":
 			_servo.take_joints(data, _now_ms)
 		"gait":
 			_robot.take_gait(data, _now_ms)
+			_commands.take_gait(data, _now_ms)
 		"track":
 			_robot.take_track(data, _now_ms)
 		"obstacles":
@@ -110,6 +115,10 @@ func _on_message(topic: String, data: Dictionary) -> void:
 			_gyro.take_gyro(data, _now_ms)
 		"accel":
 			_gyro.take_accel(data, _now_ms)
+
+
+func _on_asked(command: String, fields: Dictionary) -> void:
+	_commands.note_asked(command, _link.ask(command, fields))
 
 
 func _on_address_typed(typed: String) -> void:
@@ -154,6 +163,7 @@ func _refresh(now_ms: int) -> void:
 	_video.set_available(Labels.LAYER_PATH, _robot.has_path(now_ms))
 	_video.set_available(Labels.LAYER_FOOTHOLDS, _robot.has_feet(now_ms))
 	_video.refresh(now_ms, _link.source_of("colour"), state, age_ms, _picture_rate, tilt)
+	_commands.refresh(now_ms, _link.state == GatewayLink.State.CONNECTED, _link.commands)
 	_robot.refresh(now_ms)
 	_gyro.refresh(now_ms, _link.source_of("gyro"))
 	_servo.refresh(now_ms)
@@ -184,7 +194,7 @@ func _let_touches_through(node: Node) -> void:
 	for child in node.get_children():
 		_let_touches_through(child)
 	if node is Control and node.mouse_filter == MOUSE_FILTER_STOP and not (
-			node is BaseButton or node is LineEdit or node is ScrollContainer or node is ScrollBar):
+			node is BaseButton or node is LineEdit or node is Slider or node is ScrollContainer or node is ScrollBar):
 		node.mouse_filter = MOUSE_FILTER_PASS
 
 
@@ -198,7 +208,7 @@ func _saved_address() -> String:
 func shown() -> Dictionary:
 	return {
 		"bar": _top_bar.shown(), "video": _video.shown(), "robot": _robot.shown(), "gyro": _gyro.shown(),
-		"servo": _servo.shown(), "telemetry": _telemetry.shown(),
+		"servo": _servo.shown(), "telemetry": _telemetry.shown(), "commands": _commands.shown(),
 	}
 
 

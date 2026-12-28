@@ -45,8 +45,8 @@ its own.
 
 | To | Joypad | Without a joypad |
 |---|---|---|
-| Arm | press `start` | `ros2 service call /hexapod_bridge/arm std_srvs/srv/Trigger` |
-| Stop | `playstation`, for as long as it is held | `ros2 service call /hexapod_bridge/stop std_srvs/srv/Trigger` |
+| Arm | press `start` | `Arm` in [the viewer](dashboard.md#commanding-the-robot), or `ros2 service call /hexapod_bridge/arm std_srvs/srv/Trigger` |
+| Stop | `playstation`, for as long as it is held | `STOP` or the space bar in the viewer, or `ros2 service call /hexapod_bridge/stop std_srvs/srv/Trigger` |
 
 Arming is refused, with the reason in the log and in the reply of the service, while STOP
 is held, when no valid pose arrived in the last 500 ms, or when the servo node is not

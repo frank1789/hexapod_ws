@@ -2,6 +2,7 @@ extends "res://test/suite.gd"
 
 const Fixtures := preload("res://test/fixtures.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
+const Labels := preload("res://labels.gd")
 
 # What src/hexapod_gateway/test/test_wire.cpp writes into the recorded frames.
 const STAMP_NS := 1798406513123456789
@@ -110,3 +111,50 @@ func test_the_sign_of_life_is_no_hello_and_no_message() -> void:
 func test_refuses_a_picture_without_bytes() -> void:
 	check_equal(GatewayFrame.parse_picture(PackedByteArray()), {}, "empty")
 	check_equal(GatewayFrame.parse_picture(Fixtures.bytes("colour.bin").slice(0, 12)), {}, "a header alone")
+
+
+func test_recorded_offers_of_commands() -> void:
+	var offered := GatewayFrame.commands_of(GatewayFrame.parse_text(Fixtures.text("hello.json")))
+	check_equal(offered["types"].keys(), ["stop", "arm", "gait_settings", "servo_speed"], "types")
+	var walk: Dictionary = offered["types"]["gait_settings"]
+	check_equal([walk["gaits"], walk["speed_min"], walk["speed_max"]], [["tripod", "ripple", "wave"], 0.05, 2.0], "bounds")
+	for case in [["hello_without_commands", ""], ["hello_commands_off", "commands_off"], ["hello_to_strangers", "address_not_allowed"]]:
+		var hello := GatewayFrame.parse_text(Fixtures.text(case[0] + ".json"))
+		check(GatewayFrame.is_hello(hello), "%s is a hello" % case[0])
+		check_equal(GatewayFrame.commands_of(hello), {"reason": case[1], "types": {}}, case[0])
+
+
+func test_odd_offers_are_none() -> void:
+	for odd: Variant in [null, 7.0, "all", [], {}, {"allowed": 1.0}, {"allowed": "yes", "types": [{"name": "arm"}]},
+			{"allowed": true}, {"allowed": true, "types": {}}, {"allowed": true, "types": [7.0, {}, {"name": 5.0}]},
+			{"allowed": false, "types": [{"name": "arm"}]}]:
+		var hello := {"type": "hello", "protocol": 1.0, "topics": [], "commands": odd}
+		check_equal(GatewayFrame.commands_of(hello)["types"], {}, "%s" % [odd])
+
+
+func test_recorded_commands_are_what_the_viewer_can_write() -> void:
+	for line in Fixtures.text("commands.jsonl").split("\n"):
+		var frame := GatewayFrame.parse_text(line)
+		check(typeof(frame.get("type")) == TYPE_STRING and frame["id"] == int(frame["id"]), line)
+
+
+func test_recorded_answers() -> void:
+	var lines := Fixtures.text("answers.jsonl").split("\n")
+	check_equal(lines.size(), 15, "answers")
+	var reasons := {}
+	for line in lines:
+		var answer := GatewayFrame.answer_of(GatewayFrame.parse_text(line))
+		check(not answer.is_empty(), line)
+		check_equal(answer["is_accepted"], answer["reason"].is_empty(), "either accepted or a reason: " + line)
+		if not answer["is_accepted"]:
+			reasons[answer["reason"]] = true
+			check(Labels.REFUSALS.has(answer["reason"]), "words for " + answer["reason"])
+	check_equal(reasons.size(), Labels.REFUSALS.size(), "every reason was recorded")
+	check_equal(GatewayFrame.answer_of(GatewayFrame.parse_text(lines[4]))["id"], -1, "an id nobody could read")
+	check_equal(GatewayFrame.answer_of(GatewayFrame.parse_text(lines[13]))["detail"], "no valid pose is arriving", "detail")
+
+
+func test_other_frames_are_no_answers() -> void:
+	for frame in ["alive.json", "hud.json", "hello.json"]:
+		check_equal(GatewayFrame.answer_of(GatewayFrame.parse_text(Fixtures.text(frame))), {}, frame)
+	check_equal(GatewayFrame.answer_of({"type": "answer", "id": "7", "result": 5.0})["is_accepted"], false, "odd types")

@@ -2,10 +2,10 @@
 
 The dashboard is three programs exported from one Godot project, `src/hexapod_viewer`: **a web
 page, a Linux program and a Windows program**. None has ROS in it. They read the robot
-through `hexapod_gateway`, a read-only server on TCP port 8090, described with its protocol in
-[the gateway](gateway-protocol.md).
+through `hexapod_gateway`, a server on TCP port 8090, described with its protocol in
+[the gateway](gateway-protocol.md), and can [command it](#commanding-the-robot) the same way.
 
-It shows the camera with its layers, the walk from above, the gyroscope, a bar for each servo and
+It shows the strip of commands, the camera with its layers, the walk from above, the gyroscope, a bar for each servo and
 the telemetry: [what the window shows](#what-the-window-shows). The model in 3D is [still to be
 built](../TODO.md#dashboard).
 
@@ -22,7 +22,10 @@ flowchart LR
   K["/d455/color/image_raw<br/>/d455/depth/image_rect_raw"] --> P["the two previews"]
   P -->|"dashboard/color/compressed<br/>dashboard/obstacles"| G
   P -->|"dashboard/depth_preview"| N
-  G -->|"port 8090:<br/>HTTP and WebSocket"| V["the viewer: browser,<br/>Linux, Windows"]
+  G <-->|"port 8090:<br/>HTTP and WebSocket"| V["the viewer: browser,<br/>Linux, Windows"]
+  G -->|"arm, stop"| B["hexapod_bridge"]
+  G -->|"gait/settings"| W["hexapod_gait"]
+  G -->|"write_interval"| M["hexapod_servomotor"]
 ```
 
 ## Starting it
@@ -37,7 +40,8 @@ docker compose --profile robot --profile station up -d       # one machine does 
 ```
 
 The service listens on TCP port 8090. `HEXAPOD_GATEWAY_PORT` and `HEXAPOD_GATEWAY_ADDRESS`
-change where; `127.0.0.1` keeps it to the machine.
+change where; `127.0.0.1` keeps it to the machine. `HEXAPOD_GATEWAY_COMMANDS=false` makes it
+read-only.
 With the robot on another machine, the station also needs `HEXAPOD_ROS_PEERS`, see
 [two machines](docker.md#two-machines). That was done on 27 December 2026 with `motion` on
 the Pi: the dashboard read `gait/state` of the robot at 50 Hz.
@@ -95,6 +99,7 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 | Part | Shows | From |
 |---|---|---|
 | Top bar | the time of the gateway in UTC, the connection, the camera and the IMU. `IR n/a` and `servo: no feedback` always say so | every frame |
+| Commands | whether the robot is armed, gone after one second, and the gait and speed it says it was told; beside them [the controls](#commanding-the-robot) and what became of the last command | `motion`, `gait`, the answers |
 | Video | the colour picture, its size, the pictures shown a second, and **its age** | `colour` |
 | `Telemetry` over it | [the lines of text](#the-lines-of-text) | `hud` |
 | `Gyroscope` over it | the horizon | `accel` |
@@ -134,8 +139,31 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
   `picture_overlay.gd`: another size of picture may need another. The distortion of the lens is left out.
 - Battery, network and the load of the computer on the robot are `n/a`: nothing measures them.
 
-The window needs 1100×700 at least; below 1100 wide, on a phone, the panels stand under each other
+The window needs 1100×700 at least, and shows everything without scrolling from about 1440×900; below 1100 wide, on a phone, the panels stand under each other
 and the page scrolls.
+
+### Commanding the robot
+
+The strip at the top of the window, which stays there when the rest scrolls. **Whoever opens the window from the local network or Tailscale can use
+it: there is no password**, see [SECURITY.md](../SECURITY.md).
+
+| Control | Does |
+|---|---|
+| `STOP`, or **the space bar** wherever the focus is | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, and works as long as the window is connected |
+| `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them, from Maya for one, it always says `no valid pose is arriving`** |
+| `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the robot follows the rig when it is armed |
+| `servos` | the time between two motor writes: the robot's own, or slower ones. The robot does not say which it uses, so none is shown as chosen |
+
+- **The strip shows what the robot says, never what was asked.** A gait that was chosen appears
+  only when `gait/state` has it, and a slider that was moved goes back until then.
+- Beside the controls stands what became of the last command: `accepted`, or `REFUSED` with the
+  reason. A stop has a line of its own, which no other command pushes away.
+- Everything is off, and says why, while there is no connection, when the gateway takes no
+  commands, and when the address of this computer may not command.
+- **Closing the window does not stop the robot.** The joypad commands beside it, and
+  the last one wins; either can stop what the other armed.
+- `STOP` is no emergency stop: it needs the network and three programs. Keep the power switch
+  within reach.
 
 ### Servo activation
 

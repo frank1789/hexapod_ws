@@ -2,7 +2,8 @@
 #
 # Does the viewer work with this engine and this gateway? Runs the tests of the scripts,
 # then the real window, without a display, against a real gateway that hears a recorded
-# sample through ROS. scripts/check-viewer.sh runs it in a container that has all of it.
+# sample through ROS, and then commands the real bridge and the real gait node through it.
+# No servo node is started. scripts/check-viewer.sh runs it in a container that has all of it.
 #
 #   GODOT=/opt/godot/godot src/hexapod_viewer/test/check.sh
 
@@ -51,5 +52,22 @@ run_engine 100 --script res://test/check_gateway.gd -- --server="127.0.0.1:${POR
 wait "${sender}" || fail "the sample was not sent"
 
 health="$(curl -fsS "http://127.0.0.1:${PORT}/healthz")" || fail "the gateway is not healthy"
-[[ "${health}" == *'"frames_discarded":0'* ]] || fail "the viewer sent something: ${health}"
-echo "check: PASSED: ${health}"
+[[ "${health}" == *'"frames_discarded":0,"commands_passed":0'* ]] ||
+  fail "the viewer sent something nobody asked for: ${health}"
+echo "check: ${health}"
+
+ros2 run hexapod_bridge hexapod_bridge_node --ros-args -p endpoint:=tcp://127.0.0.1:15556 \
+  -p joypad_endpoint:="''" -p gait_endpoint:="''" -p gait_settings_endpoint:="''" &
+ros2 run hexapod_gait hexapod_gait_node --ros-args \
+  --params-file "$(ros2 pkg prefix --share hexapod_gait)/config/gait.yaml" &
+run_engine 60 --script res://test/check_commands.gd -- --server="127.0.0.1:${PORT}"
+
+# From an address that may not command. It has to be one of this machine all the same.
+if [ -n "${STRANGE_ADDRESS:-}" ]; then
+  ros2 run hexapod_gateway hexapod_gateway_node --ros-args \
+    -p address:="${STRANGE_ADDRESS}" -p port:="$((PORT + 1))" &
+  run_engine 60 --script res://test/check_commands.gd -- --server="${STRANGE_ADDRESS}:$((PORT + 1))" --stranger=yes
+else
+  echo "check: NOT CHECKED: a viewer whose address may not command, STRANGE_ADDRESS is not set"
+fi
+echo "check: PASSED"

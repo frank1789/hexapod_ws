@@ -1,0 +1,314 @@
+extends PanelContainer
+## The strip a person commands the robot from: stop, arm, the walk, the speed of the servos.
+##
+## It never shows a wish as a fact. The gait, its speed and whether the robot is armed are what
+## the robot last said; a control that was moved goes back until the robot says the same. What
+## became of a command is written beside them. It stands above the part of the window that
+## scrolls, so that STOP is always in sight.
+
+signal asked(command: String, fields: Dictionary)
+
+const AgedValue := preload("res://aged_value.gd")
+const Chip := preload("res://chip.gd")
+const GatewayLink := preload("res://gateway_link.gd")
+const JsonValues := preload("res://json_values.gd")
+const Labels := preload("res://labels.gd")
+const Palette := preload("res://palette.gd")
+
+const STOP := "stop"
+const ARM := "arm"
+const GAIT := "gait_settings"
+const SERVO := "servo_speed"
+## Of the whole window, whatever has the focus. No address holds a space.
+const STOP_KEY := KEY_SPACE
+
+const STOP_SIZE := Vector2(170, 46)
+const ARM_SIZE := Vector2(80, 46)
+const STATE_WIDTH := 132.0
+const SLIDER_WIDTH := 150.0
+const SPEED_WIDTH := 46.0
+const ANSWER_WIDTH := 260.0
+const SPEED_STEP := 0.05
+# The bridge says it ten times a second, so it is not shown from memory.
+const ARMED_LIMIT_MS := 1000
+## Milliseconds between two motor writes; 0 is the robot's own. From the factory the robot
+## goes no faster than its own, so only slower ones are offered.
+const SERVO_INTERVALS_MS: Array[int] = [0, 100, 200, 500]
+const NOTHING_CHOSEN := -1
+
+var _stop := Button.new()
+var _arm := Button.new()
+var _armed_chip := Chip.new()
+var _gait := OptionButton.new()
+var _speed := HSlider.new()
+var _speed_text := Label.new()
+var _servo := OptionButton.new()
+var _why_not := Label.new()
+var _stop_said := Label.new()
+var _other_said := Label.new()
+
+var _armed := AgedValue.new()
+var _walk := AgedValue.new()
+var _is_dragging := false
+# The bounds the controls were last made for.
+var _bounds := {}
+# The newest command of each label: {label: {id, command}}. An older answer is not shown.
+var _waiting := {}
+
+
+func _init() -> void:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 8)
+	_stop.theme_type_variation = &"Stop"
+	_stop.text = "%s · %s" % [Labels.STOP, Labels.STOP_KEY]
+	_stop.tooltip_text = Labels.STOP_TOOLTIP
+	_stop.custom_minimum_size = STOP_SIZE
+	# At the press and not at the release: it is the one that is in a hurry.
+	_stop.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_stop.pressed.connect(stop)
+	_arm.text = Labels.ARM
+	_arm.tooltip_text = Labels.ARM_TOOLTIP
+	_arm.custom_minimum_size = ARM_SIZE
+	_arm.pressed.connect(func() -> void: asked.emit(ARM, {}))
+	_arm.add_theme_color_override("font_color", Palette.TEXT)
+	# As wide for either word, so that nothing beside it moves when the robot arms.
+	_armed_chip.custom_minimum_size.x = STATE_WIDTH
+	_armed_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_gait.tooltip_text = Labels.GAIT_TOOLTIP
+	_gait.item_selected.connect(func(index: int) -> void: asked.emit(GAIT, {"gait": _gait.get_item_text(index)}))
+	_speed.tooltip_text = Labels.WALK_SPEED_TOOLTIP
+	_speed.custom_minimum_size.x = SLIDER_WIDTH
+	_speed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# The wheel scrolls the page, and must not change the walk on the way.
+	_speed.scrollable = false
+	_speed.drag_started.connect(func() -> void: _is_dragging = true)
+	_speed.drag_ended.connect(_on_drag_ended)
+	_speed.value_changed.connect(_on_speed_changed)
+	_speed_text.theme_type_variation = &"Small"
+	_speed_text.custom_minimum_size.x = SPEED_WIDTH
+	_servo.tooltip_text = Labels.SERVO_SPEED_TOOLTIP
+	for interval in SERVO_INTERVALS_MS:
+		_servo.add_item(Labels.SERVO_SPEED_OWN if interval == 0 else Labels.SERVO_SPEED_STEP % interval)
+	_servo.item_selected.connect(func(index: int) -> void: asked.emit(SERVO, {"interval_ms": SERVO_INTERVALS_MS[index]}))
+	# A list that is open is a window of its own, and gets the keys instead of this one.
+	for list in [_gait, _servo]:
+		list.get_popup().window_input.connect(_stop_on_key)
+	var said := VBoxContainer.new()
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	said.alignment = BoxContainer.ALIGNMENT_CENTER
+	said.add_theme_constant_override("separation", 0)
+	said.custom_minimum_size.x = ANSWER_WIDTH
+	for label: Label in [_why_not, _stop_said, _other_said]:
+		label.theme_type_variation = &"Small"
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.hide()
+		said.add_child(label)
+	_why_not.add_theme_color_override("font_color", Palette.WARNING)
+	for child: Control in [
+		_stop, _arm, _armed_chip, _named(Labels.GAIT, [_gait]), _named(Labels.WALK_SPEED, [_speed, _speed_text]),
+		_named(Labels.SERVO_SPEED, [_servo]), said,
+	]:
+		row.add_child(child)
+	add_child(row)
+	refresh(0, false, {})
+
+
+func _input(event: InputEvent) -> void:
+	if _stop_on_key(event):
+		get_viewport().set_input_as_handled()
+
+
+## Always asks, whatever the robot is said to be doing.
+func stop() -> void:
+	# So that Enter, pressed next, does not arm again.
+	if _stop.is_inside_tree():
+		_stop.grab_focus()
+	asked.emit(STOP, {})
+
+
+func take_motion(data: Dictionary, now_ms: int) -> void:
+	_armed.take(data.get("enabled"), now_ms)
+
+
+func take_gait(data: Dictionary, now_ms: int) -> void:
+	_walk.take(data, now_ms)
+
+
+## A command was handed to the link, which gave it this id, or could not send it.
+func note_asked(command: String, id: int) -> void:
+	var label := _label_of(command)
+	var name: String = Labels.COMMAND_NAMES[command]
+	if id == GatewayLink.NOT_SENT:
+		_waiting.erase(label)
+		_say(label, Labels.NOT_SENT % name, Palette.ALARM)
+	else:
+		_waiting[label] = {"id": id, "name": name}
+		_say(label, Labels.ASKED % name, Palette.MUTED)
+
+
+func take_answer(answer: Dictionary) -> void:
+	for label: Label in _waiting:
+		var waiting: Dictionary = _waiting[label]
+		if waiting["id"] == answer["id"]:
+			if answer["is_accepted"]:
+				_say(label, Labels.ACCEPTED % waiting["name"], Palette.GOOD)
+			else:
+				_say(label, Labels.REFUSED % [waiting["name"], refusal_text(answer)], Palette.ALARM)
+			_waiting.erase(label)
+			return
+
+
+## `commands` as GatewayFrame.commands_of() has them.
+func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
+	var problem := why_not(is_connected, commands)
+	var types: Dictionary = commands.get("types", {})
+	_why_not.text = problem
+	_why_not.visible = not problem.is_empty()
+	_stop.disabled = not types.has(STOP)
+	_arm.disabled = not types.has(ARM)
+	_servo.disabled = not types.has(SERVO)
+	if not is_connected:
+		_forget()
+	_take_bounds(types.get(GAIT, {}))
+	_show_robot(now_ms, types.has(GAIT))
+
+
+## Why nothing can be commanded; empty when something can.
+static func why_not(is_connected: bool, commands: Dictionary) -> String:
+	if not is_connected:
+		return Labels.COMMANDS_NEED_A_CONNECTION
+	if not commands["types"].is_empty():
+		return ""
+	var reason: String = commands["reason"]
+	if reason.is_empty():
+		return Labels.COMMANDS_UNKNOWN_TO_GATEWAY
+	return Labels.COMMANDS_REFUSED % Labels.REFUSALS.get(reason, reason)
+
+
+## Why a command was refused, with the words of the robot when there are any.
+static func refusal_text(answer: Dictionary) -> String:
+	var reason: String = Labels.REFUSALS.get(answer["reason"], answer["reason"])
+	var detail: String = answer["detail"]
+	return reason if detail.is_empty() else Labels.REFUSAL_WITH_DETAIL % [reason, detail]
+
+
+func _named(caption: String, controls: Array) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var name_label := Label.new()
+	name_label.theme_type_variation = &"Small"
+	name_label.text = caption
+	row.add_child(name_label)
+	for control: Control in controls:
+		control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(control)
+	return row
+
+
+func _stop_on_key(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if key == null or key.keycode != STOP_KEY or _stop.disabled:
+		return false
+	if key.pressed and not key.echo:
+		stop()
+	return true
+
+
+func _on_drag_ended(is_changed: bool) -> void:
+	_is_dragging = false
+	if is_changed:
+		_ask_for_speed()
+
+
+# From the keyboard; a drag asks once, when it ends.
+func _on_speed_changed(value: float) -> void:
+	_speed_text.text = Labels.TIMES % value
+	if not _is_dragging:
+		_ask_for_speed()
+
+
+func _ask_for_speed() -> void:
+	asked.emit(GAIT, {"speed": _speed.value})
+
+
+## The gaits and the bounds of the speed are those of the robot, not of this file.
+func _take_bounds(bounds: Dictionary) -> void:
+	if bounds == _bounds:
+		return
+	_bounds = bounds
+	_is_dragging = false
+	_gait.clear()
+	for gait in JsonValues.texts(bounds, "gaits"):
+		_gait.add_item(gait)
+	var least := JsonValues.number(bounds, "speed_min")
+	var most := JsonValues.number(bounds, "speed_max")
+	_speed.editable = is_finite(least) and is_finite(most) and least < most
+	if _speed.editable:
+		_speed.set_block_signals(true)
+		_speed.min_value = least
+		_speed.max_value = most
+		_speed.step = SPEED_STEP
+		_speed.set_block_signals(false)
+
+
+## What the robot says of itself, and no choice where it says nothing.
+func _show_robot(now_ms: int, can_walk: bool) -> void:
+	var armed: Variant = _armed.fresh(now_ms, ARMED_LIMIT_MS)
+	if typeof(armed) == TYPE_BOOL:
+		_armed_chip.say(Labels.ROBOT_IS % (Labels.ARMED if armed else Labels.STOPPED),
+				Palette.WARNING if armed else Palette.GOOD, armed)
+	else:
+		_armed_chip.say(Labels.ROBOT_IS % Labels.NOT_AVAILABLE, Palette.MUTED)
+	var walk: Variant = _walk.fresh(now_ms)
+	var data: Dictionary = {} if walk == null else walk
+	_gait.disabled = not can_walk or _gait.item_count == 0
+	if not _gait.get_popup().visible:
+		_gait.select(_index_of(JsonValues.text(data, "selected")))
+		if _gait.selected == NOTHING_CHOSEN:
+			_gait.text = Labels.NOT_AVAILABLE
+	if not _servo.get_popup().visible:
+		_servo.select(NOTHING_CHOSEN)
+		_servo.text = Labels.SERVO_SPEED_CHOOSE
+	if _is_dragging:
+		return
+	var speed := JsonValues.number(data, "speed")
+	_speed_text.text = Labels.TIMES % speed if is_finite(speed) else Labels.NOT_AVAILABLE
+	if is_finite(speed):
+		_speed.set_value_no_signal(speed)
+
+
+func _index_of(gait: String) -> int:
+	for index in _gait.item_count:
+		if _gait.get_item_text(index) == gait:
+			return index
+	return NOTHING_CHOSEN
+
+
+## Another gateway may be the next one, with another robot behind it.
+func _forget() -> void:
+	_armed = AgedValue.new()
+	_walk = AgedValue.new()
+	for label: Label in _waiting:
+		_say(label, Labels.NEVER_ANSWERED % _waiting[label]["name"], Palette.ALARM)
+	_waiting.clear()
+
+
+# A stop has a line of its own: what became of it must not be pushed away by something else.
+func _label_of(command: String) -> Label:
+	return _stop_said if command == STOP else _other_said
+
+
+func _say(label: Label, text: String, colour: Color) -> void:
+	label.text = text
+	label.show()
+	label.add_theme_color_override("font_color", colour)
+
+
+## What the strip says, for a test.
+func shown() -> Dictionary:
+	return {
+		"why_not": _why_not.text, "stop": _stop_said.text, "other": _other_said.text, "robot": _armed_chip.text(),
+		"gait": _gait.text, "speed": _speed_text.text, "can_stop": not _stop.disabled, "can_arm": not _arm.disabled,
+		"can_walk": not _gait.disabled and _speed.editable,
+	}

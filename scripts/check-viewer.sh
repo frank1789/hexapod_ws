@@ -7,7 +7,9 @@
 #
 # It builds the image with the pinned engine beside it, runs the tests of the scripts,
 # and then the real window, without a display, against the real gateway with recorded
-# messages of every topic. The container has no network, so no robot can be reached or disturbed.
+# messages of every topic, and with commands for the real bridge and gait node, without
+# servos. The network of the container is its own and leads nowhere, so no robot can be
+# reached or disturbed. Its address is one of those that may not command, from RFC 5737.
 
 set -euo pipefail
 
@@ -21,4 +23,9 @@ if [ "$(uname -m)" != "x86_64" ]; then
 fi
 
 docker build -f docker/Dockerfile --target viewer-check -t "${IMAGE}" .
-docker run --rm --network none "${IMAGE}"
+
+readonly NETWORK="hexapod-viewer-check-$$"
+readonly STRANGE_ADDRESS=203.0.113.2
+docker network create --internal --subnet 203.0.113.0/29 "${NETWORK}" >/dev/null
+trap 'docker network rm "${NETWORK}" >/dev/null' EXIT
+docker run --rm --network "${NETWORK}" --ip "${STRANGE_ADDRESS}" -e STRANGE_ADDRESS="${STRANGE_ADDRESS}" "${IMAGE}"

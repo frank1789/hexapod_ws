@@ -1,0 +1,105 @@
+extends SceneTree
+## Presses the buttons of the real window, without a display, against the real gateway, bridge
+## and gait node, and quits with 0 once every command had its answer and the robot said what
+## it does now. No pose is sent, so the bridge must refuse to arm. Started by check.sh.
+##
+##   godot --headless --path <project> --script res://test/check_commands.gd -- --server=127.0.0.1:8090
+##
+## With --stranger=yes the address may not command, and everything has to be refused.
+
+const GatewayLink := preload("res://gateway_link.gd")
+const Labels := preload("res://labels.gd")
+
+const LIMIT_MS := 30000
+const WAVE := 2
+const SPEED := 0.5
+
+var _main: Node
+var _is_stranger := OS.get_cmdline_user_args().has("--stranger=yes")
+var _answers := []
+var _step := 0
+var _deadline_ms := 0
+
+# Each is what to do, and what must be shown or answered after it.
+var _steps := []
+
+
+func _initialize() -> void:
+	_main = load("res://main.tscn").instantiate()
+	root.add_child(_main)
+	_main._link.answer_arrived.connect(func(answer: Dictionary) -> void: _answers.append(answer))
+	_deadline_ms = Time.get_ticks_msec() + LIMIT_MS
+	_steps = _steps_of_a_stranger() if _is_stranger else _steps_of_a_friend()
+
+
+func _steps_of_a_friend() -> Array:
+	return [
+		[func() -> void: pass, func(said: Dictionary) -> bool:
+			return said["can_stop"] and said["can_arm"] and said["robot"] == "robot stopped" and said["gait"] == "ripple"],
+		[func() -> void: _press_space(), func(said: Dictionary) -> bool: return said["stop"] == "stop: accepted"],
+		[func() -> void: _main._commands._arm.pressed.emit(), func(said: Dictionary) -> bool:
+			return said["other"].contains("no valid pose is arriving") and said["robot"] == "robot stopped"],
+		[func() -> void: _main._commands._gait.item_selected.emit(WAVE), func(said: Dictionary) -> bool:
+			return said["other"] == "walk: accepted" and said["gait"] == "wave"],
+		[func() -> void: _main._commands._speed.value = SPEED, func(said: Dictionary) -> bool:
+			return said["other"] == "walk: accepted" and said["speed"] == Labels.TIMES % SPEED],
+		[func() -> void: _main._commands._servo.item_selected.emit(1), func(said: Dictionary) -> bool:
+			return said["other"].contains("no hexapod_servomotor")],
+		[func() -> void: _send("garbage"), func(_said: Dictionary) -> bool: return _was_refused("malformed")],
+		[func() -> void: _send('{"type":"joint_command","id":99}'), func(_said: Dictionary) -> bool:
+			return _was_refused("unknown_command")],
+		[func() -> void: _send('{"type":"goal","id":100}'), func(_said: Dictionary) -> bool:
+			return _was_refused("not_implemented")],
+	]
+
+
+func _steps_of_a_stranger() -> Array:
+	return [
+		[func() -> void: pass, func(said: Dictionary) -> bool:
+			return not said["can_stop"] and not said["can_arm"] and said["why_not"].contains("Tailscale")],
+		[func() -> void: _send('{"type":"arm","id":1}'), func(_said: Dictionary) -> bool:
+			return _was_refused("address_not_allowed")],
+	]
+
+
+func _process(_delta: float) -> bool:
+	if _main == null or _main._link.state != GatewayLink.State.CONNECTED and Time.get_ticks_msec() < _deadline_ms:
+		return false
+	var said: Dictionary = _main.shown()["commands"]
+	if _steps[_step][1].call(said):
+		print("check_commands: step %d: %s" % [_step, said if _answers.is_empty() else _answers.back()])
+		_step += 1
+		if _step == _steps.size():
+			_finish("")
+			return false
+		_deadline_ms = Time.get_ticks_msec() + LIMIT_MS
+		_steps[_step][0].call()
+	elif Time.get_ticks_msec() > _deadline_ms:
+		_finish("step %d: the strip says %s, the answers were %s" % [_step, said, _answers])
+	return false
+
+
+## On the way a real key takes.
+func _press_space() -> void:
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	root.push_input(key)
+
+
+## What the window itself never would.
+func _send(frame: String) -> void:
+	_main._link._peer.send_text(frame)
+
+
+func _was_refused(reason: String) -> bool:
+	return not _answers.is_empty() and _answers.back()["reason"] == reason
+
+
+func _finish(problem: String) -> void:
+	_main = null
+	if problem.is_empty():
+		print("check_commands: PASSED")
+	else:
+		printerr("check_commands: FAILED: %s" % problem)
+	quit(0 if problem.is_empty() else 1)

@@ -86,3 +86,46 @@ const BOARD_CPU := "on-board CPU"
 const BATTERY_GRAPH := "battery · last 10 min"
 const NO_SOURCE := "Nothing on the robot measures this"
 const SERVO_CYCLE_TOOLTIP := "Poses sent to the servos a second, not what they do"
+
+const STOP := "STOP"
+const STOP_TOOLTIP := "Hold the last angles. The space bar does the same, wherever the focus is."
+const STOP_KEY := "space bar"
+const ARM := "Arm"
+const ARM_TOOLTIP := "Let the poses of the rig reach the servos, as START of the joypad does"
+const ROBOT_IS := "robot %s"
+const GAIT := "gait"
+const GAIT_TOOLTIP := "The gait the robot says it was told to walk. The joypad changes it too: the last one wins."
+const WALK_SPEED := "speed"
+const WALK_SPEED_TOOLTIP := "Of the walking cycle, as the robot says it; 1 is the speed it was made for"
+const TIMES := "×%.2f"
+const SERVO_SPEED := "servos"
+const SERVO_SPEED_CHOOSE := "set…"
+const SERVO_SPEED_OWN := "own speed"
+const SERVO_SPEED_STEP := "one every %d ms"
+const SERVO_SPEED_TOOLTIP := "Time between two motor writes. The robot keeps it within its limits, and does not say which it uses."
+const COMMANDS_NEED_A_CONNECTION := "not connected: nothing can be sent"
+const COMMANDS_UNKNOWN_TO_GATEWAY := "this gateway takes no commands"
+const COMMANDS_REFUSED := "watching only: %s"
+const COMMAND_NAMES := {
+	"stop": "stop", "arm": "arm", "gait_settings": "walk", "servo_speed": "servo speed",
+}
+const ASKED := "%s: asked…"
+const ACCEPTED := "%s: accepted"
+const REFUSED := "%s: REFUSED, %s"
+const NOT_SENT := "%s: NOT SENT"
+const NEVER_ANSWERED := "%s: NO ANSWER, the connection was lost"
+## The reasons of doc/gateway-protocol.md. The gateway may add words of the robot.
+const REFUSALS := {
+	"malformed": "the gateway could not read it",
+	"unknown_command": "the gateway does not know it",
+	"not_implemented": "not built yet",
+	"out_of_range": "out of range",
+	"commands_off": "commands are switched off at the gateway",
+	"address_not_allowed": "this address is neither on a private network nor on Tailscale",
+	"rate_limited": "too many at once",
+	"robot_unreachable": "that part of the robot is not running",
+	"no_answer": "the robot did not confirm it",
+	"robot_refused": "the robot said no",
+	"stopped": "a stop came first",
+}
+const REFUSAL_WITH_DETAIL := "%s (%s)"

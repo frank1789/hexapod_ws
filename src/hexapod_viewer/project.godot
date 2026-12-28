@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="Hexapod viewer"
-config/description="Shows what the robot publishes. It commands nothing."
+config/description="Shows what the robot publishes, and can arm it, stop it and set its walk."
 run/main_scene="res://main.tscn"
 run/flush_stdout_on_print=true
 ; Draws when something changed, and looks at the network a hundred times a second.

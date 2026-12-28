@@ -7,6 +7,12 @@ static func number(data: Dictionary, key: String) -> float:
 	return _number(data.get(key))
 
 
+## A text; empty when it is none.
+static func text(data: Dictionary, key: String) -> String:
+	var value: Variant = data.get(key)
+	return value if typeof(value) == TYPE_STRING else ""
+
+
 ## A list of numbers; empty when it is no list.
 static func numbers(data: Dictionary, key: String) -> PackedFloat64Array:
 	var list := PackedFloat64Array()

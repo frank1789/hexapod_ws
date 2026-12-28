@@ -13,6 +13,7 @@ const ORANGE := Color("ff9a62")
 const TEAL := Color("2fd6b0")
 const GOOD := Color("4fd363")
 const WARNING := Color("fbb315")
+const ALARM := Color("ff7a6b")
 const HORIZON := Color("ffd84a")
 # Behind text that lies over the picture.
 const SHADE := Color(0.078, 0.09, 0.102, 0.85)

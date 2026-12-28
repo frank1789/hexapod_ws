@@ -191,14 +191,16 @@ http://<station>:8090/     on the local network: the address of the station
                            over Tailscale: its Tailscale address
 ```
 
-It shows the camera and what the robot says about itself, and cannot move it. The same viewer
+It shows the camera and what the robot says about itself, and can arm the robot, stop it and set
+its walk. The same viewer
 exists as a program for Linux and one for Windows, which need neither ROS nor Docker:
 `scripts/export-viewer.sh` writes both to `dist/viewer`, and the address of the station goes
 into the field at the top, or after `-- --server=`. A browser is refused under a name
 of the station until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it; its IP address always works. The Windows one has never been
 started. The model in 3D is still to be built, and the gyroscope needs the IMU of the camera, which
 is off by default. The port
-has no password: read [SECURITY.md](SECURITY.md), and [the dashboard](doc/dashboard.md) for the
+has no password, so **any device on the local network or Tailscale can arm the robot**;
+`HEXAPOD_GATEWAY_COMMANDS=false` in `.env` takes that away. Read [SECURITY.md](SECURITY.md), and [the dashboard](doc/dashboard.md) for the
 rest.
 
 The depth path carries a heatmap rather than measurements: sixteen-bit
@@ -381,7 +383,7 @@ unpowered instead of holding their last command.
 | `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
 | `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures and the obstacles for the dashboard, and a watchdog for a camera that stops |
 | `hexapod_dashboard` | Publishes what a viewer needs: joints under the names of the URDF and as commanded, a status, the way walked and the feet, lines of text for the camera picture |
-| `hexapod_gateway` | Serves the dashboard on one port, read-only: the web viewer over HTTP, the topics over a WebSocket |
+| `hexapod_gateway` | Serves the dashboard on one port: the web viewer over HTTP, the topics and a closed list of commands over a WebSocket |
 | `hexapod_viewer` | The viewer, a Godot project without ROS: a web page, a Linux and a Windows program. Not a ROS package |
 
 Subscribing to the remapped topics:
@@ -407,7 +409,7 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [Running without a robot](doc/simulation.md) | RViz without a GPU on any host, the browser display, what can and cannot be simulated |
 | [Running in a container](doc/docker.md) | The multistage image, the four services and their profiles, two machines, what each container is given |
 | [The dashboard](doc/dashboard.md) | The viewer in a browser, on Linux and on Windows, what the robot publishes for it, the previews, the obstacles |
-| [The gateway](doc/gateway-protocol.md) | The port the viewer connects to: its protocol, its settings, and why it cannot move the robot |
+| [The gateway](doc/gateway-protocol.md) | The port the viewer connects to: its protocol, who may command the robot and how, and its settings |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |
 | [How the robot walks](doc/gait.md) | The gaits, the controls, what the walk guarantees, its settings |

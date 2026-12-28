@@ -20,6 +20,7 @@ class FakeGateway:
 	extends RefCounted
 	var _listener := TCPServer.new()
 	var _peer := WebSocketPeer.new()
+	var heard := []
 
 	func _init() -> void:
 		_listener.listen(0, "127.0.0.1")
@@ -31,6 +32,8 @@ class FakeGateway:
 		if _listener.is_connection_available():
 			_peer.accept_stream(_listener.take_connection())
 		_peer.poll()
+		while _peer.get_available_packet_count() > 0:
+			heard.append(_peer.get_packet().get_string_from_utf8())
 
 	func is_open() -> bool:
 		return _peer.get_ready_state() == WebSocketPeer.STATE_OPEN
@@ -161,6 +164,40 @@ func test_odd_frames_after_the_hello_change_nothing() -> void:
 	check(_until(gateway, link, 0, func() -> bool: return "last" in heard), "the last one arrived")
 	check_equal(heard, ["last"], "heard")
 	check_equal(link.state, GatewayLink.State.CONNECTED, "state")
+
+
+func test_a_command_is_asked_once_and_its_answer_handed_on() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	var answers := []
+	link.answer_arrived.connect(func(answer: Dictionary) -> void: answers.append(answer))
+	check_equal(link.ask("stop"), GatewayLink.NOT_SENT, "before the hello")
+	gateway.say(Fixtures.text("hello.json"))
+	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
+	check_equal(link.ask("stop"), 1, "id of the first")
+	check_equal(link.ask("gait_settings", {"gait": "wave", "speed": 0.5}), 2, "id of the second")
+	check_equal(link.ask("servo_speed", {"interval_ms": 200}), 3, "id of the third")
+	check_equal(link.ask("goal"), GatewayLink.NOT_SENT, "what the hello did not offer")
+	_until(gateway, link, 0, func() -> bool: return gateway.heard.size() == 3)
+	check_equal(gateway.heard, [
+		'{"id":1,"type":"stop"}', '{"gait":"wave","id":2,"speed":0.5,"type":"gait_settings"}',
+		'{"id":3,"interval_ms":200,"type":"servo_speed"}',
+	], "what was sent, whole numbers as whole numbers")
+	gateway.say('{"type":"answer","id":1,"command":"stop","result":"accepted","detail":"stopped"}')
+	_until(gateway, link, 0, func() -> bool: return not answers.is_empty())
+	check_equal(answers.size(), 1, "one answer")
+	check_equal([answers[0]["id"], answers[0]["is_accepted"]], [1, true], "it")
+
+
+# Such a gateway throws a command away without a word: a stop would only seem to be sent.
+func test_nothing_is_sent_to_a_gateway_that_does_not_offer_it() -> void:
+	for hello in ["hello_without_commands.json", "hello_commands_off.json", "hello_to_strangers.json"]:
+		var gateway := FakeGateway.new()
+		var link := _opened(gateway)
+		gateway.say(Fixtures.text(hello))
+		check(_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED), "%s connects" % hello)
+		for command in ["stop", "arm", "gait_settings", "servo_speed"]:
+			check_equal(link.ask(command), GatewayLink.NOT_SENT, "%s after %s" % [command, hello])
 
 
 func _opened(gateway: FakeGateway) -> GatewayLink:
