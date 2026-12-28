@@ -354,20 +354,26 @@ off, the robot standing. `dashboard/hud` and `dashboard/obstacles` had another t
 
 ### The viewer, measured
 
-On the LattePanda on 28 December 2026, with every panel on: camera, previews, two gateways **and
-the viewer itself on that one machine**, load average 2 to 8, the servos off, the robot standing
-and the pictures at the old quality of 95.
+On the LattePanda on 28 December 2026: camera, previews, the service with its own gateway, a second
+gateway from the image built that day, **and the viewer itself on that one machine**, load average 5
+to 12, the robot standing and stopped, the servos off. The viewer read the second gateway, and this
+is what fed it:
 
-| Viewer | Drawn | Pictures a second |
+| Panels | Fed by | Arrives |
 |---|---|---|
-| Linux program, 1440×900 on its desktop, against the gateway of the service | 28 to 33 frames a second | 24 to 30 shown of 26 to 30 |
-| Web viewer, Chromium 161 without a screen, on the GPU, 1440×900 | 39 frames a second, by the browser | 14, read once |
+| picture, lines of text, obstacles, feet and path, telemetry | the running robot | 29.6, 9.9, 4.8, 14.9 and 2.0, 9.9 a second |
+| gyroscope and horizon | **one recorded sample played over and over**, at 200 and 60 Hz: the IMU is off | 14.9 a second each |
+| servo bars | nothing: they stood at `n/a`, because no pose was sent. **Moving bars are not measured** | the joints 14.9 a second, not drawn |
 
-The Linux program took 59 % of one core and 208 MB. It draws when something changed, about
-as often as a picture comes, and looks at the network a hundred times a second.
+| Viewer, 1440×900 | Drawn | Pictures a second |
+|---|---|---|
+| Linux program on its desktop, 45 s | 29 to 37 frames a second | 26 to 30 shown of 26 to 30 |
+| Web viewer, Chromium 161 without a screen, on the GPU, three runs | 48 to 58 frames a second, by the browser | 28 to 31, read once a run |
 
-A gateway in a container of its own, beside the service, got 17 to 27 pictures a second while the
-machine was busy, **the old one and the new one alike**, and 30 when it was not.
+The Linux program took 43 % of one core and 199 MB, the gateway 9 % of one. The pictures were
+86 kB, by daylight, at the old quality of 95. These are the rates of a good hour:
+in the dark earlier that day, with pictures of 144 kB, the web viewer showed 14 to 18, and a second
+gateway got 17 to 27. The cause was not looked into.
 
 The first slice of the viewer, earlier that day, load average 10 to 15:
 
