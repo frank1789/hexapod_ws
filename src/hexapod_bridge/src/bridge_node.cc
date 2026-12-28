@@ -33,6 +33,7 @@
 #include <fmt/format.h>
 
 #include <chrono>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -59,6 +60,12 @@ const std::string kTopicWriteInterval{"write_interval"};
 constexpr int kDefaultPollPeriodMs{5};
 constexpr int kDefaultStreamTimeoutMs{500};
 
+constexpr int kDefaultTicketMs{1000};
+/** @brief Half of it is what a request surely has, and tickets go out every 100 ms. */
+constexpr int kMinTicketMs{400};
+/** @brief The longest a request to arm may still come true. */
+constexpr int kMaxTicketMs{5000};
+
 /** @brief How often `motion_enabled` is repeated; the servo node waits 300 ms. */
 constexpr std::chrono::milliseconds kEnabledPeriod{100};
 
@@ -76,6 +83,11 @@ constexpr int kGateQueueDepth{10};
 
 /** @brief Joypad input is sparse, but a press must not be dropped under load. */
 constexpr int kJoypadQueueDepth{10};
+
+std::uint64_t Seed() {
+  std::random_device device;
+  return std::uniform_int_distribution<std::uint64_t>{}(device);
+}
 
 }  // namespace
 
@@ -115,6 +127,13 @@ BridgeNode::BridgeNode() : Node("hexapod_bridge"), context_{1} {
   stop_service_ = create_service<std_srvs::srv::Trigger>(
       "~/stop", [this](const std_srvs::srv::Trigger::Request::SharedPtr& /*request*/,
                        const std_srvs::srv::Trigger::Response::SharedPtr& response) { HandleStop(*response); });
+
+  ticket_publisher_ = create_publisher<hexapod_msgs::msg::ArmTicket>("~/arm_ticket", rclcpp::QoS(kQueueDepth));
+  ticket_arm_service_ = create_service<hexapod_msgs::srv::ArmWithTicket>(
+      "~/arm_with_ticket", [this](const hexapod_msgs::srv::ArmWithTicket::Request::SharedPtr& request,
+                                  const hexapod_msgs::srv::ArmWithTicket::Response::SharedPtr& response) {
+        HandleArmWithTicket(request->ticket, *response);
+      });
 
   enabled_timer_ = create_wall_timer(kEnabledPeriod, [this]() { PublishMotionEnabled(); });
 
@@ -165,7 +184,12 @@ void BridgeNode::DeclareParameters() {
   if (stream_timeout_ms <= 0) {
     throw std::invalid_argument("stream_timeout_ms must be greater than zero");
   }
-  gate_.emplace(std::chrono::milliseconds{stream_timeout_ms});
+  const auto ticket_ms = declare_parameter<int>("arm_ticket_ms", kDefaultTicketMs);
+  if (ticket_ms < kMinTicketMs || ticket_ms > kMaxTicketMs) {
+    throw std::invalid_argument(fmt::format("arm_ticket_ms must be {} to {}", kMinTicketMs, kMaxTicketMs));
+  }
+  ticket_ms_ = static_cast<std::uint32_t>(ticket_ms);
+  gate_.emplace(std::chrono::milliseconds{stream_timeout_ms}, ArmTickets{std::chrono::milliseconds{ticket_ms}, Seed()});
 }
 
 void BridgeNode::OpenSocket() {
@@ -385,6 +409,14 @@ void BridgeNode::HandleArm(std_srvs::srv::Trigger::Response& t_response) {
   t_response.message = MotionGate::Describe(refusal);
 }
 
+void BridgeNode::HandleArmWithTicket(const std::uint64_t t_ticket,
+                                     hexapod_msgs::srv::ArmWithTicket::Response& t_response) {
+  const auto refusal = gate_->ArmWithTicket(t_ticket, MotionGate::Clock::now());
+  ReportArm(refusal);
+  t_response.success = refusal == MotionGate::Refusal::kNone;
+  t_response.message = MotionGate::Describe(refusal);
+}
+
 void BridgeNode::HandleStop(std_srvs::srv::Trigger::Response& t_response) {
   gate_->Stop();
   PublishMotionEnabled();
@@ -414,6 +446,11 @@ void BridgeNode::PublishMotionEnabled() {
   std_msgs::msg::Bool message;
   message.data = gate_->Armed();
   enabled_publisher_->publish(message);
+
+  hexapod_msgs::msg::ArmTicket ticket;
+  ticket.ticket = gate_->Ticket(MotionGate::Clock::now());
+  ticket.valid_ms = ticket_ms_;
+  ticket_publisher_->publish(ticket);
 }
 
 void BridgeNode::WatchJoypad(const MotionGate::TimePoint t_now) {

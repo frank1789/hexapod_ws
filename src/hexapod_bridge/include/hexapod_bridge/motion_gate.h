@@ -36,6 +36,8 @@
 #include <optional>
 #include <string_view>
 
+#include "hexapod_bridge/arm_tickets.h"
+
 namespace hexapod::bridge {
 
 /**
@@ -47,6 +49,10 @@ namespace hexapod::bridge {
  * ready or goes silent. Nothing opens it again by itself.
  *
  * STOP wins over everything, for as long as it is held.
+ *
+ * A request to arm that crossed the network may arrive late, after a stop that was
+ * pressed after it. ArmWithTicket() therefore wants a ticket, and every closure, every
+ * stop asked for and every message with STOP down makes the ones issued before worthless.
  *
  * Losing the joypad does not close the gate: the rig keeps driving the robot.
  * That was decided by the owner of the robot, and it takes the STOP button away
@@ -66,7 +72,15 @@ class MotionGate {
   static constexpr std::chrono::milliseconds kServoTimeout{300};
 
   /** @brief Why a request to arm was turned down. */
-  enum class Refusal : std::uint8_t { kNone, kStopHeld, kNoStream, kServoNotReady, kServoSilent };
+  enum class Refusal : std::uint8_t {
+    kNone,
+    kStopHeld,
+    kNoStream,
+    kServoNotReady,
+    kServoSilent,
+    kNoTicket,
+    kOldTicket
+  };
 
   /** @brief Why the gate closed. */
   enum class StopCause : std::uint8_t { kNone, kStopButton, kStreamSilent, kServoNotReady, kServoSilent };
@@ -82,10 +96,11 @@ class MotionGate {
    * @brief Build a gate, stopped.
    *
    * @param t_stream_timeout silence of the pose stream that closes the gate
+   * @param t_tickets what a request to arm over the network is checked against
    *
    * @throws std::invalid_argument if the timeout is not positive.
    */
-  explicit MotionGate(std::chrono::milliseconds t_stream_timeout);
+  MotionGate(std::chrono::milliseconds t_stream_timeout, const ArmTickets& t_tickets);
 
   /** @brief A valid pose arrived; closes the gate if it came too late. */
   StopCause NotePose(TimePoint t_now) noexcept;
@@ -102,8 +117,14 @@ class MotionGate {
    */
   ButtonOutcome NoteButtons(bool t_stop, bool t_arm, TimePoint t_now) noexcept;
 
-  /** @brief Open the gate, or say why not. */
+  /** @brief Open the gate, or say why not. For a person at the robot, who sees it. */
   Refusal Arm(TimePoint t_now) noexcept;
+
+  /** @brief Open the gate for a request that crossed the network, or say why not. */
+  Refusal ArmWithTicket(std::uint64_t t_ticket, TimePoint t_now) noexcept;
+
+  /** @brief The ticket such a request has to carry from now on. */
+  std::uint64_t Ticket(TimePoint t_now) noexcept;
 
   /** @brief Close the gate. */
   void Stop() noexcept;
@@ -124,9 +145,13 @@ class MotionGate {
   /** @brief Close the gate, reporting the cause only if it was open. */
   StopCause Close(StopCause t_cause) noexcept;
 
+  /** @brief What keeps the gate from opening, whoever asks. */
+  [[nodiscard]] Refusal Obstacle(TimePoint t_now) const noexcept;
+
   [[nodiscard]] bool StreamFresh(TimePoint t_now) const noexcept;
   [[nodiscard]] bool ServoSilent(TimePoint t_now) const noexcept;
 
+  ArmTickets tickets_;
   std::optional<TimePoint> last_pose_;
   std::optional<TimePoint> last_servo_; /**< Empty until a servo node is seen. */
   std::chrono::milliseconds stream_timeout_;

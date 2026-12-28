@@ -45,9 +45,11 @@
 #include <zmq.hpp>
 
 #include "hexapod_bridge/motion_gate.h"
+#include "hexapod_msgs/msg/arm_ticket.hpp"
 #include "hexapod_msgs/msg/gait_settings.hpp"
 #include "hexapod_msgs/msg/gait_state.hpp"
 #include "hexapod_msgs/msg/joypad_state.hpp"
+#include "hexapod_msgs/srv/arm_with_ticket.hpp"
 
 namespace hexapod::bridge {
 
@@ -64,6 +66,10 @@ namespace hexapod::bridge {
  * Poses are forwarded only while the @ref MotionGate is armed. The decision is
  * published on `motion_enabled`, on every change and every 100 ms, so the servo
  * node also stops when this node dies.
+ *
+ * `~/arm` is for a person beside the robot. Whatever arms it over a network calls
+ * `~/arm_with_ticket`, with the newest ticket of `~/arm_ticket`, so that a request
+ * which arrives after a stop is refused; see @ref ArmTickets.
  *
  * The joypad also travels the other way, on a second socket, so that it can
  * move the rig. That socket is optional and never blocks. The walk goes out on
@@ -150,6 +156,9 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Ask the gate to open, and report the answer. */
   void HandleArm(std_srvs::srv::Trigger::Response& t_response);
 
+  /** @brief The same for a request that crossed the network. */
+  void HandleArmWithTicket(std::uint64_t t_ticket, hexapod_msgs::srv::ArmWithTicket::Response& t_response);
+
   /** @brief Close the gate on request. */
   void HandleStop(std_srvs::srv::Trigger::Response& t_response);
 
@@ -159,7 +168,7 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Log and publish that the gate closed, if it did. */
   void ReportStop(MotionGate::StopCause t_cause);
 
-  /** @brief Tell the servo node whether it may move. */
+  /** @brief Tell the servo node whether it may move, and whoever may arm the ticket for it. */
   void PublishMotionEnabled();
 
   /** @brief Say so when the joypad, and STOP with it, is gone while armed. */
@@ -182,6 +191,8 @@ class BridgeNode : public rclcpp::Node {
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr servo_subscriber_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr arm_service_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stop_service_;
+  rclcpp::Service<hexapod_msgs::srv::ArmWithTicket>::SharedPtr ticket_arm_service_;
+  rclcpp::Publisher<hexapod_msgs::msg::ArmTicket>::SharedPtr ticket_publisher_;
   rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr state_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::GaitState>::SharedPtr gait_subscriber_;
   rclcpp::Publisher<hexapod_msgs::msg::GaitSettings>::SharedPtr gait_settings_publisher_;
@@ -191,6 +202,8 @@ class BridgeNode : public rclcpp::Node {
   std::string endpoint_;        /**< ZeroMQ endpoint, for instance tcp://0.0.0.0:5556. */
   std::string joypad_endpoint_; /**< Where the joypad is published; empty disables it. */
   std::string output_topic_;    /**< Topic the decoded poses are published on. */
+
+  std::uint32_t ticket_ms_{0}; /**< How long a ticket is worth something at most. */
 
   std::uint64_t rejected_{0};      /**< Payloads refused by the format check. */
   std::uint64_t forwarded_{0};     /**< Poses passed on to the servos. */

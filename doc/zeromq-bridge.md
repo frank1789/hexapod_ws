@@ -52,6 +52,14 @@ Arming is refused, with the reason in the log and in the reply of the service, w
 is held, when no valid pose arrived in the last 500 ms, or when the servo node is not
 ready.
 
+**What arms the robot over a network calls `~/arm_with_ticket` instead of `~/arm`**
+(`hexapod_msgs/srv/ArmWithTicket`), as `hexapod_gateway` does for the viewer. It carries the newest
+ticket of `~/arm_ticket` (`hexapod_msgs/msg/ArmTicket`, every 100 ms), and is refused without one.
+Whatever disarms the robot, and every stop asked for while it is stopped, ends all tickets issued
+before, and none lasts longer than `arm_ticket_ms`. A request that was held up on the way therefore
+cannot arm the robot after a stop. `start` and `~/arm` need no ticket: they are for a person beside the
+robot, and a call of `~/arm` that is held up still counts when it arrives.
+
 The robot also stops by itself when:
 
 - **the poses go silent** for `stream_timeout_ms`. A sender must keep sending even when
@@ -180,6 +188,7 @@ parameter YAML, so `ros2 param` and launch-time overrides work on it as usual.
 | `output_topic` | string | `joint_command` | Topic the decoded poses are published on |
 | `poll_period_ms` | int | 5 | How often the socket is drained |
 | `stream_timeout_ms` | int | 500 | Silence of the poses that stops the robot |
+| `arm_ticket_ms` | int | 1000 | The longest a held-up `~/arm_with_ticket` may still arm the robot, 400 to 5000. It has at least half of that to arrive |
 
 How the servo node moves the joints towards a pose, and the parameters for it, is in
 [the update speed](servos.md#the-update-speed). A pose that is overtaken before the joints

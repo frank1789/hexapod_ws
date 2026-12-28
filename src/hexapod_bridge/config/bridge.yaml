@@ -40,3 +40,8 @@
     # and has to be armed again. A sender must therefore keep sending even when
     # nothing moves, well above 2 poses per second at the default.
     stream_timeout_ms: 500
+
+    # How long, in milliseconds, a ticket for ~/arm_with_ticket is worth something at most:
+    # the longest a request to arm that was held up on the network may still arm the robot.
+    # A stop ends it at once. 400 to 5000; a request has at least half of it to arrive.
+    arm_ticket_ms: 1000
