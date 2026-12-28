@@ -88,7 +88,7 @@ const NO_SOURCE := "Nothing on the robot measures this"
 const SERVO_CYCLE_TOOLTIP := "Poses sent to the servos a second, not what they do"
 
 const STOP := "STOP"
-const STOP_TOOLTIP := "Hold the last angles. The space bar does the same, wherever the focus is."
+const STOP_TOOLTIP := "Hold the last angles. The space bar does the same, while this window or page has the keyboard."
 const STOP_KEY := "space bar"
 const ARM := "Arm"
 const ARM_TOOLTIP := "Let the poses of the rig reach the servos, as START of the joypad does"

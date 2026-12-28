@@ -17,6 +17,7 @@ const SPEED := 0.5
 var _main: Node
 var _is_stranger := OS.get_cmdline_user_args().has("--stranger=yes")
 var _answers := []
+var _asked := []
 var _step := 0
 var _deadline_ms := 0
 
@@ -45,6 +46,10 @@ func _steps_of_a_friend() -> Array:
 			return said["other"] == "walk: accepted" and said["speed"] == Labels.TIMES % SPEED],
 		[func() -> void: _main._commands._servo.item_selected.emit(1), func(said: Dictionary) -> bool:
 			return said["other"].contains("no hexapod_servomotor")],
+		[func() -> void: _open_the_gaits(), func(_said: Dictionary) -> bool:
+			return _main._commands._gait.get_popup().visible],
+		[func() -> void: _press_space(), func(said: Dictionary) -> bool:
+			return _asked == ["stop"] and said["stop"] == "stop: accepted" and said["alarm"].is_empty()],
 		[func() -> void: _send("garbage"), func(_said: Dictionary) -> bool: return _was_refused("malformed")],
 		[func() -> void: _send('{"type":"joint_command","id":99}'), func(_said: Dictionary) -> bool:
 			return _was_refused("unknown_command")],
@@ -73,10 +78,19 @@ func _process(_delta: float) -> bool:
 			_finish("")
 			return false
 		_deadline_ms = Time.get_ticks_msec() + LIMIT_MS
+		_asked.clear()
 		_steps[_step][0].call()
 	elif Time.get_ticks_msec() > _deadline_ms:
 		_finish("step %d: the strip says %s, the answers were %s" % [_step, said, _answers])
 	return false
+
+
+## With an entry marked, so that a key which picks would pick it.
+func _open_the_gaits() -> void:
+	# Not from _initialize(): the window has no strip before it is ready.
+	_main._commands.asked.connect(func(command: String, _fields: Dictionary) -> void: _asked.append(command))
+	_main._commands._gait.show_popup()
+	_main._commands._gait.get_popup().set_focused_item(0)
 
 
 ## On the way a real key takes.

@@ -64,6 +64,7 @@ var _stopping_since_ms := NOT_WAITING
 
 
 func _init() -> void:
+	_keep_stop_key_for_stop()
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 8)
@@ -235,6 +236,17 @@ func _named(caption: String, controls: Array) -> Control:
 		control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(control)
 	return row
+
+
+## The engine lets the space bar press whatever has the focus, and pick the entry of an open
+## list before this strip hears of it. Here it stops the robot and does nothing else; Enter
+## still presses and picks.
+static func _keep_stop_key_for_stop() -> void:
+	for action in [&"ui_accept", &"ui_select"]:
+		for event in InputMap.action_get_events(action):
+			var key := event as InputEventKey
+			if key != null and STOP_KEY in [key.keycode, key.physical_keycode]:
+				InputMap.action_erase_event(action, event)
 
 
 func _stop_on_key(event: InputEvent) -> bool:

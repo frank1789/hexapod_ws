@@ -86,6 +86,19 @@ func test_the_space_bar_stops() -> void:
 	panel.free()
 
 
+# The engine gives it to a focused button and to the entry of an open list as well.
+func test_the_space_bar_does_nothing_but_stop() -> void:
+	var panel := CommandPanel.new()
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	for action: StringName in [&"ui_accept", &"ui_select"]:
+		check(not InputMap.event_is_action(key, action), "%s by its key" % action)
+	key.keycode = KEY_ENTER
+	check(InputMap.event_is_action(key, &"ui_accept"), "Enter still picks")
+	panel.free()
+
+
 func test_a_stop_without_a_word_becomes_an_alarm() -> void:
 	var panel := _on()
 	var due := HEARD_MS + CommandPanel.ANSWER_LIMIT_MS
