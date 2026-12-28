@@ -11,7 +11,7 @@ set -euo pipefail
 : "${GODOT:?the engine to check the viewer with}"
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 readonly PROJECT="${here}/.."
-readonly SAMPLE="${PROJECT}/../hexapod_gateway/test/fixtures/sample.jpg"
+readonly FIXTURES="${PROJECT}/../hexapod_gateway/test/fixtures"
 readonly PORT=18090
 
 # A graph and a home of its own: a robot may be running on this machine.
@@ -45,7 +45,7 @@ run_engine 60 --script res://test/run_tests.gd
 # Late on purpose: the viewer is there first, finds nobody, and has to try again.
 (sleep 8 && exec ros2 run hexapod_gateway hexapod_gateway_node --ros-args \
   -p address:=127.0.0.1 -p port:="${PORT}") &
-python3 "${here}/publish_sample.py" --picture "${SAMPLE}" --seconds 3 &
+python3 "${here}/publish_sample.py" --fixtures "${FIXTURES}" --seconds 3 &
 sender=$!
 run_engine 100 --script res://test/check_gateway.gd -- --server="127.0.0.1:${PORT}"
 wait "${sender}" || fail "the sample was not sent"

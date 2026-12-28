@@ -20,14 +20,17 @@ subjects.
 
 - **A viewer of our own**, `src/hexapod_viewer`: a Godot 4.8 project without ROS, as a web page
   that the station serves on port 8090, and as a program for Linux and one for Windows, which
-  has not been started yet. The first slice shows the colour picture, the lines of text of the
-  robot, the state of the connection and `NO DATA` for a topic that fell silent
+  has not been started yet. It shows the colour picture with its age, dimmed when it is older than
+  a second, and over it the lines of text, the obstacles and the horizon; the way walked and the
+  feet from above; the gyroscope; a bar for each servo; and the telemetry. What has no source says
+  `n/a`, what fell silent `NO DATA`. The model in 3D has a place and is not built
 - `hexapod_gateway`, which hands the topics to that viewer over a WebSocket and serves the
   page, on one port. Read-only: the node has no publisher and no service, and a test fails if
   it gets one. A slow viewer misses pictures and delays nobody. The protocol is in
   `doc/gateway-protocol.md`. New: `with_gateway` in `hexapod.launch.py`, on in the `dashboard`
   service, `HEXAPOD_GATEWAY_PORT`, `HEXAPOD_GATEWAY_ADDRESS` and `HEXAPOD_GATEWAY_HOSTS`, the
-  names a browser may open the page by; under any other name it gets `403`
+  names a browser may open the page by; under any other name it gets `403`. The parameters
+  `feed_rate_hz` and `track_rate_hz` limit the topics that come faster than anybody can look
 - `scripts/check-godot-release.sh`, `scripts/check-viewer.sh` and `scripts/export-viewer.sh`:
   whether there is a newer stable Godot, whether the viewer works with the pinned one, and the
   two programs

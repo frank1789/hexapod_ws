@@ -312,7 +312,10 @@ simulated boards; run it after any change to either.
   `scripts/export-viewer.sh` writes the Linux and Windows programs to `dist/viewer`.
   `scripts/check-viewer.sh` runs its tests and the real window against the real gateway: run it
   after a change to the viewer, the gateway, the protocol or the version of Godot. `colcon test`
-  does not cover it.
+  does not cover it. `main.gd` hands each topic to its panel (`*_panel.gd`); what a panel works out
+  is in scripts without a node, each with a test. **It never shows a value nobody measured**: no
+  source is `n/a`, silence `NO DATA`, an old picture `NOT LIVE`. Every word is in `labels.gd`, and
+  a new topic needs a recorded frame in the fixtures of the gateway.
 - **`hexapod_description`** — URDF + Blender/DAE meshes + the RViz configuration, all installed to
   the package share directory because the URDF refers to its meshes through `package://` URIs and
   `display.launch.py` resolves the RViz file the same way. Its joint names are

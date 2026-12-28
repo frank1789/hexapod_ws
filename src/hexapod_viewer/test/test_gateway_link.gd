@@ -7,6 +7,9 @@ const GatewayLink := preload("res://gateway_link.gd")
 
 const LIMIT_MS := GatewayLink.SILENCE_LIMIT_MS
 const PATIENCE_MS := 3000
+# In every recorded frame, see test_wire.cpp of the gateway.
+const STAMP_NS := 1798406513123456789
+const STAMP_MS := 1798406513123.456789
 # Together far beyond the limit, each a second within it.
 const BEATS := 4
 const BEAT_EVERY_MS := LIMIT_MS - 1000
@@ -35,6 +38,9 @@ class FakeGateway:
 	func say(text: String) -> void:
 		_peer.send_text(text)
 
+	func show(picture: PackedByteArray) -> void:
+		_peer.send(picture)
+
 
 func test_the_hello_connects() -> void:
 	var gateway := FakeGateway.new()
@@ -61,6 +67,30 @@ func test_a_gateway_that_only_says_it_is_alive_is_kept() -> void:
 	link.poll(now + LIMIT_MS)
 	check_equal(link.state, GatewayLink.State.WAITING, "state after real silence")
 	check_equal(link.problem, "the gateway fell silent", "problem")
+
+
+func test_tells_the_clock_and_the_sources() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	gateway.say(Fixtures.text("hello.json"))
+	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
+	check_equal(link.source_of("hud"), "/dashboard/hud", "source")
+	check_equal(link.source_of("smell"), "", "one it did not name")
+	check(is_nan(link.clock.clock_ms(0)), "no clock before the first stamp")
+	gateway.say(Fixtures.text("alive.json"))
+	_until(gateway, link, 0, func() -> bool: return not is_nan(link.clock.clock_ms(0)))
+	check(absf(link.clock.clock_ms(0) - STAMP_MS) < 1.0, "the clock of the frame")
+
+
+func test_hands_on_the_stamp_of_a_picture() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	var stamps := []
+	link.picture_arrived.connect(func(_name: String, _jpeg: PackedByteArray, stamp_ns: int) -> void: stamps.append(stamp_ns))
+	gateway.say(Fixtures.text("hello.json"))
+	gateway.show(Fixtures.bytes("colour.bin"))
+	_until(gateway, link, 0, func() -> bool: return not stamps.is_empty())
+	check_equal(stamps, [STAMP_NS], "stamps")
 
 
 func test_says_that_nobody_answered() -> void:

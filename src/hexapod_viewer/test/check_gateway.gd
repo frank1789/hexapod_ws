@@ -1,23 +1,52 @@
 extends SceneTree
 ## Runs the real window without a display and quits with 0 once it has
 ##   1. found no gateway, and tried again until there was one,
-##   2. shown the picture and the text that came through it,
-##   3. said NO DATA after they stopped,
+##   2. shown in every panel what came through it,
+##   3. taken all of it back after the topics stopped,
 ##   4. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
 ##      gateway is not.
-## Started by check.sh, which also starts the gateway and sends the sample.
+## Started by check.sh, which also starts the gateway and sends the recorded messages.
 ##
 ##   godot --headless --path <project> --script res://test/check_gateway.gd -- --server=127.0.0.1:8090
 
 const GatewayLink := preload("res://gateway_link.gd")
+const Labels := preload("res://labels.gd")
 
 const ARRIVAL_LIMIT_MS := 45000
 const SILENCE_LIMIT_MS := 30000
 const QUIET_MS := GatewayLink.SILENCE_LIMIT_MS + 3000
-const EXPECTED_TEXT := "ARMED\nTRIPOD"
 const EXPECTED_SIZE := Vector2i(64, 48)
 const EXPECTED_COLOUR := Color("338ced")
 const TOLERANCE := 0.03
+const NOTHING := Labels.NOT_AVAILABLE
+
+## What the panels say of the recorded messages, as far as it stands still.
+const EXPECTED := {
+	"bar": {"link": Labels.CONNECTED, "camera": "camera OK", "imu": "IMU OK"},
+	"video": {
+		"hud": "ARMED\nSERVOS READY\n640x480 · 30 Hz\nTRIPOD",
+		"obstacles": ["0.53 m", "0.52 m"],
+		"horizon": true,
+	},
+	"robot": {"caption": "Walk from above · ripple"},
+	"gyro": {"roll": "+10.0°", "pitch": "+5.0°", "gyro_z": "+20.1 °/s", "no_data": false},
+	"servo": {
+		"L_front": {"coxa": "10 %", "femur": "90 %", "tibia": "50 %"},
+		"R_back": {"coxa": "0 %", "femur": "0 %", "tibia": "100 %"},
+	},
+	"telemetry": {
+		"state": Labels.ARMED, "servo_cycle": "20.0 Hz", "camera": "30.0 fps",
+		"network": NOTHING, "battery": NOTHING, "cpu": NOTHING,
+	},
+}
+const EXPECTED_SILENT := {
+	"bar": {"link": Labels.CONNECTED, "camera": "camera NO DATA", "imu": "IMU NO DATA"},
+	"video": {"state": Labels.NO_DATA, "hud": "", "obstacles": [], "horizon": false, "layers": []},
+	"robot": {"caption": "Walk from above · n/a", "pose": {}},
+	"gyro": {"roll": NOTHING, "pitch": NOTHING, "gyro_z": NOTHING, "no_data": true},
+	"servo": {"L_front": {"coxa": NOTHING, "femur": NOTHING, "tibia": NOTHING}},
+	"telemetry": {"state": NOTHING, "servo_cycle": NOTHING, "camera": NOTHING},
+}
 
 var _retried := false
 var _arrived := false
@@ -35,47 +64,59 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	if _main == null:
 		return false
-	var status: String = _main._status_text.text
+	var said: Dictionary = _main.shown()
+	var link: String = said["bar"]["link"]
 	var late := Time.get_ticks_msec() > _deadline_ms
-	_retried = _retried or status.contains("no answer")
+	_retried = _retried or link.contains("no answer")
 	if not _arrived:
-		if (
-			_main.pictures_shown > 0
-			and _main._hud_text.text == EXPECTED_TEXT
-			and status.begins_with("CONNECTED")
-			and not status.contains("NO DATA")
-		):
+		var missing := _difference(said, EXPECTED)
+		if missing.is_empty() and _main.pictures_shown > 0:
 			_arrived = true
 			_deadline_ms = Time.get_ticks_msec() + SILENCE_LIMIT_MS
 			_check_picture()
+			_check_walk(said["robot"])
 			if not _retried and _main != null:
 				_finish("the gateway was there from the start, so no second attempt was seen")
-			print("check_gateway: arrived: %s" % status)
+			print("check_gateway: every panel shows what was sent; %s" % said["video"]["caption"])
 		elif late:
-			_finish("%d pictures shown, text %s, status %s"
-					% [_main.pictures_shown, JSON.stringify(_main._hud_text.text), status])
-	elif not status.begins_with("CONNECTED"):
-		_finish("the viewer left a gateway whose topics were quiet: %s" % status)
+			_finish("%d pictures shown; %s" % [_main.pictures_shown, missing])
+	elif link != Labels.CONNECTED:
+		_finish("the viewer left a gateway whose topics were quiet: %s" % link)
 	elif _quiet_until_ms > 0:
 		if Time.get_ticks_msec() > _quiet_until_ms:
-			print("check_gateway: still there after %d s: %s" % [QUIET_MS / 1000, status])
-			_finish("")
-	elif status.count("NO DATA") == 3:
-		print("check_gateway: silent: %s" % status)
+			print("check_gateway: still %s after %d s of quiet topics" % [link, QUIET_MS / 1000])
+			_finish(_difference(said, EXPECTED_SILENT))
+	elif _difference(said, EXPECTED_SILENT).is_empty():
+		print("check_gateway: silent, and every panel says so")
 		_quiet_until_ms = Time.get_ticks_msec() + QUIET_MS
 	elif late:
-		_finish("the topics went silent and the status still says %s" % status)
+		_finish("the topics went silent; %s" % _difference(said, EXPECTED_SILENT))
 	return false
 
 
+## The first thing a panel says that is not as expected; empty when all is.
+func _difference(said: Dictionary, expected: Dictionary) -> String:
+	for panel: String in expected:
+		for what: String in expected[panel]:
+			var got: Variant = said[panel].get(what)
+			if got != expected[panel][what]:
+				return "%s.%s says %s, expected %s" % [panel, what, got, expected[panel][what]]
+	return ""
+
+
 func _check_picture() -> void:
-	var image: Image = _main._texture.get_image()
+	var image: Image = _main._video.picture_texture.get_image()
 	if image == null or image.get_size() != EXPECTED_SIZE:
 		_finish("the picture is not the one that was sent")
 		return
 	var colour := image.get_pixel(32, 24)
 	if absf(colour.r - EXPECTED_COLOUR.r) + absf(colour.g - EXPECTED_COLOUR.g) + absf(colour.b - EXPECTED_COLOUR.b) > TOLERANCE:
 		_finish("the picture has the colour %s" % colour.to_html(false))
+
+
+func _check_walk(robot: Dictionary) -> void:
+	if robot["track"].size() != 3 or robot["pose"].get("lifted", []).count(true) != 1:
+		_finish("the walk is not the one that was sent: %s" % robot)
 
 
 func _finish(problem: String) -> void:

@@ -101,20 +101,29 @@ state of the IMU.
 ## Dashboard
 
 The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot through
-`hexapod_gateway`. Its first slice shows the colour picture, the lines of text and the state of
-the connection: see [the dashboard](doc/dashboard.md).
+`hexapod_gateway`. It looks like the mockup, and every panel with a source has its data: see
+[the dashboard](doc/dashboard.md#what-the-window-shows).
 
 - [x] The gateway, read-only, and the viewer as a web page, a Linux and a Windows program
-- [ ] **The panels still to build**, each with its topics added to the gateway:
-  - [ ] the robot in 3D, from the URDF and `joint_states`
-  - [ ] a bar for each servo, from `dashboard/joint_degrees`
-  - [ ] the gyroscope of the camera; the IMU is off by default
-  - [ ] telemetry: the ages and rates of `dashboard/status`, which already arrive
-  - [ ] layers over the picture: the depth preview, which the gateway does not carry because it
-        is no JPEG, the obstacles, the heading and the sticks
+- [x] A bar for each servo, the gyroscope, the telemetry, the walk from above, and the obstacles
+      and the horizon over the picture
+- [ ] **The robot in 3D**, from the URDF and `joint_states`, which the gateway has yet to carry
+- [ ] The `Depth` layer: the depth preview is sixteen bits raw. It takes a second, coloured JPEG
+      from `hexapod_depth_preview_node`, a second picture channel in the gateway and a second
+      texture in the viewer
+- [ ] The `IR` layer: the same, and the infrared pictures switched on in the camera
+- [ ] Put the obstacles exactly where they are on the colour picture: send the intrinsics of both
+      lenses and the extrinsics between them, or find them in aligned depth
+- [ ] Look at the gyroscope, roll, pitch and the horizon with the real IMU on, and tilt the camera
+- [ ] Look at the servo bars while the robot is sent poses
+- [ ] Record how the camera sits on the body, so that roll and pitch are those of the robot
+- [ ] The sticks of the joypad in the window: `joypad/state` is not carried
 - [ ] Start the Windows program on a Windows machine: it was only ever exported
 - [ ] Leave the viewer open for hours: stability and memory were watched for minutes
-- [ ] Open the web viewer on a tablet and a phone, and in Firefox and Safari
+- [ ] Open the web viewer on a real tablet and phone, and in Firefox and Safari
+- [ ] **An image built on the station starves the camera**: colcon compiles four packages at once in
+      `docker/Dockerfile`, the machine swaps, and on 28 December 2026 the watchdog restarted the
+      `camera` service. Give the build a limit that a machine can set
 - [x] `joint_states` under the names of the URDF, the status, the rates, the way walked, the
       feet, the obstacles and the lines of text
 - [x] Light pictures for a viewer: JPEG colour and a small depth preview

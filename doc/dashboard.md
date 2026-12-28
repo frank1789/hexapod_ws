@@ -5,10 +5,9 @@ page, a Linux program and a Windows program**. None has ROS in it. They read the
 through `hexapod_gateway`, a read-only server on TCP port 8090, described with its protocol in
 [the gateway](gateway-protocol.md).
 
-**This is a first slice.** The viewer shows the colour picture, the lines of text of the robot,
-the state of the connection, and `NO DATA` for a topic silent for two seconds. The model, the
-servo bars, the gyroscope and the layers over the picture are [still to be
-built](../TODO.md#dashboard), though most of their data is already published.
+It shows the camera with its layers, the walk from above, the gyroscope, a bar for each servo and
+the telemetry: [what the window shows](#what-the-window-shows). The model in 3D is [still to be
+built](../TODO.md#dashboard).
 
 ```mermaid
 flowchart LR
@@ -17,11 +16,12 @@ flowchart LR
   I["camera_info of the camera"] --> D
   D -->|"joint_states"| R["robot_state_publisher"]
   R -->|"/tf, /robot_description"| N["not shown yet"]
-  D -->|"dashboard/joint_degrees,<br/>dashboard/track, dashboard/footholds"| N
-  D -->|"dashboard/hud, dashboard/status"| G["hexapod_gateway"]
+  D -->|"dashboard/footholds"| N
+  D -->|"dashboard/hud, dashboard/status,<br/>dashboard/joint_degrees, dashboard/track"| G["hexapod_gateway"]
+  S -->|"motion_enabled, gait/state"| G
   K["/d455/color/image_raw<br/>/d455/depth/image_rect_raw"] --> P["the two previews"]
-  P -->|"dashboard/color/compressed"| G
-  P -->|"dashboard/depth_preview<br/>dashboard/obstacles"| N
+  P -->|"dashboard/color/compressed<br/>dashboard/obstacles"| G
+  P -->|"dashboard/depth_preview"| N
   G -->|"port 8090:<br/>HTTP and WebSocket"| V["the viewer: browser,<br/>Linux, Windows"]
 ```
 
@@ -73,7 +73,7 @@ scripts/export-viewer.sh         # writes dist/viewer
 | `dist/viewer/hexapod-viewer.exe` | Windows, x86-64; **exported and never started**: no Windows machine here. It is not signed, so expect SmartScreen to ask |
 
 Each is one file; copy it where it is needed. At the first start it looks for a gateway on its
-own machine. Type the address of the station at the bottom right, `192.168.1.63` or
+own machine. Type the address of the station at the top of the window, `192.168.1.63` or
 `station:8090`, and press Enter: it is remembered. Or give it on the command line:
 
 ```sh
@@ -86,6 +86,60 @@ found.
 
 `--capture=<file.png> --seconds=30` beside it prints the rates every five seconds, saves what
 the window shows, and closes it.
+
+## What the window shows
+
+**Nothing in it is made up.** A reading without a source says `n/a`, and one whose topic fell
+silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table says otherwise.
+
+| Part | Shows | From |
+|---|---|---|
+| Top bar | the time of the gateway in UTC, the connection, the camera and the IMU. `IR n/a` and `servo: no feedback` always say so | every frame |
+| Video | the colour picture, its size, the pictures shown a second, and **its age** | `colour` |
+| `Telemetry` over it | [the lines of text](#the-lines-of-text) | `hud` |
+| `Gyroscope` over it | the horizon | `accel` |
+| `Obstacles` over it | a box and a distance for each cell; gone after one second | `obstacles` |
+| Walk from above | the way walked (`Path`) and the feet (`Footholds`), blue in the air and white on the ground, ahead is up | `track`, `gait` |
+| Gyroscope | roll, pitch, the speed of turning around z, and ten seconds of all three axes | `accel`, `gyro` |
+| Servo activation | [how far each servo is asked to go](#servo-activation) | `joints`, `status` |
+| Telemetry | `armed` or `stopped`, gone after one second; the poses sent to the servos a second; the pictures of the camera a second | `motion`, `status` |
+
+- **A picture older than one second is dimmed and says `NOT LIVE` with its age**, because an old
+  picture looks like a robot that stands still. The age compares the time stamp of the camera with
+  the clock of the gateway, so the clock of the viewer does not matter. How long the fastest frame
+  took to arrive cannot be told from here and is missing in it. When the two clocks disagree the
+  age is `n/a`, and only the silence counts.
+- **A layer whose data do not come is disabled**, and says `not available` under the pointer.
+  `Depth` and `IR` always are: the depth preview is no JPEG and the gateway does not carry it, and
+  the infrared pictures are off by default and have no preview.
+- **The boxes of the obstacles are only roughly in place.** They come from the depth lens, which
+  sits beside the colour one and sees more; calculated from the two fields of view, a box near the
+  edge of a 640×480 picture can be up to about 58 pixels off to the side and 26 up or down.
+- **The path and the feet are not drawn over the picture**: they are counted from the steps, and
+  nothing joins them to the camera.
+- **Roll and pitch come from the direction of gravity**, so they are right only while the
+  camera is not pushed: a sample more than a fifth off 9.81 m/s² gives none. Roll is positive with
+  the right side down, pitch with the front up. They are those of the camera, not of the body: how
+  it is mounted is recorded nowhere. The rates are in its axes, x to the right, y down, z ahead.
+- Battery, network and the load of the computer on the robot are `n/a`: nothing measures them.
+
+The window needs 1100×700 at least; below 1100 wide, on a phone, the panels stand under each other
+and the page scrolls.
+
+### Servo activation
+
+The servos report nothing, so a bar shows **the commanded angle, not the effort**: how far from
+rest the servo is asked to go, in percent of the way there is.
+
+```text
+activation = |angle - 90°| / 90° × 100, from 0 to 100     rest 0 %, either end 100 %
+```
+
+Orange is above 85 %, a colour and no alarm. A leg is told by the name of its joint in the URDF,
+`L_front_coxa_jnt`; a name of another form goes into a group `other`, and no leg is guessed.
+**The bars are `n/a` unless `joint_command` was heard in the last five seconds**, which
+`dashboard/status` tells: `dashboard/joint_degrees` itself repeats the last pose for ever, and
+says 90° before there was one.
 
 ## What the node publishes
 
@@ -207,9 +261,10 @@ otherwise.
 
 What it is not:
 
-- **It lies over the depth picture only.** It is not registered to the colour picture,
+- **Its pixels are those of the depth picture.** It is not registered to the colour picture,
   whose lens sits elsewhere on the camera and sees another field; that needs aligned
-  depth, which is off by default.
+  depth, which is off by default. The viewer draws it over the colour picture all the same, scaled
+  to its size, and says that the place is approximate.
 - **A pixel with no depth counts as nothing there**, however near the thing stands.
 - **It is not a map.** Nothing is remembered from one picture to the next, and nothing is
   placed in the room.
@@ -284,8 +339,22 @@ off, the robot standing. `dashboard/hud` and `dashboard/obstacles` had another t
 
 ### The viewer, measured
 
-On the LattePanda on 28 December 2026: camera, previews, gateway **and the viewer itself on
-that one machine**, load average 10 to 15, the servos off and the robot standing.
+On the LattePanda on 28 December 2026, with every panel on: camera, previews, two gateways **and
+the viewer itself on that one machine**, load average 2 to 8, the servos off, the robot standing
+and the pictures at the old quality of 95.
+
+| Viewer | Drawn | Pictures a second |
+|---|---|---|
+| Linux program, 1440×900 on its desktop, against the gateway of the service | 28 to 33 frames a second | 24 to 30 shown of 26 to 30 |
+| Web viewer, Chromium 161 without a screen, on the GPU, 1440×900 | 39 frames a second, by the browser | 14, read once |
+
+The Linux program took 59 % of one core and 208 MB. It draws when something changed, about
+as often as a picture comes, and looks at the network a hundred times a second.
+
+A gateway in a container of its own, beside the service, got 17 to 27 pictures a second while the
+machine was busy, **the old one and the new one alike**, and 30 when it was not.
+
+The first slice of the viewer, earlier that day, load average 10 to 15:
 
 | Viewer | Drawn | Pictures a second |
 |---|---|---|
@@ -371,8 +440,8 @@ The first exits with 0 when the pin is the latest stable release, with 1 when a 
 to change, and with 3 when it could not ask. The second is what a new version has to pass: in
 a container without a network it opens the project in the engine, runs the tests of the
 scripts, and lets the real window, without a display, look for a gateway that is not there yet,
-connect to the real one when it is, show a recorded picture and text, notice their silence, and stay
-connected through it.
+connect to the real one when it is, show in every panel the recorded message of its topic, take it
+back when the topics fall silent, and stay connected through it.
 
 The dev container has no Godot: the project is opened, tested and exported by
 `docker/Dockerfile` alone. To edit it, open `src/hexapod_viewer` in a Godot editor of the
@@ -401,18 +470,25 @@ when exporting with Use Threads".
 Checked in the tests, without a robot: every line of text and its order, the obstacles and
 their layout in the message, the status, the track and the feet in numbers.
 
+Seen on 28 December 2026 in the Linux program and in Chromium, live: the picture and its age, the
+lines of text, three obstacles, the six feet standing, `stopped`, and `n/a` or `NO DATA` in every
+part without a source.
+
 Seen on 27 December 2026 with the viewer of the time, the robot standing: the model at rest,
 the eighteen joints at 90°, the six feet, the ages and rates of the status, three obstacles
 over the depth preview.
 
 Not checked:
 
-- **`dashboard/obstacles` in its new message, on the running robot**, whose image is older. The
-  node was run in a container of its own with a made up depth picture. `dashboard/hud` as text
-  came from the new node beside the running services, and the viewer showed it.
-- **A robot that walks**: the line of the track and a foot in amber were never seen.
+- **The gyroscope, roll, pitch and the horizon with the real IMU**, which is off: they were seen
+  with one made up sample. Which way they turn rests on the axes given above and was never compared
+  with a camera that is tilted.
+- **The servo bars with a robot that is sent poses**, and `armed`: seen with recorded messages.
+- **A robot that walks**: the line of the track and a foot in the air were seen with recorded
+  messages, never with a walk.
 - The distances of the obstacles against a ruler.
-- The Windows program, on Windows. The web viewer in anything but Chromium, and on a tablet.
+- The Windows program, on Windows. The web viewer in anything but Chromium, and on a real tablet
+  or phone: a window of the size of a phone was tried, with a finger that scrolls, in Chromium.
 - A viewer open for hours, or one on another machine, over the LAN or through Tailscale.
 
 Nothing joins `camera_link` to `body_jnt` in TF: the URDF has no camera mount. A viewer that

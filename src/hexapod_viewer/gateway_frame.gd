@@ -28,6 +28,19 @@ static func channels_of(hello: Dictionary) -> Dictionary:
 	return channels
 
 
+## Where the feeds of a hello come from, as name -> ROS topic.
+static func sources_of(hello: Dictionary) -> Dictionary:
+	var sources := {}
+	for topic: Variant in hello["topics"] if is_hello(hello) else []:
+		if (
+			typeof(topic) == TYPE_DICTIONARY
+			and typeof(topic.get("name")) == TYPE_STRING
+			and typeof(topic.get("source")) == TYPE_STRING
+		):
+			sources[topic["name"]] = topic["source"]
+	return sources
+
+
 ## Whether it is a hello of this version, every type in it the right one. GDScript stops at
 ## a comparison of, say, a number with a text, so the type is always asked first.
 static func is_hello(message: Dictionary) -> bool:

@@ -9,16 +9,18 @@ config/name="Hexapod viewer"
 config/description="Shows what the robot publishes. It commands nothing."
 run/main_scene="res://main.tscn"
 run/flush_stdout_on_print=true
+; Draws when something changed, and looks at the network a hundred times a second.
+run/low_processor_mode=true
+run/low_processor_mode_sleep_usec=10000
 config/features=PackedStringArray("4.8", "GL Compatibility")
 boot_splash/bg_color=Color(0.0784314, 0.0901961, 0.101961, 1)
 boot_splash/show_image=false
 
 [display]
 
-window/size/viewport_width=1280
-window/size/viewport_height=720
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/stretch/mode="disabled"
 
 [gui]
 

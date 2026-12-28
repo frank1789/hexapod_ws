@@ -194,9 +194,10 @@ http://<station>:8090/     on the local network: the address of the station
 It shows the camera and what the robot says about itself, and cannot move it. The same viewer
 exists as a program for Linux and one for Windows, which need neither ROS nor Docker:
 `scripts/export-viewer.sh` writes both to `dist/viewer`, and the address of the station goes
-into the field at the bottom right, or after `-- --server=`. A browser is refused under a name
+into the field at the top, or after `-- --server=`. A browser is refused under a name
 of the station until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it; its IP address always works. The Windows one has never been
-started. The panels for the model, the servos and the gyroscope are still to be built. The port
+started. The model in 3D is still to be built, and the gyroscope needs the IMU of the camera, which
+is off by default. The port
 has no password: read [SECURITY.md](SECURITY.md), and [the dashboard](doc/dashboard.md) for the
 rest.
 

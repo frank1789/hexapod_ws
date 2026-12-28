@@ -6,11 +6,12 @@ extends RefCounted
 ## gateway says every other second that it is alive, so quiet topics are not that.
 
 signal message_arrived(topic: String, data: Dictionary)
-signal picture_arrived(name: String, jpeg: PackedByteArray)
+signal picture_arrived(name: String, jpeg: PackedByteArray, stamp_ns: int)
 
 enum State { WAITING, CONNECTING, CONNECTED }
 
 const Backoff := preload("res://backoff.gd")
+const GatewayClock := preload("res://gateway_clock.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
 
 const SILENCE_LIMIT_MS := 10000
@@ -20,6 +21,8 @@ const INBOUND_BUFFER_SIZE := 4 * 1024 * 1024
 var state := State.WAITING
 ## Why the last attempt ended, for the person who waits.
 var problem := ""
+## The clock of this gateway, told by its frames.
+var clock := GatewayClock.new()
 
 var _url := ""
 var _peer: WebSocketPeer
@@ -27,6 +30,7 @@ var _backoff := Backoff.new()
 var _retry_at_ms := 0
 var _heard_at_ms := 0
 var _channels := {}
+var _sources := {}
 
 
 ## Leave the gateway there may be, and go to this one at the next poll.
@@ -36,6 +40,11 @@ func open(url: String) -> void:
 	_backoff.reset()
 	_retry_at_ms = 0
 	problem = ""
+
+
+## The ROS topic a feed comes from, as the hello said; empty when it did not.
+func source_of(feed: String) -> String:
+	return _sources.get(feed, "")
 
 
 ## Call once per rendered frame. Emits the signals.
@@ -77,10 +86,11 @@ func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
 	if not is_text:
 		var picture := GatewayFrame.parse_picture(packet)
 		if _channels.has(picture.get("channel")):
-			picture_arrived.emit(_channels[picture["channel"]], picture["jpeg"])
+			picture_arrived.emit(_channels[picture["channel"]], picture["jpeg"], picture["stamp_ns"])
 		return
-	# The sign of life of the gateway ends here too: to have arrived is all it is for.
+	# The sign of life of the gateway goes no further: it brought the time, and itself.
 	var message := GatewayFrame.parse_text(packet.get_string_from_utf8())
+	clock.heard(message.get("stamp_ns"), now_ms)
 	if typeof(message.get("topic")) == TYPE_STRING and typeof(message.get("data")) == TYPE_DICTIONARY:
 		message_arrived.emit(message["topic"], message["data"])
 
@@ -89,6 +99,8 @@ func _take(packet: PackedByteArray, is_text: bool, now_ms: int) -> void:
 func _take_hello(message: Dictionary, now_ms: int) -> void:
 	if GatewayFrame.is_hello(message):
 		_channels = GatewayFrame.channels_of(message)
+		_sources = GatewayFrame.sources_of(message)
+		clock.reset()
 		_backoff.reset()
 		problem = ""
 		state = State.CONNECTED

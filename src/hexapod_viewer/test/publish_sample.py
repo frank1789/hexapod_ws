@@ -1,39 +1,69 @@
 #!/usr/bin/env python3
-"""Play the robot for the viewer: a picture, a text and a status, through ROS.
+"""Play the robot for the viewer: a picture and every other topic, through ROS.
 
-    publish_sample.py --picture sample.jpg               until it is stopped
-    publish_sample.py --picture sample.jpg --seconds 3   for so long after somebody listens
+    publish_sample.py --fixtures <dir>               until it is stopped
+    publish_sample.py --fixtures <dir> --seconds 3   for so long after somebody listens
 
-Exits with 1 when nobody subscribed.
+The messages are made from the recorded frames of the gateway, so what the
+viewer shows of them is known. Exits with 1 when nobody subscribed.
 """
 
 import argparse
+import json
 import pathlib
 import sys
 import time
 
 import rclpy
-from hexapod_msgs.msg import DashboardStatus
-from sensor_msgs.msg import CompressedImage
-from std_msgs.msg import String
+from geometry_msgs.msg import PoseStamped, Vector3
+from hexapod_msgs.msg import DashboardObstacles, DashboardStatus, GaitState
+from nav_msgs.msg import Path
+from sensor_msgs.msg import CompressedImage, Imu, JointState
+from std_msgs.msg import Bool, String
 
 PERIOD_S = 0.1
 WAIT_S = 45.0
-TEXT = "ARMED\n\nTRIPOD\n"
+
+
+def track_message(data):
+    track = Path()
+    for x, y in zip(data["x"], data["y"]):
+        pose = PoseStamped()
+        pose.pose.position.x = x
+        pose.pose.position.y = y
+        track.poses.append(pose)
+    return track
+
+
+# Frame -> topic, and the message the frame was made from.
+SAMPLES = {
+    "hud": ("/dashboard/hud", lambda data: String(data=data["text"])),
+    "status": ("/dashboard/status", lambda data: DashboardStatus(**data)),
+    "motion": ("/motion_enabled", lambda data: Bool(data=data["enabled"])),
+    "joints": ("/dashboard/joint_degrees", lambda data: JointState(**data)),
+    "gait": ("/gait/state", lambda data: GaitState(**data)),
+    "track": ("/dashboard/track", track_message),
+    "obstacles": ("/dashboard/obstacles", lambda data: DashboardObstacles(**data)),
+    "gyro": ("/d455/gyro/sample", lambda data: Imu(angular_velocity=Vector3(**data))),
+    "accel": ("/d455/accel/sample", lambda data: Imu(linear_acceleration=Vector3(**data))),
+}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--picture", type=pathlib.Path, required=True)
+    parser.add_argument("--fixtures", type=pathlib.Path, required=True)
     parser.add_argument("--seconds", type=float, default=float("inf"))
     arguments = parser.parse_args()
 
     rclpy.init()
     node = rclpy.create_node("publish_sample")
     pictures = node.create_publisher(CompressedImage, "/dashboard/color/compressed", 1)
-    texts = node.create_publisher(String, "/dashboard/hud", 10)
-    states = node.create_publisher(DashboardStatus, "/dashboard/status", 10)
-    picture = CompressedImage(format="jpeg", data=arguments.picture.read_bytes())
+    picture = CompressedImage(format="jpeg", data=(arguments.fixtures / "sample.jpg").read_bytes())
+    samples = []
+    for name, (topic, to_message) in SAMPLES.items():
+        frame = json.loads((arguments.fixtures / f"{name}.json").read_text(encoding="utf-8"))
+        message = to_message(frame["data"])
+        samples.append((node.create_publisher(type(message), topic, 10), message))
 
     heard_at = None
     started_at = time.monotonic()
@@ -45,8 +75,8 @@ def main() -> int:
             return 1
         picture.header.stamp = node.get_clock().now().to_msg()
         pictures.publish(picture)
-        texts.publish(String(data=TEXT))
-        states.publish(DashboardStatus())
+        for publisher, message in samples:
+            publisher.publish(message)
         time.sleep(PERIOD_S)
     return 0
 

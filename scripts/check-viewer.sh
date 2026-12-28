@@ -6,8 +6,8 @@
 #   scripts/check-viewer.sh
 #
 # It builds the image with the pinned engine beside it, runs the tests of the scripts,
-# and then the real window, without a display, against the real gateway with a recorded
-# picture and text. The container has no network, so no robot can be reached or disturbed.
+# and then the real window, without a display, against the real gateway with recorded
+# messages of every topic. The container has no network, so no robot can be reached or disturbed.
 
 set -euo pipefail
 
