@@ -38,14 +38,17 @@ its own it serves paths whose topics nobody publishes.
 
 `with_dashboard:=true` publishes what a viewer needs: the model, its joints,
 the lines of text for the picture of the camera, the status and the way walked.
-It is off by default and opens no TCP port. There is no viewer yet: a Godot
-application is planned.
+It is off by default and opens no TCP port.
+
+`with_gateway:=true` serves that dashboard to viewers, a browser or the Godot
+application, on TCP port 8090. It is off by default, asks for no password, and
+is read-only: what a viewer sends is thrown away.
 
 `with_preview:=true` turns the two pictures of the camera into topics light
 enough for that dashboard. It belongs on the station, not on the robot,
 and it reads the camera only while somebody watches.
 
-None of the last four has to run where the servos are. compose.yaml starts this
+None of the last five has to run where the servos are. compose.yaml starts this
 file once per service, each with its own switches: the legs and the camera on
 the robot, streaming and the dashboard on the computer that has the power for
 them.
@@ -79,6 +82,7 @@ def generate_launch_description():
     with_streaming = LaunchConfiguration("with_streaming")
     with_imu = LaunchConfiguration("with_imu")
     with_dashboard = LaunchConfiguration("with_dashboard")
+    with_gateway = LaunchConfiguration("with_gateway")
     with_aligned_depth = LaunchConfiguration("with_aligned_depth")
     with_preview = LaunchConfiguration("with_preview")
     with_infrared = LaunchConfiguration("with_infrared")
@@ -100,6 +104,10 @@ def generate_launch_description():
 
     dashboard_launch = PathJoinSubstitution(
         [FindPackageShare("hexapod_dashboard"), "launch", "hexapod_dashboard.launch.py"]
+    )
+
+    gateway_launch = PathJoinSubstitution(
+        [FindPackageShare("hexapod_gateway"), "launch", "hexapod_gateway.launch.py"]
     )
 
     bridge_launch = os.path.join(
@@ -191,6 +199,11 @@ def generate_launch_description():
                 default_value="false",
                 description="publish the model, the status and the walk for a viewer",
             ),
+            DeclareLaunchArgument(
+                "with_gateway",
+                default_value="false",
+                description="serve the dashboard to viewers on a TCP port, read-only",
+            ),
             Node(
                 package="joy",
                 executable="joy_node",
@@ -247,6 +260,10 @@ def generate_launch_description():
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(dashboard_launch),
                 condition=IfCondition(with_dashboard),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(gateway_launch),
+                condition=IfCondition(with_gateway),
             ),
         ]
     )

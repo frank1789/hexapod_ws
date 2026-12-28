@@ -2,12 +2,14 @@
 #
 # Runtime image for hexapod_ws on a Raspberry Pi 4 Model B or a Raspberry Pi 5.
 #
-# Two stages: the first builds the workspace, the second carries only what is
-# needed to run it. The compiler, vcpkg, the sources and the object files stay
-# behind in the builder, so the image that ships to the robot is a fraction of
-# the size.
+# The builder compiles the workspace, viewer-build exports the Godot viewer, and
+# the runtime image carries only what is needed to run them. The compiler,
+# vcpkg, the sources, the object files, Godot and its templates stay behind, so
+# the image that ships to the robot is a fraction of the size.
 #
 #   docker build -f docker/Dockerfile -t hexapod:latest .
+#   scripts/export-viewer.sh        # the viewer as a Linux and a Windows program
+#   scripts/check-viewer.sh         # does the viewer work with this Godot?
 #   docker buildx build --platform linux/arm64 -f docker/Dockerfile -t hexapod:latest .
 #
 # Every version-specific value is an ARG: upgrading ROS is one line here or one
@@ -108,7 +110,9 @@ RUN VCPKG_TRIPLET="$(uname -m | sed 's/aarch64/arm64-linux/; s/x86_64/x64-linux/
         --triplet "${VCPKG_TRIPLET}" \
         --clean-after-build
 
-COPY src /ws/src
+# The viewer is no ROS package, and leaving it out keeps an edit of it from
+# compiling the workspace again.
+COPY --exclude=hexapod_viewer src /ws/src
 
 # VCPKG_MANIFEST_MODE is off on purpose: the manifest was already resolved
 # above, once, for the whole workspace. Left on, every colcon package would try
@@ -127,6 +131,76 @@ RUN VCPKG_TRIPLET="$(cat /opt/vcpkg_triplet)" \
             -DVCPKG_MANIFEST_MODE=OFF \
             -DVCPKG_INSTALLED_DIR="${VCPKG_INSTALLED}" \
             -DVCPKG_TARGET_TRIPLET="${VCPKG_TRIPLET}"
+
+# ---------------------------------------------------------------- Godot stage
+# The engine, and of its export templates the three this project uses. Both are
+# the files of the official release, checked against its SHA512-SUMS.txt. The
+# archive of the templates holds every platform and is 1.3 GB, so it is deleted
+# in the layer that downloads it.
+#
+# Always the latest stable version: scripts/check-godot-release.sh says when
+# there is a newer one, and what to do then. This is the only place that names it.
+#
+# On x86-64 only: a Pi would spend its time on a viewer that the station serves.
+FROM ros:${ROS_DISTRO}-ros-base AS godot
+
+ARG GODOT_VERSION=4.8
+ARG GODOT_ENGINE_SHA512=3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+ARG GODOT_TEMPLATES_SHA512=1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
+ENV DEBIAN_FRONTEND=noninteractive
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN mkdir -p /opt/godot \
+    && if [ "$(uname -m)" = x86_64 ]; then \
+        release="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable" \
+        && engine="Godot_v${GODOT_VERSION}-stable_linux.x86_64" \
+        && templates="/root/.local/share/godot/export_templates/${GODOT_VERSION}.stable" \
+        && apt-get update \
+        && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+        && rm -rf /var/lib/apt/lists/* \
+        && curl -fsSL --retry 3 -o /tmp/engine.zip "${release}/${engine}.zip" \
+        && echo "${GODOT_ENGINE_SHA512}  /tmp/engine.zip" | sha512sum -c - \
+        && unzip -q /tmp/engine.zip "${engine}" -d /tmp \
+        && install -m 0755 "/tmp/${engine}" /opt/godot/godot \
+        && curl -fsSL --retry 3 -o /tmp/templates.tpz "${release}/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
+        && echo "${GODOT_TEMPLATES_SHA512}  /tmp/templates.tpz" | sha512sum -c - \
+        && mkdir -p "${templates}" \
+        && unzip -q -j /tmp/templates.tpz \
+            templates/version.txt \
+            templates/web_nothreads_release.zip \
+            templates/linux_release.x86_64 \
+            templates/windows_release_x86_64.exe \
+            -d "${templates}" \
+        && rm -f /tmp/engine.zip "/tmp/${engine}" /tmp/templates.tpz; \
+    fi
+
+# --------------------------------------------------------- viewer build stage
+# One project, three exports. The web one is compressed here, once, and the
+# gateway sends the compressed copy to every browser that takes it.
+FROM godot AS viewer-build
+
+COPY src/hexapod_viewer /viewer
+WORKDIR /viewer
+
+# An export that failed may still end with 0, so the files are looked for too.
+RUN mkdir -p /out/web /out/linux /out/windows \
+    && if [ ! -x /opt/godot/godot ]; then \
+        echo "no Godot on $(uname -m): the image will have no web viewer"; \
+    else \
+        /opt/godot/godot --headless --import \
+        && /opt/godot/godot --headless --export-release Web /out/web/index.html \
+        && /opt/godot/godot --headless --export-release Linux /out/linux/hexapod-viewer.x86_64 \
+        && /opt/godot/godot --headless --export-release Windows /out/windows/hexapod-viewer.exe \
+        && test -s /out/web/index.wasm -a -s /out/web/index.pck \
+        && test -s /out/linux/hexapod-viewer.x86_64 -a -s /out/windows/hexapod-viewer.exe \
+        && gzip -9 -k /out/web/*.wasm /out/web/*.js /out/web/*.pck /out/web/*.html \
+        && ls -l /out/*; \
+    fi
+
+# The two programs alone, for `docker build --output`: scripts/export-viewer.sh.
+FROM scratch AS viewer-apps
+COPY --from=viewer-build /out/linux /out/windows /
 
 # --------------------------------------------------------------- runtime stage
 FROM ros:${ROS_DISTRO}-ros-base AS runtime
@@ -177,6 +251,8 @@ RUN MEDIAMTX_ARCH="$(uname -m | sed 's/aarch64/arm64/; s/x86_64/amd64/')" \
     && mediamtx --version
 
 COPY --from=builder /ws/install /opt/hexapod
+# Empty on arm64; the gateway then says so to a browser.
+COPY --from=viewer-build /out/web /opt/hexapod-viewer/web
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --chmod=0755 docker/hexapod-stream.sh /usr/local/bin/hexapod-stream
 
@@ -199,9 +275,24 @@ RUN if getent passwd ${USER_UID} >/dev/null; then \
 USER ${USERNAME}
 WORKDIR /opt/hexapod
 
-# The two ZeroMQ endpoints the bridge binds, and the three ways the camera streams
-# leave the container. Publishing any of them is compose's business.
-EXPOSE 5556 5557 5558 5559 8554 8888 8889
+# The ZeroMQ endpoints of the bridge, the gateway of the viewer, and the three
+# ways the camera streams leave the container. Publishing any of them is
+# compose's business.
+EXPOSE 5556 5557 5558 5559 8090 8554 8888 8889
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["ros2", "launch", "hexapod_bridge", "hexapod.launch.py"]
+
+# --------------------------------------------------------- viewer check stage
+# The runtime image with the engine and the project: scripts/check-viewer.sh runs
+# the viewer against the gateway of the image. Never part of what is shipped.
+FROM runtime AS viewer-check
+COPY --from=godot /opt/godot /opt/godot
+COPY --chown=hexapod:hexapod src/hexapod_viewer /home/hexapod/src/hexapod_viewer
+COPY src/hexapod_gateway/test/fixtures /home/hexapod/src/hexapod_gateway/test/fixtures
+ENV GODOT=/opt/godot/godot
+CMD ["/home/hexapod/src/hexapod_viewer/test/check.sh"]
+
+# ------------------------------------------------------------------ the image
+# Last, so that a build that names no target makes the runtime image.
+FROM runtime

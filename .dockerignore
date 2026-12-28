@@ -10,6 +10,7 @@
 build/
 install/
 log/
+dist/
 
 # History, editor and tooling state: never read during a build.
 .git/
@@ -18,6 +19,7 @@ log/
 .idea/
 **/__pycache__/
 **/*.pyc
+**/.godot/
 
 # Documentation: not read by either build.
 doc/

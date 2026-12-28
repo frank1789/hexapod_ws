@@ -5,7 +5,8 @@
 #              camera     the RealSense D455, published as the sensor gives it
 #   station  the computer with the power to spare, a LattePanda or a PC:
 #              streaming  the camera encoded to H.264: RTSP, HLS, WebRTC
-#              dashboard  the model, the status and light pictures, for a viewer
+#              dashboard  the model, the status and light pictures, and the
+#                         viewer that shows them: http://<station>:8090
 #
 #   docker compose --profile robot up -d --build              # on the robot
 #   docker compose --profile station up -d --build            # on the station
@@ -322,7 +323,10 @@ services:
 
   # What a viewer needs, as ROS topics: the model and its joints, the status, the
   # way walked, the lines of text for the picture, and the two pictures made
-  # light. There is no viewer yet, and no TCP port: see doc/dashboard.md.
+  # light. And the gateway, which hands them to the viewer, in a browser or as a
+  # program, on port 8090: read-only, see doc/gateway-protocol.md. It is here and
+  # not a service of its own because it is of no use without the other four, and
+  # they are of little use without it.
   dashboard:
     <<: *service
     profiles: ["station", "dashboard"]
@@ -338,10 +342,19 @@ services:
       - "with_gait:=false"
       - "with_dashboard:=true"
       - "with_preview:=true"
+      - "with_gateway:=true"
     environment:
       <<: *ros
+      # Where viewers connect, a browser included. Whoever can reach the port
+      # sees the camera, without a password: 127.0.0.1 keeps it to this machine.
+      # Nobody can move the robot through it. See SECURITY.md.
+      HEXAPOD_GATEWAY_ADDRESS: "${HEXAPOD_GATEWAY_ADDRESS:-0.0.0.0}"
+      HEXAPOD_GATEWAY_PORT: "${HEXAPOD_GATEWAY_PORT:-8090}"
     healthcheck:
-      # Nothing here listens on a port, so the four programs themselves are
+      # The gateway answers for itself, and says 503 when its ROS side hangs.
+      # 0.0.0.0 as an address to connect to is this machine.
+      #
+      # The other four listen on no port, so the programs themselves are
       # looked for: each must have been running for ten seconds. The age is the
       # point: the launch file starts a program that ends again, so one that
       # cannot start may well be there when somebody looks, but never for long.
@@ -354,6 +367,7 @@ services:
           && pgrep -O 10 -f lib/robot_state_publisher/robot_state_publisher
           && pgrep -O 10 -f lib/hexapod_perception/hexapod_depth_preview_node
           && pgrep -O 10 -f lib/image_transport/republish
+          && curl -fsS -m 3 "http://$${HEXAPOD_GATEWAY_ADDRESS}:$${HEXAPOD_GATEWAY_PORT}/healthz"
       interval: 30s
       timeout: 5s
       start_period: 40s
