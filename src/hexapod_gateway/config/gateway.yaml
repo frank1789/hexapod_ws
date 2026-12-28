@@ -7,6 +7,9 @@ hexapod_gateway:
     port: 8090
     # More than this are refused. Each one costs its share of the network.
     max_clients: 8
+    # How often every client is told that the gateway is there, whatever the
+    # topics do. The viewer gives up after 10 s without a frame. 100 to 4000.
+    alive_period_ms: 2000
 
     # The topics, and what a client knows them as: colour, hud, status.
     # The picture must be JPEG; it is passed on as it is.

@@ -40,6 +40,8 @@ std::string EncodeMessage(const std::string_view t_feed, const std::int64_t t_st
   return Dump(Json{{"topic", t_feed}, {"stamp_ns", t_stamp_ns}, {"data", t_data}});
 }
 
+std::string EncodeAlive() { return Dump(Json{{"type", "alive"}}); }
+
 std::string EncodePicture(const std::uint8_t t_channel, const std::int64_t t_stamp_ns,
                           const std::span<const std::uint8_t> t_jpeg) {
   std::string frame;

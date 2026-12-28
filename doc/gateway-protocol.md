@@ -43,7 +43,8 @@ The first frame of every connection, as text:
 On the wire it is one line, without the breaks. `topics` is what may come, not what is
 coming: a topic nobody publishes is announced all the same. `source` is for a person to
 read. A client must close the connection when `protocol` is not a number it knows, and must
-ignore a topic, a channel or a field it does not know.
+ignore a topic, a channel, a field or a later frame of a `type` it does not know. The viewer takes
+a `channel` that is no whole number from 0 to 255 for a broken hello, and says so.
 
 ### Text frames
 
@@ -60,6 +61,17 @@ ignore a topic, a channel or a field it does not know.
   message carries a time of its own. A client that reads JSON numbers as doubles loses the
   last few hundred nanoseconds.
 - A number that is not finite becomes `null`, and bytes that are not UTF-8 become `U+FFFD`.
+
+### The sign of life
+
+```json
+{"type":"alive"}
+```
+
+Every two seconds, `alive_period_ms`, whatever the topics do. It carries nothing and is no
+topic, so the hello does not announce it: that it arrived is all it says. It comes from the ROS
+side of the gateway, so it stops when either half hangs. The pings of the WebSocket do not do
+this job, because neither a browser nor Godot shows them to a program.
 
 ### Binary frames: pictures
 
@@ -96,8 +108,12 @@ was 27 ms.
 - A client sends nothing after the handshake. It must answer the pings of the server, which
   every WebSocket library does by itself: a client silent for 30 s is dropped.
 - For the same reason a client cannot tell a dead link from a quiet one by sending. The
-  viewer gives up a link on which nothing at all came for 10 s, and tries again after 0.5 s,
-  then 1, 2, 4 and 8.
+  viewer gives up a link on which nothing at all came for 10 s, not even the sign of life, and
+  tries again after 0.5 s, then 1, 2, 4 and 8. Quiet topics are another matter: it stays
+  connected and says `NO DATA`.
+- While it waits, the viewer says what happened: `no answer`, `connected, but no hello came`,
+  `what answers there is no gateway`, `the gateway speaks another protocol`,
+  `the gateway fell silent`, `connection lost`.
 - The handshake is refused with `403` when a browser names a page of another site in
   `Origin`, and with `503` past `max_clients`.
 - **The colour picture is read from ROS only while a client is connected**, so that the
@@ -110,7 +126,7 @@ was 27 ms.
   sixteen bits, not a JPEG, so it has no place in a binary frame of version 1.
 - The joints, the track, the feet and the obstacles, until the panels that show them exist.
 
-A new topic or a new field keeps the version. Anything an older client would read wrongly
+A new topic, a new field or a new `type` keeps the version. Anything an older client would read wrongly
 raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 
 ## Parameters
@@ -122,6 +138,7 @@ raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 |---|---|---|
 | `port` | 8090, or `HEXAPOD_GATEWAY_PORT` | nothing else of this project uses it: the bridge has 5556 to 5559, MediaMTX 8554, 8888 and 8889 |
 | `address` | `0.0.0.0`, or `HEXAPOD_GATEWAY_ADDRESS` | every interface; `127.0.0.1` keeps it to the machine |
+| `alive_period_ms` | 2000 | how often the sign of life goes out, 100 to 4000 |
 | `max_clients` | 8 | 1 to 64 |
 | `color_topic`, `hud_topic`, `status_topic` | `/dashboard/…` | what is carried as `colour`, `hud`, `status` |
 | `web_root` | `/opt/hexapod-viewer/web` | read once, at the start |

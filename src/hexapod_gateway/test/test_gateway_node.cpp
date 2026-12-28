@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/compressed_image.hpp>
 #include <std_msgs/msg/string.hpp>
@@ -11,6 +12,7 @@
 #include <thread>
 
 #include "hexapod_gateway/gateway_node.h"
+#include "hexapod_gateway/wire.h"
 #include "loopback_client.h"
 
 namespace hexapod::gateway {
@@ -45,6 +47,15 @@ class GatewayNodeTest : public testing::Test {
   // Long enough for a message inside one process to be delivered.
   void SpinAWhile() {
     Eventually([count = 0]() mutable { return ++count > 40; });
+  }
+
+  // The next frame about a topic: the sign of life may come between any two.
+  static std::optional<test::Received> ReadTopic(LoopbackClient& t_viewer) {
+    auto frame = t_viewer.ReadFrame();
+    while (frame && frame->bytes == EncodeAlive()) {
+      frame = t_viewer.ReadFrame();
+    }
+    return frame;
   }
 
   std::shared_ptr<GatewayNode> gateway_ = std::make_shared<GatewayNode>(Options());
@@ -103,15 +114,33 @@ TEST_F(GatewayNodeTest, PassesOnTheTextAndOnlyPicturesThatAreJpeg) {
   pictures->publish(picture);
   SpinAWhile();
 
-  auto frame = viewer.ReadFrame();
+  auto frame = ReadTopic(viewer);
   ASSERT_TRUE(frame);
   EXPECT_NE(frame->bytes.find(R"("text":"ARMED")"), std::string::npos) << "the PNG was passed on";
-  frame = viewer.ReadFrame();
+  frame = ReadTopic(viewer);
   ASSERT_TRUE(frame);
   EXPECT_EQ(frame->bytes, std::string("\x01\x01\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\xFF\xD8\xFF\xE0", 16));
 }
 
+TEST_F(GatewayNodeTest, SaysThatItIsAliveWhileEveryTopicIsQuiet) {
+  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("alive_period_ms", 100));
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  const auto hello = viewer.ReadFrame();
+  ASSERT_TRUE(hello);
+  EXPECT_EQ(hello->bytes.find("alive"), std::string::npos) << "it is no topic";
+  const auto until = std::chrono::steady_clock::now() + 1s;
+  Eventually([&until] { return std::chrono::steady_clock::now() > until; });
+  for (int beat = 0; beat < 3; ++beat) {
+    const auto frame = viewer.ReadFrame();
+    ASSERT_TRUE(frame);
+    EXPECT_EQ(frame->opcode, 1);
+    EXPECT_EQ(frame->bytes, EncodeAlive());
+  }
+}
+
 TEST_F(GatewayNodeTest, RefusesParametersOutOfRange) {
+  EXPECT_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", 4001)), std::invalid_argument);
   EXPECT_THROW(GatewayNode(rclcpp::NodeOptions().append_parameter_override("port", 65536)), std::invalid_argument);
   EXPECT_THROW(GatewayNode(rclcpp::NodeOptions().append_parameter_override("port", 0).append_parameter_override(
                    "max_clients", 0)),

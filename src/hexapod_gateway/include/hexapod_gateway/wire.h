@@ -42,6 +42,14 @@ struct Feed {
 [[nodiscard]] std::string EncodeMessage(std::string_view t_feed, std::int64_t t_stamp_ns,
                                         const nlohmann::ordered_json& t_data);
 
+/**
+ * @brief The sign of life: nothing but that the gateway is there.
+ *
+ * A viewer cannot see the pings of the WebSocket, and without this could not tell a gateway
+ * whose topics are quiet from one that is gone.
+ */
+[[nodiscard]] std::string EncodeAlive();
+
 /** @brief A picture: the header, and the bytes of the JPEG as they came. */
 [[nodiscard]] std::string EncodePicture(std::uint8_t t_channel, std::int64_t t_stamp_ns,
                                         std::span<const std::uint8_t> t_jpeg);

@@ -27,6 +27,8 @@ namespace {
 constexpr std::size_t kColourFeed = 0;
 constexpr std::size_t kHudFeed = 1;
 constexpr std::size_t kStatusFeed = 2;
+constexpr std::size_t kAliveFeed = 3;  // of the gateway itself, so the hello does not announce it
+constexpr std::size_t kFeeds = 4;
 
 constexpr std::uint8_t kColourChannel = 1;
 constexpr std::string_view kColourName = "colour";
@@ -41,6 +43,10 @@ constexpr int kDefaultPort = 8090;
 constexpr int kHighestPort = 65535;
 constexpr int kDefaultClients = 8;
 constexpr int kMostClients = 64;
+// The viewer gives a link up after ten seconds without a frame: at least one may be late.
+constexpr int kDefaultAlivePeriodMs = 2000;
+constexpr int kShortestAlivePeriodMs = 100;
+constexpr int kLongestAlivePeriodMs = 4000;
 
 // Newest only, and from either kind of publisher.
 rclcpp::QoS Newest() { return rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(); }
@@ -76,7 +82,7 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
   server_ = std::make_unique<Server>(
       ServerOptions{.address = declare_parameter<std::string>("address", "0.0.0.0"),
                     .port = InRange("port", declare_parameter<int>("port", kDefaultPort), 0, kHighestPort),
-                    .feeds = feeds.size(),
+                    .feeds = kFeeds,
                     .hello = EncodeHello(feeds),
                     .max_clients = static_cast<std::size_t>(InRange(
                         "max_clients", declare_parameter<int>("max_clients", kDefaultClients), 1, kMostClients))},
@@ -91,6 +97,10 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
         server_->Publish(kStatusFeed, EncodeMessage(kStatusName, now().nanoseconds(), ToJson(t_message)), false);
       });
   timer_ = create_wall_timer(kTimerPeriod, [this] { OnTimer(); });
+  const std::chrono::milliseconds alive_period(InRange("alive_period_ms",
+                                                       declare_parameter<int>("alive_period_ms", kDefaultAlivePeriodMs),
+                                                       kShortestAlivePeriodMs, kLongestAlivePeriodMs));
+  alive_timer_ = create_wall_timer(alive_period, [this] { server_->Publish(kAliveFeed, EncodeAlive(), false); });
   RCLCPP_INFO(get_logger(), "read-only gateway on %s port %d", get_parameter("address").as_string().c_str(), port());
 }
 

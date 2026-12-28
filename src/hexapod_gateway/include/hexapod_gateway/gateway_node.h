@@ -56,6 +56,7 @@ class GatewayNode : public rclcpp::Node {
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr hud_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::DashboardStatus>::SharedPtr status_subscriber_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::TimerBase::SharedPtr alive_timer_;
 };
 
 }  // namespace hexapod::gateway

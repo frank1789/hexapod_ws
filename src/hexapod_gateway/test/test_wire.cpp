@@ -58,6 +58,8 @@ TEST(Wire, StatusIsTheRecordedOne) {
   EXPECT_EQ(EncodeMessage("status", kStamp, ToJson(message)), Fixture("status.json"));
 }
 
+TEST(Wire, AliveIsTheRecordedOne) { EXPECT_EQ(EncodeAlive(), Fixture("alive.json")); }
+
 TEST(Wire, PictureIsTheRecordedOne) {
   const std::string jpeg = Fixture("sample.jpg");
   const std::vector<std::uint8_t> bytes(jpeg.begin(), jpeg.end());
