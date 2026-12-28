@@ -12,9 +12,9 @@ const TEXT_FEEDS := ["hud", "status", "motion", "joints", "gait", "track", "obst
 func test_recorded_hello() -> void:
 	var hello := GatewayFrame.parse_text(Fixtures.text("hello.json"))
 	check(GatewayFrame.is_hello(hello), "a hello")
-	check_equal(GatewayFrame.channels_of(hello), {1: "colour"}, "channels")
+	check_equal(GatewayFrame.channels_of(hello), {1: "colour", 2: "depth", 3: "infrared"}, "channels")
 	var sources := GatewayFrame.sources_of(hello)
-	check_equal(sources.keys(), ["colour"] + TEXT_FEEDS, "feeds")
+	check_equal(sources.keys(), ["colour"] + TEXT_FEEDS + ["depth", "infrared"], "feeds")
 	check_equal(sources["gyro"], "/d455/gyro/sample", "a source")
 
 
@@ -32,7 +32,24 @@ func test_ignores_feeds_and_fields_it_does_not_know() -> void:
 	hello["topics"].append({"name": "smell", "kind": "text", "source": "/smell", "unit": "ppm"})
 	hello["topics"].append({"name": "thermal", "kind": "picture", "source": "/thermal", "channel": 9.0})
 	check(GatewayFrame.is_hello(hello), "still a hello")
-	check_equal(GatewayFrame.channels_of(hello), {1: "colour", 9: "thermal"}, "channels")
+	check_equal(GatewayFrame.channels_of(hello), {1: "colour", 2: "depth", 3: "infrared", 9: "thermal"}, "channels")
+
+
+func test_recorded_optional_pictures() -> void:
+	var hello := GatewayFrame.parse_text(Fixtures.text("hello.json"))
+	var optional := GatewayFrame.optional_pictures_of(hello)
+	check_equal(optional.keys(), ["depth", "infrared"], "not the colour one")
+	check_equal(optional["depth"], {"near_m": 0.3, "far_m": 4.0}, "the ends of the colours")
+	check(is_nan(optional["infrared"]["near_m"]), "which grey does not have")
+	hello["topics"] = [
+		{"name": "a", "channel": 2.0}, {"name": "b", "channel": 3.0, "optional": "yes"}, 7.0,
+		{"name": "c", "channel": 4.0, "optional": false}, {"name": "hud", "optional": true},
+		{"name": "d", "channel": 5.0, "optional": true, "near_m": "0.3"},
+	]
+	check_equal(GatewayFrame.optional_pictures_of(hello).keys(), ["d"], "only what says so, and is a picture")
+	check(is_nan(GatewayFrame.optional_pictures_of(hello)["d"]["near_m"]), "a distance that is none")
+	var before_layers := GatewayFrame.parse_text(Fixtures.text("hello_without_commands.json"))
+	check_equal(GatewayFrame.optional_pictures_of(before_layers), {}, "an older gateway")
 
 
 func test_a_source_that_is_no_text_is_left_out() -> void:
@@ -68,6 +85,10 @@ func test_recorded_picture() -> void:
 	check_equal(picture.get("channel"), 1, "channel")
 	check_equal(picture.get("stamp_ns"), STAMP_NS, "stamp")
 	check_equal(picture.get("jpeg"), Fixtures.bytes("sample.jpg"), "the JPEG, unchanged")
+	for case in [["depth", 2], ["infrared", 3]]:
+		picture = GatewayFrame.parse_picture(Fixtures.bytes(case[0] + ".bin"))
+		check_equal([picture["channel"], picture["stamp_ns"]], [case[1], STAMP_NS], case[0])
+		check_equal(picture["jpeg"], Fixtures.bytes("sample_%s.jpg" % case[0]), "the JPEG of the " + case[0])
 
 
 func test_refuses_text_that_is_no_object() -> void:
@@ -146,7 +167,7 @@ func test_recorded_commands_are_what_the_viewer_can_write() -> void:
 
 func test_recorded_answers() -> void:
 	var lines := Fixtures.text("answers.jsonl").split("\n")
-	check_equal(lines.size(), 15, "answers")
+	check_equal(lines.size(), 18, "answers")
 	var reasons := {}
 	for line in lines:
 		var answer := GatewayFrame.answer_of(GatewayFrame.parse_text(line))

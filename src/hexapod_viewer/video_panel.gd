@@ -1,12 +1,13 @@
 extends PanelContainer
-## The picture of the camera with its layers: the text of the robot, the obstacles, the
-## horizon. The buttons of the walk are here too, and what they switch is in the robot panel.
+## The picture of the camera with its layers: the depth over it, the infrared in its place, the
+## text of the robot, the obstacles, the horizon. The buttons of the walk are here too, and what they switch is in the robot panel.
 
 signal layer_toggled(layer: String, is_on: bool)
 
-# The engine spells it so. cspell:ignore centered
+# The engine spells it so. cspell:ignore centered colors
 const AgedValue := preload("res://aged_value.gd")
 const HudText := preload("res://hud_text.gd")
+const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
 const PanelHeading := preload("res://panel_heading.gd")
@@ -17,6 +18,14 @@ const LAYERS: Array[String] = [
 	Labels.LAYER_DEPTH, Labels.LAYER_INFRARED, Labels.LAYER_TELEMETRY, Labels.LAYER_GYROSCOPE,
 	Labels.LAYER_PATH, Labels.LAYER_FOOTHOLDS, Labels.LAYER_OBSTACLES,
 ]
+## A picture of its own each, which the robot makes and sends only while they are on.
+const OFF_AT_FIRST: Array[String] = [Labels.LAYER_DEPTH, Labels.LAYER_INFRARED]
+const RAMP_SIZE := Vector2(120, 12)
+const NO_DATA_SIZE := Vector2(12, 12)
+const OPACITY_WIDTH := 110.0
+const OPACITY_VALUE_WIDTH := 40.0
+const OPACITY_PERCENT := 60.0
+const OPACITY_STEP := 5.0
 const HUD_MARGIN := 10.0
 const MIN_PICTURE := Vector2(240, 180)
 const TOUCH_HEIGHT := 44.0
@@ -25,7 +34,9 @@ const LOW_HEIGHT := 34.0
 # second.
 const OBSTACLE_LIMIT_MS := 1000
 
+## Of the picture itself, colour or infrared; null before the first.
 var picture_texture: ImageTexture
+var depth_texture: ImageTexture
 
 var _heading := PanelHeading.new(Labels.VIDEO)
 var _buttons := {}
@@ -39,6 +50,15 @@ var _state_label := Label.new()
 var _hud := AgedValue.new()
 var _obstacles := AgedValue.new()
 var _available := {}
+var _is_infrared := false
+var _is_depth_live := false
+var _legend := HFlowContainer.new()
+var _near_label := Label.new()
+var _far_label := Label.new()
+var _depth_state_label := Label.new()
+var _opacity := HSlider.new()
+var _opacity_label := Label.new()
+var _note := Label.new()
 
 
 func _init() -> void:
@@ -54,20 +74,22 @@ func _init() -> void:
 	column.add_child(row)
 	_build_stack()
 	column.add_child(_stack)
-	var note := Label.new()
-	note.theme_type_variation = &"Note"
-	note.text = Labels.VIDEO_NOTE
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(note)
+	_build_legend()
+	column.add_child(_legend)
+	_note.theme_type_variation = &"Note"
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_note)
 	add_child(column)
+	_follow_buttons()
 
 
 func _button_of(layer: String) -> Button:
 	var button := Button.new()
 	button.text = layer
 	button.toggle_mode = true
-	button.button_pressed = true
+	button.button_pressed = layer not in OFF_AT_FIRST
 	button.toggled.connect(func(is_on: bool) -> void:
+		_follow_buttons()
 		layer_toggled.emit(layer, is_on)
 		_overlay.queue_redraw())
 	_buttons[layer] = button
@@ -98,6 +120,78 @@ func _build_stack() -> void:
 		_stack.add_child(child)
 
 
+## From near to far as the depth is coloured, what no data looks like, and how much of the
+## picture shows through.
+func _build_legend() -> void:
+	_legend.add_theme_constant_override("h_separation", 8)
+	_legend.add_theme_constant_override("v_separation", 4)
+	var ramp := TextureRect.new()
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array(Palette.DEPTH_STOPS)
+	gradient.colors = PackedColorArray(Palette.DEPTH_RAMP)
+	var ramp_texture := GradientTexture1D.new()
+	ramp_texture.gradient = gradient
+	ramp.texture = ramp_texture
+	ramp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ramp.custom_minimum_size = RAMP_SIZE
+	var no_data := Panel.new()
+	var swatch := StyleBoxFlat.new()
+	swatch.bg_color = Palette.DEPTH_NO_DATA
+	swatch.border_color = Palette.MUTED
+	swatch.set_border_width_all(1)
+	no_data.add_theme_stylebox_override("panel", swatch)
+	no_data.custom_minimum_size = NO_DATA_SIZE
+	_opacity.min_value = 0.0
+	_opacity.max_value = 100.0
+	_opacity.step = OPACITY_STEP
+	_opacity.value = OPACITY_PERCENT
+	_opacity.custom_minimum_size.x = OPACITY_WIDTH
+	_opacity.tooltip_text = Labels.DEPTH_OPACITY_TOOLTIP
+	# The wheel scrolls the page.
+	_opacity.scrollable = false
+	_opacity_label.text = Labels.PERCENT % OPACITY_PERCENT
+	_opacity_label.custom_minimum_size.x = OPACITY_VALUE_WIDTH
+	for child: Control in [
+		_small(Label.new(), Labels.DEPTH_LEGEND), _small(_near_label), ramp, _small(_far_label), no_data,
+		_small(Label.new(), Labels.DEPTH_NO_DATA), _small(Label.new(), Labels.DEPTH_OPACITY), _opacity,
+		_small(_opacity_label, _opacity_label.text), _depth_state_label,
+	]:
+		child.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_legend.add_child(child)
+	_small(_depth_state_label)
+	_depth_state_label.add_theme_color_override("font_color", Palette.WARNING)
+
+
+func _small(label: Label, text := "") -> Label:
+	label.theme_type_variation = &"Small"
+	label.text = text
+	return label
+
+
+## What the layers that are on make of the panel: whose picture it is, and what is said below.
+func _follow_buttons() -> void:
+	var is_infrared := is_shown(Labels.LAYER_INFRARED)
+	if is_infrared != _is_infrared:
+		_is_infrared = is_infrared
+		# The other picture must not stay on the screen under this name.
+		picture_texture = null
+		_picture.texture = null
+		_overlay.set_picture_size(Vector2.ZERO)
+		_overlay.field_of_view = (
+				PictureOverlay.INFRARED_FIELD_OF_VIEW_DEGREES if is_infrared else PictureOverlay.FIELD_OF_VIEW_DEGREES)
+	var has_depth := is_shown(Labels.LAYER_DEPTH)
+	_legend.visible = has_depth
+	if not has_depth:
+		depth_texture = null
+		_overlay.set_depth(null, 0.0)
+	var where := Labels.NOTE_OVER_COLOUR
+	if is_infrared:
+		where = Labels.NOTE_INFRARED
+	elif has_depth:
+		where = Labels.NOTE_DEPTH_OVER_COLOUR
+	_note.text = Labels.NOTE % [where, Labels.NOTE_HORIZON]
+
+
 ## Low windows get lower buttons; a narrow one is a touch screen, and scrolls.
 func arrange(is_narrow: bool, is_low: bool, width: float) -> void:
 	for button: Button in _buttons.values():
@@ -112,10 +206,11 @@ func set_available(layer: String, is_available: bool) -> void:
 	_available[layer] = is_available
 	_buttons[layer].disabled = not is_available
 	_buttons[layer].tooltip_text = "" if is_available else Labels.LAYER_NOT_AVAILABLE
+	_follow_buttons()
 
 
 func is_shown(layer: String) -> bool:
-	return _available[layer] and _buttons[layer].button_pressed
+	return _available.get(layer, false) and _buttons[layer].button_pressed
 
 
 func take_hud(data: Dictionary, now_ms: int) -> void:
@@ -126,25 +221,55 @@ func take_obstacles(data: Dictionary, now_ms: int) -> void:
 	_obstacles.take(data, now_ms)
 
 
-## The texture is kept while the size and the format of the pictures stay the same.
+## The colour picture, or the infrared one while that layer is on.
 func show_picture(image: Image) -> void:
-	if (
-		picture_texture != null
-		and Vector2i(picture_texture.get_size()) == image.get_size()
-		and picture_texture.get_format() == image.get_format()
-	):
-		picture_texture.update(image)
-		return
-	picture_texture = ImageTexture.create_from_image(image)
+	picture_texture = _updated(picture_texture, image)
 	_picture.texture = picture_texture
 	_overlay.set_picture_size(picture_texture.get_size())
+
+
+## The depth in colour. It is on the screen from the next refresh_depth() on.
+func show_depth(image: Image) -> void:
+	depth_texture = _updated(depth_texture, image)
+	_overlay.queue_redraw()
+
+
+## The texture is kept while the size and the format of the pictures stay the same.
+static func _updated(texture: ImageTexture, image: Image) -> ImageTexture:
+	if (
+		texture == null
+		or Vector2i(texture.get_size()) != image.get_size()
+		or texture.get_format() != image.get_format()
+	):
+		return ImageTexture.create_from_image(image)
+	texture.update(image)
+	return texture
+
+
+## `state` of PictureState, `age_ms` NAN when unknown, `ends` {near_m, far_m} of the colours as
+## the gateway says them. Before refresh(), which knows whether the picture below is live.
+func refresh_depth(state: int, age_ms: float, ends: Dictionary) -> void:
+	_is_depth_live = state == PictureState.LIVE
+	_near_label.text = _distance(JsonValues.number(ends, "near_m"))
+	_far_label.text = _distance(JsonValues.number(ends, "far_m"))
+	_depth_state_label.text = "" if _is_depth_live else state_text(state, _age_text(state, age_ms))
+
+
+static func _distance(metres: float) -> String:
+	return Labels.METRES % metres if is_finite(metres) else Labels.NOT_AVAILABLE
+
+
+static func _age_text(state: int, age_ms: float) -> String:
+	if state == PictureState.NO_DATA or not PictureState.is_known(age_ms):
+		return Labels.NOT_AVAILABLE
+	return Labels.SECONDS % (maxf(age_ms, 0.0) / 1000.0)
 
 
 ## `state` of PictureState, `age_ms` NAN when unknown, `tilt` null when unknown.
 func refresh(now_ms: int, source: String, state: int, age_ms: float, rate_hz: float, tilt: Variant) -> void:
 	var has_data := state != PictureState.NO_DATA
 	var is_live := state == PictureState.LIVE
-	var age := Labels.SECONDS % (maxf(age_ms, 0.0) / 1000.0) if has_data and PictureState.is_known(age_ms) else Labels.NOT_AVAILABLE
+	var age := _age_text(state, age_ms)
 	_heading.say(Labels.VIDEO_CAPTION % [
 		source,
 		Labels.PICTURE_SIZE % [picture_texture.get_width(), picture_texture.get_height()]
@@ -155,6 +280,11 @@ func refresh(now_ms: int, source: String, state: int, age_ms: float, rate_hz: fl
 	_picture.modulate = Color.WHITE if is_live else Palette.STALE
 	_state_panel.visible = not is_live
 	_state_label.text = state_text(state, age)
+
+	# Like the obstacles found in it, it is laid over nothing that is old, and is not old itself.
+	var is_depth_on := is_live and _is_depth_live and is_shown(Labels.LAYER_DEPTH)
+	_opacity_label.text = Labels.PERCENT % _opacity.value
+	_overlay.set_depth(depth_texture if is_depth_on else null, _opacity.value / 100.0)
 
 	var hud: Variant = _hud.fresh(now_ms)
 	set_available(Labels.LAYER_TELEMETRY, hud != null)
@@ -192,5 +322,8 @@ func shown() -> Dictionary:
 		"hud": _hud_label.text if _hud_panel.visible else "",
 		"obstacles": obstacles,
 		"horizon": _overlay._tilt != null,
+		"depth": _overlay._depth != null,
+		"legend": [_near_label.text, _far_label.text, _depth_state_label.text] if _legend.visible else [],
+		"note": _note.text,
 		"layers": LAYERS.filter(func(layer: String) -> bool: return _available[layer]),
 	}

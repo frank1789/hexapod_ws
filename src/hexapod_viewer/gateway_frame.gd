@@ -30,6 +30,20 @@ static func channels_of(hello: Dictionary) -> Dictionary:
 	return channels
 
 
+## The pictures of a hello that come only when they are asked for, as name -> how far the ends
+## of its colours are, {near_m, far_m}. NAN where the gateway does not say.
+static func optional_pictures_of(hello: Dictionary) -> Dictionary:
+	var pictures := {}
+	for topic: Variant in hello["topics"] if is_hello(hello) else []:
+		if typeof(topic) != TYPE_DICTIONARY or not topic.has("channel"):
+			continue
+		if typeof(topic.get("optional")) == TYPE_BOOL and topic["optional"]:
+			pictures[topic["name"]] = {
+				"near_m": JsonValues.number(topic, "near_m"), "far_m": JsonValues.number(topic, "far_m"),
+			}
+	return pictures
+
+
 ## Where the feeds of a hello come from, as name -> ROS topic.
 static func sources_of(hello: Dictionary) -> Dictionary:
 	var sources := {}

@@ -1,6 +1,7 @@
 extends RefCounted
 ## The WebSocket to the gateway. Listens, and tries again whenever it is lost. What it sends
-## is a command somebody has just given: nothing is repeated, and nothing is kept for later.
+## is a command somebody has just given: nothing is repeated, and nothing is kept for later. And
+## which of the optional pictures it wants, which is between it and the gateway.
 ##
 ## Mostly nothing is sent, so a machine at the other end that vanished without a word is
 ## not noticed by TCP. A link on which nothing at all arrives is therefore given up. The
@@ -40,6 +41,9 @@ var _retry_at_ms := 0
 var _heard_at_ms := 0
 var _channels := {}
 var _sources := {}
+var _optional := {}
+# The optional pictures this connection was asked for.
+var _watched := {}
 # Goes on counting when the link is lost, so no answer is taken for that to another command.
 var _last_id := 0
 
@@ -63,7 +67,38 @@ func source_of(feed: String) -> String:
 func ask(command: String, fields := {}) -> int:
 	if state != State.CONNECTED or not commands["types"].has(command):
 		return NOT_SENT
-	var frame := {"type": command, "id": _last_id + 1}
+	return _send(command, fields)
+
+
+## Whether the hello announced this picture as one that has to be asked for.
+func offers(feed: String) -> bool:
+	return _optional.has(feed)
+
+
+## The ends of the colours of a picture, see GatewayFrame.optional_pictures_of().
+func range_of(feed: String) -> Dictionary:
+	return _optional.get(feed, {})
+
+
+func is_watching(feed: String) -> bool:
+	return _watched.has(feed)
+
+
+## Have an optional picture sent, or no longer. Can be said again and again: a frame goes out
+## only when it changes something. No command of the robot, so `commands` is not asked.
+func watch(feed: String, is_wanted: bool) -> void:
+	if not offers(feed) or is_watching(feed) == is_wanted:
+		return
+	if _send("watch" if is_wanted else "unwatch", {"topic": feed}) == NOT_SENT:
+		return
+	if is_wanted:
+		_watched[feed] = true
+	else:
+		_watched.erase(feed)
+
+
+func _send(type: String, fields: Dictionary) -> int:
+	var frame := {"type": type, "id": _last_id + 1}
 	frame.merge(fields)
 	if _peer.send_text(JSON.stringify(frame)) != OK:
 		return NOT_SENT
@@ -130,6 +165,7 @@ func _take_hello(message: Dictionary, now_ms: int) -> void:
 	if GatewayFrame.is_hello(message):
 		_channels = GatewayFrame.channels_of(message)
 		_sources = GatewayFrame.sources_of(message)
+		_optional = GatewayFrame.optional_pictures_of(message)
 		commands = GatewayFrame.commands_of(message)
 		clock.reset()
 		_backoff.reset()
@@ -160,5 +196,7 @@ func _drop() -> void:
 		_peer.close()
 	_peer = null
 	_channels = {}
+	_optional = {}
+	_watched = {}
 	commands = {}
 	state = State.WAITING

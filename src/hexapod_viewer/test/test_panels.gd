@@ -1,6 +1,8 @@
 extends "res://test/suite.gd"
 ## The panels by themselves, without a window: what they say for what they are given.
 
+# The engine spells it so. cspell:ignore colors
+
 const Attitude := preload("res://attitude.gd")
 const Fixtures := preload("res://test/fixtures.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
@@ -8,6 +10,8 @@ const GyroGraph := preload("res://gyro_graph.gd")
 const GyroPanel := preload("res://gyro_panel.gd")
 const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
+const Palette := preload("res://palette.gd")
+const PictureDecoder := preload("res://picture_decoder.gd")
 const PictureOverlay := preload("res://picture_overlay.gd")
 const PictureState := preload("res://picture_state.gd")
 const RobotPanel := preload("res://robot_panel.gd")
@@ -18,6 +22,9 @@ const VideoPanel := preload("res://video_panel.gd")
 const HEARD_MS := 1000
 const OLD_MS := HEARD_MS + 5000
 const NOTHING := Labels.NOT_AVAILABLE
+## What the hello says of the depth.
+const ENDS := {"near_m": 0.3, "far_m": 4.0}
+const JPEG_TOLERANCE := 0.15
 
 
 func _data(feed: String) -> Dictionary:
@@ -134,7 +141,7 @@ func test_the_horizon_is_where_the_recorded_sample_has_it() -> void:
 func test_the_window_says_whose_tilt_it_is() -> void:
 	check(Labels.ROLL.contains("camera") and Labels.PITCH.contains("camera"), "not the body")
 	check(Labels.GYROSCOPE_NOTE.contains("not yaw") and Labels.GYROSCOPE_NOTE.contains("unconfirmed"), "note")
-	check(Labels.VIDEO_NOTE.contains("horizon") and Labels.VIDEO_NOTE.contains("unconfirmed"), "over the picture")
+	check(Labels.NOTE_HORIZON.contains("horizon") and Labels.NOTE_HORIZON.contains("unconfirmed"), "over the picture")
 
 
 func test_obstacles_lie_on_the_shown_picture() -> void:
@@ -176,7 +183,135 @@ func test_layers_follow_their_sources() -> void:
 	for layer: String in [Labels.LAYER_DEPTH, Labels.LAYER_INFRARED]:
 		check(video._buttons[layer].disabled, "%s is disabled" % layer)
 		check_equal(video._buttons[layer].tooltip_text, "not available", "%s says why" % layer)
+		video.set_available(layer, true)
+		check(not video._buttons[layer].disabled, "%s can be switched on" % layer)
+		check(not video.is_shown(layer), "%s is off until somebody does" % layer)
 	video.free()
+
+
+# The D455 at rest on 28 December 2026: in one start of the camera as it should be, in the next
+# with everything doubled, a fault of the accelerometer described in doc/vision.md.
+const ACCEL_AT_REST := {"x": -0.369, "y": -9.341, "z": 0.156}
+const ACCEL_DOUBLED := {"x": -0.876, "y": -19.009, "z": 0.355}
+
+
+func test_the_gyroscope_layer_is_there_while_both_feeds_are_fresh() -> void:
+	var gyro := GyroPanel.new()
+	var video := VideoPanel.new()
+	gyro.take_gyro(_data("gyro"), HEARD_MS)
+	gyro.take_accel(ACCEL_AT_REST, HEARD_MS)
+	gyro.refresh(HEARD_MS, "")
+	var said := gyro.shown()
+	check_equal([said["roll"], said["pitch"], said["no_data"]], ["+2.3°", "+1.0°", false], "the panel")
+	var layers := _refreshed(video, HEARD_MS, PictureState.LIVE, gyro.tilt(HEARD_MS))
+	check(layers["layers"].has(Labels.LAYER_GYROSCOPE), "the layer can be switched")
+	check(not video._buttons[Labels.LAYER_GYROSCOPE].disabled, "its button")
+	check_equal(layers["horizon"], true, "and is on from the start")
+	gyro.free()
+	video.free()
+
+
+func test_a_doubled_accelerometer_gives_no_tilt_and_leaves_the_gyroscope() -> void:
+	var gyro := GyroPanel.new()
+	var video := VideoPanel.new()
+	gyro.take_gyro(_data("gyro"), HEARD_MS)
+	gyro.take_accel(ACCEL_DOUBLED, HEARD_MS)
+	gyro.refresh(HEARD_MS, "")
+	var said := gyro.shown()
+	check_equal([said["roll"], said["pitch"], said["gyro_z"]], [NOTHING, NOTHING, "+20.1 °/s"], "the panel")
+	var layers := _refreshed(video, HEARD_MS, PictureState.LIVE, gyro.tilt(HEARD_MS))
+	check_equal([layers["layers"].has(Labels.LAYER_GYROSCOPE), layers["horizon"]], [false, false], "no horizon")
+	gyro.free()
+	video.free()
+
+
+# The picture of the sample, the depth of the gateway, and the layer on.
+func _with_depth() -> VideoPanel:
+	var video := VideoPanel.new()
+	video.set_available(Labels.LAYER_DEPTH, true)
+	video.set_available(Labels.LAYER_INFRARED, true)
+	video._buttons[Labels.LAYER_DEPTH].button_pressed = true
+	video.show_picture(PictureDecoder.decode(Fixtures.bytes("sample.jpg")))
+	video.show_depth(PictureDecoder.decode(Fixtures.bytes("sample_depth.jpg")))
+	video.refresh_depth(PictureState.LIVE, 40.0, ENDS)
+	return video
+
+
+func test_the_depth_lies_over_the_picture_with_its_legend() -> void:
+	var video := VideoPanel.new()
+	check_equal(_refreshed(video, HEARD_MS)["legend"], [], "no legend without the layer")
+	video.free()
+	video = _with_depth()
+	var said := _refreshed(video, HEARD_MS)
+	check_equal([said["depth"], said["legend"]], [true, ["0.30 m", "4.00 m", ""]], "on")
+	check(said["note"].contains("not aligned"), "the note says so")
+	check_equal(video._overlay._depth_opacity, 0.6, "opacity at first")
+	check_equal(video._overlay._picture, Vector2(64, 48), "in the place of the colour picture")
+	video._opacity.value = 25.0
+	_refreshed(video, HEARD_MS)
+	check_equal([video._overlay._depth_opacity, video._opacity_label.text], [0.25, "25 %"], "opacity")
+	video._buttons[Labels.LAYER_DEPTH].button_pressed = false
+	said = _refreshed(video, HEARD_MS)
+	check_equal([said["depth"], said["legend"]], [false, []], "off")
+	check(video.depth_texture == null, "nothing is kept to be shown later")
+	video.free()
+
+
+func test_old_depth_is_not_shown_as_live() -> void:
+	var video := _with_depth()
+	video.refresh_depth(PictureState.NOT_LIVE, 1500.0, ENDS)
+	var said := _refreshed(video, HEARD_MS)
+	check_equal([said["depth"], said["legend"][2]], [false, "NOT LIVE · 1.50 s"], "too old")
+	video.refresh_depth(PictureState.NO_DATA, NAN, {})
+	said = _refreshed(video, HEARD_MS)
+	check_equal([said["depth"], said["legend"]], [false, [NOTHING, NOTHING, "NO DATA"]], "none, and no ends")
+	video.refresh_depth(PictureState.LIVE, 40.0, ENDS)
+	check_equal(_refreshed(video, HEARD_MS)["depth"], true, "live again")
+	check_equal(_refreshed(video, HEARD_MS, PictureState.NOT_LIVE)["depth"], false, "not over an old picture")
+	video.free()
+
+
+func test_the_infrared_takes_the_place_of_the_colour() -> void:
+	var video := _with_depth()
+	video._buttons[Labels.LAYER_INFRARED].button_pressed = true
+	check(video.picture_texture == null, "the colour picture is gone at once")
+	video.show_picture(PictureDecoder.decode(Fixtures.bytes("sample_infrared.jpg")))
+	video.refresh_depth(PictureState.LIVE, 40.0, ENDS)
+	var said := _refreshed(video, HEARD_MS)
+	check(said["caption"].contains("32×24"), said["caption"])
+	check_equal(said["depth"], true, "the depth lies over it")
+	check(said["note"].contains("instead of the colour one") and said["note"].contains("pixel on pixel"), "the note")
+	check_equal(video._overlay.field_of_view, PictureOverlay.INFRARED_FIELD_OF_VIEW_DEGREES, "the lens of the horizon")
+	video._buttons[Labels.LAYER_INFRARED].button_pressed = false
+	check(video.picture_texture == null, "and it goes with its layer")
+	check_equal(video._overlay.field_of_view, PictureOverlay.FIELD_OF_VIEW_DEGREES, "the lens of the colour picture")
+	video.free()
+
+
+# Between two sizes, and between grey and colour, which the decoder gives in two formats.
+func test_the_depth_can_change_its_size() -> void:
+	var video := _with_depth()
+	for name in ["sample.jpg", "sample_infrared.jpg", "sample_depth.jpg", "sample_depth.jpg"]:
+		var image := PictureDecoder.decode(Fixtures.bytes(name))
+		video.show_depth(image)
+		check_equal(Vector2i(video.depth_texture.get_size()), image.get_size(), name)
+		check_equal(video.depth_texture.get_format(), image.get_format(), name)
+	video.free()
+
+
+# The recorded sample runs from near to far, and has no data in its lower left quarter.
+func test_the_legend_has_the_colours_of_the_picture() -> void:
+	var image := PictureDecoder.decode(Fixtures.bytes("sample_depth.jpg"))
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array(Palette.DEPTH_STOPS)
+	ramp.colors = PackedColorArray(Palette.DEPTH_RAMP)
+	for column in [1, 8, 16, 23, 30]:
+		var got := image.get_pixel(column, 4)
+		var expected := ramp.sample(column / 31.0)
+		var difference := maxf(absf(got.r - expected.r), maxf(absf(got.g - expected.g), absf(got.b - expected.b)))
+		check(difference < JPEG_TOLERANCE, "column %d is %s, expected %s" % [column, got, expected])
+	check(image.get_pixel(4, 20).get_luminance() < 0.05, "no data is black")
+	check_equal(Palette.DEPTH_NO_DATA, Color.BLACK, "in the legend too")
 
 
 func test_a_layer_can_be_switched_off() -> void:

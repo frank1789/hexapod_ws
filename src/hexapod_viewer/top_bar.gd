@@ -8,6 +8,12 @@ const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
 
 const ADDRESS_WIDTH := 170.0
+const INFRARED_COLOURS := {
+	Labels.OK: Palette.GOOD, Labels.OFF: Palette.MUTED, Labels.NOT_AVAILABLE: Palette.MUTED,
+}
+const INFRARED_TOOLTIPS := {
+	Labels.OFF: Labels.INFRARED_OFF_TOOLTIP, Labels.NOT_AVAILABLE: Labels.LAYER_NOT_AVAILABLE,
+}
 
 var _clock := Label.new()
 var _link := Chip.new()
@@ -39,8 +45,6 @@ func _init() -> void:
 	_address_row.add_child(button)
 	for child: Control in [title, _clock, _address_row, _link, _camera, _infrared, _imu, _servo]:
 		add_child(child)
-	_infrared.say(Labels.INFRARED % Labels.NOT_AVAILABLE, Palette.MUTED)
-	_infrared.tooltip_text = Labels.LAYER_NOT_AVAILABLE
 	_servo.say(Labels.SERVO_NO_FEEDBACK, Palette.WARNING, true)
 	_servo.tooltip_text = Labels.SERVO_TOOLTIP
 
@@ -69,7 +73,7 @@ func leave_address() -> void:
 
 ## `clock_ms` since 1970, or NAN; the rest as the chips are to say it.
 func show_state(clock_ms: float, problem: String, is_connected: bool, camera: String, camera_is_live: bool,
-		imu_is_live: bool) -> void:
+		infrared: String, imu_is_live: bool) -> void:
 	_clock.text = _page + Labels.ROS_TIME % (
 			Labels.NOT_AVAILABLE if is_nan(clock_ms) or not is_connected
 			else Labels.UTC % Time.get_time_string_from_unix_time(int(clock_ms / 1000.0)))
@@ -78,9 +82,11 @@ func show_state(clock_ms: float, problem: String, is_connected: bool, camera: St
 	else:
 		_link.say(Labels.CONNECTING if problem.is_empty() else "%s (%s)" % [Labels.CONNECTING, problem], Palette.WARNING)
 	_camera.say(Labels.CAMERA % camera, Palette.GOOD if camera_is_live else Palette.WARNING)
+	_infrared.say(Labels.INFRARED % infrared, INFRARED_COLOURS.get(infrared, Palette.WARNING))
+	_infrared.tooltip_text = INFRARED_TOOLTIPS.get(infrared, "")
 	_imu.say(Labels.IMU % (Labels.OK if imu_is_live else Labels.NO_DATA), Palette.GOOD if imu_is_live else Palette.MUTED)
 
 
 ## What the bar says, for a test.
 func shown() -> Dictionary:
-	return {"link": _link.text(), "camera": _camera.text(), "imu": _imu.text(), "clock": _clock.text}
+	return {"link": _link.text(), "camera": _camera.text(), "infrared": _infrared.text(), "imu": _imu.text(), "clock": _clock.text}

@@ -5,8 +5,7 @@ extends Control
 const Capture := preload("res://capture.gd")
 const GatewayAddress := preload("res://gateway_address.gd")
 const GatewayLink := preload("res://gateway_link.gd")
-const NewestFrame := preload("res://newest_frame.gd")
-const PictureDecoder := preload("res://picture_decoder.gd")
+const PictureFeed := preload("res://picture_feed.gd")
 const PictureState := preload("res://picture_state.gd")
 const Labels := preload("res://labels.gd")
 
@@ -19,20 +18,19 @@ const LOW_HEIGHT := 900.0
 const RIGHT_COLUMN_WIDTH := 380.0
 const MARGIN := 16.0
 const REFRESH_MS := 100
-const RATE_EVERY_MS := 1000
-const NEVER := -1
+## The pictures that cost nothing until their layer is switched on: layer -> feed.
+const LAYER_FEEDS := {Labels.LAYER_DEPTH: "depth", Labels.LAYER_INFRARED: "infrared"}
 
-var pictures_arrived := 0
-var pictures_shown := 0
+## Of the colour picture, for a test and for a measurement.
+var pictures_arrived: int:
+	get:
+		return _pictures["colour"].arrived
+var pictures_shown: int:
+	get:
+		return _pictures["colour"].shown
 
 var _link := GatewayLink.new()
-var _frames := NewestFrame.new()
-var _picture_stamp_ns := 0
-var _picture_at_ms := NEVER
-var _is_unreadable := false
-var _picture_rate := 0.0
-var _rate_from_ms := 0
-var _shown_before := 0
+var _pictures := {"colour": PictureFeed.new(), "depth": PictureFeed.new(), "infrared": PictureFeed.new()}
 var _refresh_at_ms := 0
 # One time for all that happens in a frame, so that nothing seems to come from the future.
 var _now_ms := 0
@@ -53,6 +51,7 @@ func _ready() -> void:
 	_commands.asked.connect(_on_asked)
 	_top_bar.address_typed.connect(_on_address_typed)
 	_video.layer_toggled.connect(_robot.toggle)
+	_video.layer_toggled.connect(func(_layer: String, _is_on: bool) -> void: _follow_layers())
 	_let_touches_through(self)
 	# A phone packs two or three of its pixels into one of a page, a sharp screen likewise.
 	get_window().content_scale_factor = maxf(1.0, DisplayServer.screen_get_scale())
@@ -78,18 +77,17 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_now_ms = Time.get_ticks_msec()
 	_link.poll(_now_ms)
-	_show_newest_picture()
+	_show_newest_pictures()
 	if _now_ms >= _refresh_at_ms:
 		_refresh_at_ms = _now_ms + REFRESH_MS
-		_measure_rate(_now_ms)
+		_follow_layers()
 		_refresh(_now_ms)
 
 
 func _on_picture(topic: String, jpeg: PackedByteArray, stamp_ns: int) -> void:
-	if topic == "colour":
-		_frames.offer([jpeg, stamp_ns])
-		_picture_at_ms = _now_ms
-		pictures_arrived += 1
+	# One of a layer that was just switched off can still be on its way.
+	if _pictures.has(topic) and (not LAYER_FEEDS.values().has(topic) or _link.is_watching(topic)):
+		_pictures[topic].offer(jpeg, stamp_ns, _now_ms)
 
 
 func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
@@ -136,35 +134,48 @@ func _on_address_typed(typed: String) -> void:
 	_link.open(url)
 
 
-func _show_newest_picture() -> void:
-	var newest: Variant = _frames.take()
-	if newest == null:
-		return
-	var image := PictureDecoder.decode(newest[0])
-	_is_unreadable = image == null
-	if _is_unreadable:
-		return
-	_picture_stamp_ns = newest[1]
-	_video.show_picture(image)
-	pictures_shown += 1
+## The infrared picture takes the place of the colour one, which is then not decoded.
+func _show_newest_pictures() -> void:
+	var is_infrared: bool = _video.is_shown(Labels.LAYER_INFRARED)
+	if is_infrared:
+		_pictures["colour"].skip()
+	var image: Image = _pictures["infrared" if is_infrared else "colour"].take()
+	if image != null:
+		_video.show_picture(image)
+	# Nothing waits here while the layer is off, see _on_picture().
+	image = _pictures["depth"].take()
+	if image != null:
+		_video.show_depth(image)
 
 
-func _measure_rate(now_ms: int) -> void:
-	var elapsed := now_ms - _rate_from_ms
-	if elapsed >= RATE_EVERY_MS:
-		_picture_rate = (pictures_shown - _shown_before) * 1000.0 / elapsed
-		_shown_before = pictures_shown
-		_rate_from_ms = now_ms
+## Ask the gateway for the pictures of the layers that are on, and for no others. A new
+## connection is asked again, whatever was asked of the one before.
+func _follow_layers() -> void:
+	for layer: String in LAYER_FEEDS:
+		var feed: String = LAYER_FEEDS[layer]
+		_video.set_available(layer, _link.offers(feed))
+		_link.watch(feed, _video.is_shown(layer))
+		if not _link.is_watching(feed):
+			_pictures[feed].forget()
 
 
 func _refresh(now_ms: int) -> void:
-	var age_ms := _link.clock.age_ms(_picture_stamp_ns, now_ms) if pictures_shown > 0 else NAN
-	var silent_ms := NEVER if _picture_at_ms == NEVER else now_ms - _picture_at_ms
-	var state := PictureState.of(age_ms, silent_ms, _is_unreadable)
+	for picture: PictureFeed in _pictures.values():
+		picture.measure(now_ms)
+	var base := "infrared" if _video.is_shown(Labels.LAYER_INFRARED) else "colour"
+	var colour_state: int = _pictures["colour"].state(now_ms, _link.clock)
+	var infrared := Labels.NOT_AVAILABLE
+	if _link.is_watching("infrared"):
+		infrared = _video.state_text(_pictures["infrared"].state(now_ms, _link.clock), "").trim_suffix(" · ")
+	elif _link.offers("infrared"):
+		infrared = Labels.OFF
 	var tilt: Variant = _gyro.tilt(now_ms)
 	_video.set_available(Labels.LAYER_PATH, _robot.has_path(now_ms))
 	_video.set_available(Labels.LAYER_FOOTHOLDS, _robot.has_feet(now_ms))
-	_video.refresh(now_ms, _link.source_of("colour"), state, age_ms, _picture_rate, tilt)
+	_video.refresh_depth(_pictures["depth"].state(now_ms, _link.clock), _pictures["depth"].age_ms(now_ms, _link.clock),
+			_link.range_of("depth"))
+	_video.refresh(now_ms, _link.source_of(base), _pictures[base].state(now_ms, _link.clock),
+			_pictures[base].age_ms(now_ms, _link.clock), _pictures[base].rate_hz, tilt)
 	_commands.refresh(now_ms, _link.state == GatewayLink.State.CONNECTED, _link.commands)
 	_robot.refresh(now_ms)
 	_gyro.refresh(now_ms, _link.source_of("gyro"))
@@ -172,7 +183,8 @@ func _refresh(now_ms: int) -> void:
 	_telemetry.refresh(now_ms)
 	_top_bar.show_state(
 			_link.clock.clock_ms(now_ms), _link.problem, _link.state == GatewayLink.State.CONNECTED,
-			_video.state_text(state, "").trim_suffix(" · "), state == PictureState.LIVE, _gyro.is_live(now_ms))
+			_video.state_text(colour_state, "").trim_suffix(" · "), colour_state == PictureState.LIVE, infrared,
+			_gyro.is_live(now_ms))
 
 
 ## Lay the panels out for the size of the window.

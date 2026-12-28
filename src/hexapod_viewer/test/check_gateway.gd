@@ -1,7 +1,8 @@
 extends SceneTree
 ## Runs the real window without a display and quits with 0 once it has
 ##   1. found no gateway, and tried again until there was one,
-##   2. shown in every panel what came through it,
+##   2. shown in every panel what came through it, the depth over the picture included, and then
+##      the infrared picture in the place of the colour one,
 ##   3. taken all of it back after the topics stopped,
 ##   4. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
 ##      gateway is not.
@@ -16,14 +17,17 @@ const ARRIVAL_LIMIT_MS := 45000
 const SILENCE_LIMIT_MS := 30000
 const QUIET_MS := GatewayLink.SILENCE_LIMIT_MS + 3000
 const EXPECTED_SIZE := Vector2i(64, 48)
+const LAYER_SIZE := Vector2i(32, 24)
 const EXPECTED_COLOUR := Color("338ced")
 const TOLERANCE := 0.03
 const NOTHING := Labels.NOT_AVAILABLE
 
 ## What the panels say of the recorded messages, as far as it stands still.
 const EXPECTED := {
-	"bar": {"link": Labels.CONNECTED, "camera": "camera OK", "imu": "IMU OK"},
+	"bar": {"link": Labels.CONNECTED, "camera": "camera OK", "infrared": "IR off", "imu": "IMU OK"},
 	"video": {
+		"depth": true,
+		"legend": ["0.30 m", "4.00 m", ""],
 		"hud": "ARMED\nSERVOS READY\n640x480 · 30 Hz\nTRIPOD",
 		"obstacles": ["0.53 m", "0.52 m"],
 		"horizon": true,
@@ -40,9 +44,20 @@ const EXPECTED := {
 		"network": NOTHING, "battery": NOTHING, "cpu": NOTHING,
 	},
 }
+const EXPECTED_INFRARED := {
+	"bar": {"camera": "camera OK", "infrared": "IR OK"},
+	"video": {"depth": true, "state": Labels.OK},
+}
 const EXPECTED_SILENT := {
-	"bar": {"link": Labels.CONNECTED, "camera": "camera NO DATA", "imu": "IMU NO DATA"},
-	"video": {"state": Labels.NO_DATA, "hud": "", "obstacles": [], "horizon": false, "layers": []},
+	"bar": {
+		"link": Labels.CONNECTED, "camera": "camera NO DATA", "infrared": "IR NO DATA", "imu": "IMU NO DATA",
+	},
+	"video": {
+		"state": Labels.NO_DATA, "hud": "", "obstacles": [], "horizon": false, "depth": false,
+		"legend": ["0.30 m", "4.00 m", Labels.NO_DATA],
+		# These two can be asked for whether or not anything comes.
+		"layers": [Labels.LAYER_DEPTH, Labels.LAYER_INFRARED],
+	},
 	"commands": {"can_arm": false, "why_not": Labels.CANNOT_ARM % Labels.NO_TICKET},
 	"robot": {"caption": "Walk from above · n/a", "pose": {}},
 	"gyro": {"roll": NOTHING, "pitch": NOTHING, "gyro_z": NOTHING, "no_data": true},
@@ -52,6 +67,8 @@ const EXPECTED_SILENT := {
 
 var _retried := false
 var _arrived := false
+var _saw_infrared := false
+var _has_pressed := false
 var _quiet_until_ms := 0
 var _deadline_ms := 0
 var _main: Node
@@ -66,6 +83,11 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	if _main == null:
 		return false
+	if not _has_pressed:
+		# Before there is a gateway: it has to be asked for as soon as there is one. Not from
+		# _initialize(): the window has no buttons before it is ready.
+		_has_pressed = true
+		_press(Labels.LAYER_DEPTH)
 	var said: Dictionary = _main.shown()
 	var link: String = said["bar"]["link"]
 	var late := Time.get_ticks_msec() > _deadline_ms
@@ -80,8 +102,17 @@ func _process(_delta: float) -> bool:
 			if not _retried and _main != null:
 				_finish("the gateway was there from the start, so no second attempt was seen")
 			print("check_gateway: every panel shows what was sent; %s" % said["video"]["caption"])
+			if _main != null:
+				_press(Labels.LAYER_INFRARED)
 		elif late:
 			_finish("%d pictures shown; %s" % [_main.pictures_shown, missing])
+	elif not _saw_infrared:
+		var texture: ImageTexture = _main._video.picture_texture
+		if _difference(said, EXPECTED_INFRARED).is_empty() and texture != null and Vector2i(texture.get_size()) == LAYER_SIZE:
+			_saw_infrared = true
+			print("check_gateway: the infrared picture is in the place of the colour one; %s" % said["video"]["caption"])
+		elif late:
+			_finish("no infrared picture; %s; %s" % [said["video"]["caption"], _difference(said, EXPECTED_INFRARED)])
 	elif link != Labels.CONNECTED:
 		_finish("the viewer left a gateway whose topics were quiet: %s" % link)
 	elif _quiet_until_ms > 0:
@@ -94,6 +125,10 @@ func _process(_delta: float) -> bool:
 	elif late:
 		_finish("the topics went silent; %s" % _difference(said, EXPECTED_SILENT))
 	return false
+
+
+func _press(layer: String) -> void:
+	_main._video._buttons[layer].button_pressed = true
 
 
 ## The first thing a panel says that is not as expected; empty when all is.
@@ -110,6 +145,9 @@ func _check_picture() -> void:
 	var image: Image = _main._video.picture_texture.get_image()
 	if image == null or image.get_size() != EXPECTED_SIZE:
 		_finish("the picture is not the one that was sent")
+		return
+	if Vector2i(_main._video.depth_texture.get_size()) != LAYER_SIZE:
+		_finish("the depth is not the one that was sent")
 		return
 	var colour := image.get_pixel(32, 24)
 	if absf(colour.r - EXPECTED_COLOUR.r) + absf(colour.g - EXPECTED_COLOUR.g) + absf(colour.b - EXPECTED_COLOUR.b) > TOLERANCE:

@@ -1,5 +1,5 @@
 extends Control
-## What lies over the picture: the obstacles and the horizon. Everything is placed by
+## What lies over the picture: the depth, the obstacles and the horizon. Everything is placed by
 ## PictureFit, so it stays on the picture whatever the panel does.
 
 const JsonValues := preload("res://json_values.gd")
@@ -11,6 +11,9 @@ const PictureFit := preload("res://picture_fit.gd")
 # the fy of /d455/color/camera_info, read from the D455 of this robot at 640x480 on
 # 28 December 2026. Another size of picture can be cut from the sensor in another way.
 const FIELD_OF_VIEW_DEGREES := 64.3
+# The same of the lens of the infrared and the depth: 480 rows, fy 429.6, read from
+# /d455/infra1/camera_info at 848x480 on the same day.
+const INFRARED_FIELD_OF_VIEW_DEGREES := 58.4
 # The shape of the line in shares of the picture, as the mock-up draws it.
 const HORIZON_ENDS := [0.41, 0.08]
 const HORIZON_DIP := 0.035
@@ -20,7 +23,11 @@ const DASH := 6.0
 const FONT_SIZE := 12
 const LABEL_MARGIN := Vector2(4, 2)
 
+var field_of_view := FIELD_OF_VIEW_DEGREES
+
 var _picture := Vector2.ZERO
+var _depth: Texture2D = null
+var _depth_opacity := 1.0
 var _obstacles := {}
 var _tilt: Variant = null
 
@@ -35,6 +42,15 @@ func _init() -> void:
 func set_picture_size(picture: Vector2) -> void:
 	if picture != _picture:
 		_picture = picture
+		queue_redraw()
+
+
+## The depth is laid over the whole picture, whatever its own proportions, as the obstacles are,
+## which were found in it. Null for none.
+func set_depth(texture: Texture2D, opacity: float) -> void:
+	if texture != _depth or opacity != _depth_opacity:
+		_depth = texture
+		_depth_opacity = opacity
 		queue_redraw()
 
 
@@ -75,6 +91,8 @@ func _draw() -> void:
 	var on := PictureFit.shown(size, _picture)
 	if not on.has_area():
 		return
+	if _depth != null:
+		draw_texture_rect(_depth, on, false, Color(1, 1, 1, _depth_opacity))
 	for box: Array in boxes(_obstacles, on):
 		_draw_obstacle(box[0], Labels.METRES % box[1], on.end.x)
 	if _tilt != null:
@@ -97,15 +115,15 @@ func _draw_obstacle(box: Rect2, distance: String, right_edge: float) -> void:
 ## Where the horizon lies on a picture shown at `on`, as the place and the turn of its middle,
 ## through a lens without distortion. The front up shows less ground, so it goes down; the
 ## right side down turns it to the left. It goes down across itself, not down the screen.
-static func horizon(tilt: Vector2, on: Rect2) -> Transform2D:
-	var focal_length := on.size.y / 2 / tan(deg_to_rad(FIELD_OF_VIEW_DEGREES) / 2)
+static func horizon(tilt: Vector2, on: Rect2, view_degrees := FIELD_OF_VIEW_DEGREES) -> Transform2D:
+	var focal_length := on.size.y / 2 / tan(deg_to_rad(view_degrees) / 2)
 	var turned := Transform2D(-deg_to_rad(tilt.x), on.get_center())
 	return turned.translated_local(Vector2(0, focal_length * tan(deg_to_rad(tilt.y))))
 
 
 func _draw_horizon(on: Rect2, tilt: Vector2) -> void:
 	var middle := on.get_center()
-	draw_set_transform_matrix(horizon(tilt, on))
+	draw_set_transform_matrix(horizon(tilt, on, field_of_view))
 	for side: float in [-1.0, 1.0]:
 		draw_line(Vector2(side * HORIZON_ENDS[0] * on.size.x, 0), Vector2(side * HORIZON_ENDS[1] * on.size.x, 0),
 				Palette.HORIZON, LINE_WIDTH, true)

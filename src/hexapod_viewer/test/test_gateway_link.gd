@@ -212,6 +212,45 @@ func test_a_command_is_asked_once_and_its_answer_handed_on() -> void:
 
 
 # Such a gateway throws a command away without a word: a stop would only seem to be sent.
+# The recorded frames are what the gateway is tested with, so the two agree on them.
+func test_asks_for_a_layer_once_and_for_no_other() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	var pictures := []
+	link.picture_arrived.connect(func(name: String, _jpeg: PackedByteArray, _stamp_ns: int) -> void: pictures.append(name))
+	link.watch("depth", true)
+	check(not link.is_watching("depth"), "before the hello there is nobody to ask")
+	# Commands are off there: a layer is no command.
+	gateway.say(Fixtures.text("hello_commands_off.json"))
+	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
+	check_equal(link.range_of("depth"), {"near_m": 0.3, "far_m": 4.0}, "the ends of its colours")
+	link.watch("depth", false)
+	link.watch("colour", true)
+	link.watch("smell", true)
+	for time in 3:
+		link.watch("depth", true)
+	check(link.is_watching("depth") and not link.is_watching("colour"), "watching")
+	link.watch("depth", false)
+	link.watch("infrared", true)
+	_until(gateway, link, 0, func() -> bool: return gateway.heard.size() == 3)
+	var expected := Array(Fixtures.text("watch.jsonl").split("\n")).map(JSON.parse_string)
+	check_equal(gateway.heard.map(JSON.parse_string), expected, "what was sent")
+	gateway.show(Fixtures.bytes("infrared.bin"))
+	_until(gateway, link, 0, func() -> bool: return not pictures.is_empty())
+	check_equal(pictures, ["infrared"], "what came")
+
+
+# The next connection knows nothing of it. The window says again what it wants, see main.gd.
+func test_a_lost_connection_watches_nothing() -> void:
+	var gateway := FakeGateway.new()
+	var link := _opened(gateway)
+	gateway.say(Fixtures.text("hello.json"))
+	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
+	link.watch("depth", true)
+	link.poll(LIMIT_MS)
+	check_equal([link.is_watching("depth"), link.offers("depth"), link.range_of("depth")], [false, false, {}], "after it")
+
+
 func test_nothing_is_sent_to_a_gateway_that_does_not_offer_it() -> void:
 	for hello in ["hello_without_commands.json", "hello_commands_off.json", "hello_to_strangers.json"]:
 		var gateway := FakeGateway.new()

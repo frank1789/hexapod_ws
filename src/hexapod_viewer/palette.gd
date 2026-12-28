@@ -17,5 +17,12 @@ const ALARM := Color("ff7a6b")
 const HORIZON := Color("ffd84a")
 # Behind text that lies over the picture.
 const SHADE := Color(0.078, 0.09, 0.102, 0.85)
+# The colours of the depth from near to far as DepthHeatmap of hexapod_perception draws them,
+# at these places of the ramp with straight lines between: its test holds the same six.
+const DEPTH_STOPS: Array[float] = [0.0, 0.125, 0.375, 0.625, 0.875, 1.0]
+const DEPTH_RAMP: Array[Color] = [
+	Color(0, 0, 0.5), Color(0, 0, 1), Color(0, 1, 1), Color(1, 1, 0), Color(1, 0, 0), Color(0.5, 0, 0),
+]
+const DEPTH_NO_DATA := Color.BLACK
 # Laid over a picture that is not live.
 const STALE := Color(1, 1, 1, 0.3)
