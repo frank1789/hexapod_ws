@@ -357,10 +357,31 @@ TEST(Server, AClientOwedTooManyAnswersIsDisconnectedAndItsStopsWereTaken) {
     client.SendFrame(kText, kStopFrame);
   }
   EXPECT_TRUE(Eventually([&server] { return server.stats().clients == 0; }));
-  EXPECT_EQ(robot.stops(), kMostUnanswered + 1);
+  // And perhaps one more, which came in together with the frame that was too many.
+  EXPECT_GE(robot.stops(), kMostUnanswered + 1);
+  EXPECT_LE(robot.stops(), kMostUnanswered + 2);
   robot.AnswerAll();
   LoopbackClient next(server.port());
   Join(next);
+}
+
+TEST(Server, AStopBehindTooManyFramesIsTakenBeforeTheConnectionIsClosed) {
+  constexpr int kTooMany = 100;
+  Robot robot;
+  Server server(With(robot.Rules()), StaticSite());
+  LoopbackClient client(server.port());
+  Join(client);
+  std::string flood;
+  for (int number = 0; number < kTooMany; ++number) {
+    flood += LoopbackClient::Frame(kText, "garbage");
+  }
+  flood += LoopbackClient::Frame(kText, kArmFrame);
+  flood += LoopbackClient::Frame(kText, kStopFrame);
+  flood += LoopbackClient::Frame(kText, kArmFrame);
+  client.Send(flood);
+  EXPECT_TRUE(Eventually([&server] { return server.stats().clients == 0; }));
+  EXPECT_EQ(robot.stops(), 1);
+  EXPECT_EQ(robot.others(), 0) << "only a stop is worth taking from it";
 }
 
 TEST(Server, RefusesARateThatIsNone) {

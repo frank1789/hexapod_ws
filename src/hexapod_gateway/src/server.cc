@@ -65,6 +65,8 @@ struct Client {
   std::optional<Allowance> allowance;
   std::deque<std::string> answers;  // these are never replaced by newer ones
   std::size_t unanswered{};         // handed on, and no word yet
+  bool is_leaving{};                // owed too much; closed as soon as this read is through
+  bool is_stopped{};                // since it is leaving
 };
 
 using Socket = uWS::WebSocket<false, true, Client>;
@@ -307,26 +309,53 @@ class Server::Impl {
 
   void Take(Socket* t_socket, const CommandFrame& t_frame) {
     Client& client = *t_socket->getUserData();
+    if (client.is_leaving) {
+      TakeLastStop(t_socket, t_frame);
+      return;
+    }
     if (const auto refusal = WhyNot(client, t_frame)) {
       ++frames_discarded_;
       client.answers.push_back(EncodeAnswer(t_frame.id, t_frame.command, refusal));
       PumpSoon(t_socket);
     } else {
-      ++commands_passed_;
-      ++client.unanswered;
-      options_.commands->act(
-          std::get<Order>(t_frame.content), std::string(t_socket->getRemoteAddressAsText()),
-          [this, number = client.number, frame_id = t_frame.id, command = t_frame.command](
-              const std::optional<Refusal> t_refusal, const std::string_view t_detail) {
-            loop_->defer([this, number, answer = EncodeAnswer(frame_id, command, t_refusal, t_detail)]() mutable {
-              Answer(number, std::move(answer));
-            });
-          });
+      HandOn(t_socket, t_frame);
     }
-    // Last, because it closes the connection: the order itself, a stop perhaps, was handed on.
     if (client.unanswered + client.answers.size() > kMostUnanswered) {
-      t_socket->end(kPolicyViolation, "too many frames without reading the answers");
+      // Not at once: a stop may follow in what was read already.
+      client.is_leaving = true;
+      loop_->defer([this, t_socket] {
+        if (clients_.contains(t_socket) && t_socket->getUserData()->is_leaving) {
+          t_socket->end(kPolicyViolation, "too many frames without reading the answers");
+        }
+      });
     }
+  }
+
+  void HandOn(Socket* t_socket, const CommandFrame& t_frame) {
+    Client& client = *t_socket->getUserData();
+    ++commands_passed_;
+    ++client.unanswered;
+    options_.commands->act(
+        std::get<Order>(t_frame.content), std::string(t_socket->getRemoteAddressAsText()),
+        [this, number = client.number, frame_id = t_frame.id, command = t_frame.command](
+            const std::optional<Refusal> t_refusal, const std::string_view t_detail) {
+          loop_->defer([this, number, answer = EncodeAnswer(frame_id, command, t_refusal, t_detail)]() mutable {
+            Answer(number, std::move(answer));
+          });
+        });
+  }
+
+  // From a client that is being disconnected, a stop and nothing else. One is enough: all
+  // that is still to come was read together, and is over before anybody can arm again.
+  void TakeLastStop(Socket* t_socket, const CommandFrame& t_frame) {
+    Client& client = *t_socket->getUserData();
+    const auto* const order = std::get_if<Order>(&t_frame.content);
+    if (client.is_stopped || order == nullptr || !std::holds_alternative<Stop>(*order) || WhyNot(client, t_frame)) {
+      ++frames_discarded_;
+      return;
+    }
+    client.is_stopped = true;
+    HandOn(t_socket, t_frame);
   }
 
   // The client may have left since it asked.

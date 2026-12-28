@@ -143,8 +143,8 @@ class LoopbackClient {
     return Received{.opcode = (*head)[0] & kOpcodeMask, .bytes = *std::move(bytes)};
   }
 
-  /** @brief Send a frame the way a client must, masked; here with zeros, which change nothing. */
-  void SendFrame(const int t_opcode, const std::string_view t_bytes) const {
+  /** @brief A frame as a client must send it, masked; here with zeros, which change nothing. */
+  static std::string Frame(const int t_opcode, const std::string_view t_bytes) {
     std::string frame(1, static_cast<char>(0x80 | t_opcode));
     if (t_bytes.size() < 126) {
       frame += static_cast<char>(0x80U | t_bytes.size());
@@ -154,8 +154,10 @@ class LoopbackClient {
       frame += static_cast<char>(t_bytes.size() & 0xFFU);
     }
     frame.append(4, '\0');
-    Send(frame.append(t_bytes));
+    return frame.append(t_bytes);
   }
+
+  void SendFrame(const int t_opcode, const std::string_view t_bytes) const { Send(Frame(t_opcode, t_bytes)); }
 
  private:
   int socket_;
