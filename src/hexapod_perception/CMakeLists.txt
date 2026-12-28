@@ -89,6 +89,16 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_depth_preset test/test_depth_preset.py
                         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+  # What the node reads and publishes and when, on a graph nobody else is on.
+  ament_add_gtest(
+    test_preview_node test/test_preview_node.cpp src/preview_node.cc ENV
+    ROS_AUTOMATIC_DISCOVERY_RANGE=OFF ROS_DOMAIN_ID=98)
+  if(TARGET test_preview_node)
+    target_link_libraries(
+      test_preview_node stream_core rclcpp::rclcpp ${hexapod_msgs_TARGETS}
+      ${sensor_msgs_TARGETS})
+  endif()
 endif()
 
 ament_package()

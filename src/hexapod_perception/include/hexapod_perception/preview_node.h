@@ -1,6 +1,6 @@
 /**
  * @file preview_node.h
- * @brief The depth picture, small and slow, and what is near in it, for the dashboard.
+ * @brief The pictures of the depth sensor, small and slow, and what is near, for the dashboard.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "hexapod_msgs/msg/dashboard_obstacles.hpp"
+#include "hexapod_perception/depth_heatmap.h"
 #include "hexapod_perception/depth_preview.h"
 #include "hexapod_perception/obstacles.h"
 #include "sensor_msgs/msg/image.hpp"
@@ -38,32 +39,46 @@ namespace hexapod::perception {
  * picture with nothing near sends a message with nothing in it, which is what
  * takes the last boxes away.
  *
- * The node subscribes to the camera only while somebody subscribes to either
- * of the two, so a dashboard nobody looks at pulls no picture across the
- * network.
+ * For the layers of the viewer there are two more pictures: the small depth
+ * drawn by DepthHeatmap, `bgr8`, and the infrared picture the depth is computed
+ * from, made small in the same way, `mono8`. Both are raw: `republish` of
+ * image_transport makes them JPEG, see camera_preview.launch.py. Neither is
+ * worked out while nobody subscribes to it.
+ *
+ * The node subscribes to a picture of the camera only while somebody
+ * subscribes to something made from it, so a dashboard nobody looks at pulls
+ * no picture across the network.
  *
  * Parameters: `input_topic`, `output_topic`, `rate_hz`, `decimation`,
- * `obstacle_topic`, `obstacle_distance_m`, `obstacle_fraction`,
- * `obstacle_columns`, `obstacle_rows`.
+ * `colour_topic`, `near_m`, `far_m`, `infrared_input_topic`, `infrared_topic`,
+ * `infrared_rate_hz`, `obstacle_topic`, `obstacle_distance_m`,
+ * `obstacle_fraction`, `obstacle_columns`, `obstacle_rows`.
  */
 class PreviewNode : public rclcpp::Node {
  public:
   /** @throws std::invalid_argument if a parameter is out of range */
-  PreviewNode();
+  explicit PreviewNode(const rclcpp::NodeOptions& t_options = rclcpp::NodeOptions());
 
  private:
   /** @brief Subscribe when the first viewer comes, let go when the last leaves. */
   void FollowViewers();
-  void OnImage(const sensor_msgs::msg::Image& t_image);
+  void OnDepth(const sensor_msgs::msg::Image& t_image);
+  void OnInfrared(const sensor_msgs::msg::Image& t_image);
 
   std::string input_topic_;
+  std::string infrared_input_topic_;
   std::size_t decimation_;
   RateGate gate_;
+  RateGate infrared_gate_;
+  DepthHeatmap heatmap_;
   ObstacleGrid obstacles_;
   std::vector<std::uint8_t> pixels_;
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr publisher_;
   rclcpp::Publisher<hexapod_msgs::msg::DashboardObstacles>::SharedPtr obstacle_publisher_;
+  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr colour_publisher_;
+  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr infrared_publisher_;
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr subscription_;
+  rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr infrared_subscription_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

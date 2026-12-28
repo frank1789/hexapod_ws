@@ -7,8 +7,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -65,6 +68,37 @@ TEST(DepthHeatmap, TheMiddleOfTheWindowIsGreen) {
   EXPECT_EQ(middle[1], 255);
   EXPECT_GT(middle[1], middle[0]);
   EXPECT_GT(middle[1], middle[2]);
+}
+
+// The legend of the viewer draws the ramp from these six colours, with straight lines between
+// them: kStops here is DEPTH_RAMP in src/hexapod_viewer/palette.gd.
+TEST(DepthHeatmap, TheRampHasTheColoursTheLegendShows) {
+  struct Stop {
+    double position;
+    Bgr colour;
+  };
+  constexpr std::array kStops{
+      Stop{.position = 0.0, .colour = {128, 0, 0}},     Stop{.position = 0.125, .colour = {255, 0, 0}},
+      Stop{.position = 0.375, .colour = {255, 255, 0}}, Stop{.position = 0.625, .colour = {0, 255, 255}},
+      Stop{.position = 0.875, .colour = {0, 0, 255}},   Stop{.position = 1.0, .colour = {0, 0, 128}}};
+  // One shade of the 256 changes a colour by four.
+  constexpr int kOneShade{4};
+  const DepthHeatmap heatmap{kNear, kFar};
+  for (const Stop& stop : kStops) {
+    const auto millimetres = static_cast<std::uint16_t>(kNearMm + (stop.position * (kFarMm - kNearMm)));
+    for (std::size_t channel = 0; channel < stop.colour.size(); ++channel) {
+      EXPECT_NEAR(heatmap.Colour(millimetres).at(channel), stop.colour.at(channel), kOneShade)
+          << "at " << stop.position << ", channel " << channel;
+    }
+  }
+}
+
+TEST(DepthHeatmap, NoDistanceIsAsBlackAsNoData) {
+  const DepthHeatmap heatmap{kNear, kFar};
+  constexpr int kFarthest{std::numeric_limits<std::uint16_t>::max()};
+  for (int millimetres = 1; millimetres <= kFarthest; ++millimetres) {
+    ASSERT_GE(std::ranges::max(heatmap.Colour(static_cast<std::uint16_t>(millimetres))), 128) << millimetres;
+  }
 }
 
 TEST(DepthHeatmap, DistancesOutsideTheWindowTakeTheColourOfItsEnds) {

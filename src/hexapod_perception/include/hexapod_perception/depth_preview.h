@@ -1,6 +1,6 @@
 /**
  * @file depth_preview.h
- * @brief A depth picture made small enough for a viewer on a slow link.
+ * @brief A picture of the depth sensor made small enough for a viewer on a slow link.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -22,7 +22,7 @@ namespace hexapod::perception {
 struct PreviewShape {
   std::size_t width{};
   std::size_t height{};
-  /** @brief Bytes in a row: two for each pixel, no padding. */
+  /** @brief Bytes in a row: those of its pixels, no padding. */
   std::size_t step{};
 };
 
@@ -31,10 +31,11 @@ struct PreviewShape {
  *
  * The values are copied, never averaged: a mean of a wall and of a pixel the
  * camera could not resolve, which is 0, would be a distance nothing is at.
- * The picture stays `16UC1` in millimetres, so the viewer draws it and reads
- * it as it does the full one.
+ * The picture keeps its encoding: `16UC1`, depth in millimetres, or `mono8`,
+ * the infrared picture the depth is computed from. The same pixels of both are
+ * kept, so the small ones still lie over each other.
  *
- * @param t_picture a little-endian `16UC1` picture
+ * @param t_picture a `mono8` or a little-endian `16UC1` picture
  * @param t_factor 1 keeps every pixel
  * @param t_out the pixels kept, resized to hold them
  * @throws std::invalid_argument for another encoding, a big-endian picture, a

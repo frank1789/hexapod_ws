@@ -50,6 +50,20 @@ std::uint16_t At(const std::vector<std::uint8_t>& t_data, const std::size_t t_in
   return static_cast<std::uint16_t>(t_data[t_index * 2] | (t_data[t_index * 2 + 1] << kBitsInByte));
 }
 
+constexpr std::size_t kGreyRow{10};
+
+/** @brief A grey picture whose pixel at (row, column) holds row * kGreyRow + column, with padded rows. */
+std::vector<std::uint8_t> NumberedGrey(const std::size_t t_width, const std::size_t t_height,
+                                       const std::size_t t_step) {
+  std::vector<std::uint8_t> data(t_step * t_height, kPadding);
+  for (std::size_t row = 0; row < t_height; ++row) {
+    for (std::size_t column = 0; column < t_width; ++column) {
+      data[(row * t_step) + column] = static_cast<std::uint8_t>((row * kGreyRow) + column);
+    }
+  }
+  return data;
+}
+
 PictureView Depth(const std::vector<std::uint8_t>& t_data, const std::size_t t_width, const std::size_t t_height,
                   const std::size_t t_step) {
   return {
@@ -102,6 +116,39 @@ TEST(Decimate, ThePictureOfTheCameraBecomesAQuarter) {
   EXPECT_EQ(out.size(), data.size() / 4);
 }
 
+TEST(Decimate, TheInfraredPictureHasOneByteAPixel) {
+  constexpr std::size_t kWidth{5};
+  constexpr std::size_t kStep{8};
+  const auto data = NumberedGrey(kWidth, 3, kStep);
+  auto picture = Depth(data, kWidth, 3, kStep);
+  picture.encoding = "mono8";
+  std::vector<std::uint8_t> out;
+  const auto shape = Decimate(picture, 2, out);
+  EXPECT_EQ(shape.width, std::size_t{3});
+  EXPECT_EQ(shape.height, std::size_t{2});
+  EXPECT_EQ(shape.step, std::size_t{3});
+  EXPECT_EQ(out, (std::vector<std::uint8_t>{0, 2, 4, 20, 22, 24}));
+}
+
+// The same pixels of both, so that one lies over the other in a viewer.
+TEST(Decimate, DepthAndInfraredKeepTheSamePixels) {
+  constexpr std::size_t kWidth{5};
+  const auto depth = Numbered(kWidth, 4, 2 * kWidth);
+  const auto grey = NumberedGrey(kWidth, 4, kWidth);
+  auto infrared = Depth(grey, kWidth, 4, kWidth);
+  infrared.encoding = "mono8";
+  std::vector<std::uint8_t> small_depth;
+  std::vector<std::uint8_t> small_grey;
+  Decimate(Depth(depth, kWidth, 4, 2 * kWidth), 3, small_depth);
+  Decimate(infrared, 3, small_grey);
+  ASSERT_EQ(small_depth.size(), 2 * small_grey.size());
+  for (std::size_t pixel = 0; pixel < small_grey.size(); ++pixel) {
+    // row * 100 + column against row * kGreyRow + column
+    EXPECT_EQ(At(small_depth, pixel) / 100, small_grey[pixel] / kGreyRow);
+    EXPECT_EQ(At(small_depth, pixel) % 100, small_grey[pixel] % kGreyRow);
+  }
+}
+
 TEST(Decimate, RefusesWhatIsNotADepthPicture) {
   const auto data = Numbered(4, 4, 8);
   std::vector<std::uint8_t> out;
@@ -112,6 +159,9 @@ TEST(Decimate, RefusesWhatIsNotADepthPicture) {
   auto colour = Depth(data, 4, 4, kFourPixels);
   colour.encoding = "rgb8";
   EXPECT_THROW(Decimate(colour, 2, out), std::invalid_argument);
+  auto short_grey = Depth(data, kFourPixels + 1, 4, kFourPixels);
+  short_grey.encoding = "mono8";
+  EXPECT_THROW(Decimate(short_grey, 2, out), std::invalid_argument);
   auto swapped = Depth(data, 4, 4, kFourPixels);
   swapped.big_endian = true;
   EXPECT_THROW(Decimate(swapped, 2, out), std::invalid_argument);
