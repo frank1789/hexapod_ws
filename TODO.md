@@ -519,6 +519,9 @@ with them off.
 - [ ] Add step length and step height to the changes the gait accepts
 - [x] Set the servo speed from the window, within `min_write_interval_ms`:
       `max_joint_speed_deg_s` is read at the start only, and has no control
+- [ ] Fix six findings of clang-tidy 21.1.8 in `message_json.cc` and `test_wire.cpp`
+- [ ] Clear the panels of the viewer when another gateway is chosen: they show the old one for up to 5 s
+- [ ] Try the commands on the robot, with its servos off first
 - [ ] Let the servo node say which write interval it uses: the window cannot show it today
 - [ ] **Decision** (owner): arming from the window is refused while no pose stream runs. Is that
       right until a node turns `gait/state` into joint angles?

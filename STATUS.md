@@ -55,15 +55,15 @@ flowchart LR
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. The stalls are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
-| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The gyroscope waits for the IMU to be switched on, the servo bars for poses. The Windows program was exported and never started. The model in 3D is still to be built. `hexapod_gateway` feeds it and cannot move the robot. The services still run the older image |
+| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The gyroscope waits for the IMU to be switched on, the servo bars for poses. The Windows program was exported and never started. The model in 3D is still to be built. `hexapod_gateway` feeds it. The services still run the older image |
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works as root with `compose.imu.yaml`; not checked as the user of the image, because the udev rules are not installed |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves, and no online producer ready for ROS 2 with a RealSense was found |
 | Splats in the viewer | 🔴 | researched, nothing run: GDGS on the desktop to be tried on Godot 4.8; in the browser still open |
 | Voxels and mesh from the splat | 🔴 | decided and designed on 28 December 2026, nothing built: a separate program beside the viewer, incremental; a throwaway prototype gave the same reachable space incrementally as in a full pass; `splat-transform` itself not run |
-| Paths and commands from the client | 🔴 | decided, nothing built: click a goal, set gait, speed and step; the LattePanda is the fallback. The gait cannot follow a path yet |
-| Write path of the gateway | 🔴 | decided, not built: any client of the local network or Tailscale may arm, without authentication; a stop wins; never joint angles. The gateway is read-only until then |
+| Paths and goals from the client | 🔴 | decided, nothing built: click a goal, set the step; the LattePanda is the fallback. The gait cannot follow a path yet |
+| Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait and its speed and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya for one |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on, and no camera on it today |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
@@ -88,8 +88,8 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 45 |
-| `hexapod_gateway` | 56 |
-| `hexapod_viewer`, outside `colcon test` | 104 |
+| `hexapod_gateway` | 84 |
+| `hexapod_viewer`, outside `colcon test` | 120 |
 | `hexapod_msgs` | 11 |
 | `hexapod_perception` | 59 |
 
@@ -157,6 +157,14 @@ below 5.4 and the camera ran on. The services still run the older image.
 A test that failed now and then showed that a viewer could freeze in the middle of a picture:
 uWebSockets forgets the rest of a long frame sent from its own callback. The gateway now sends
 from outside it, and a test that pauses a client sixty times passed 40 runs of 40.
+
+Then the gateway learnt to take commands. `colcon test` for `hexapod_gateway`, `hexapod_gait` and
+`hexapod_bridge`: **167 tests, 0 errors, 0 failures**, 84 of them the cases of the gateway. Nine faults
+put into its C++ on purpose were each found. The viewer: 120 tests, 0 failed.
+`scripts/check-viewer.sh` passed on the image built from it: it now commands the real bridge and gait
+node, and is refused from an address that may not. `tools/servo_bench/bench.py` passed. clang-tidy
+21.1.8 found nothing in what changed, and six old findings in `message_json.cc` and `test_wire.cpp`,
+names that are too short and joined texts, which were left alone.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
