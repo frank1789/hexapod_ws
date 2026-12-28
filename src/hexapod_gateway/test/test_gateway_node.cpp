@@ -22,6 +22,10 @@ namespace {
 using namespace std::chrono_literals;
 using test::LoopbackClient;
 
+constexpr int kText = 1;
+constexpr int kShortestAlivePeriodMs = 100;
+constexpr int kLongestAlivePeriodMs = 4000;
+
 class GatewayNodeTest : public testing::Test {
  protected:
   static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
@@ -71,6 +75,11 @@ TEST_F(GatewayNodeTest, OffersNothingToTheGraph) {
   // Until the subscription that waits for a viewer is there too: the graph is then complete.
   ASSERT_TRUE(Eventually([this] { return robot_->count_subscribers("/dashboard/color/compressed") == 1; }));
   EXPECT_EQ(graph->get_subscriber_names_and_types_by_node("hexapod_gateway", "/").count("/dashboard/hud"), 1U);
+
+  // After a client has asked for something, too: nothing it sends may open a way out.
+  viewer.SendFrame(kText, R"({"topic":"/joint_command","data":{"position":[0.0]}})");
+  SpinAWhile();
+  EXPECT_NE(LoopbackClient(gateway_->port()).Get("/healthz").find(R"("frames_discarded":1)"), std::string::npos);
 
   EXPECT_TRUE(graph->get_publisher_names_and_types_by_node("hexapod_gateway", "/").empty());
   EXPECT_TRUE(graph->get_service_names_and_types_by_node("hexapod_gateway", "/").empty());
@@ -124,7 +133,8 @@ TEST_F(GatewayNodeTest, PassesOnTheTextAndOnlyPicturesThatAreJpeg) {
 }
 
 TEST_F(GatewayNodeTest, SaysThatItIsAliveWhileEveryTopicIsQuiet) {
-  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("alive_period_ms", 100));
+  gateway_ =
+      std::make_shared<GatewayNode>(Options().append_parameter_override("alive_period_ms", kShortestAlivePeriodMs));
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
   const auto hello = viewer.ReadFrame();
@@ -135,7 +145,7 @@ TEST_F(GatewayNodeTest, SaysThatItIsAliveWhileEveryTopicIsQuiet) {
   for (int beat = 0; beat < 3; ++beat) {
     const auto frame = viewer.ReadFrame();
     ASSERT_TRUE(frame);
-    EXPECT_EQ(frame->opcode, 1);
+    EXPECT_EQ(frame->opcode, kText);
     EXPECT_EQ(frame->bytes, EncodeAlive());
   }
 }
@@ -153,7 +163,11 @@ TEST_F(GatewayNodeTest, TakesTheNamesItMayBeCalledBy) {
 }
 
 TEST_F(GatewayNodeTest, RefusesParametersOutOfRange) {
-  EXPECT_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", 4001)), std::invalid_argument);
+  EXPECT_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", kLongestAlivePeriodMs + 1)),
+               std::invalid_argument);
+  EXPECT_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", kShortestAlivePeriodMs - 1)),
+               std::invalid_argument);
+  EXPECT_NO_THROW(GatewayNode(Options().append_parameter_override("alive_period_ms", kShortestAlivePeriodMs)));
   EXPECT_THROW(GatewayNode(rclcpp::NodeOptions().append_parameter_override("port", 65536)), std::invalid_argument);
   EXPECT_THROW(GatewayNode(rclcpp::NodeOptions().append_parameter_override("port", 0).append_parameter_override(
                    "max_clients", 0)),

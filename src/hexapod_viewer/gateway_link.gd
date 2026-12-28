@@ -54,7 +54,8 @@ func poll(now_ms: int) -> void:
 				_heard_at_ms = now_ms
 				_take(_peer.get_packet(), _peer.was_string_packet(), now_ms)
 		WebSocketPeer.STATE_CLOSED:
-			_retry_later(now_ms, "no answer" if state == State.CONNECTING else "connection lost")
+			# The engine does not say whether nobody was there or a 403 or 503 came back.
+			_retry_later(now_ms, "no answer, or refused" if state == State.CONNECTING else "connection lost")
 			return
 	if _peer != null and now_ms - _heard_at_ms >= SILENCE_LIMIT_MS:
 		_retry_later(now_ms, _what_was_silent())

@@ -7,6 +7,9 @@ const GatewayLink := preload("res://gateway_link.gd")
 
 const LIMIT_MS := GatewayLink.SILENCE_LIMIT_MS
 const PATIENCE_MS := 3000
+# Together far beyond the limit, each a second within it.
+const BEATS := 4
+const BEAT_EVERY_MS := LIMIT_MS - 1000
 
 
 ## A server of one client that says what a test tells it to.
@@ -49,8 +52,8 @@ func test_a_gateway_that_only_says_it_is_alive_is_kept() -> void:
 	gateway.say(Fixtures.text("hello.json"))
 	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
 	var now := 0
-	for beat in 4:
-		now += LIMIT_MS - 1000
+	for beat in BEATS:
+		now += BEAT_EVERY_MS
 		gateway.say(Fixtures.text("alive.json"))
 		check(_until(gateway, link, now, func() -> bool: return link._heard_at_ms == now), "beat %d heard" % beat)
 		check_equal(link.state, GatewayLink.State.CONNECTED, "state after beat %d" % beat)
@@ -70,6 +73,24 @@ func test_says_that_nobody_answered() -> void:
 	link.poll(LIMIT_MS)
 	check_equal(link.state, GatewayLink.State.WAITING, "state")
 	check_equal(link.problem, "no answer", "problem")
+
+
+# What the gateway does with 403 and 503. The engine does not say which.
+func test_says_that_it_was_refused() -> void:
+	var listener := TCPServer.new()
+	listener.listen(0, "127.0.0.1")
+	var link := GatewayLink.new()
+	link.open("ws://127.0.0.1:%d/ws" % listener.get_local_port())
+	var visitor: StreamPeerTCP = null
+	var deadline := Time.get_ticks_msec() + PATIENCE_MS
+	while link.problem.is_empty() and Time.get_ticks_msec() < deadline:
+		link.poll(0)
+		if visitor == null and listener.is_connection_available():
+			visitor = listener.take_connection()
+			visitor.put_data("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n".to_ascii_buffer())
+		OS.delay_msec(1)
+	check(visitor != null, "it came")
+	check_equal(link.problem, "no answer, or refused", "problem")
 
 
 func test_says_that_no_hello_came() -> void:

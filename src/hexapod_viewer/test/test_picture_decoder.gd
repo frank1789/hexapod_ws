@@ -3,6 +3,8 @@ extends "res://test/suite.gd"
 const PictureDecoder := preload("res://picture_decoder.gd")
 const Fixtures := preload("res://test/fixtures.gd")
 
+const IN_THE_HEADER := 40
+
 
 func test_decodes_jpeg() -> void:
 	var image := PictureDecoder.decode(Fixtures.bytes("sample.jpg"))
@@ -18,4 +20,10 @@ func test_refuses_what_is_no_picture() -> void:
 
 
 func test_refuses_a_jpeg_cut_in_its_header() -> void:
-	check(PictureDecoder.decode(Fixtures.bytes("sample.jpg").slice(0, 40)) == null, "cut")
+	check(PictureDecoder.decode(Fixtures.bytes("sample.jpg").slice(0, IN_THE_HEADER)) == null, "cut")
+
+
+func test_refuses_a_jpeg_cut_in_its_pixels() -> void:
+	var whole := Fixtures.bytes("sample.jpg")
+	for missing in [2, 10]:
+		check(PictureDecoder.decode(whole.slice(0, whole.size() - missing)) == null, "%d bytes short" % missing)

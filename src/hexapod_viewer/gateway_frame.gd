@@ -6,6 +6,8 @@ extends RefCounted
 
 const PROTOCOL := 1
 const PICTURE_HEADER_SIZE := 12
+# The channel is one byte of the header.
+const LARGEST_CHANNEL := 255
 
 
 ## The JSON object of a text frame; empty for anything else.
@@ -52,7 +54,7 @@ static func _is_topic(topic: Variant) -> bool:
 	if typeof(topic) != TYPE_DICTIONARY or not topic.has("channel"):
 		return true
 	var channel: Variant = topic["channel"]
-	return _is_whole(channel) and channel >= 0 and channel <= 255 and typeof(topic.get("name")) == TYPE_STRING
+	return _is_whole(channel) and channel >= 0 and channel <= LARGEST_CHANNEL and typeof(topic.get("name")) == TYPE_STRING
 
 
 ## JSON knows one kind of number, which the engine reads as a float.

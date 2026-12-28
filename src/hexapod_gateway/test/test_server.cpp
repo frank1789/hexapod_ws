@@ -27,6 +27,14 @@ constexpr int kBinary = 2;
 constexpr std::size_t kPictureFeed = 0;
 constexpr std::size_t kTextFeed = 1;
 
+// Its buffer is small, but larger than a segment of the loopback: below that TCP crawls.
+constexpr int kSmallBuffer = 256 * 1024;
+constexpr std::size_t kLargePicture = 500'000;
+// Longer than any frame the server accepts from a client.
+constexpr std::size_t kTooLong = 60'000;
+// One more than the five seconds after which the server calls its feeder silent.
+constexpr auto kFeederGone = 5200ms;
+
 ServerOptions Options() {
   return {.address = "127.0.0.1", .port = 0, .feeds = 2, .hello = "hello", .max_clients = 3, .allowed_hosts = {}};
 }
@@ -69,8 +77,7 @@ TEST(Server, GreetsAndSendsBothKindsOfFrame) {
 
 TEST(Server, ASlowClientMissesFramesAndTheOthersDoNot) {
   Server server(Options(), StaticSite());
-  // Its buffer is small, but larger than a segment of the loopback: below that TCP crawls.
-  LoopbackClient slow(server.port(), 256 * 1024);
+  LoopbackClient slow(server.port(), kSmallBuffer);
   LoopbackClient fast(server.port());
   Join(slow);
   Join(fast);
@@ -78,14 +85,16 @@ TEST(Server, ASlowClientMissesFramesAndTheOthersDoNot) {
   // Fifty megabytes, which the slow client does not read. The fast one is waited for, so
   // that each frame it misses would be the fault of the slow one.
   constexpr int kPictures = 100;
-  constexpr std::size_t kSize = 500'000;
+  // What the buffers on the way hold is a few pictures; the rest has to be dropped.
+  constexpr std::uint64_t kFewestDropped = 80;
+  constexpr std::size_t kMostLate = kPictures - kFewestDropped;
   for (int number = 0; number < kPictures; ++number) {
-    server.Publish(kPictureFeed, std::format("{:03}", number) + std::string(kSize, 'p'), true);
+    server.Publish(kPictureFeed, std::format("{:03}", number) + std::string(kLargePicture, 'p'), true);
     const auto frame = fast.ReadFrame();
     ASSERT_TRUE(frame);
     ASSERT_EQ(frame->bytes.substr(0, 3), std::format("{:03}", number));
   }
-  EXPECT_GT(server.stats().frames_dropped, 80U);
+  EXPECT_GT(server.stats().frames_dropped, kFewestDropped);
 
   // It then gets the few that were on their way, in order, and the newest last.
   std::vector<std::string> late;
@@ -94,7 +103,7 @@ TEST(Server, ASlowClientMissesFramesAndTheOthersDoNot) {
     ASSERT_TRUE(frame);
     late.push_back(frame->bytes.substr(0, 3));
   }
-  EXPECT_LT(late.size(), 20U);
+  EXPECT_LT(late.size(), kMostLate);
   EXPECT_TRUE(std::ranges::is_sorted(late));
 }
 
@@ -102,14 +111,13 @@ TEST(Server, ASlowClientMissesFramesAndTheOthersDoNot) {
 // four resumptions of ten, so one resumption is not enough to notice.
 TEST(Server, AClientThatPausesGetsTheNewestFrameEachTimeItResumes) {
   Server server(Options(), StaticSite());
-  LoopbackClient client(server.port(), 256 * 1024);
+  LoopbackClient client(server.port(), kSmallBuffer);
   Join(client);
   constexpr int kRounds = 60;
   constexpr int kPicturesInARound = 4;
-  constexpr std::size_t kSize = 500'000;
   for (int round = 0; round < kRounds; ++round) {
     for (int number = 0; number < kPicturesInARound; ++number) {
-      server.Publish(kPictureFeed, std::format("{:02}{:02}", round, number) + std::string(kSize, 'p'), true);
+      server.Publish(kPictureFeed, std::format("{:02}{:02}", round, number) + std::string(kLargePicture, 'p'), true);
       std::this_thread::sleep_for(3ms);
     }
     const std::string newest = std::format("{:02}{:02}", round, kPicturesInARound - 1);
@@ -120,6 +128,17 @@ TEST(Server, AClientThatPausesGetsTheNewestFrameEachTimeItResumes) {
       seen = frame->bytes.substr(0, newest.size());
     }
   }
+}
+
+// They used to be counted, and logged, as dropped for slow clients.
+TEST(Server, FramesOvertakenInsideAreNoFaultOfAClient) {
+  Server server(Options(), StaticSite());
+  constexpr int kBurst = 5000;
+  for (int number = 0; number < kBurst; ++number) {
+    server.Publish(kTextFeed, "text", false);
+  }
+  EXPECT_GT(server.stats().frames_overtaken, 0U);
+  EXPECT_EQ(server.stats().frames_dropped, 0U) << "nobody was connected";
 }
 
 TEST(Server, WhatAClientSendsIsCountedAndForgotten) {
@@ -141,7 +160,7 @@ TEST(Server, ClosesOnAFrameThatIsTooLongOrMalformedAndServesTheOthers) {
   Join(good);
   LoopbackClient oversized(server.port());
   Join(oversized);
-  oversized.SendFrame(kBinary, std::string(60'000, 'x'));
+  oversized.SendFrame(kBinary, std::string(kTooLong, 'x'));
   LoopbackClient malformed(server.port());
   Join(malformed);
   malformed.Send(std::string(64, '\xFF'));
@@ -213,7 +232,7 @@ TEST(Server, AnswersAboutItsHealth) {
   EXPECT_TRUE(answer.starts_with("HTTP/1.1 200")) << answer;
   EXPECT_NE(answer.find(R"("clients":0)"), std::string::npos) << answer;
   // Nobody calls Beat() here.
-  std::this_thread::sleep_for(5200ms);
+  std::this_thread::sleep_for(kFeederGone);
   EXPECT_TRUE(LoopbackClient(server.port()).Get("/healthz").starts_with("HTTP/1.1 503"));
   server.Beat();
   EXPECT_TRUE(LoopbackClient(server.port()).Get("/healthz").starts_with("HTTP/1.1 200"));

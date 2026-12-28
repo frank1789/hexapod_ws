@@ -106,7 +106,8 @@ class Server::Impl {
     Beat();
     std::promise<int> listening;
     std::future<int> port = listening.get_future();
-    thread_ = std::thread([this, &listening] { Run(listening); });
+    // The thread owns it: set_value() may still be running when get() has returned here.
+    thread_ = std::thread([this, promise = std::move(listening)]() mutable { Run(std::move(promise)); });
     port_ = port.get();
     if (port_ <= 0) {
       thread_.join();
@@ -131,7 +132,7 @@ class Server::Impl {
     {
       const std::scoped_lock lock(mailbox_mutex_);
       if (mailbox_.Put(std::move(t_frame))) {
-        ++frames_dropped_;
+        ++frames_overtaken_;
       }
       if (std::exchange(delivery_due_, true)) {
         return;
@@ -145,11 +146,14 @@ class Server::Impl {
   [[nodiscard]] int port() const { return port_; }
 
   [[nodiscard]] ServerStats stats() const {
-    return {.clients = client_count_, .frames_dropped = frames_dropped_, .frames_discarded = frames_discarded_};
+    return {.clients = client_count_,
+            .frames_overtaken = frames_overtaken_,
+            .frames_dropped = frames_dropped_,
+            .frames_discarded = frames_discarded_};
   }
 
  private:
-  void Run(std::promise<int>& t_listening) {
+  void Run(std::promise<int> t_listening) {
     uWS::App app;
     app_ = &app;
     loop_ = uWS::Loop::get();
@@ -286,9 +290,10 @@ class Server::Impl {
     const ServerStats now = stats();
     t_response->writeStatus(healthy ? "200 OK" : "503 Service Unavailable")
         ->writeHeader("Content-Type", "application/json")
-        ->end(std::format(R"({{"healthy":{},"clients":{},"frames_dropped":{},"frames_discarded":{}}})"
-                          "\n",
-                          healthy, now.clients, now.frames_dropped, now.frames_discarded));
+        ->end(std::format(
+            R"({{"healthy":{},"clients":{},"frames_overtaken":{},"frames_dropped":{},"frames_discarded":{}}})"
+            "\n",
+            healthy, now.clients, now.frames_overtaken, now.frames_dropped, now.frames_discarded));
   }
 
   void AnswerFile(Response* t_response, uWS::HttpRequest* t_request) const {
@@ -314,6 +319,7 @@ class Server::Impl {
 
   std::atomic<Clock::rep> fed_at_;
   std::atomic<std::uint64_t> client_count_;
+  std::atomic<std::uint64_t> frames_overtaken_;
   std::atomic<std::uint64_t> frames_dropped_;
   std::atomic<std::uint64_t> frames_discarded_;
 

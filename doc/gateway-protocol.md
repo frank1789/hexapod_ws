@@ -92,7 +92,8 @@ A picture that does not begin like a JPEG is not sent, and the log says so.
 
 The newest, and never a queue. The gateway keeps **one frame a topic for each client**, and
 gives it to the connection only when what went before has left. A newer one takes its place,
-and `frames_dropped` of `/healthz` counts that. No client waits for another. What the kernel
+and `frames_dropped` of `/healthz` counts that. (`frames_overtaken` counts those replaced before
+the gateway itself came to them: then the machine is busy, and no client is slow.) No client waits for another. What the kernel
 holds unsent is limited to 128 KiB as well, because its own limit is megabytes: seconds of
 pictures, all of them old. **What the client's own machine has already accepted cannot be
 taken back**: a program that reads slower than its network delivers sees pictures that waited in
@@ -111,9 +112,10 @@ was 27 ms.
   viewer gives up a link on which nothing at all came for 10 s, not even the sign of life, and
   tries again after 0.5 s, then 1, 2, 4 and 8. Quiet topics are another matter: it stays
   connected and says `NO DATA`.
-- While it waits, the viewer says what happened: `no answer`, `connected, but no hello came`,
+- While it waits, the viewer says what happened: `no answer`, `no answer, or refused`, `connected, but no hello came`,
   `what answers there is no gateway`, `the gateway speaks another protocol`,
-  `the gateway fell silent`, `connection lost`.
+  `the gateway fell silent`, `connection lost`. The engine does not tell a program whether nobody
+  listens or the handshake got a `403` or `503`, hence the "or".
 - The handshake is refused with `403` to a page of another site, or one that calls the gateway
   by a name it does not know, and with `503` past `max_clients`.
 - **The colour picture is read from ROS only while a client is connected**, so that the

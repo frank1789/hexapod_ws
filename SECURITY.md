@@ -65,7 +65,8 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   and the clients to eight, and serves a browser only when the page came from the gateway itself and
   under an IP address, `localhost` or a name in `HEXAPOD_GATEWAY_HOSTS`, none by default. That keeps
   out a page of another site, also one whose name was pointed at the robot (DNS rebinding). It is
-  no login: a program can write any header it likes, and one that sends no `Origin` is let in. A
+  no login: a program can write any header it likes, and on `/ws` one that sends no `Origin` is let
+  in by any name. The page, its files and `/healthz` check the name whoever asks. A
   listed name is trusted as far as whoever answers for it in DNS. Eight clients that hold their places keep everybody else out. Set
   `HEXAPOD_GATEWAY_ADDRESS=127.0.0.1` to keep it to the machine.
 - **A program that joins the ROS graph itself can do everything a node can**, a viewer included.

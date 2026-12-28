@@ -149,6 +149,10 @@ void GatewayNode::LogTraffic() {
   if (stats.clients != logged_.clients) {
     RCLCPP_INFO(get_logger(), "%" PRIu64 " clients", stats.clients);
   }
+  if (stats.frames_overtaken != logged_.frames_overtaken) {
+    RCLCPP_INFO(get_logger(), "%" PRIu64 " frames overtaken inside the gateway so far: this machine is busy",
+                stats.frames_overtaken);
+  }
   if (stats.frames_dropped != logged_.frames_dropped) {
     RCLCPP_INFO(get_logger(), "%" PRIu64 " frames dropped for slow clients so far", stats.frames_dropped);
   }

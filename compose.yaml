@@ -350,8 +350,8 @@ services:
       # Nobody can move the robot through it. See SECURITY.md.
       HEXAPOD_GATEWAY_ADDRESS: "${HEXAPOD_GATEWAY_ADDRESS:-0.0.0.0}"
       HEXAPOD_GATEWAY_PORT: "${HEXAPOD_GATEWAY_PORT:-8090}"
-      # The names a browser may open it by, with commas between them, for one the
-      # Tailscale name of this machine. An IP address always works.
+      # The names a browser may open it by, with commas between them: the
+      # Tailscale name of this machine, for example. An IP address always works.
       HEXAPOD_GATEWAY_HOSTS: "${HEXAPOD_GATEWAY_HOSTS:-}"
     healthcheck:
       # The gateway answers for itself, and says 503 when its ROS side hangs.

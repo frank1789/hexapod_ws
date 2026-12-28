@@ -30,6 +30,7 @@ struct ServerOptions {
 /** @brief Counted since the start, but for the clients, who are the ones connected now. */
 struct ServerStats {
   std::uint64_t clients{};
+  std::uint64_t frames_overtaken{}; /**< replaced before the server came to them: this machine is busy */
   std::uint64_t frames_dropped{};   /**< replaced by a newer one before a client could take them */
   std::uint64_t frames_discarded{}; /**< sent by clients, and not read */
 };
