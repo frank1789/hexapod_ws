@@ -85,7 +85,7 @@ void CommandRelay::Act(const Order& t_order, const std::string& t_peer, Reply t_
   std::visit(Match{[](const Stop&) {},
                    [&](const Arm& t_arm) {
                      log("arm");
-                     SendArm(t_arm, std::move(t_reply));
+                     SendArm(t_arm, t_peer, std::move(t_reply));
                    },
                    [&](const GaitChange& t_change) {
                      log("gait '" + t_change.gait + "', speed " + std::to_string(t_change.speed));
@@ -99,8 +99,8 @@ void CommandRelay::Act(const Order& t_order, const std::string& t_peer, Reply t_
 }
 
 void CommandRelay::SendStop(const std::string& t_peer, Reply t_reply) {
-  const auto call =
-      std::make_shared<Call>(Call{.deadline = Clock::now() + answer_limit_, .waiting = std::move(t_reply)});
+  const auto call = std::make_shared<Call>(
+      Call{.peer = t_peer, .deadline = Clock::now() + answer_limit_, .waiting = std::move(t_reply)});
   bool is_sent = false;
   bool is_heard = false;
   try {
@@ -121,8 +121,8 @@ void CommandRelay::SendStop(const std::string& t_peer, Reply t_reply) {
   const std::scoped_lock lock(mutex_);
   // Here too: the timer does not run when the executor hangs.
   GiveUpWhatIsLate();
-  if (stops_.empty()) {
-    // Many at once make one line; they are not limited in number.
+  // Stops are not limited in number, so many at once from one address make one line.
+  if (std::ranges::find(stops_, t_peer, &Call::peer) == stops_.end()) {
     RCLCPP_WARN(logger_, "%s asks for: stop", t_peer.c_str());
   }
   AbandonArms(Refusal::kStopped, kStopFirst);
@@ -146,7 +146,7 @@ void CommandRelay::OnStopAnswer(const std::shared_ptr<Call>& t_call, const Trigg
   Tell(t_call->waiting, t_response.success ? std::nullopt : std::optional(Refusal::kRobotRefused), t_response.message);
 }
 
-void CommandRelay::SendArm(const Arm& t_arm, Reply t_reply) {
+void CommandRelay::SendArm(const Arm& t_arm, const std::string& t_peer, Reply t_reply) {
   GiveUpWhatIsLate();
   if (!stops_.empty()) {
     t_reply(Refusal::kStopped, kStopFirst);
@@ -160,8 +160,8 @@ void CommandRelay::SendArm(const Arm& t_arm, Reply t_reply) {
   request->ticket = t_arm.ticket;
   // Not before the ticket has ended: whoever is told that nothing was confirmed can rely on
   // this request not arming the robot any more.
-  const auto call = std::make_shared<Call>(
-      Call{.deadline = Clock::now() + std::max(answer_limit_, ticket_life_), .waiting = std::move(t_reply)});
+  const auto call = std::make_shared<Call>(Call{
+      .peer = t_peer, .deadline = Clock::now() + std::max(answer_limit_, ticket_life_), .waiting = std::move(t_reply)});
   try {
     call->request = arm_client_
                         ->async_send_request(

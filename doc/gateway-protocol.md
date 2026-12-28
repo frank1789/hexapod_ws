@@ -228,7 +228,8 @@ A client that is owed more than 64 answers is disconnected, after a stop behind 
 was handed on; so is one that sends a frame longer than 1024 bytes, or one that breaks the WebSocket protocol.
 `/healthz` counts the frames refused by the gateway itself, whatever the reason, in
 `frames_discarded`, and those handed on in `commands_passed`. The log names the address behind
-every command that was handed on.
+every command that was handed on. Stops are not limited in number, so those that come from one address
+while an earlier one of the same address has no answer yet share its line.
 
 ### What a slow client gets
 

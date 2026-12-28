@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
+#include <rcutils/logging.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <hexapod_msgs/msg/arm_ticket.hpp>
 #include <hexapod_msgs/msg/gait_settings.hpp>
@@ -22,11 +25,13 @@
 #include <std_srvs/srv/trigger.hpp>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include "fixture.h"
+#include "hexapod_gateway/command_relay.h"
 #include "hexapod_gateway/gateway_node.h"
 #include "hexapod_gateway/wire.h"
 #include "loopback_client.h"
@@ -569,6 +574,51 @@ TEST_F(GatewayNodeTest, EveryStopIsSentWhileEarlierOnesAreUnconfirmed) {
   robot.ConfirmStops();
   EXPECT_EQ(NextAnswer(viewer)["result"], "accepted");
   EXPECT_EQ(NextAnswer(viewer)["result"], "accepted");
+}
+
+// What the log says about stops while this exists; for one thread.
+class StopLog {
+ public:
+  StopLog() : before_(rcutils_logging_get_output_handler()) {
+    lines().clear();
+    rcutils_logging_set_output_handler([](const rcutils_log_location_t* /*location*/, int /*severity*/,
+                                          const char* /*name*/, rcutils_time_point_value_t /*time*/,
+                                          const char* t_format, va_list* t_arguments) {
+      std::array<char, 256> text{};
+      vsnprintf(text.data(), text.size(), t_format, *t_arguments);
+      if (const std::string line(text.data()); line.ends_with("asks for: stop")) {
+        lines().push_back(line);
+      }
+    });
+  }
+  ~StopLog() { rcutils_logging_set_output_handler(before_); }
+  StopLog(const StopLog&) = delete;
+  StopLog& operator=(const StopLog&) = delete;
+  StopLog(StopLog&&) = delete;
+  StopLog& operator=(StopLog&&) = delete;
+
+  static Names& lines() {
+    static Names lines;
+    return lines;
+  }
+
+ private:
+  rcutils_logging_output_handler_t before_;
+};
+
+TEST_F(GatewayNodeTest, TheLogNamesEveryAddressThatStopsTheRobot) {
+  FakeRobot robot(*robot_);
+  robot.confirms_late = true;
+  ASSERT_TRUE(Met());
+  CommandRelay relay(gateway_.get(), 10s);
+  SpinAWhile();
+  const StopLog log;
+  const Reply nobody_waits = [](std::optional<Refusal> /*refusal*/, std::string_view /*detail*/) {};
+  for (const std::string peer : {"192.168.1.2", "192.168.1.2", "100.64.0.3", "192.168.1.2"}) {
+    relay.Act(Stop{}, peer, nobody_waits);
+  }
+  EXPECT_TRUE(Eventually([&robot] { return robot.stops == 4; }));
+  EXPECT_EQ(StopLog::lines(), (Names{"192.168.1.2 asks for: stop", "100.64.0.3 asks for: stop"}));
 }
 
 TEST_F(GatewayNodeTest, AStopThatIsNeverConfirmedIsSaidToBe) {

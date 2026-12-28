@@ -70,6 +70,7 @@ class CommandRelay {
 
   /** @brief One call of a service of the bridge, and who waits for how it ends. */
   struct Call {
+    std::string peer;
     Clock::time_point deadline;
     Reply waiting;          /**< Empty once it was told. */
     std::int64_t request{}; /**< By which its client knows it. */
@@ -80,7 +81,7 @@ class CommandRelay {
   void SendStop(const std::string& t_peer, Reply t_reply);
 
   // All of these are called with the mutex held.
-  void SendArm(const Arm& t_arm, Reply t_reply);
+  void SendArm(const Arm& t_arm, const std::string& t_peer, Reply t_reply);
   void Send(const GaitChange& t_change, const Reply& t_reply);
   void Send(const ServoSpeed& t_speed, const Reply& t_reply);
   void AbandonArms(Refusal t_refusal, std::string_view t_detail);
