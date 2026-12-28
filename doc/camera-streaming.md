@@ -203,10 +203,17 @@ Environment variables of the `streaming` service, read by the streaming node.
 | `HEXAPOD_STREAM_DEPTH_MIN_M` | `0.3` | near end of the heatmap window |
 | `HEXAPOD_STREAM_DEPTH_MAX_M` | `4.0` | far end of the heatmap window |
 | `HEXAPOD_STREAM_BITRATE` | `2M` | fallback only, see below |
-| `HEXAPOD_STREAM_FPS` | `30` | frame rate declared to ffmpeg |
+| `HEXAPOD_DEPTH_PROFILE`, `HEXAPOD_COLOR_PROFILE` | `848x480x30`, `640x480x30` | the [profiles](vision.md#the-profiles) of the camera; the last number is the rate declared to ffmpeg for that path |
+| `HEXAPOD_STREAM_FPS` | none | one rate for both paths instead |
 
-`compose.yaml` passes the first three into the container. The node reads the last
-two as well, but **compose does not forward them**: setting them on the command
+**The rate has to be the camera's**: ffmpeg dates the pictures by it, so with 30 declared and 15
+arriving the video runs at twice the speed. One machine sets both with one line of `.env`; on two machines
+the station needs the same line. `camera_streaming.launch.py` hands each path its rate through
+`HEXAPOD_STREAM_DEPTH_FPS` and `HEXAPOD_STREAM_COLOR_FPS`, which `mediamtx.yml` puts into the commands: they
+are not for setting by hand.
+
+`compose.yaml` passes the first three and the profiles into the container. The node reads
+`HEXAPOD_STREAM_BITRATE` and `HEXAPOD_STREAM_FPS` as well, but **compose does not forward them**: setting them on the command
 line of `docker compose` changes nothing until they are added to the
 `environment` of the service.
 

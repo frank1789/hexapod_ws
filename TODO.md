@@ -361,6 +361,16 @@ Make the camera dependable first:
 - [ ] The stall came back with the processor at 1.5 to 2.2 GHz, the colour stream first,
       after 61 `Incomplete video frame detected` in 46 minutes: look at the cable, the port
       and the power of USB before the processor
+- [x] Give the camera processor time before the rest and make its rates a setting: no stall in fifteen
+      minutes under a compilation, against seven in ten without
+- [ ] Watch the camera for a day with the priority on: the stalls that came without a compilation did not come
+      in the quiet measurements, so nothing shows yet that they are gone
+- [ ] Find where the incomplete depth frames come from, about three a minute whatever the load: another cable, another
+      port, another computer
+- [ ] Read `cpu.weight` of `motion` and `camera` on the Pi, and its cgroup driver, before both run there
+- [ ] `dashboard` sends 3 to 6 pictures a second beside a compilation: decide whether it should get priority too
+- [ ] `RateGate` lets 7.5 of 10 infrared pictures through at 15 Hz, and as few as 2.5 of 5 depth ones at 5 Hz:
+      it could keep to a schedule, as `RateLimit` of the gateway does
 - [x] Freeze the camera node and check that the watchdog restarts the `camera` service: back
       34 s after the freeze
 - [x] Try librealsense 2.59.2 against the camera: node up, colour at 30 Hz

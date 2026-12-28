@@ -209,6 +209,10 @@ the stream only — `/d455/depth/image_rect_raw` keeps its millimetres. Nothing 
 encoded until somebody watches. Details in [streaming the
 camera](doc/camera-streaming.md).
 
+The size and the rate of its pictures are `HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE` in `.env`, and
+the camera and the legs get the processor before the rest: see [running in a
+container](doc/docker.md#who-gets-the-processor-first).
+
 **Plug the D455 into a blue USB 3 port.** On USB 2 it is found but cannot deliver the
 depth profile the robot asks for. `lsusb -t` must show it at `5000M`.
 `scripts/realsense-viewer.sh` opens Intel's RealSense Viewer out of the image, with

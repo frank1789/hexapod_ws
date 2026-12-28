@@ -448,3 +448,11 @@ words:
   - navmesh
   - PSNR
   - Smac
+  # who gets the processor first, see doc/docker.md
+  - cgls
+  - cgroupfs
+  - cpuset
+  - niced
+  - rtprio
+  - SCHED
+  - ulimits

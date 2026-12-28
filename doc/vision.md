@@ -20,7 +20,7 @@ The robot has a **Raspberry Pi 4 Model B with 8 GB**.
 
 | Goal | On this Pi 4 | Proposal |
 |---|---|---|
-| Colour and depth at 30 Hz | Yes, on a USB 3 port | Done |
+| Colour and depth at 30 Hz, the default | Yes, on a USB 3 port | Done |
 | The IMU of the camera in ROS | No: its kernel does not show it | On a PC it works, with `compose.imu.yaml` |
 | People and objects | Yes, at about 5 detections a second | EfficientDet-Lite0 on LiteRT, in a ROS node |
 | Recording and alerts, as Frigate does | Not on the Pi | Frigate on another machine, reading the RTSP stream |
@@ -63,7 +63,7 @@ see [the previews](dashboard.md#the-previews) and [streaming](camera-streaming.m
 | `/d455/color/image_raw` | 640×480, `rgb8`, 30 Hz | 27.6 MB/s |
 | `/d455/depth/image_rect_raw` | 848×480, `16UC1` in millimetres, 30 Hz | 24.4 MB/s |
 
-The sizes are worked out from the dimensions. What that means between two machines is in
+Size and rate are the defaults, and [can be set](#the-profiles). The MB/s are worked out from the dimensions. What that means between two machines is in
 [running in a container](docker.md#what-crosses-the-link).
 
 Three switches add to that, all **off by default**:
@@ -118,6 +118,45 @@ unmoved. **Not checked on the camera: that the variable takes effect at the star
 command above reads 4 back after a start with it. The source of `realsense2_camera` 4.59.2 says it should: `Parameters::setParam()`
 in `src/dynamic_params.cpp` calls the setter of the option when the value the node was started with is not the
 one the camera has, and `SensorParams::set_parameter()` in `src/sensor_params.cpp` then sets it on the sensor.
+
+### The profiles
+
+The size and the rate of the pictures, width x height x pictures a second. `HEXAPOD_DEPTH_PROFILE` and
+`HEXAPOD_COLOR_PROFILE` in `.env`, `depth_profile` and `color_profile` of `realsense_d455.launch.py` and
+`hexapod.launch.py`. The defaults, `848x480x30` and `640x480x30`, are what the camera always ran at.
+
+| Size | Depth and infrared, pictures a second | Colour, pictures a second |
+|---|---|---|
+| 1280x800 | | 5, 10, 15, 30 |
+| 1280x720 | 5, 15, 30 | 5, 10, 15, 30 |
+| 848x480 | 5, 15, **30**, 60, 90 | 5, 15, 30, 60 |
+| 848x100 | 100 | |
+| 640x480 | 5, 15, 30, 60, 90 | 5, 15, **30**, 60 |
+| 640x360, 480x270, 424x240 | 5, 15, 30, 60, 90 | 5, 15, 30, 60, 90 |
+| 256x144 | 90, with the infrared off | |
+
+That is the list of this D455 itself, on USB 3, from `ros2 param describe` of the camera node 4.59.2 and
+from `rs-enumerate-devices` on 28 December 2026. **Any other profile ends the launch**, with the list in the log:
+the node would log one line and stream its own default. The list is that of USB 3; [on USB 2](#use-a-blue-usb-3-port) the
+camera has fewer, and that is not checked. Of these only 848x480 at 15 and 30 with the colour at 640x480x30 was run here.
+
+**The infrared has the profile of the depth, and there is no variable for it**, because the camera does not take
+another. Both were tried on 28 December 2026, 20 s each:
+
+| Depth | Infrared | What came |
+|---|---|---|
+| 848x480x15 | 848x480x30 | the node logged 15 for the depth, and 28 a second arrived |
+| 848x480x15 | 640x480x15 | the depth at 14, no infrared at all, and `overflow video frame detected` every 1.5 s |
+
+What reads the rate:
+
+| Who | With a slower camera |
+|---|---|
+| the streaming | ffmpeg dates the pictures by a rate it is told, now that of the profile. **On two machines set the same two variables on the station** |
+| the preview of the depth, at most 5 a second | from 15 a second 3.75 to 5; from 5 a second 2.5 to 5 |
+| the infrared of the viewer, at most 10 a second | from 30 a second 7.5 to 10; from 15 a second 7.5; from 5 a second 5 |
+| the watchdog, 15 s; `NOT LIVE` of the viewer and the silence of the dashboard, 1 s | nothing: at the slowest rate, 5, a picture comes every 0.2 s, and a preview at the latest after 0.4 s |
+| the rates in the viewer and in `dashboard/hud` | they are counted, not assumed |
 
 ### On a LattePanda 3 Delta
 
@@ -190,7 +229,9 @@ see it. It watches both now, see below.
 CPU was the guess. **The second weakens it**: that afternoon the processor ran at 1.5 to
 2.2 GHz, no longer throttled. **The first was not a replug**: the kernel log shows no
 disconnect and no reset of the camera, `usb 2-5`, between 12:29 and the end of the stall.
-Neither was seen on the Pi, where the camera has not run since the split.
+Neither was seen on the Pi, where the camera has not run since the split. **On 28 December 2026 stalls were provoked by a
+shortage of processor time and prevented by priority**, see [below](#priority-and-rate-measured); that this was the cause of these
+two is likely and not proven.
 
 **What the robot does about it.** `hexapod_camera_watchdog_node` listens to the
 `camera_info` of **both streams** — its parameter `topics`, a list, by default
@@ -233,6 +274,52 @@ launch file asks for `initial_reset`.
 
 If the watchdog is off and the pictures stop, `docker restart hexapod-camera`.
 
+### Priority and rate, measured
+
+By 28 December 2026 the watchdog had restarted the camera of the LattePanda twenty times in under four hours. That night
+and the next the camera ran for five minutes at a time, started afresh for each row, with
+[priority](docker.md#who-gets-the-processor-first), with the depth and the infrared at 15 a second, with both and with
+neither. Colour 640x480x30, depth and infrared 848x480, IMU on. The load is one compilation over and over, `nice -n 19`, one
+file at a time, in a container of its own.
+
+| | Load | Restarts | Incomplete frames | Colour, depth, infrared a second | Longest gap | Camera node, of a core | Pictures a second at the gateway | Load average |
+|---|---|---|---|---|---|---|---|---|
+| as it was | no | 0 | 15 | 28.7, 27.3, 30.0 | 0.3 s | 62 % | 18.0 | 9.8 |
+| priority | no | 0 | 16 | 30.0, 27.6, 30.0 | 0.1 s | 65 % | 18.2 | 10.2 |
+| 15 Hz | no | 0 | 13 | 29.3, 14.0, 15.0 | 0.3 s | 52 % | 21.5 | 7.6 |
+| both | no | 0 | 14 | 30.0, 13.9, 15.0 | 0.3 s | 55 % | 18.6 | 9.6 |
+| **as it was** | **yes** | **3** | 9 | 18.9, 15.2, 23.4 | 34 s | 44 % | 3.8 | 20.0 |
+| the same again | yes | **4** | 10 | 19.9, 14.2, 24.3 | 34 s | 42 % | 4.4 | 15.5 |
+| **priority** | **yes** | **0** | 18 | 29.9, 27.3, 30.0 | 0.1 s | 65 % | 2.6 | 23.7 |
+| the same again | yes | **0** | 16 | 30.0, 27.5, 30.0 | 0.1 s | 65 % | 2.9 | 19.6 |
+| 15 Hz | yes | 0 | 15 | 24.7, 13.9, 15.0 | 0.6 s | 50 % | 6.2 | 17.6 |
+| both | yes | 0 | 17 | 30.0, 13.7, 15.0 | 0.3 s | 58 % | 4.6 | 18.2 |
+| priority, and the load at `--cpu-shares 2` | yes | 0 | 17 | 29.8, 27.4, 29.9 | 0.2 s | 65 % | 4.5 | 15.4 |
+
+The stream rates are those of `camera_info` at a listener beside the camera, the gap the longest of the three; the gateway sent the colour.
+Desktop, terminals and what ran in them used 1.5 to 1.6 of the four cores in every row. The clock,
+read in the last seven rows, was 1.4 GHz of 2.9 on average.
+
+**What it shows:**
+
+- **A camera short of processor time stalls, and priority prevents it.** Seven restarts in ten minutes without,
+  none in fifteen with, beside one compilation. The listener missed the depth for up to 34 s as well, so the
+  watchdog was not mistaken.
+- **15 a second alone was enough too**, once, in five minutes, though the colour then fell to 25.
+- **The incomplete frames have another cause.** They came at the same pace, 13 to 18 in five minutes, with
+  and without load, priority and half the rate. The ones looked at were frames of the depth, by their size, and most did not lead to a stall.
+
+**What it does not show:**
+
+- **Whether the incomplete frames come from USB.** The kernel receives the pictures in threads of its own, which the
+  priority of the container does not reach, so a delay there is not ruled out. Another cable, port or computer would tell.
+- That the stalls without a compilation are cured: twenty restarts included some of those, and none came in the four quiet rows,
+  with priority or without.
+- Anything about the Pi.
+
+**The price is paid by the rest.** Under load the gateway sent 3 to 6 pictures a second whatever the camera did: `dashboard` has no
+priority, and one compilation in a container, `nice` or not, weighs as much as it does.
+
 ### Looking at the camera with Intel's tools
 
 `scripts/realsense-viewer.sh` runs Intel's RealSense Viewer, or any other `rs-*` tool,
@@ -266,8 +353,8 @@ warns against doing from the host.
 ### Use a blue USB 3 port
 
 On a USB 2 port the camera is found and looks healthy, but the link is 480 Mb/s. The
-camera then offers 848×480 depth at 5 or 10 Hz only, so the `848x480x30` profile in
-`realsense_d455.launch.py` does not exist. Check the link with:
+camera then offers 848×480 depth at 5 or 10 Hz only, so the `848x480x30` profile, the default of
+`realsense_d455.launch.py`, does not exist: set [`HEXAPOD_DEPTH_PROFILE`](#the-profiles) to `848x480x5` there. Check the link with:
 
 ```sh
 lsusb -t          # the "Class=Video" lines must say 5000M, not 480M

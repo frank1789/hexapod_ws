@@ -353,6 +353,10 @@ Unlike the port variables, these are arguments of the launch file, baked into th
 container when it is created — `up -d` with a different value recreates it, a
 reboot brings back whatever was set last.
 
+| `HEXAPOD_DEPTH_PROFILE` | `camera`, `streaming` | Width x height x pictures a second of the depth and of the infrared, out of [the list](vision.md#the-profiles). Any other ends the service | `848x480x30` |
+| `HEXAPOD_COLOR_PROFILE` | `camera`, `streaming` | The same for the colour picture | `640x480x30` |
+| `HEXAPOD_CAMERA_CPU_SHARES`, `HEXAPOD_MOTION_CPU_SHARES`, `HEXAPOD_CGROUP_PARENT` | `motion`, `camera` | Who gets the processor first, see [below](#who-gets-the-processor-first) | `10240`, `262144`, `hexapod.slice` |
+
 ### The other services
 
 | Variable | Service | Meaning | Default |
@@ -368,6 +372,61 @@ reboot brings back whatever was set last.
 | `HEXAPOD_ROS_PEERS` | all four | `ROS_STATIC_PEERS`, the address of the other machine | empty |
 | `ROS_DOMAIN_ID` | all four | the DDS domain | `0` |
 | `HEXAPOD_TAG` | all | the tag of the image | `latest` |
+
+## Who gets the processor first
+
+The camera loses pictures when it is not served in time, so `camera` and `motion` get a branch
+of the processor of their own, `hexapod.slice`, and inside it `motion` comes first.
+
+| Variable | Default | Is |
+|---|---|---|
+| `HEXAPOD_CGROUP_PARENT` | `hexapod.slice` | the branch both services are in. `system.slice` puts them back among the other containers |
+| `HEXAPOD_CAMERA_CPU_SHARES` | `10240` | the weight of `camera` in it, 2 to 262144; 1024 is that of a container nobody gave any |
+| `HEXAPOD_MOTION_CPU_SHARES` | `262144` | the weight of `motion` in it, the most Docker takes |
+
+**Shares alone would not have been enough.** With cgroup v2 the kernel divides the processor
+from the top: first between `system.slice`, where Docker puts every container beside the services of the
+host, and `user.slice`, where a desktop and its terminals run. Shares count only
+[among neighbours](https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html#weights), so
+they lift the camera over `streaming` and `dashboard` and not over a terminal. In a slice of its own
+beside those two, it has a claim to a third of the processor when both want all of it, and to more when they
+do not: 1.3 cores of 4, of which the camera uses 0.6.
+
+**The same rule makes `nice` weak**: it orders the processes of one container. A compilation under `nice -n 19` in a
+container of its own weighs as much as the camera did, 100. To make a container give way, start it with
+`docker run --cpu-shares 2`.
+
+**Nobody is starved, and the legs least of all.** Weights matter only while the processor is full, and
+what one group leaves is free for the rest. On a machine that runs both, `motion` weighs 10000 and
+`camera` 639. No value of the camera outranks the most Docker takes; only somebody who lowers
+`HEXAPOD_MOTION_CPU_SHARES` or takes one service out of the slice can undo that, and
+`test_robot_launch.py` checks the defaults.
+
+| Considered | Not taken, because |
+|---|---|
+| `cpuset`, a core of its own | takes a quarter of the machine from everybody, the camera's own other threads included, on both machines, also when the camera is idle |
+| `cap_add: SYS_NICE` with a nice value | nice does not reach beyond the container, and the process is not root, so the capability would not reach it without a change to the image |
+| a real-time class, `ulimits: rtprio` | it needs a budget. `cpu_rt_runtime` is not available: this kernel is built without `CONFIG_RT_GROUP_SCHED`, and cgroup v2 cannot limit real-time processes. A thread that spins would hold a core |
+
+Docker turns shares into the `cpu.weight` of cgroup v2, and **the rule changed with
+[runc 1.3.2](https://github.com/opencontainers/runc/releases/tag/v1.3.2)**: 1024 shares used to become 39, less than the 100 of a
+container nobody gave any, and become 100 now. 10240 is above 100 by either rule, 391 or 639, which is why it is the
+default and not 2048, which the old rule makes 79.
+
+Read on the LattePanda on 28 December 2026: Docker 29.1.3, Compose 2.40.3, runc 1.4.0, cgroup v2 with the
+systemd driver. With the driver `cgroupfs` a parent without a leading `/` lies
+[below the group of the daemon](https://docs.docker.com/reference/cli/dockerd/#default-cgroup-parent): use
+`/hexapod.slice` there. **Not tried on the Pi**, whose driver and runc were not read. Look with
+
+```sh
+docker info | grep -i cgroup
+systemd-cgls /hexapod.slice
+cat /sys/fs/cgroup/hexapod.slice/docker-*/cpu.weight
+```
+
+**It works against [the stalls](vision.md#a-camera-that-stops)**: beside one compilation the camera was restarted seven times in ten
+minutes without it and not once in fifteen with it. The [table](vision.md#priority-and-rate-measured) also has
+what it does not cure.
 
 ## Two machines
 
@@ -455,8 +514,8 @@ encoding.
 | `/d455/color/image_raw` | 640×480, `rgb8`, 30 Hz | 27.6 MB/s |
 | `/d455/depth/image_rect_raw` | 848×480, `16UC1`, 30 Hz | 24.4 MB/s |
 
-Those are the sizes of the pictures, worked out from their dimensions, not a
-measurement of the network. They cross only while something on the station
+Those are the sizes of the pictures at the default [profiles](vision.md#the-profiles), worked out
+from their dimensions, not a measurement of the network. Half the rate is half of it. They cross only while something on the station
 subscribes: a stream somebody watches, or a camera tab open in the dashboard. Both
 together are 52 MB/s, about 416 Mb/s. **That needs the cable: wired gigabit
 Ethernet. Wi-Fi cannot carry it.**

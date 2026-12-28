@@ -414,7 +414,8 @@ figures are pessimistic.
 - **4.7 Hz, not 5.0**, is the rate gate at work: it lets through the first picture that
   comes a fifth of a second or more after the last one it let through. Of a 30 Hz stream
   that is the sixth picture when it is on time and the seventh when the sixth came a
-  moment early, so the rate lies between 4.3 and 5.
+  moment early, so the rate lies between 4.3 and 5. Of a camera set to
+  [another rate](vision.md#the-profiles) it is less: 3.75 to 5 of 15 Hz.
 - **Both previews are lazy, as designed**: with no viewer the raw topic had no subscriber
   and `republish` used 0.0 % of a core.
 
