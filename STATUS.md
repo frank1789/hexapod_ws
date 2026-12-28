@@ -166,13 +166,15 @@ node, and is refused from an address that may not. `tools/servo_bench/bench.py` 
 21.1.8 found nothing in what changed, and six old findings in `message_json.cc` and `test_wire.cpp`,
 names that are too short and joined texts, which were left alone.
 
-A review then found that an arm held up on the network could undo a stop, and that a second stop
-waited for the first. The bridge now hands out tickets for arming, and the gateway sends every stop at once.
-`colcon test` for the seven packages that use `hexapod_msgs`, itself included: **343 tests, 0 errors, 0
-failures**. Of sixteen faults put into the bridge and the gateway on purpose, each was found. The viewer: 126
-tests, 0 failed. `bench.py` and `scripts/check-viewer.sh` passed. With the real bridge and simulated boards,
-tickets from before a stop of the joypad, from before a stop of a client, and older than a second were
-refused. None of it has run on the robot or in the running services.
+Two reviews then found that an arm held up on the network could undo a stop, first between the gateway and the
+bridge, then between the viewer and the gateway, and that a second stop waited for the first. The bridge now
+hands out tickets for arming, the viewer sends the one it held at the press, and the gateway sends every stop at
+once. `colcon test` for the eight packages that use `hexapod_msgs`, itself included: **395 tests, 0 errors, 0
+failures**. Of 34 faults put into the bridge, the gateway and the viewer on purpose, each was found. The viewer: 135
+tests, 0 failed. `bench.py` and `scripts/check-viewer.sh` passed. With the real bridge and simulated boards, an
+arm that was held back on a connection its viewer had left was refused after a stop on another
+connection; so were tickets from before a stop of the joypad and older than a second. None of it has run on
+the robot, in the running services, or over a radio link that really broke.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
