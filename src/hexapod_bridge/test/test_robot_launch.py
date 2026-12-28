@@ -6,10 +6,12 @@ installed, so a change to one of them is seen before it is built.
 
 import importlib.util
 from pathlib import Path
+import re
 
 from ament_index_python import packages
 from launch import LaunchContext
 from launch.actions import ExecuteLocal
+from launch.utilities import perform_substitutions
 from launch_ros.actions import Node
 from launch_ros.substitutions import find_package
 from launch_ros.utilities import evaluate_parameters
@@ -53,7 +55,12 @@ def processes_of(entities, context):
                     parameters.update(given)
             found.append((entity.node_executable, parameters))
         elif isinstance(entity, ExecuteLocal):
-            found.append(("not a node", {}))
+            # What it is started with, in place of the parameters it has not.
+            environment = {
+                perform_substitutions(context, name): perform_substitutions(context, value)
+                for name, value in entity.process_description.additional_env or []
+            }
+            found.append(("not a node", environment))
         else:
             found += processes_of(entity.visit(context) or [], context)
     return found
@@ -103,3 +110,70 @@ def test_the_preset_reaches_the_camera():
     assert preset not in parameters_of("realsense2_camera_node", started(**camera))
     with pytest.raises(ValueError, match="high_density"):
         started(**camera, depth_preset="dense")
+
+
+DEPTH = "depth_module.depth_profile"
+INFRARED = "depth_module.infra_profile"
+COLOR = "rgb_camera.color_profile"
+CAMERA = {**ALL_OFF, "with_camera": "true"}
+
+
+def test_the_profiles_reach_the_camera():
+    asked = {
+        "with_infrared": "true",
+        "depth_profile": "848x480x15",
+        "color_profile": "424x240x5",
+    }
+    given = parameters_of("realsense2_camera_node", started(**{**CAMERA, **asked}))
+    assert (given[DEPTH], given[INFRARED], given[COLOR]) == (
+        "848x480x15",
+        "848x480x15",
+        "424x240x5",
+    )
+
+
+def test_the_profiles_nobody_set_are_those_of_before():
+    given = parameters_of("realsense2_camera_node", started(**CAMERA))
+    assert (given[DEPTH], given[COLOR]) == ("848x480x30", "640x480x30")
+    assert INFRARED not in given
+    given = parameters_of("realsense2_camera_node", started(**CAMERA, with_infrared="true"))
+    assert given[INFRARED] == "848x480x30"
+
+
+@pytest.mark.parametrize("name", ["depth_profile", "color_profile"])
+def test_an_unknown_profile_ends_the_launch(name):
+    with pytest.raises(ValueError, match=f"{name} is '848x480x29'.*848x480x30"):
+        started(**CAMERA, **{name: "848x480x29"})
+
+
+def test_the_streaming_dates_its_video_by_the_rate_of_the_camera(monkeypatch):
+    monkeypatch.delenv("HEXAPOD_STREAM_FPS", raising=False)
+    streaming = {**ALL_OFF, "with_streaming": "true"}
+
+    def rates(**given):
+        ((_, environment),) = started(**streaming, **given)
+        return environment
+
+    assert rates() == {"HEXAPOD_STREAM_DEPTH_FPS": "30", "HEXAPOD_STREAM_COLOR_FPS": "30"}
+    assert rates(depth_profile="848x480x15", color_profile="640x480x5") == {
+        "HEXAPOD_STREAM_DEPTH_FPS": "15",
+        "HEXAPOD_STREAM_COLOR_FPS": "5",
+    }
+    with pytest.raises(ValueError, match="depth_profile"):
+        rates(depth_profile="15")
+    # Set by hand it still goes first, as doc/camera-streaming.md says.
+    monkeypatch.setenv("HEXAPOD_STREAM_FPS", "25")
+    assert set(rates(depth_profile="848x480x15").values()) == {"25"}
+
+
+def test_the_server_is_told_every_variable_its_commands_use():
+    config = (SOURCES / "hexapod_perception" / "config" / "mediamtx.yml").read_text()
+    ((_, environment),) = started(**{**ALL_OFF, "with_streaming": "true"})
+    assert set(re.findall(r"\$\{(\w+)\}", config)) == set(environment)
+
+
+def test_compose_hands_every_service_the_profiles_it_needs():
+    compose = (SOURCES.parent / "compose.yaml").read_text()
+    for name, default in [("depth", "848x480x30"), ("color", "640x480x30")]:
+        line = f'- "{name}_profile:=${{HEXAPOD_{name.upper()}_PROFILE:-{default}}}"'
+        assert compose.count(line) == 2

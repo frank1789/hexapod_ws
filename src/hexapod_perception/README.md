@@ -9,7 +9,7 @@ RTSP streams, the light copies of its pictures for the dashboard, and a watchdog
 - Graceful handling of missing camera (ROS won't crash if camera is not connected)
 - Configurable RGB and depth streams
 - Depth aligned to the colour frame, the infrared picture and the IMU, each off by default
-- The depth preset of the camera by name, `depth_preset`
+- The depth preset of the camera by name, `depth_preset`, and the size and rate of its pictures, `depth_profile` and `color_profile`
 - Small pictures for the dashboard, colour, depth in false colour and infrared, each made only while read
 - A watchdog that ends the launch when a camera that was streaming goes silent
 
@@ -45,7 +45,7 @@ colcon test --packages-select hexapod_perception && colcon test-result --all --v
 line, the heatmap, the conversion of a picture, the pipe into a child process, the depth
 preview, the obstacles and the stall detector. None needs a camera or a ROS graph.
 `test_preview_node` runs the preview node with made-up pictures, and `test_depth_preset` reads the
-names of the presets. `colcon test` on 28 December 2026: 81 cases, 0 failures; an 82nd, an
+names of the presets and the profiles. `colcon test` on 28 December 2026: 81 cases, 0 failures; an 82nd, an
 infrared picture that cannot be read, came later that day and passed with the rest of `test_preview_node`. An earlier run found a real
 defect in `StreamNodeName`, which is fixed.
 
@@ -113,6 +113,10 @@ ros2 launch hexapod_perception realsense_d455.launch.py enable_infrared:=true
 # How the camera computes the depth: default, hand, high_accuracy, high_density,
 # medium_density or edge_enhancement; as_is, the default, leaves it to the camera
 ros2 launch hexapod_perception realsense_d455.launch.py depth_preset:=high_density
+
+# Size and rate of the depth and the infrared, and of the colour: one the camera lists,
+# see doc/vision.md; any other ends the launch
+ros2 launch hexapod_perception realsense_d455.launch.py depth_profile:=848x480x15 color_profile:=640x480x15
 
 # The gyroscope and the accelerometer: needs write access to the IIO files of the kernel
 ros2 launch hexapod_perception realsense_d455.launch.py enable_imu:=true

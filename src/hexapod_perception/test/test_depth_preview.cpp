@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <ratio>
 #include <stdexcept>
 #include <vector>
 
@@ -191,6 +192,37 @@ TEST(RateGate, ThirtyPicturesASecondBecomeFive) {
   // Seven pictures are 233 ms, so one in seven goes out: 4.3 Hz, never above 5.
   EXPECT_GE(passed, 40);
   EXPECT_LE(passed, 50);
+}
+
+/** @brief How many pictures of `t_camera_hz`, for ten seconds, a gate of `t_gate_hz` lets through. */
+int PassedInTenSeconds(const double t_gate_hz, const int t_camera_hz, const std::chrono::microseconds t_jitter) {
+  constexpr int kSeconds{10};
+  RateGate gate{t_gate_hz};
+  int passed = 0;
+  for (int picture = 0; picture < kSeconds * t_camera_hz; ++picture) {
+    // Every other one comes a little early.
+    const auto early = picture % 2 == 0 ? std::chrono::microseconds{0} : t_jitter;
+    const std::chrono::microseconds due{std::micro::den * picture / t_camera_hz};
+    if (gate.Pass(RateGate::Clock::time_point{} + due - early)) {
+      ++passed;
+    }
+  }
+  return passed;
+}
+
+TEST(RateGate, ASlowerCameraGivesFewerPicturesAndNeverNone) {
+  constexpr double kInfraredHz{10.0};
+  constexpr int kHalfRate{15};
+  constexpr int kSlowest{5};
+  constexpr std::chrono::microseconds kJitter{1000};
+  // The second picture of 15 Hz is the first a tenth of a second later: 7.5 Hz.
+  EXPECT_EQ(PassedInTenSeconds(kInfraredHz, kHalfRate, kJitter), 75);
+  // The third is due on the fifth of a second, and goes out unless it is early.
+  EXPECT_GE(PassedInTenSeconds(kRateHz, kHalfRate, kJitter), 37);
+  EXPECT_LE(PassedInTenSeconds(kRateHz, kHalfRate, kJitter), 50);
+  // A camera as slow as the gate loses up to half, which is still a picture every 400 ms.
+  EXPECT_GE(PassedInTenSeconds(kRateHz, kSlowest, kJitter), 25);
+  EXPECT_LE(PassedInTenSeconds(kRateHz, kSlowest, kJitter), 50);
 }
 
 TEST(RateGate, RefusesARateThatIsNotOne) {

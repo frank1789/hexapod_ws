@@ -18,6 +18,10 @@
 # installed is the image's business, and does not belong in a ROS config file.
 # MediaMTX splits these on whitespace and runs them directly, without a shell,
 # so there is nothing here to quote.
+#
+# It does put variables of its environment in first. The two rates come from
+# camera_streaming.launch.py, which reads them off the profiles of the camera:
+# without them, started by hand, the commands end with a usage text.
 
 logLevel: info
 
@@ -62,6 +66,7 @@ paths:
       hexapod-stream
       --topic /d455/color/image_raw
       --rtsp rtsp://localhost:8554/color
+      --fps ${HEXAPOD_STREAM_COLOR_FPS}
       --bitrate 2M
     runOnDemandRestart: yes
     runOnDemandStartTimeout: 20s
@@ -76,6 +81,7 @@ paths:
       hexapod-stream
       --topic /d455/depth/image_rect_raw
       --rtsp rtsp://localhost:8554/depth
+      --fps ${HEXAPOD_STREAM_DEPTH_FPS}
       --bitrate 4M
     runOnDemandRestart: yes
     runOnDemandStartTimeout: 20s

@@ -1,4 +1,4 @@
-"""The preset of the depth, from the launch argument to the parameter of the camera node."""
+"""The depth preset and the profiles, from the launch argument to the camera node."""
 
 import importlib.util
 from pathlib import Path
@@ -72,3 +72,44 @@ def test_a_preset_is_the_number_the_camera_node_lists(name, number):
 def test_a_name_that_is_none_ends_the_launch(name):
     with pytest.raises(ValueError, match="high_density"):
         camera_parameters(depth_preset=name)
+
+
+DEPTH = "depth_module.depth_profile"
+INFRARED = "depth_module.infra_profile"
+COLOR = "rgb_camera.color_profile"
+
+
+@pytest.mark.parametrize("profile", ["848x480x15", "1280x720x5", "848x100x100", "256x144x90"])
+def test_a_profile_the_camera_lists_reaches_it(profile):
+    parameters = camera_parameters(depth_profile=profile)
+    assert parameters[DEPTH] == profile
+    assert type(parameters[DEPTH]) is str
+    # Off, the infrared is not asked for a profile it has not.
+    assert INFRARED not in parameters
+
+
+def test_the_infrared_has_the_profile_of_the_depth():
+    on = {"enable_infrared": "true", "depth_profile": "848x480x15"}
+    assert camera_parameters(**on)[INFRARED] == "848x480x15"
+    # The one profile of the depth the infrared has not.
+    with pytest.raises(ValueError, match="with the infrared on is '256x144x90'"):
+        camera_parameters(enable_infrared="true", depth_profile="256x144x90")
+
+
+@pytest.mark.parametrize("argument", ["depth_profile", "color_profile"])
+@pytest.mark.parametrize(
+    # The camera node takes the last two and streams its own default.
+    "profile",
+    ["", "15", "848x480", "848x480x29", "848X480X30", "848x480x30 ", "848,480,30", "0x0x0"],
+)
+def test_a_profile_that_is_none_ends_the_launch(argument, profile):
+    with pytest.raises(ValueError, match=f"{argument} is '{profile}', not one of: "):
+        camera_parameters(**{argument: profile})
+
+
+def test_the_streams_do_not_share_their_profiles():
+    assert camera_parameters(color_profile="1280x800x10")[COLOR] == "1280x800x10"
+    with pytest.raises(ValueError, match="depth_profile"):
+        camera_parameters(depth_profile="1280x800x10")
+    with pytest.raises(ValueError, match="color_profile"):
+        camera_parameters(color_profile="848x480x90")

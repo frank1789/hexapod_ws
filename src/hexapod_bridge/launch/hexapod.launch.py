@@ -30,6 +30,10 @@ gives it, and whoever needs the two pictures registered asks for it.
 `depth_preset:=high_density` sets how the camera computes the depth. `as_is`,
 the default, leaves that to the camera. The names are in realsense_d455.launch.py.
 
+`depth_profile:=848x480x15` and `color_profile` set the size and the rate of the
+pictures, by the profiles the camera lists; the infrared has that of the depth. The
+streaming is given them too, for the rate of its video. An unknown one ends the launch.
+
 `camera_watchdog_s:=15` ends this launch when the camera, having streamed, has
 been silent for fifteen seconds, so that the container is restarted and the
 camera reset. It ends everything started here, the servos included: it is 0,
@@ -93,6 +97,11 @@ def generate_launch_description():
     with_preview = LaunchConfiguration("with_preview")
     with_infrared = LaunchConfiguration("with_infrared")
     depth_preset = LaunchConfiguration("depth_preset")
+    # The streaming takes the rate of its video from the same two.
+    stream_profiles = {
+        "depth_profile": LaunchConfiguration("depth_profile"),
+        "color_profile": LaunchConfiguration("color_profile"),
+    }
     depth_range = {
         "depth_near_m": LaunchConfiguration("depth_near_m"),
         "depth_far_m": LaunchConfiguration("depth_far_m"),
@@ -196,6 +205,17 @@ def generate_launch_description():
                 "realsense_d455.launch.py (needs with_camera)",
             ),
             DeclareLaunchArgument(
+                "depth_profile",
+                default_value="848x480x30",
+                description="width x height x pictures a second of the depth and the infrared "
+                "(with_camera, and with_streaming, which needs the rate)",
+            ),
+            DeclareLaunchArgument(
+                "color_profile",
+                default_value="640x480x30",
+                description="the same for the colour picture (with_camera, with_streaming)",
+            ),
+            DeclareLaunchArgument(
                 "depth_near_m",
                 default_value="0.3",
                 description="where the colours of the depth begin, metres (with_preview, "
@@ -275,11 +295,13 @@ def generate_launch_description():
                     "enable_infrared": with_infrared,
                     "depth_preset": depth_preset,
                     "watchdog_timeout_s": camera_watchdog_s,
+                    **stream_profiles,
                 }.items(),
                 condition=IfCondition(with_camera),
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(streaming_launch),
+                launch_arguments=stream_profiles.items(),
                 condition=IfCondition(with_streaming),
             ),
             IncludeLaunchDescription(

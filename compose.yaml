@@ -247,6 +247,10 @@ services:
     # HEXAPOD_DEPTH_PRESET is how the camera computes the depth: default, hand,
     # high_accuracy, high_density, medium_density or edge_enhancement. as_is
     # leaves it to the camera. Any other word ends the launch. See doc/vision.md.
+    #
+    # The two PROFILEs are width x height x pictures a second, out of the list in
+    # doc/vision.md; any other ends the launch. The infrared has the one of the
+    # depth. `streaming` reads both too: on two machines, set them on both.
     command:
       - ros2
       - launch
@@ -261,6 +265,8 @@ services:
       - "with_aligned_depth:=${HEXAPOD_WITH_ALIGNED_DEPTH:-false}"
       - "with_infrared:=${HEXAPOD_WITH_INFRARED:-false}"
       - "depth_preset:=${HEXAPOD_DEPTH_PRESET:-as_is}"
+      - "depth_profile:=${HEXAPOD_DEPTH_PROFILE:-848x480x30}"
+      - "color_profile:=${HEXAPOD_COLOR_PROFILE:-640x480x30}"
       - "camera_watchdog_s:=${HEXAPOD_CAMERA_WATCHDOG_S:-15}"
     environment:
       <<: *ros
@@ -294,6 +300,9 @@ services:
       - "with_bridge:=false"
       - "with_gait:=false"
       - "with_streaming:=true"
+      # ffmpeg dates the pictures by their rate, so it has to be the camera's.
+      - "depth_profile:=${HEXAPOD_DEPTH_PROFILE:-848x480x30}"
+      - "color_profile:=${HEXAPOD_COLOR_PROFILE:-640x480x30}"
     environment:
       <<: *ros
       # Read by hexapod_stream_node; see src/hexapod_perception.
