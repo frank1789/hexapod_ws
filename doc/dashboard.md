@@ -289,6 +289,10 @@ was before the message changed its type; the grid behind it is the same.
 
 ## What a viewer costs
 
+A viewer that is connected starts both previews, whatever its buttons say: the gateway reads the
+colour picture and `dashboard/obstacles`, and the node behind the obstacles then reads the raw
+depth, 24 MB/s, and makes the depth preview too, which nobody receives.
+
 On 27 December 2026 a viewer was opened, through a WebSocket bridge, on the raw aligned depth — 640×480,
 sixteen bits, about 18 MB/s — through the VPN. The picture crawled, and the Tailscale
 daemon of the LattePanda took a full core: it runs WireGuard in userspace, on a processor

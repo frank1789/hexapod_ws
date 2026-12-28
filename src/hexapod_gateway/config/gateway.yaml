@@ -18,7 +18,8 @@ hexapod_gateway:
 
     # How often at most a client gets each of the fast topics, joints, gait, gyro
     # and accel: gait/state comes 50 times a second and the gyroscope 200. The
-    # newest passes, the rest is not sent. 0.1 to 100, both.
+    # first message after the due time passes, the rest is not sent. 0.1 to
+    # 100, both.
     feed_rate_hz: 15.0
     # The same for the track, whose every message holds up to 500 points.
     track_rate_hz: 2.0

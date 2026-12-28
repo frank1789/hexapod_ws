@@ -73,7 +73,8 @@ a `channel` that is no whole number from 0 to 255 for a broken hello, and says s
 
 - Numbers that are measured or calculated are rounded to a thousandth.
 - `joints`, `gait`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
-  at most `track_rate_hz`, the newest message each time. The rest goes out as it comes.
+  at most `track_rate_hz`: the first message after the due time passes, and those between are not
+  sent. The other topics go out as they come.
 - `gyro` and `accel` are silent unless the camera runs with its IMU on, which is not the default.
 - `stamp_ns` is when **the gateway received** the message, in nanoseconds since 1970. A client that reads JSON numbers as doubles loses the
   last few hundred nanoseconds.
