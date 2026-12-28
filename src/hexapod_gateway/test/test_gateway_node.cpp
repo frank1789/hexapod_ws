@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "hexapod_gateway/gateway_node.h"
 #include "hexapod_gateway/wire.h"
@@ -136,6 +137,18 @@ TEST_F(GatewayNodeTest, SaysThatItIsAliveWhileEveryTopicIsQuiet) {
     ASSERT_TRUE(frame);
     EXPECT_EQ(frame->opcode, 1);
     EXPECT_EQ(frame->bytes, EncodeAlive());
+  }
+}
+
+TEST_F(GatewayNodeTest, TakesTheNamesItMayBeCalledBy) {
+  gateway_ = std::make_shared<GatewayNode>(
+      Options().append_parameter_override("allowed_hosts", std::vector<std::string>{"raspberrypi4"}));
+  EXPECT_TRUE(LoopbackClient(gateway_->port()).Get("/", "", "raspberrypi4:8090").starts_with("HTTP/1.1 200"));
+  EXPECT_TRUE(LoopbackClient(gateway_->port()).Get("/", "", "station:8090").starts_with("HTTP/1.1 403"));
+  for (const std::string name : {"", "station:8090", "http://station", "*"}) {
+    EXPECT_THROW(GatewayNode(Options().append_parameter_override("allowed_hosts", std::vector<std::string>{name})),
+                 std::invalid_argument)
+        << name;
   }
 }
 

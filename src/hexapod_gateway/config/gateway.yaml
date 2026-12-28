@@ -10,6 +10,11 @@ hexapod_gateway:
     # How often every client is told that the gateway is there, whatever the
     # topics do. The viewer gives up after 10 s without a frame. 100 to 4000.
     alive_period_ms: 2000
+    # The names a browser may open the page by, beside localhost and any IP
+    # address: the Tailscale name of the station, for one. None by default. ROS
+    # cannot read an empty list here, so the line stays out until there is one.
+    # HEXAPOD_GATEWAY_HOSTS=station,station.local does the same.
+    # allowed_hosts: ["station"]
 
     # The topics, and what a client knows them as: colour, hud, status.
     # The picture must be JPEG; it is passed on as it is.

@@ -33,6 +33,8 @@ struct Received {
 
 class LoopbackClient {
  public:
+  static constexpr std::string_view kHost = "192.168.1.63:8090";
+
   explicit LoopbackClient(const int t_port, const int t_receive_buffer = 0)
       : socket_(::socket(AF_INET, SOCK_STREAM, 0)) {
     if (socket_ < 0) {
@@ -88,8 +90,10 @@ class LoopbackClient {
   }
 
   /** @brief Ask for a file, and give back the whole answer. */
-  std::string Get(const std::string_view t_path, const std::string_view t_extra = "") {
-    Send("GET " + std::string(t_path) + " HTTP/1.1\r\nHost: robot:8090\r\n" + std::string(t_extra) + "\r\n");
+  std::string Get(const std::string_view t_path, const std::string_view t_extra = "",
+                  const std::string_view t_host = kHost) {
+    Send("GET " + std::string(t_path) + " HTTP/1.1\r\nHost: " + std::string(t_host) + "\r\n" + std::string(t_extra) +
+         "\r\n");
     std::string answer = ReadHeader();
     constexpr std::string_view kLength = "Content-Length: ";
     if (const auto at = answer.find(kLength); at != std::string::npos) {
@@ -99,11 +103,11 @@ class LoopbackClient {
   }
 
   /** @brief Ask for the WebSocket; gives back the header of the answer. */
-  std::string Upgrade(const std::string_view t_extra = "") {
-    Send(
-        "GET /ws HTTP/1.1\r\nHost: robot:8090\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-        "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
-        std::string(t_extra) + "\r\n");
+  std::string Upgrade(const std::string_view t_extra = "", const std::string_view t_host = kHost) {
+    Send("GET /ws HTTP/1.1\r\nHost: " + std::string(t_host) +
+         "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+         "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
+         std::string(t_extra) + "\r\n");
     return ReadHeader();
   }
 

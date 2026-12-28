@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "hexapod_gateway/static_site.h"
 
@@ -85,6 +86,32 @@ TEST(OriginAllowed, OnlyThePageOfThisGatewayAndProgramsWithoutOne) {
   EXPECT_FALSE(OriginAllowed("http://robot:9000", "robot:8090"));
   EXPECT_FALSE(OriginAllowed("http://robot:8090.elsewhere.example", "robot:8090"));
   EXPECT_FALSE(OriginAllowed("null", "robot:8090"));
+}
+
+TEST(HostAllowed, AddressesAndLocalhostWithoutBeingAsked) {
+  for (const std::string host : {"192.168.1.63:8090", "192.168.1.63", "127.0.0.1:8090", "0.0.0.0:8090",
+                                 "localhost:8090", "LocalHost", "[::1]:8090", "[fd7a:115c:a1e0::1]"}) {
+    EXPECT_TRUE(HostAllowed(host, {})) << host;
+  }
+}
+
+TEST(HostAllowed, ANameOnlyWhenItIsListed) {
+  const std::vector<std::string> names{"raspberrypi4", "station.local"};
+  EXPECT_FALSE(HostAllowed("raspberrypi4:8090", {}));
+  EXPECT_TRUE(HostAllowed("raspberrypi4:8090", names));
+  EXPECT_TRUE(HostAllowed("RaspberryPi4", names));
+  EXPECT_TRUE(HostAllowed("station.local:8090", names));
+  EXPECT_FALSE(HostAllowed("station", names));
+}
+
+TEST(HostAllowed, NoNameThatOnlyLooksLikeOne) {
+  const std::vector<std::string> names{"raspberrypi4"};
+  for (const std::string host :
+       {"", ":8090", "elsewhere.example:8090", "192.168.1.63.elsewhere.example:8090", "localhost.elsewhere.example",
+        "raspberrypi4.elsewhere.example:8090", "elsewhere.example:raspberrypi4", "192.168.1", "[::1", "[]:8090",
+        "[elsewhere.example]:8090", "[::1].elsewhere.example:8090", "[192.168.1.63]", "::1"}) {
+    EXPECT_FALSE(HostAllowed(host, names)) << host;
+  }
 }
 
 }  // namespace

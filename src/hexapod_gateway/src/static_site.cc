@@ -7,6 +7,8 @@
 
 #include "hexapod_gateway/static_site.h"
 
+#include <arpa/inet.h>
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -34,6 +36,15 @@ std::string ReadFile(const std::filesystem::path& t_file) {
 
 bool SameLetter(const unsigned char t_left, const unsigned char t_right) {
   return std::tolower(t_left) == std::tolower(t_right);
+}
+
+bool SameName(const std::string_view t_left, const std::string_view t_right) {
+  return std::ranges::equal(t_left, t_right, SameLetter);
+}
+
+bool IsAddress(const int t_family, const std::string_view t_text) {
+  in6_addr address{};  // large enough for either family
+  return inet_pton(t_family, std::string(t_text).c_str(), &address) == 1;
 }
 
 }  // namespace
@@ -79,6 +90,17 @@ std::string_view ContentTypeOf(const std::filesystem::path& t_file) {
   return found == kTypes.end() ? "application/octet-stream" : found->second;
 }
 
+bool HostAllowed(const std::string_view t_host, const std::vector<std::string>& t_allowed) {
+  if (t_host.starts_with('[')) {
+    const auto end = t_host.find(']');
+    return end != std::string_view::npos && (end + 1 == t_host.size() || t_host[end + 1] == ':') &&
+           IsAddress(AF_INET6, t_host.substr(1, end - 1));
+  }
+  const std::string_view name = t_host.substr(0, t_host.find(':'));
+  return IsAddress(AF_INET, name) || SameName(name, "localhost") ||
+         std::ranges::any_of(t_allowed, [name](const std::string& t_name) { return SameName(name, t_name); });
+}
+
 bool OriginAllowed(const std::string_view t_origin, const std::string_view t_host) {
   if (t_origin.empty()) {
     return true;
@@ -88,7 +110,7 @@ bool OriginAllowed(const std::string_view t_origin, const std::string_view t_hos
   if (scheme_end == std::string_view::npos) {
     return false;
   }
-  return std::ranges::equal(t_origin.substr(scheme_end + kSeparator.size()), t_host, SameLetter);
+  return SameName(t_origin.substr(scheme_end + kSeparator.size()), t_host);
 }
 
 }  // namespace hexapod::gateway

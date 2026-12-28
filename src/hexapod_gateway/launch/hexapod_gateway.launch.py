@@ -3,7 +3,8 @@
 The gateway only listens to the robot. It offers no topic, no service and no action, and
 throws away what a viewer sends, so it is not a second way to move the robot.
 
-HEXAPOD_GATEWAY_ADDRESS and HEXAPOD_GATEWAY_PORT win over config/gateway.yaml.
+HEXAPOD_GATEWAY_ADDRESS, HEXAPOD_GATEWAY_PORT and HEXAPOD_GATEWAY_HOSTS (names, with commas
+between them) win over config/gateway.yaml.
 """
 
 import os
@@ -12,10 +13,16 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch_ros.actions import Node
 
+
+def _names(raw):
+    return [name.strip() for name in raw.split(",")]
+
+
 # Environment variable -> (parameter name, how to read it).
 _ENVIRONMENT_OVERRIDES = {
     "HEXAPOD_GATEWAY_ADDRESS": ("address", str),
     "HEXAPOD_GATEWAY_PORT": ("port", int),
+    "HEXAPOD_GATEWAY_HOSTS": ("allowed_hosts", _names),
 }
 
 

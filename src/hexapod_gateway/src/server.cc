@@ -46,6 +46,10 @@ constexpr std::string_view kNotBuiltPage =
     "The gateway is running, but the web viewer was not built into this image.\n"
     "Godot exports it on x86-64 only. The WebSocket is at /ws.\n";
 
+constexpr std::string_view kUnknownNamePage =
+    "The gateway does not know itself by this name. Open it by its IP address, or add the\n"
+    "name to allowed_hosts (HEXAPOD_GATEWAY_HOSTS), see doc/gateway-protocol.md.\n";
+
 struct Client {
   Outbox outbox{0};  // uWebSockets wants a default; Upgrade() gives the real size
 };
@@ -149,9 +153,17 @@ class Server::Impl {
     uWS::App app;
     app_ = &app;
     loop_ = uWS::Loop::get();
-    app.get("/healthz", [this](Response* t_response, uWS::HttpRequest* /*request*/) { AnswerHealth(t_response); });
+    app.get("/healthz", [this](Response* t_response, uWS::HttpRequest* t_request) {
+      if (KnownByName(t_response, t_request)) {
+        AnswerHealth(t_response);
+      }
+    });
     app.ws<Client>("/ws", Behaviour());
-    app.get("/*", [this](Response* t_response, uWS::HttpRequest* t_request) { AnswerFile(t_response, t_request); });
+    app.get("/*", [this](Response* t_response, uWS::HttpRequest* t_request) {
+      if (KnownByName(t_response, t_request)) {
+        AnswerFile(t_response, t_request);
+      }
+    });
     app.any("/*", [](Response* t_response, uWS::HttpRequest* /*request*/) {
       t_response->writeStatus("405 Method Not Allowed")->writeHeader("Allow", "GET")->end();
     });
@@ -199,7 +211,22 @@ class Server::Impl {
     return behaviour;
   }
 
+  // Whether the request may go on; answers it when not.
+  bool KnownByName(Response* t_response, uWS::HttpRequest* t_request) const {
+    if (HostAllowed(t_request->getHeader("host"), options_.allowed_hosts)) {
+      return true;
+    }
+    t_response->writeStatus("403 Forbidden")
+        ->writeHeader("Content-Type", "text/plain; charset=utf-8")
+        ->end(kUnknownNamePage);
+    return false;
+  }
+
   void Upgrade(Response* t_response, uWS::HttpRequest* t_request, us_socket_context_t* t_context) {
+    // Every browser sends Origin here. A program does not, and could write any Host it likes.
+    if (!t_request->getHeader("origin").empty() && !KnownByName(t_response, t_request)) {
+      return;
+    }
     if (!OriginAllowed(t_request->getHeader("origin"), t_request->getHeader("host"))) {
       t_response->writeStatus("403 Forbidden")->end("this page may not read the robot\n");
       return;

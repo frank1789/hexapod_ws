@@ -188,13 +188,14 @@ http://<station>:8889/color/      in a browser, no plugin
 
 ```text
 http://<station>:8090/     on the local network: the address of the station
-                           over Tailscale: its Tailscale name or address
+                           over Tailscale: its Tailscale address
 ```
 
 It shows the camera and what the robot says about itself, and cannot move it. The same viewer
 exists as a program for Linux and one for Windows, which need neither ROS nor Docker:
 `scripts/export-viewer.sh` writes both to `dist/viewer`, and the address of the station goes
-into the field at the bottom right, or after `-- --server=`. The Windows one has never been
+into the field at the bottom right, or after `-- --server=`. A browser is refused under a name
+of the station until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it; its IP address always works. The Windows one has never been
 started. The panels for the model, the servos and the gyroscope are still to be built. The port
 has no password: read [SECURITY.md](SECURITY.md), and [the dashboard](doc/dashboard.md) for the
 rest.

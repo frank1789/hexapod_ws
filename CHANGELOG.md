@@ -26,7 +26,8 @@ subjects.
   page, on one port. Read-only: the node has no publisher and no service, and a test fails if
   it gets one. A slow viewer misses pictures and delays nobody. The protocol is in
   `doc/gateway-protocol.md`. New: `with_gateway` in `hexapod.launch.py`, on in the `dashboard`
-  service, `HEXAPOD_GATEWAY_PORT` and `HEXAPOD_GATEWAY_ADDRESS`
+  service, `HEXAPOD_GATEWAY_PORT`, `HEXAPOD_GATEWAY_ADDRESS` and `HEXAPOD_GATEWAY_HOSTS`, the
+  names a browser may open the page by; under any other name it gets `403`
 - `scripts/check-godot-release.sh`, `scripts/check-viewer.sh` and `scripts/export-viewer.sh`:
   whether there is a newer stable Godot, whether the viewer works with the pinned one, and the
   two programs

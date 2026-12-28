@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "hexapod_gateway/static_site.h"
 
@@ -23,6 +24,7 @@ struct ServerOptions {
   std::size_t feeds{}; /**< how many there are; a frame names one by its number */
   std::string hello;   /**< the first frame of every connection */
   std::size_t max_clients{};
+  std::vector<std::string> allowed_hosts; /**< names a browser may call it by, see HostAllowed() */
 };
 
 /** @brief Counted since the start, but for the clients, who are the ones connected now. */
@@ -43,6 +45,8 @@ struct ServerStats {
  * | `/ws` | the WebSocket |
  * | `/healthz` | the counters as JSON; 503 once Beat() was not called for five seconds |
  * | any other | a file of the site |
+ *
+ * 403 to a browser that calls it by a name HostAllowed() refuses.
  */
 class Server {
  public:

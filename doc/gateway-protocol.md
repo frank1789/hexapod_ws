@@ -114,11 +114,28 @@ was 27 ms.
 - While it waits, the viewer says what happened: `no answer`, `connected, but no hello came`,
   `what answers there is no gateway`, `the gateway speaks another protocol`,
   `the gateway fell silent`, `connection lost`.
-- The handshake is refused with `403` when a browser names a page of another site in
-  `Origin`, and with `503` past `max_clients`.
+- The handshake is refused with `403` to a page of another site, or one that calls the gateway
+  by a name it does not know, and with `503` past `max_clients`.
 - **The colour picture is read from ROS only while a client is connected**, so that the
   preview and the camera rest when nobody looks. The first one comes up to half a second
   after the hello, plus the time ROS needs to find the publisher.
+
+### Which pages may read it
+
+A browser says two things with the handshake: the page that asks, in `Origin`, and the name it
+was reached by, in `Host`. Both must hold:
+
+1. `Origin` is the address in `Host`: the page came from here, not from another site.
+2. `Host` is an IP address, `localhost`, or a name in `allowed_hosts`, which is empty by
+   default. Without this a hostile site could point its own name at the address of the robot
+   once its page is open (DNS rebinding), and the first rule would hold.
+
+The second goes for the page, its files and `/healthz` too; the `403` says what to do. **So to
+open the page by a name, the Tailscale name of the station for one, that name has to be listed:**
+`HEXAPOD_GATEWAY_HOSTS=station,station.local` in `.env`.
+
+The Linux and the Windows program send no `Origin`, and connect by any name. This keeps other
+people's web pages out, not people: whoever reaches the port can watch.
 
 ### Not carried
 
@@ -131,13 +148,14 @@ raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 
 ## Parameters
 
-`src/hexapod_gateway/config/gateway.yaml`; the first two also as environment variables, which
+`src/hexapod_gateway/config/gateway.yaml`; the first three also as environment variables, which
 `compose.yaml` passes on.
 
 | Parameter | Default | Meaning |
 |---|---|---|
 | `port` | 8090, or `HEXAPOD_GATEWAY_PORT` | nothing else of this project uses it: the bridge has 5556 to 5559, MediaMTX 8554, 8888 and 8889 |
 | `address` | `0.0.0.0`, or `HEXAPOD_GATEWAY_ADDRESS` | every interface; `127.0.0.1` keeps it to the machine |
+| `allowed_hosts` | none, or `HEXAPOD_GATEWAY_HOSTS`, with commas between them | the names a browser may use beside `localhost` and an IP address, without a port; see [which pages](#which-pages-may-read-it) |
 | `alive_period_ms` | 2000 | how often the sign of life goes out, 100 to 4000 |
 | `max_clients` | 8 | 1 to 64 |
 | `color_topic`, `hud_topic`, `status_topic` | `/dashboard/…` | what is carried as `colour`, `hud`, `status` |

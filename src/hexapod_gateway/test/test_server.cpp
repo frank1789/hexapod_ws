@@ -27,7 +27,9 @@ constexpr int kBinary = 2;
 constexpr std::size_t kPictureFeed = 0;
 constexpr std::size_t kTextFeed = 1;
 
-ServerOptions Options() { return {.address = "127.0.0.1", .port = 0, .feeds = 2, .hello = "hello", .max_clients = 3}; }
+ServerOptions Options() {
+  return {.address = "127.0.0.1", .port = 0, .feeds = 2, .hello = "hello", .max_clients = 3, .allowed_hosts = {}};
+}
 
 bool Eventually(const std::function<bool()>& t_condition) {
   const auto deadline = std::chrono::steady_clock::now() + 5s;
@@ -163,12 +165,35 @@ TEST(Server, RefusesAPageFromElsewhereAndOneClientTooMany) {
   EXPECT_TRUE(
       LoopbackClient(server.port()).Upgrade("Origin: http://elsewhere.example\r\n").starts_with("HTTP/1.1 403"));
   LoopbackClient first(server.port());
-  EXPECT_TRUE(first.Upgrade("Origin: http://robot:8090\r\n").starts_with("HTTP/1.1 101"));
+  EXPECT_TRUE(first.Upgrade("Origin: http://192.168.1.63:8090\r\n").starts_with("HTTP/1.1 101"));
   LoopbackClient second(server.port());
   Join(second);
   LoopbackClient third(server.port());
   Join(third);
   EXPECT_TRUE(LoopbackClient(server.port()).Upgrade().starts_with("HTTP/1.1 503"));
+}
+
+// DNS rebinding: the page came from a name of the attacker, which now leads here, so Origin
+// and Host agree.
+TEST(Server, RefusesABrowserThatCallsItByANameNobodyListed) {
+  ServerOptions options = Options();
+  options.allowed_hosts = {"raspberrypi4"};
+  Server server(options, StaticSite());
+  constexpr std::string_view kStranger = "elsewhere.example:8090";
+  EXPECT_TRUE(LoopbackClient(server.port())
+                  .Upgrade("Origin: http://elsewhere.example:8090\r\n", kStranger)
+                  .starts_with("HTTP/1.1 403"));
+  const std::string page = LoopbackClient(server.port()).Get("/", "", kStranger);
+  EXPECT_TRUE(page.starts_with("HTTP/1.1 403")) << page;
+  EXPECT_NE(page.find("allowed_hosts"), std::string::npos) << page;
+  EXPECT_TRUE(LoopbackClient(server.port()).Get("/healthz", "", kStranger).starts_with("HTTP/1.1 403"));
+
+  EXPECT_TRUE(LoopbackClient(server.port()).Get("/", "", "raspberrypi4:8090").starts_with("HTTP/1.1 200"));
+  EXPECT_TRUE(LoopbackClient(server.port())
+                  .Upgrade("Origin: http://raspberrypi4:8090\r\n", "raspberrypi4:8090")
+                  .starts_with("HTTP/1.1 101"));
+  // The Linux and the Windows program: no Origin, and any name that leads here.
+  EXPECT_TRUE(LoopbackClient(server.port()).Upgrade("", "station:8090").starts_with("HTTP/1.1 101"));
 }
 
 TEST(Server, AClientThatLeavesIsForgotten) {

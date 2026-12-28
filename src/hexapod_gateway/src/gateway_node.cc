@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "hexapod_gateway/message_json.h"
 #include "hexapod_gateway/wire.h"
@@ -63,6 +64,16 @@ int InRange(const std::string_view t_name, const std::int64_t t_value, const int
   return static_cast<int>(t_value);
 }
 
+// A name with a port or a scheme in it would never match, and nobody would know why.
+std::vector<std::string> Names(std::vector<std::string> t_names) {
+  for (const std::string& name : t_names) {
+    if (name.empty() || name.find_first_of(":/ *") != std::string::npos) {
+      throw std::invalid_argument(std::format("allowed_hosts has '{}', which is not a bare host name", name));
+    }
+  }
+  return t_names;
+}
+
 }  // namespace
 
 GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
@@ -85,7 +96,8 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
                     .feeds = kFeeds,
                     .hello = EncodeHello(feeds),
                     .max_clients = static_cast<std::size_t>(InRange(
-                        "max_clients", declare_parameter<int>("max_clients", kDefaultClients), 1, kMostClients))},
+                        "max_clients", declare_parameter<int>("max_clients", kDefaultClients), 1, kMostClients)),
+                    .allowed_hosts = Names(declare_parameter("allowed_hosts", std::vector<std::string>{}))},
       std::move(site));
 
   hud_subscriber_ =

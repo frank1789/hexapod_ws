@@ -339,6 +339,7 @@ reboot brings back whatever was set last.
 | `HEXAPOD_STREAM_DEPTH_MAX_M` | `streaming` | far end of the depth heatmap, metres | `4.0` |
 | `HEXAPOD_GATEWAY_PORT` | `dashboard` | the port of the web viewer and of the programs, see [the gateway](gateway-protocol.md#parameters) | `8090` |
 | `HEXAPOD_GATEWAY_ADDRESS` | `dashboard` | the address it listens on; `127.0.0.1` keeps it to the machine | `0.0.0.0` |
+| `HEXAPOD_GATEWAY_HOSTS` | `dashboard` | the names a browser may open it by, with commas between them; an IP address always works, see [which pages](gateway-protocol.md#which-pages-may-read-it) | none |
 | `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE` | `LOCALHOST` |
 | `HEXAPOD_ROS_PEERS` | all four | `ROS_STATIC_PEERS`, the address of the other machine | empty |
 | `ROS_DOMAIN_ID` | all four | the DDS domain | `0` |
