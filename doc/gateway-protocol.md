@@ -13,8 +13,8 @@ exported from `src/hexapod_viewer`. It is one node and one TCP port, 8090.
 
 ## What a client can do
 
-Watch, and ask for the four [commands](#commands) below: `stop`, `arm`, `gait_settings`,
-`servo_speed`. The rule of the package has two halves, and `test_gateway_node` holds both:
+Watch, [choose which pictures](#asking-for-a-picture) to be sent, and ask for the four
+[commands](#commands) below: `stop`, `arm`, `gait_settings`, `servo_speed`. The rule of the package has two halves, and `test_gateway_node` holds both:
 
 - **Nothing a client sends can reach `joint_command`.** Poses come from the rig alone, and the
   bridge decides whether they reach the servos, for a client as for the joypad.
@@ -50,7 +50,11 @@ The first frame of every connection, as text:
   {"name":"obstacles","kind":"text","source":"/dashboard/obstacles"},
   {"name":"gyro","kind":"text","source":"/d455/gyro/sample"},
   {"name":"accel","kind":"text","source":"/d455/accel/sample"},
-  {"name":"arm_ticket","kind":"text","source":"/hexapod_bridge/arm_ticket"}],
+  {"name":"arm_ticket","kind":"text","source":"/hexapod_bridge/arm_ticket"},
+  {"name":"depth","kind":"picture","source":"/dashboard/depth/compressed","channel":2,
+   "optional":true,"near_m":0.3,"far_m":4.0},
+  {"name":"infrared","kind":"picture","source":"/dashboard/infrared/compressed","channel":3,
+   "optional":true}],
  "commands":{"allowed":true,"types":[
   {"name":"stop"},{"name":"arm"},
   {"name":"gait_settings","gaits":["tripod","ripple","wave"],"speed_min":0.05,"speed_max":2.0},
@@ -62,6 +66,9 @@ coming: a topic nobody publishes is announced all the same. `source` is for a pe
 read. A client must close the connection when `protocol` is not a number it knows, and must
 ignore a topic, a channel, a field or a later frame of a `type` it does not know. The viewer takes
 a `channel` that is no whole number from 0 to 255 for a broken hello, and says so.
+
+A topic with `optional` is sent only to a client that [asked for it](#asking-for-a-picture).
+`near_m` and `far_m` are the distances at the two ends of the colours of `depth`, for a legend.
 
 `commands` is what **this** client may ask for, with the bounds of the package that walks. A
 client that may not is told `{"allowed":false,"reason":"commands_off"}` or
@@ -118,16 +125,47 @@ gateway never decodes one.
 | Offset | Size | Type | Holds |
 |---|---|---|---|
 | 0 | 1 | `uint8` | the version of the protocol, 1 |
-| 1 | 1 | `uint8` | the channel, as the hello announced it; `colour` is 1 |
+| 1 | 1 | `uint8` | the channel, as the hello announced it; `colour` is 1, `depth` 2, `infrared` 3 |
 | 2 | 2 | | zero |
 | 4 | 8 | `int64` | `header.stamp` of the picture in nanoseconds: when the camera took it |
 | 12 | | | the JPEG |
 
 A picture that does not begin like a JPEG is not sent, and the log says so.
 
+| Name | The picture |
+|---|---|
+| `colour` | the colour picture, 640×480, as often as the camera gives one |
+| `depth` | the depth in [false colour](dashboard.md#the-previews), 424×240, at most five a second. **Black is no data**, and no distance is drawn black |
+| `infrared` | the left infrared picture in grey, 424×240, at most ten a second; nothing unless the camera publishes it |
+
+`depth` and `infrared` come from the same lens and lie pixel on pixel. Neither is aligned with
+`colour`.
+
+### Asking for a picture
+
+```json
+{"type":"watch","id":1,"topic":"depth"}
+{"type":"unwatch","id":2,"topic":"depth"}
+```
+
+From the first on the client gets the topic, and from the second on no longer; a picture that was on
+its way may still come after the answer. A connection begins with none of the optional topics, so a client asks again after each
+one. Asking twice is the same as asking once.
+
+- **This is no command to the robot**: nothing is published or called for it. It is taken from
+  every client that may watch, also with `allow_commands` false, and no rate limits it.
+- The [answer](#commands) has the form of those to the commands. `out_of_range` is a topic that is not
+  optional or does not exist, `malformed` a missing or an extra field.
+- **The gateway reads such a topic only while at least one client asks for it.** The node that
+  makes the picture rests otherwise, and so does the camera's infrared topic. The first picture
+  comes up to a second or so after the request.
+- A gateway from before this announces no topic with `optional`, and an older viewer ignores
+  the two it is told of and never asks, so nothing is sent to it that it could not read.
+
 ### Commands
 
-A client sends a command as a text frame, one JSON object of 1024 bytes at most:
+A client sends a command as a text frame, one JSON object of 1024 bytes at most. So are the requests
+[for a picture](#asking-for-a-picture), which are none.
 
 | Command | Fields | Does |
 |---|---|---|
@@ -159,7 +197,7 @@ in the answer.** `servo_speed` cannot be read back: the servo node does not say 
 | `malformed` | no JSON object, a binary frame, or a field that is missing, unknown or of the wrong type: also an `arm` without a ticket |
 | `unknown_command` | a `type` that is not in the table |
 | `not_implemented` | a `type` that is reserved |
-| `out_of_range` | a number outside its bounds, or no such gait |
+| `out_of_range` | a number outside its bounds, no such gait, or no such optional topic |
 | `commands_off` | `allow_commands` is false |
 | `address_not_allowed` | the client is neither on a private network nor on Tailscale, see below |
 | `rate_limited` | more than `command_rate_hz` from this client, or `command_rate_total_hz` from all |
@@ -285,8 +323,9 @@ people's web pages out, not people: whoever reaches the port can watch, and from
 
 ### Not carried
 
-- **The depth preview.** `/dashboard/depth_preview` is a raw `sensor_msgs/msg/Image` of
-  sixteen bits, not a JPEG, so it has no place in a binary frame of version 1.
+- **The depth in millimetres.** `/dashboard/depth_preview` is a raw `sensor_msgs/msg/Image` of
+  sixteen bits, not a JPEG, so it has no place in a binary frame of version 1. `depth` is a
+  picture to look at: no distance can be read off it but by its colour.
 - `joint_states` and the model of the robot, until there is a panel that shows them.
 - `/dashboard/footholds`: `gait` holds the same feet, without the shapes to draw them with.
 
@@ -297,6 +336,9 @@ raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 An older viewer ignores both and still shows the camera, where a version 2 would have made it
 refuse the connection; a new viewer sees an old gateway by the missing field, and says that it
 takes no commands.
+
+**`depth` and `infrared` kept it too**: two new topics, two new fields of the hello and two new
+types.
 
 **`ticket` became a field of `arm` after the commands were first written down**, and that is no
 compatible change: an `arm` without it is `malformed`. The version stayed 1 because no gateway with
@@ -330,6 +372,7 @@ environment variables, which `compose.yaml` passes on.
 | `max_clients` | 8 | 1 to 64 |
 | `feed_rate_hz` | 15 | the most a client gets of `joints`, `gait`, `gyro` and `accel` each, a second; 0.1 to 100 |
 | `track_rate_hz` | 2 | the same for `track`, whose every message holds up to 500 points |
+| `depth_near_m`, `depth_far_m` | 0.3, 4.0 | the ends of the colours of `depth`, which the hello tells. **They must be those `hexapod_depth_preview_node` draws with**: arguments of `hexapod.launch.py` of the same names set both |
 | `color_topic` and, for every other name in the hello, `<name>_topic` | the `source` above | the topic it is read from |
 | `web_root` | `/opt/hexapod-viewer/web` | read once, at the start |
 

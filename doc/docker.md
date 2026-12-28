@@ -105,7 +105,7 @@ a message or a parameter.
 | `robot`, `motion` | `motion` | `hexapod-motion` | joypad, walking cycle, ZeroMQ bridge, servos | 5556 to 5559 |
 | `robot`, `camera` | `camera` | `hexapod-camera` | the RealSense D455, published as the sensor gives it | nothing |
 | `station`, `streaming` | `streaming` | `hexapod-streaming` | MediaMTX, and a stream node for each path somebody watches | 8554, 8888, 8889 |
-| `station`, `dashboard` | `dashboard` | `hexapod-dashboard` | `robot_state_publisher`, the dashboard node, the two previews, the gateway of the viewer | 8090 |
+| `station`, `dashboard` | `dashboard` | `hexapod-dashboard` | `robot_state_publisher`, the dashboard node, the previews, the gateway of the viewer | 8090 |
 | `dry` | `hexapod-dry` | `hexapod-dry` | bridge and walking cycle, no hardware | 5556 |
 
 The **robot** is the computer in the body, a Raspberry Pi. The **station** is the
@@ -134,6 +134,8 @@ script can name exactly the services it found: for instance
 `COMPOSE_PROFILES=streaming,dashboard,camera`. Run it again when what is plugged in
 changes. It replaces only its own lines of `.env` and leaves the rest. `.env` is in
 `.gitignore`: it describes one machine.
+
+Where the IMU of a D455 can be read it writes what [the IMU overlay](#the-imu-overlay) needs, too.
 
 It also writes `HEXAPOD_I2C_GID`, `HEXAPOD_INPUT_GID` and `HEXAPOD_VIDEO_GID` from
 `getent`, because the numbers differ from one distribution to the next. A group the
@@ -334,8 +336,9 @@ respawn errors:
 | `HEXAPOD_WITH_BRIDGE` | `motion` | The ZeroMQ bridge | `true` |
 | `HEXAPOD_WITH_GAIT` | `motion` | The walking cycle | `true` |
 | `HEXAPOD_WITH_ALIGNED_DEPTH` | `camera` | Depth warped onto the colour picture, `/d455/aligned_depth_to_color` | `false` |
-| `HEXAPOD_WITH_INFRARED` | `camera` | The left infrared picture | `false` |
+| `HEXAPOD_WITH_INFRARED` | `camera` | The left infrared picture, for the layer `IR` of the viewer | `false` |
 | `HEXAPOD_WITH_IMU` | `camera` | The gyroscope and the accelerometer of the camera; needs `compose.imu.yaml`, see [the IMU on a PC](vision.md#on-a-pc-the-imu-through-the-kernel) | `false` |
+| `HEXAPOD_DEPTH_PRESET` | `camera` | Not a part but a setting: how the camera computes the depth, by [name](vision.md#the-depth-preset). A name it does not know ends the service | `as_is` |
 | `HEXAPOD_CAMERA_WATCHDOG_S` | `camera` | Seconds of silence, from a camera that was streaming, after which the service ends and is restarted; `0` turns the watchdog off. See [health](#health) | `15` |
 
 ```sh
@@ -473,6 +476,15 @@ HEXAPOD_WITH_IMU=true \
 HEXAPOD_IIO_MAJOR="$(awk '$2 == "iio" {print $1}' /proc/devices)" \
   docker compose -f compose.yaml -f compose.imu.yaml --profile robot up -d camera
 ```
+
+`scripts/configure-machine.sh` writes `HEXAPOD_IIO_MAJOR` and
+`COMPOSE_FILE=compose.yaml:compose.imu.yaml` to `.env` when the kernel shows the IMU of the camera and
+[the udev rules](vision.md#on-a-pc-the-imu-through-the-kernel) were applied to it. Then
+`HEXAPOD_WITH_IMU=true` in `.env` is all that is missing. It removes the two again when the
+IMU is gone, and leaves a `COMPOSE_FILE` of your own alone.
+
+**Run it again after an update of the kernel**, before the camera is recreated. The kernel gives
+the number out when it starts, and with an old one the camera node gives up colour and depth along with the IMU.
 
 What the three lines of that file lift, what was tried and what was not, are in
 [the IMU on a PC](vision.md#on-a-pc-the-imu-through-the-kernel).

@@ -19,8 +19,8 @@ flowchart LR
   D -->|"dashboard/footholds"| N
   D -->|"dashboard/hud, dashboard/status,<br/>dashboard/joint_degrees, dashboard/track"| G["hexapod_gateway"]
   S -->|"motion_enabled, gait/state"| G
-  K["/d455/color/image_raw<br/>/d455/depth/image_rect_raw"] --> P["the two previews"]
-  P -->|"dashboard/color/compressed<br/>dashboard/obstacles"| G
+  K["/d455/color/image_raw<br/>/d455/depth/image_rect_raw<br/>/d455/infra1/image_rect_raw"] --> P["the previews"]
+  P -->|"dashboard/color/compressed<br/>dashboard/depth/compressed<br/>dashboard/infrared/compressed<br/>dashboard/obstacles"| G
   P -->|"dashboard/depth_preview"| N
   G <-->|"port 8090:<br/>HTTP and WebSocket"| V["the viewer: browser,<br/>Linux, Windows"]
   G -->|"arm, stop"| B["hexapod_bridge"]
@@ -50,7 +50,7 @@ Without the container:
 
 ```sh
 ros2 launch hexapod_dashboard hexapod_dashboard.launch.py
-ros2 launch hexapod_perception camera_preview.launch.py      # the two previews
+ros2 launch hexapod_perception camera_preview.launch.py      # the previews
 ros2 launch hexapod_gateway hexapod_gateway.launch.py        # the port the viewer opens
 ```
 
@@ -98,10 +98,12 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 
 | Part | Shows | From |
 |---|---|---|
-| Top bar | the time of the gateway in UTC, the connection, the camera and the IMU. `IR n/a` and `servo: no feedback` always say so | every frame |
+| Top bar | the time of the gateway in UTC, the connection, the camera, the infrared picture and the IMU. `IR off` while its layer is not on. `servo: no feedback` always says so | every frame |
 | Commands | whether the robot is armed, gone after one second, and the gait and speed it says it was told; beside them [the controls](#commanding-the-robot) and what became of the last command | `motion`, `gait`, the answers |
 | Video | the colour picture, its size, the pictures shown a second, and **its age** | `colour` |
 | `Telemetry` over it | [the lines of text](#the-lines-of-text) | `hud` |
+| `Depth` over it | [the depth in false colour](#the-layers-of-the-camera), through which the picture shows; off at first | `depth` |
+| `IR` instead of it | the infrared picture; off at first | `infrared` |
 | `Gyroscope` over it | the horizon | `accel` |
 | `Obstacles` over it | a box and a distance for each cell; gone after one second | `obstacles` |
 | Walk from above | the way walked (`Path`) and the feet (`Footholds`), blue in the air and white on the ground, ahead is up | `track`, `gait` |
@@ -122,15 +124,15 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
   than before: a step shorter than the pause between two messages of every topic goes unnoticed, up
   to 2 s when only the sign of life arrives.
 - **A layer whose data do not come is disabled**, and says `not available` under the pointer.
-  `Depth` and `IR` always are: the depth preview is no JPEG and the gateway does not carry it, and
-  the infrared pictures are off by default and have no preview.
+  `Depth` and `IR` are, too, with a gateway from before them.
 - **The boxes of the obstacles are only roughly in place.** They come from the depth lens, which
   sits beside the colour one and sees more; calculated from the two fields of view, a box near the
   edge of a 640×480 picture can be up to about 58 pixels off to the side and 26 up or down.
 - **The path and the feet are not drawn over the picture**: they are counted from the steps, and
   nothing joins them to the camera.
 - **Roll and pitch come from the direction of gravity**, so they are right only while the
-  camera is not pushed: a sample more than a fifth off 9.81 m/s² gives none. Roll is positive with
+  camera is not pushed: a sample more than a fifth off 9.81 m/s² gives none. After some starts the
+  accelerometer of the D455 [reads double](vision.md#the-imu), and then there is none until the camera is restarted. Roll is positive with
   the right side down, pitch with the front up. **They are those of the camera, not of the body**: how
   it is mounted is recorded nowhere. The rates are in its axes, x to the right, y down, z ahead, so
   `gyro z` is how fast it rolls, and no yaw. The window says so, and that **the signs are
@@ -143,6 +145,29 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 
 The window needs 1100×700 at least, and shows everything without scrolling from about 1440×900; below 1100 wide, on a phone, the panels stand under each other
 and the page scrolls.
+
+### The layers of the camera
+
+`Depth` and `IR` are off when the window opens, because each is a stream of its own: the
+station makes the picture, the gateway sends it and the viewer decodes it **only while its button is
+on**, and all of that ends with it.
+
+- **`Depth`** lies over the picture, scaled to its size, at 60 % until the slider `opacity` below
+  is moved. The row below shows the colours from near, dark blue, over cyan and yellow to far, dark
+  red, with the two distances: 0.3 m and 4.0 m unless
+  [the station was told otherwise](#the-previews). Nearer and farther keep the colour of the end.
+- **Black is no data**, a pixel the camera could not resolve. It is neither near nor far, and
+  something can stand there.
+- **`IR`** takes the place of the colour picture; the two are not blended. It needs
+  `HEXAPOD_WITH_INFRARED=true` where the camera is; without that it says `NO DATA`.
+- **`Depth` over `IR` is exact, pixel on pixel**: the depth is computed in the picture of the left
+  infrared lens. **`Depth` over the colour picture is not**: the lenses sit side by side and see
+  fields of different size. A line below the picture says which of the two holds.
+- `Depth` goes when it is older than a second, and when the picture below it is, and the row says
+  `NO DATA` or `NOT LIVE` with its age. An old infrared picture is dimmed like a colour one.
+
+Aligned depth would put it exactly on the colour picture. It is work for the machine that holds the
+camera, at every picture, and stays off.
 
 ### Commanding the robot
 
@@ -247,25 +272,50 @@ their own.
 The camera publishes what the sensor gives it: 27.6 MB/s of colour and 24.4 MB/s of
 depth. A viewer on a slow link cannot take either. `camera_preview.launch.py` of
 `hexapod_perception`, which the `dashboard` service starts with `with_preview:=true`,
-turns them into two topics it can:
+turns them into topics it can:
 
 | From | To | How |
 |---|---|---|
 | `/d455/color/image_raw` | `/dashboard/color/compressed` | `republish` of `image_transport`: JPEG, every picture |
-| `/d455/depth/image_rect_raw` | `/dashboard/depth_preview` | `hexapod_depth_preview_node`: one pixel in two each way, 5 Hz |
+| `/d455/depth/image_rect_raw` | `/dashboard/depth/compressed` | `hexapod_depth_preview_node`: one pixel in two each way, 5 Hz, in false colour, `bgr8` on `/dashboard/depth`; then `republish`: JPEG |
+| `/d455/infra1/image_rect_raw` | `/dashboard/infrared/compressed` | the same node, the same pixels, 10 Hz, `mono8` on `/dashboard/infrared`; then `republish`: JPEG |
+| `/d455/depth/image_rect_raw` | `/dashboard/depth_preview` | the same node: the pixels as they are, for a program |
 
 - **The depth preview is still depth.** It stays `16UC1` in millimetres, 424×240, so
   a viewer can colour it and read a distance off it as from the full picture. Pixels are
   copied, never averaged: the mean of a wall and of a pixel the camera could not resolve,
   which is 0, would be a distance nothing is at.
 - **It is about 1 MB/s** against 24.4, worked out from its size and rate.
-- **Both read the camera only while somebody reads them**, so a dashboard nobody looks at
-  pulls no picture off the robot. The depth node checks for a viewer twice a second.
-- `depth_rate_hz` and `depth_decimation` are arguments of the launch file, 5.0 and 2.
+- **The coloured depth is a picture and no measurement.** From `depth_near_m`, 0.3, dark blue, over
+  cyan and yellow to `depth_far_m`, 4.0, dark red; a pixel without a distance is **black**, which no
+  distance is.
+- **All of them read the camera only while somebody reads them**, so a dashboard nobody looks at
+  pulls no picture off the robot. The depth node checks for a viewer twice a second, and colours
+  no picture while only the obstacles are read.
+- Arguments of the launch file: `depth_rate_hz` 5.0, `infrared_rate_hz` 10.0,
+  `depth_decimation` 2 for both, `depth_near_m`, `depth_far_m`, `depth_jpeg_quality` and
+  `infrared_jpeg_quality` 80. `hexapod.launch.py` has the two distances as well, and hands them
+  to the gateway for the legend: set them there.
 - **The compressed depth topic of the camera node is no substitute.** Its plugin writes
   JPEG, which cannot hold sixteen bits. That is read from the source, not observed.
 
-The size of the JPEG depends on the scene and on `color_jpeg_quality`, an argument of
+**Why JPEG for the depth, and at this size.** One real picture each, OpenCV on one core of the
+LattePanda, 28 December 2026:
+
+| Picture | Coded as | Size | Time |
+|---|---|---|---|
+| depth in colour, 424×240 | **JPEG, quality 80** | 14.8 kB | 1.1 ms |
+| | PNG, level 1 | 31.9 kB | 6.8 ms |
+| | PNG, level 3 | 28.2 kB | 8.0 ms |
+| infrared, 424×240 | **JPEG, quality 80** | 17.4 kB | 0.5 ms |
+| | PNG, level 1 | 53 kB | 4.4 ms |
+| depth in colour, 848×480 | JPEG, quality 80 | 36 kB | 3.2 ms |
+| | PNG, level 1 | 86 kB | 25.6 ms |
+
+JPEG blurs the edge between a colour and the black of no data by a few pixels. That is the price,
+and the reason not to read a distance off it.
+
+The size of the colour JPEG depends on the scene and on `color_jpeg_quality`, an argument of
 `camera_preview.launch.py`, 80 by default. The plugin's own default is 95, and a dark scene full of
 noise then took 144 kB a picture, 33 Mbit/s. The same picture, 640×480, measured on 28 December
 2026:
@@ -329,9 +379,9 @@ was before the message changed its type; the grid behind it is the same.
 
 ## What a viewer costs
 
-A viewer that is connected starts both previews, whatever its buttons say: the gateway reads the
-colour picture and `dashboard/obstacles`, and the node behind the obstacles then reads the raw
-depth, 24 MB/s, and makes the depth preview too, which nobody receives.
+A viewer that is connected has the colour picture and the obstacles made, whatever its buttons say,
+and the node behind the obstacles then reads the raw depth, 24 MB/s. `Depth` and `IR` cost nothing
+until their button is on: [measured](#the-layers-measured).
 
 On 27 December 2026 a viewer was opened, through a WebSocket bridge, on the raw aligned depth — 640×480,
 sixteen bits, about 18 MB/s — through the VPN. The picture crawled, and the Tailscale
@@ -391,6 +441,51 @@ off, the robot standing. `dashboard/hud` and `dashboard/obstacles` had another t
 | `/dashboard/depth_preview` | 4.7 a second | 0.95 MB/s |
 | `/dashboard/hud` | 9.9 a second | |
 | `/dashboard/color/compressed` | 29.7 a second | 3.89 MB/s |
+
+### The layers, measured
+
+On the LattePanda on 28 December 2026, in the evening, with infrared and IMU on and High Density. The nodes
+of this change ran beside the services on a ROS domain of their own, fed by a small program that read the
+running camera and passed its messages on; that hop is not in the figures below. One client that only
+counts, 20 s for each row, in percent of one core:
+
+| Asked for | Depth preview node | JPEG of the layer | JPEG of the colour | Gateway |
+|---|---|---|---|---|
+| nobody connected | 0.0 | 0.1 | 0.1 | 0.1 |
+| no layer | 2.7 | 0.1 | 14.1 | 8.0 |
+| `Depth` | 2.9 | 0.8 | 13.5 | 8.6 |
+| `IR` | 4.2 | 0.9 | 13.0 | 8.6 |
+| both | 4.8 | 0.8 and 1.0 | 17.1 | 9.1 |
+
+| Picture | Arrives | Size | A picture | Age at the client, median |
+|---|---|---|---|---|
+| `depth` | 4.3 to 4.5 a second | 0.06 MB/s | 14 kB | 15 to 18 ms |
+| `infrared` | 8.0 to 8.3 a second | 0.15 MB/s | 18 kB | 13 to 14 ms |
+| `colour` beside them | 25 to 28 a second | 1.3 to 1.4 MB/s | 50 kB | 22 to 25 ms |
+
+- **`Depth` takes the station about 1.5 % of a core and `IR` about 3 %.** The camera node went from 17 % to
+  19 % and 22 %, because it hands the raw infrared to one more reader.
+- The two new `republish` processes take 65 MB each at rest, 74 MB at work, much of it shared libraries.
+
+The Linux program at 1440×900 on the same machine, 25 to 30 s each, load average 3 to 7:
+
+| Layers | Drawn | Pictures a second shown |
+|---|---|---|
+| none | 21 to 27 frames a second | 15 to 22 |
+| `Depth` | 22 to 34 frames a second | 12 to 25 |
+| `Depth` and `IR` | 18 to 22 frames a second | the infrared, 8 |
+
+The spread from run to run is larger than what `Depth` costs. The program took 43 % of a core with and
+without it.
+
+**Infrared and IMU do not slow the colour picture down; a busy machine does.** With both on, a client of the
+running gateway got 27.5 to 29.9 pictures and 3.7 to 4.5 messages of obstacles a second, also while one core
+compiled. An hour later, with nothing changed but the load, average 17, it got 22.7, and the camera itself fell to 27
+pictures a second with gaps of 134 ms. Two viewers were connected from other machines then, one core
+analysed code, and the processor ran at 1.3 to 1.5 of its 2.9 GHz, at its limit of 10 W. The watchdog
+restarted the camera three times in twenty minutes. The 16 pictures and 2.3 obstacles a second seen once before were not
+reached again at the running gateway, so that this was their cause as well is likely and not proven.
+Infrared and IMU were not switched off for comparison: that takes a restart of the camera.
 
 ### The viewer, measured
 
@@ -540,11 +635,14 @@ Seen on 27 December 2026 with the viewer of the time, the robot standing: the mo
 the eighteen joints at 90°, the six feet, the ages and rates of the status, three obstacles
 over the depth preview.
 
+Seen that evening, live, in the Linux program: the gyroscope at rest, roll +2.3°, pitch +0.9° and the
+horizon with the real IMU; and `Depth` over the colour and over the infrared picture, from a gateway beside the
+service. In a start of the camera whose accelerometer read double, roll, pitch and the horizon were `n/a`.
+
 Not checked:
 
-- **The gyroscope, roll, pitch and the horizon with the real IMU**, which is off: they were seen
-  with one made up sample. Which way they turn rests on the axes given above and was never compared
-  with a camera that is tilted.
+- **Which way roll, pitch and the horizon turn.** It rests on the axes given above and was never
+  compared with a camera that is tilted.
 - **The servo bars with a robot that is sent poses**, and `armed`: seen with recorded messages.
 - **A robot that walks**: the line of the track and a foot in the air were seen with recorded
   messages, never with a walk.

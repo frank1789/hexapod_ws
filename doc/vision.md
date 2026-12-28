@@ -74,12 +74,48 @@ Three switches add to that, all **off by default**:
 | `HEXAPOD_WITH_INFRARED` | `with_infrared` | `enable_infrared` | the left infrared picture, which the depth is computed from |
 | `HEXAPOD_WITH_IMU` | `with_imu` | `enable_imu` | the gyroscope and the accelerometer, see [below](#on-a-pc-the-imu-through-the-kernel) |
 
+The infrared picture is what the layer [`IR`](dashboard.md#the-layers-of-the-camera) of the
+viewer shows. It is computed in the camera anyway, so publishing it adds 12 MB/s to the USB link and no work to the lens.
+
 Aligned depth was always on until 27 December 2026. It is work done inside the camera
 node, on the machine that holds the camera, for every picture and whether or not anybody
 reads the result. Anything that needs the two pictures registered has to ask for it.
 
 The launch file names the gyroscope and the accelerometer in both cases, never leaving
 them to the default of the node. The reason is under [the IMU on a PC](#on-a-pc-the-imu-through-the-kernel).
+
+### The depth preset
+
+How the camera computes the depth: which pixels it dares to give a distance. `depth_preset` of
+`realsense_d455.launch.py` and of `hexapod.launch.py`, `HEXAPOD_DEPTH_PRESET` in `.env`:
+
+| Name | Number in the camera node | Intel's name |
+|---|---|---|
+| **`as_is`**, the default | none is sent | whatever the camera has, which is `Default` after a start |
+| `default` | 1 | Default |
+| `hand` | 2 | Hand |
+| `high_accuracy` | 3 | High Accuracy: fewer pixels, the sure ones |
+| `high_density` | 4 | High Density: more pixels, more of them wrong |
+| `medium_density` | 5 | Medium Density |
+| `edge_enhancement` | 7 | Edge Enhancement |
+
+The numbers are those this D455 lists for `depth_module.visual_preset`, with `realsense2_camera`
+4.59.2 on 28 December 2026. **Any other word ends the launch**, and in the container the service, with
+the names in the log. `Custom`, 0, is no choice: it stands for settings made by hand.
+
+A preset set at run time, with `ros2 param set`, is gone when the camera starts again, and the
+watchdog may start it at any time. Hence the variable:
+
+```sh
+echo HEXAPOD_DEPTH_PRESET=high_density >> .env && docker compose up -d camera
+docker exec hexapod-camera bash -c \
+  'source /opt/ros/$ROS_DISTRO/setup.bash && ros2 param get /d455 depth_module.visual_preset'   # 4
+```
+
+With High Density set at run time 44.1 % of the pixels of the depth had a value, over 194 pictures
+of one room, on 28 December 2026. **That is a figure for that room**: compare two presets only with the camera
+unmoved. **Not checked on the camera: that the variable takes effect at the start.** From the source
+of the node a value given at the start is applied when the parameter is declared.
 
 ### On a LattePanda 3 Delta
 
@@ -298,6 +334,16 @@ firmware, so the update did not cure them. What is known about the cause:
 - Not tested: the camera on another computer, another cable, a powered USB hub. The first
   would tell a fault of the camera from one of the Pi.
 
+**The first fault is not one of the Pi.** On 28 December 2026 the same camera on the LattePanda, with
+the IMU read through the kernel and the robot standing, gave 9.37 m/s² in one start of the service, 19.04 in the
+next, each time it was looked at, and 9.37 again in the three after. The viewer takes a sample more than a
+fifth off 9.81 for no measurement of the tilt. **So in such a start `camera roll` and `camera pitch` say `n/a` and the
+layer `Gyroscope` cannot be switched on, although `IMU OK` is green**: that lamp follows the gyroscope, which
+goes on. Restarting the `camera` service is the way out.
+
+Gravity is read on **-y** at rest, x -0.37 and z +0.16 m/s² beside it: the camera stood upright, with y down
+in its axes. No tilt was seen, so the signs of roll and pitch are still unconfirmed.
+
 Do not use the IMU for SLAM or for balance until this is solved. Visual SLAM without an
 IMU does not depend on it.
 
@@ -331,6 +377,11 @@ HEXAPOD_WITH_IMU=true \
 HEXAPOD_IIO_MAJOR="$(awk '$2 == "iio" {print $1}' /proc/devices)" \
   docker compose -f compose.yaml -f compose.imu.yaml --profile robot up -d camera
 ```
+
+**`scripts/configure-machine.sh` writes that down for good**: `HEXAPOD_IIO_MAJOR` and
+`COMPOSE_FILE=compose.yaml:compose.imu.yaml`, once it finds the IMU and the rules below applied to
+it. Then only `HEXAPOD_WITH_IMU=true` is left to add to `.env`, and plain `docker compose up -d` is
+enough. **Run it again after an update of the kernel**: the number may be another one then.
 
 `HEXAPOD_IIO_MAJOR` has no default on purpose: a wrong number fails the same way as a
 missing one, so compose refuses to start without it.

@@ -22,7 +22,7 @@ Update the date and the counts in the change that alters them.
 | Services run across two machines | `████████░░` | 3 of 4: `motion` on the Pi, `streaming` and `dashboard` on the station, one graph over wired Ethernet; `camera` ran on the station, not on the robot |
 | What has crossed between the two machines | `███░░░░░░░` | 1 of 3: the control topics; no raw picture, no command to a servo |
 | Parts of the dashboard mockup with data behind them | `████████░░` | 8 of 10; no battery sensor, no planner |
-| The same, shown by the viewer | `█████████░` | 7 of 8: the model in 3D is missing. The gyroscope, the servo bars and a walk were seen with recorded messages only |
+| The same, shown by the viewer | `█████████░` | 7 of 8: the model in 3D is missing. The gyroscope and the horizon were seen with the real IMU, at rest; the servo bars and a walk with recorded messages only |
 | Project files | `██████████` | 4 of 4 |
 | Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
@@ -52,11 +52,11 @@ flowchart LR
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
 | Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines were joined into one graph over a cable on 27 December 2026: `gait/state` of the Pi reached the dashboard on the station at 50 Hz. No raw picture has crossed, and the servos were off |
-| Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request |
+| Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request. The depth preset can be set by name, `HEXAPOD_DEPTH_PRESET`; not yet seen to take effect at a start of the camera |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. The stalls are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
-| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The gyroscope waits for the IMU to be switched on, the servo bars for poses. The Windows program was exported and never started. The model in 3D is still to be built. `hexapod_gateway` feeds it. The services still run the older image |
-| IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works as root with `compose.imu.yaml`; not checked as the user of the image, because the udev rules are not installed |
+| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The layers `Depth` and `IR` were seen over the running camera that evening, from nodes beside the services. The servo bars wait for poses. The Windows program was exported and never started. The model in 3D is still to be built. `hexapod_gateway` feeds it. The services still run the older image |
+| IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works in the `camera` service, as the user of the image, with `compose.imu.yaml` and the udev rules; but there too the accelerometer read double after one start of five |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves, and no online producer ready for ROS 2 with a RealSense was found |
@@ -88,10 +88,10 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 45 |
-| `hexapod_gateway` | 90 |
-| `hexapod_viewer`, outside `colcon test` | 126 |
+| `hexapod_gateway` | 108 |
+| `hexapod_viewer`, outside `colcon test` | 151 |
 | `hexapod_msgs` | 12 |
-| `hexapod_perception` | 59 |
+| `hexapod_perception` | 81 |
 
 `hexapod_convert`, `hexapod_gait` and `hexapod_description` ran on 26 December 2026 in the dev
 container, `hexapod_convert` against its system libraries. The USD file it writes for this
@@ -175,6 +175,14 @@ tests, 0 failed. `bench.py` and `scripts/check-viewer.sh` passed. With the real 
 arm that was held back on a connection its viewer had left was refused after a stop on another
 connection; so were tickets from before a stop of the joypad and older than a second. None of it has run on
 the robot, in the running services, or over a radio link that really broke.
+
+In the evening the viewer got its layers `Depth` and `IR`. `colcon test` for `hexapod_perception` and
+`hexapod_gateway`: **194 tests, 0 errors, 0 failures**, 189 of them cases. The viewer: 151 tests, 0 failed.
+Three faults put into the C++ on purpose were each found. `scripts/check-viewer.sh` passed: its window asks the real
+gateway for both layers and shows recorded pictures of each. **The compilation inside it was left out that time**,
+because every build on that machine made the watchdog restart the camera: the image took the two changed
+packages from the container they were tested in, and the rest from the image of the same day. clang-tidy 21.1.8 has no finding in what
+changed. The layers were also seen over the running camera; the services still run the older image.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

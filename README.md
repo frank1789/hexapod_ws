@@ -197,8 +197,8 @@ exists as a program for Linux and one for Windows, which need neither ROS nor Do
 `scripts/export-viewer.sh` writes both to `dist/viewer`, and the address of the station goes
 into the field at the top, or after `-- --server=`. A browser is refused under a name
 of the station until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it; its IP address always works. The Windows one has never been
-started. The model in 3D is still to be built, and the gyroscope needs the IMU of the camera, which
-is off by default. The port
+started. The model in 3D is still to be built. The gyroscope needs the IMU of the camera and the layer
+`IR` its infrared picture, both off by default; the layer `Depth` works as it is. The port
 has no password, so **any device on the local network or Tailscale can arm the robot**;
 `HEXAPOD_GATEWAY_COMMANDS=false` in `.env` takes that away. Read [SECURITY.md](SECURITY.md), and [the dashboard](doc/dashboard.md) for the
 rest.
@@ -294,7 +294,7 @@ Each part can be left out with `with_servos:=false`, `with_joypad:=false`,
 `with_gait:=false` or `with_bridge:=false`. The parts that are off by default are added
 with `with_camera:=true`, `with_streaming:=true`, `with_dashboard:=true`,
 `with_preview:=true` and `with_gateway:=true`; with the camera, `with_aligned_depth`, `with_infrared` and `with_imu`
-add what their names say. The container starts this same file once for each service, each
+add what their names say, and `depth_preset` chooses [how it computes the depth](doc/vision.md#the-depth-preset). The container starts this same file once for each service, each
 with its own switches. The older joypad-only launch still exists:
 
 ```sh

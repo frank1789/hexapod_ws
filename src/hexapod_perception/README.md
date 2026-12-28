@@ -9,6 +9,8 @@ RTSP streams, the light copies of its pictures for the dashboard, and a watchdog
 - Graceful handling of missing camera (ROS won't crash if camera is not connected)
 - Configurable RGB and depth streams
 - Depth aligned to the colour frame, the infrared picture and the IMU, each off by default
+- The depth preset of the camera by name, `depth_preset`
+- Small pictures for the dashboard, colour, depth in false colour and infrared, each made only while read
 - A watchdog that ends the launch when a camera that was streaming goes silent
 
 ## Nodes
@@ -18,7 +20,7 @@ All three are C++20, and each keeps its ROS in one file.
 | Executable | Does | Started by |
 |---|---|---|
 | `hexapod_stream_node` | one image topic to an RTSP server as H.264, through an ffmpeg it starts | MediaMTX, through the `hexapod-stream` wrapper, on the first viewer of a path |
-| `hexapod_depth_preview_node` | the depth picture with one pixel in two each way, at 5 Hz, still `16UC1`; and `dashboard/obstacles`, a box and a distance on each cell of a grid with something nearer than `obstacle_distance_m` | `camera_preview.launch.py` |
+| `hexapod_depth_preview_node` | the depth picture with one pixel in two each way, at 5 Hz, still `16UC1`, and the same in false colour; the infrared picture as small, at 10 Hz; and `dashboard/obstacles`, a box and a distance on each cell of a grid with something nearer than `obstacle_distance_m` | `camera_preview.launch.py` |
 | `hexapod_camera_watchdog_node` | exits 1 when the `camera_info` messages of the depth or of the colour stream, having arrived, stop for `timeout_s`; the streams are its parameter `topics` | `realsense_d455.launch.py`, with `watchdog_timeout_s` above 0 |
 
 `hexapod_stream_node` replaced the Python script `stream_topic.py` on 27 December 2026:
@@ -31,7 +33,7 @@ to stop, 1 when the stream broke and 2 for a bad command line. See
 |---|---|
 | `realsense_d455.launch.py` | the camera node, and the watchdog when asked |
 | `camera_streaming.launch.py` | MediaMTX |
-| `camera_preview.launch.py` | `republish` of `image_transport` for the colour picture, and the depth preview node; see [the dashboard](../../doc/dashboard.md#the-previews) |
+| `camera_preview.launch.py` | `republish` of `image_transport` three times, for colour, depth and infrared, and the depth preview node; see [the dashboard](../../doc/dashboard.md#the-previews) |
 
 ## Tests
 
@@ -39,10 +41,11 @@ to stop, 1 when the stream broke and 2 for a bad command line. See
 colcon test --packages-select hexapod_perception && colcon test-result --all --verbose
 ```
 
-`test_stream` holds 58 gtest cases over the parts that have no ROS in them: the command
+`test_stream` holds 63 gtest cases over the parts that have no ROS in them: the command
 line, the heatmap, the conversion of a picture, the pipe into a child process, the depth
 preview, the obstacles and the stall detector. None needs a camera or a ROS graph.
-`colcon test` on 27 December 2026: 59 tests, 0 failures. An earlier run found a real
+`test_preview_node` runs the preview node with made-up pictures, and `test_depth_preset` reads the
+names of the presets. `colcon test` on 28 December 2026: 81 cases, 0 failures. An earlier run found a real
 defect in `StreamNodeName`, which is fixed.
 
 clang-tidy was run on this package on 27 December 2026: Ubuntu LLVM 18.1.3, with the
@@ -106,6 +109,10 @@ ros2 launch hexapod_perception realsense_d455.launch.py align_depth:=true
 # The left infrared picture
 ros2 launch hexapod_perception realsense_d455.launch.py enable_infrared:=true
 
+# How the camera computes the depth: default, hand, high_accuracy, high_density,
+# medium_density or edge_enhancement; as_is, the default, leaves it to the camera
+ros2 launch hexapod_perception realsense_d455.launch.py depth_preset:=high_density
+
 # The gyroscope and the accelerometer: needs write access to the IIO files of the kernel
 ros2 launch hexapod_perception realsense_d455.launch.py enable_imu:=true
 
@@ -137,6 +144,10 @@ The pictures are published raw: 27.6 MB/s of colour and 24.4 MB/s of depth.
 With `camera_preview.launch.py`, on the machine the dashboard runs on:
 
 - `/dashboard/color/compressed` - the colour picture as JPEG
+- `/dashboard/depth/compressed` - depth in false colour as JPEG, 424×240 at 5 Hz: dark blue at 0.3 m to
+  dark red at 4 m, black where there is no data. `/dashboard/depth` is the same before the JPEG, `bgr8`
+- `/dashboard/infrared/compressed` - the infrared picture as JPEG, 424×240 at 10 Hz; `/dashboard/infrared`
+  before the JPEG, `mono8`
 - `/dashboard/depth_preview` - depth, 424×240 at 5 Hz, `16UC1` in millimetres
 - `/dashboard/obstacles` - the near parts of the depth preview, `DashboardObstacles`;
   not a map, and nothing in the robot acts on it
@@ -154,8 +165,8 @@ docker compose --profile robot up -d camera            # or by hand
 
 That runs `hexapod.launch.py` with `with_camera:=true` and everything else off, which
 includes this package's `realsense_d455.launch.py`. `HEXAPOD_WITH_ALIGNED_DEPTH`,
-`HEXAPOD_WITH_INFRARED`, `HEXAPOD_WITH_IMU` and `HEXAPOD_CAMERA_WATCHDOG_S` are its
-switches. Streaming and the previews are the `streaming` and `dashboard` services, in the
+`HEXAPOD_WITH_INFRARED`, `HEXAPOD_WITH_IMU`, `HEXAPOD_DEPTH_PRESET` and
+`HEXAPOD_CAMERA_WATCHDOG_S` are its switches. Streaming and the previews are the `streaming` and `dashboard` services, in the
 `station` profile. See [running in a container](../../doc/docker.md).
 
 ## Intel's own tools

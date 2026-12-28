@@ -110,13 +110,21 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] **The robot in 3D**, moved by `joint_states`, which the gateway has yet to carry. The
       model will probably be re-exported from Maya as glTF, from the selection set of the
       skeletal mesh: the owner supplies the file
-- [ ] The `Depth` layer: the depth preview is sixteen bits raw. It takes a second, coloured JPEG
-      from `hexapod_depth_preview_node`, a second picture channel in the gateway and a second
-      texture in the viewer
-- [ ] The `IR` layer: the same, and the infrared pictures switched on in the camera
+- [x] The `Depth` layer, coloured, over the colour or the infrared picture, and the `IR` layer: each
+      made and sent only while a viewer asks for it
+- [ ] Lay the depth over the colour picture in its true proportions: it is stretched to the same
+      rectangle, as the obstacles are. By the focal lengths of the two lenses it would cover about 756×428
+      of the pixels of a 640×480 picture, off centre by the distance between the lenses
+- [ ] See `HEXAPOD_DEPTH_PRESET` take effect: recreate `camera` with it, read
+      `depth_module.visual_preset` back and compare the share of pixels with a depth, the camera
+      unmoved
 - [ ] Put the obstacles exactly where they are on the colour picture: send the intrinsics of both
       lenses and the extrinsics between them, or find them in aligned depth
-- [ ] Look at the gyroscope, roll, pitch and the horizon with the real IMU on, and tilt the camera
+- [ ] Tilt the camera by hand, look at roll, pitch and the horizon, and take "unconfirmed" out of
+      the window. With the real IMU on and the camera at rest they were seen on 28 December
+      2026: roll +2.3°, pitch +0.9°
+- [ ] The accelerometer of the D455 reads 19 m/s² instead of 9.4 after some starts, on the
+      LattePanda too, not only on the Pi: find out why, or restart the camera when it does
 - [ ] Look at the servo bars while the robot is sent poses
 - [ ] Record how the camera sits on the body, so that roll and pitch are those of the robot
 - [ ] The sticks of the joypad in the window: `joypad/state` is not carried

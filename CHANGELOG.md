@@ -38,6 +38,22 @@ subjects.
 - The viewer raises an alarm of its own when the robot has not confirmed a stop after 1.5 s, takes no
   report from before the stop for that, and in
   it the space bar does nothing but stop
+- **The layers `Depth` and `IR` of the viewer work.** `Depth` lays the depth in false colour over the
+  picture, with a slider for its opacity and the colours with their distances below it; black is no data.
+  `IR` shows the infrared picture instead of the colour one, and there `Depth` lies pixel on
+  pixel. Over the colour picture it is not aligned, and the window says so. Each is made, sent and
+  decoded only while its button is on. New topics `dashboard/depth/compressed` and
+  `dashboard/infrared/compressed`; new arguments `depth_near_m` and `depth_far_m` of
+  `hexapod.launch.py`, and `infrared_topic`, `infrared_rate_hz`, `depth_jpeg_quality` and
+  `infrared_jpeg_quality` of `camera_preview.launch.py`
+- In the protocol of the gateway, still version 1: topics marked `optional`, and `watch` and
+  `unwatch` to ask for them. They are no commands: a read-only gateway takes them too. The gateway reads such
+  a topic only while a client asks for it
+- **`HEXAPOD_DEPTH_PRESET`**, `depth_preset` in the launch files: the depth preset of the camera by name,
+  `high_density` for one, applied at every start. The default leaves the camera as it is, and an
+  unknown name ends the launch
+- `scripts/configure-machine.sh` writes `HEXAPOD_IIO_MAJOR` and `COMPOSE_FILE` when it finds the IMU of the camera
+  ready to read. Run it again after an update of the kernel
 - `hexapod_gait` exports its library, so that the gateway checks gaits and speeds against the
   numbers of the engine
 - Research on splats, voxels and paths, in Italian, in
