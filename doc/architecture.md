@@ -8,7 +8,7 @@ Four ROS 2 packages, built with `ament_cmake` and `rclcpp`.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | Eight messages generated with `rosidl` |
+| `hexapod_msgs` | Nine messages and one service, generated with `rosidl` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
 | `hexapod_servomotor` | Drives the eighteen servos through two PCA9685 boards |
 | `hexapod_description` | URDF model and meshes |
@@ -91,12 +91,14 @@ the conversion uses the frequency the board actually produces — see
 |---|---|---|---|
 | `joint_command` | `sensor_msgs/JointState` | bridge → servos | the pose to approach, in radians |
 | `motion_enabled` | `std_msgs/Bool` | bridge → servos | whether the robot may move; every 100 ms |
+| `hexapod_bridge/arm_ticket` | `hexapod_msgs/ArmTicket` | bridge → gateway | what a request to arm over the network has to carry; every 100 ms |
 | `servo_ready` | `std_msgs/Bool` | servos → bridge | whether that order would be obeyed; every 100 ms |
 | `write_interval` | `std_msgs/UInt32` | bridge, gateway → servos | milliseconds between two motors a sender asks for; 0 for none. The last one wins |
 
-The bridge is asked to arm and to stop by the joypad and through its two services, `~/arm` and
-`~/stop`. `hexapod_gateway` calls those for a [client of the dashboard](gateway-protocol.md#commands);
-it publishes neither `joint_command` nor `motion_enabled`.
+The bridge is asked to arm and to stop by the joypad and through its services `~/arm` and
+`~/stop`. For a [client of the dashboard](gateway-protocol.md#commands) `hexapod_gateway` calls `~/stop` and
+`~/arm_with_ticket`, which refuses a request that was [overtaken by a
+stop](zeromq-bridge.md#arming-and-stopping); it publishes neither `joint_command` nor `motion_enabled`.
 
 `MotionGate` in the bridge decides *whether* the robot moves: it knows the joypad and the
 stream. `MotionLimiter` in the servo node decides *how fast*: it knows the last angles.

@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include "hexapod_msgs/msg/arm_ticket.hpp"
 #include "hexapod_msgs/msg/dashboard_obstacles.hpp"
 #include "hexapod_msgs/msg/dashboard_status.hpp"
 #include "hexapod_msgs/msg/gait_settings.hpp"
@@ -21,6 +22,7 @@
 #include "hexapod_msgs/msg/joypad_state.hpp"
 #include "hexapod_msgs/msg/joypad_thumbstick.hpp"
 #include "hexapod_msgs/msg/joypad_trigger.hpp"
+#include "hexapod_msgs/srv/arm_with_ticket.hpp"
 
 TEST(JoypadButton, DefaultsAreEmpty) {
   const hexapod_msgs::msg::JoypadButton message;
@@ -101,6 +103,18 @@ TEST(GaitSettings, DefaultsToChangingNothing) {
   const hexapod_msgs::msg::GaitSettings message;
   EXPECT_TRUE(message.gait.empty());
   EXPECT_DOUBLE_EQ(message.speed, 0.0);
+}
+
+// What nobody filled in must not arm the robot, nor say that it did.
+TEST(ArmTicket, DefaultsToNoTicketAndNotArmed) {
+  const hexapod_msgs::msg::ArmTicket message;
+  EXPECT_EQ(message.ticket, 0U);
+  EXPECT_EQ(message.valid_ms, 0U);
+  const hexapod_msgs::srv::ArmWithTicket::Request request;
+  EXPECT_EQ(request.ticket, 0U);
+  const hexapod_msgs::srv::ArmWithTicket::Response response;
+  EXPECT_FALSE(response.success);
+  EXPECT_TRUE(response.message.empty());
 }
 
 TEST(DashboardObstacles, DefaultsToNothingNear) {

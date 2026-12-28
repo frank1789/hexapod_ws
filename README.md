@@ -374,7 +374,7 @@ unpowered instead of holding their last command.
 
 | Package | Role |
 |---|---|
-| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings`, `DashboardStatus`, `DashboardObstacles` |
+| `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings`, `DashboardStatus`, `DashboardObstacles`, `ArmTicket`, the service `ArmWithTicket` |
 | `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
 | `hexapod_gait` | Turns the joypad into steps, with three gaits. It moves no servo |
 | `hexapod_bridge` | Receives poses over ZeroMQ, and decides whether the robot may move |

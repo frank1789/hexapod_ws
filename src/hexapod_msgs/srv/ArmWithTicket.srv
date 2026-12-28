@@ -1,0 +1,5 @@
+# Arm the robot, with the ticket that was current when a person asked for it.
+uint64 ticket     # of ArmTicket; 0, which is none, is refused
+---
+bool success      # whether the robot is armed
+string message    # why it is not, in words

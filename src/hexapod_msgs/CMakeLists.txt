@@ -11,6 +11,7 @@ find_package(rosidl_default_generators REQUIRED)
 # which is the one interface dependency.
 rosidl_generate_interfaces(
   ${PROJECT_NAME}
+  msg/ArmTicket.msg
   msg/DashboardObstacles.msg
   msg/DashboardStatus.msg
   msg/GaitSettings.msg
@@ -19,6 +20,7 @@ rosidl_generate_interfaces(
   msg/JoypadState.msg
   msg/JoypadThumbstick.msg
   msg/JoypadTrigger.msg
+  srv/ArmWithTicket.srv
   DEPENDENCIES
   builtin_interfaces)
 
