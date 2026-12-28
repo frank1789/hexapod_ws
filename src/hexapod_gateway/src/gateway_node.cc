@@ -7,34 +7,39 @@
 
 #include "hexapod_gateway/gateway_node.h"
 
-#include <array>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "hexapod_gateway/message_json.h"
-#include "hexapod_gateway/wire.h"
+#include "hexapod_gateway/rate_limit.h"
 
 namespace hexapod::gateway {
 
 namespace {
 
-// The number of a feed inside the server; the channel is what a client sees.
+// The number of a feed inside the server, in the order of Announced(). What a client sees is
+// the name, and the channel of a picture.
 constexpr std::size_t kColourFeed = 0;
 constexpr std::size_t kHudFeed = 1;
 constexpr std::size_t kStatusFeed = 2;
-constexpr std::size_t kAliveFeed = 3;  // of the gateway itself, so the hello does not announce it
-constexpr std::size_t kFeeds = 4;
+constexpr std::size_t kMotionFeed = 3;
+constexpr std::size_t kJointsFeed = 4;
+constexpr std::size_t kGaitFeed = 5;
+constexpr std::size_t kTrackFeed = 6;
+constexpr std::size_t kObstaclesFeed = 7;
+constexpr std::size_t kGyroFeed = 8;
+constexpr std::size_t kAccelFeed = 9;
+constexpr std::size_t kAliveFeed = 10;  // of the gateway itself, so the hello does not announce it
+constexpr std::size_t kFeeds = 11;
 
 constexpr std::uint8_t kColourChannel = 1;
-constexpr std::string_view kColourName = "colour";
-constexpr std::string_view kHudName = "hud";
-constexpr std::string_view kStatusName = "status";
 
 constexpr auto kTimerPeriod = std::chrono::milliseconds(500);
 constexpr auto kLogPeriod = std::chrono::seconds(10);
@@ -48,6 +53,10 @@ constexpr int kMostClients = 64;
 constexpr int kDefaultAlivePeriodMs = 2000;
 constexpr int kShortestAlivePeriodMs = 100;
 constexpr int kLongestAlivePeriodMs = 4000;
+constexpr double kDefaultFeedRateHz = 15.0;
+constexpr double kDefaultTrackRateHz = 2.0;
+constexpr double kLowestRateHz = 0.1;
+constexpr double kHighestRateHz = 100.0;
 
 // Newest only, and from either kind of publisher.
 rclcpp::QoS Newest() { return rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(); }
@@ -64,6 +73,35 @@ int InRange(const std::string_view t_name, const std::int64_t t_value, const int
   return static_cast<int>(t_value);
 }
 
+double Rate(rclcpp::Node& t_node, const std::string& t_name, const double t_default) {
+  const auto rate_hz = t_node.declare_parameter<double>(t_name, t_default);
+  if (const bool usable = rate_hz >= kLowestRateHz && rate_hz <= kHighestRateHz; !usable) {
+    throw std::invalid_argument(
+        std::format("{} is {}, not from {} to {}", t_name, rate_hz, kLowestRateHz, kHighestRateHz));
+  }
+  return rate_hz;
+}
+
+std::vector<Feed> Announced(rclcpp::Node& t_node) {
+  const auto topic = [&t_node](const std::string& t_name, const std::string& t_default) {
+    return t_node.declare_parameter<std::string>(t_name, t_default);
+  };
+  const auto text = [&topic](const std::string& t_feed, const std::string& t_default) {
+    return Feed{.name = t_feed, .source = topic(t_feed + "_topic", t_default), .channel = std::nullopt};
+  };
+  return {
+      Feed{.name = "colour", .source = topic("color_topic", "/dashboard/color/compressed"), .channel = kColourChannel},
+      text("hud", "/dashboard/hud"),
+      text("status", "/dashboard/status"),
+      text("motion", "/motion_enabled"),
+      text("joints", "/dashboard/joint_degrees"),
+      text("gait", "/gait/state"),
+      text("track", "/dashboard/track"),
+      text("obstacles", "/dashboard/obstacles"),
+      text("gyro", "/d455/gyro/sample"),
+      text("accel", "/d455/accel/sample")};
+}
+
 // A name with a port or a scheme in it would never match, and nobody would know why.
 std::vector<std::string> Names(std::vector<std::string> t_names) {
   for (const std::string& name : t_names) {
@@ -78,14 +116,10 @@ std::vector<std::string> Names(std::vector<std::string> t_names) {
 
 GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
     : Node("hexapod_gateway", WithoutPublishers(t_options)),
-      color_topic_(declare_parameter<std::string>("color_topic", "/dashboard/color/compressed")) {
-  const auto hud_topic = declare_parameter<std::string>("hud_topic", "/dashboard/hud");
-  const auto status_topic = declare_parameter<std::string>("status_topic", "/dashboard/status");
+      feeds_(Announced(*this)),
+      feed_rate_hz_(Rate(*this, "feed_rate_hz", kDefaultFeedRateHz)),
+      track_rate_hz_(Rate(*this, "track_rate_hz", kDefaultTrackRateHz)) {
   const auto web_root = declare_parameter<std::string>("web_root", "");
-
-  const std::array feeds{Feed{.name = std::string(kColourName), .source = color_topic_, .channel = kColourChannel},
-                         Feed{.name = std::string(kHudName), .source = hud_topic, .channel = std::nullopt},
-                         Feed{.name = std::string(kStatusName), .source = status_topic, .channel = std::nullopt}};
   StaticSite site(web_root);
   if (site.empty()) {
     RCLCPP_WARN(get_logger(), "no web viewer in '%s': only the WebSocket is served", web_root.c_str());
@@ -94,36 +128,56 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
       ServerOptions{.address = declare_parameter<std::string>("address", "0.0.0.0"),
                     .port = InRange("port", declare_parameter<int>("port", kDefaultPort), 0, kHighestPort),
                     .feeds = kFeeds,
-                    .hello = EncodeHello(feeds),
+                    .hello = EncodeHello(feeds_),
                     .max_clients = static_cast<std::size_t>(InRange(
                         "max_clients", declare_parameter<int>("max_clients", kDefaultClients), 1, kMostClients)),
                     .allowed_hosts = Names(declare_parameter("allowed_hosts", std::vector<std::string>{}))},
       std::move(site));
 
-  hud_subscriber_ =
-      create_subscription<std_msgs::msg::String>(hud_topic, Newest(), [this](const std_msgs::msg::String& t_message) {
-        server_->Publish(kHudFeed, EncodeMessage(kHudName, now().nanoseconds(), ToJson(t_message)), false);
-      });
-  status_subscriber_ = create_subscription<hexapod_msgs::msg::DashboardStatus>(
-      status_topic, Newest(), [this](const hexapod_msgs::msg::DashboardStatus& t_message) {
-        server_->Publish(kStatusFeed, EncodeMessage(kStatusName, now().nanoseconds(), ToJson(t_message)), false);
-      });
   timer_ = create_wall_timer(kTimerPeriod, [this] { OnTimer(); });
   const std::chrono::milliseconds alive_period(InRange("alive_period_ms",
                                                        declare_parameter<int>("alive_period_ms", kDefaultAlivePeriodMs),
                                                        kShortestAlivePeriodMs, kLongestAlivePeriodMs));
-  alive_timer_ = create_wall_timer(alive_period, [this] { server_->Publish(kAliveFeed, EncodeAlive(), false); });
+  alive_timer_ = create_wall_timer(alive_period,
+                                   [this] { server_->Publish(kAliveFeed, EncodeAlive(now().nanoseconds()), false); });
   RCLCPP_INFO(get_logger(), "read-only gateway on %s port %d", get_parameter("address").as_string().c_str(), port());
+}
+
+template <typename Message>
+void GatewayNode::Carry(const std::size_t t_feed, nlohmann::ordered_json (*t_to_json)(const Message&),
+                        const std::optional<double> t_rate_hz) {
+  const auto limit = t_rate_hz ? std::make_shared<RateLimit>(*t_rate_hz) : nullptr;
+  const Feed& feed = feeds_.at(t_feed);
+  subscriptions_.push_back(create_subscription<Message>(
+      feed.source, Newest(), [this, t_feed, name = feed.name, t_to_json, limit](const Message& t_message) {
+        if (!limit || limit->Pass(RateLimit::Clock::now())) {
+          server_->Publish(t_feed, EncodeMessage(name, now().nanoseconds(), t_to_json(t_message)), false);
+        }
+      }));
+}
+
+void GatewayNode::Watch() {
+  subscriptions_.push_back(create_subscription<sensor_msgs::msg::CompressedImage>(
+      feeds_.at(kColourFeed).source, Newest(),
+      [this](const sensor_msgs::msg::CompressedImage& t_message) { OnPicture(t_message); }));
+  Carry<std_msgs::msg::String>(kHudFeed, ToJson);
+  Carry<hexapod_msgs::msg::DashboardStatus>(kStatusFeed, ToJson);
+  Carry<std_msgs::msg::Bool>(kMotionFeed, ToJson);
+  Carry<sensor_msgs::msg::JointState>(kJointsFeed, ToJson, feed_rate_hz_);
+  Carry<hexapod_msgs::msg::GaitState>(kGaitFeed, ToJson, feed_rate_hz_);
+  Carry<nav_msgs::msg::Path>(kTrackFeed, ToJson, track_rate_hz_);
+  Carry<hexapod_msgs::msg::DashboardObstacles>(kObstaclesFeed, ToJson);
+  Carry<sensor_msgs::msg::Imu>(kGyroFeed, GyroToJson, feed_rate_hz_);
+  Carry<sensor_msgs::msg::Imu>(kAccelFeed, AccelToJson, feed_rate_hz_);
 }
 
 void GatewayNode::OnTimer() {
   server_->Beat();
   const bool watched = server_->stats().clients > 0;
-  if (watched && !color_subscriber_) {
-    color_subscriber_ = create_subscription<sensor_msgs::msg::CompressedImage>(
-        color_topic_, Newest(), [this](const sensor_msgs::msg::CompressedImage& t_message) { OnPicture(t_message); });
-  } else if (!watched && color_subscriber_) {
-    color_subscriber_.reset();
+  if (watched && subscriptions_.empty()) {
+    Watch();
+  } else if (!watched) {
+    subscriptions_.clear();
   }
   LogTraffic();
 }
@@ -131,7 +185,7 @@ void GatewayNode::OnTimer() {
 void GatewayNode::OnPicture(const sensor_msgs::msg::CompressedImage& t_message) {
   if (!LooksLikeJpeg(t_message.data)) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kWarningPeriodMs, "a picture on %s is no JPEG (%s), not sent",
-                         color_topic_.c_str(), t_message.format.c_str());
+                         feeds_.at(kColourFeed).source.c_str(), t_message.format.c_str());
     return;
   }
   server_->Publish(kColourFeed,

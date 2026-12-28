@@ -34,7 +34,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(hexapod_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -83,19 +85,23 @@ else()
 endif()
 
 # The frames, the places they wait in, the files and the server have no ROS in
-# them: only message_json.cc knows two message types, as plain structures.
-add_library(gateway_core STATIC src/message_json.cc src/outbox.cc src/server.cc
+# them: only message_json.cc knows the message types, as plain structures.
+add_library(gateway_core STATIC src/message_json.cc src/outbox.cc
+                                src/rate_limit.cc src/server.cc
                                 src/static_site.cc src/wire.cc)
 target_include_directories(gateway_core PUBLIC include)
 target_link_libraries(
   gateway_core
-  PUBLIC nlohmann_json::nlohmann_json ${hexapod_msgs_TARGETS}
+  PUBLIC nlohmann_json::nlohmann_json
+         ${geometry_msgs_TARGETS}
+         ${hexapod_msgs_TARGETS}
+         ${nav_msgs_TARGETS}
+         ${sensor_msgs_TARGETS}
          ${std_msgs_TARGETS}
   PRIVATE ${HEXAPOD_UWS_TARGET} Threads::Threads)
 
 add_library(gateway_node STATIC src/gateway_node.cc)
-target_link_libraries(gateway_node PUBLIC gateway_core rclcpp::rclcpp
-                                          ${sensor_msgs_TARGETS})
+target_link_libraries(gateway_node PUBLIC gateway_core rclcpp::rclcpp)
 
 add_executable(${PROJECT_NAME}_node src/main.cc)
 target_link_libraries(${PROJECT_NAME}_node PRIVATE gateway_node)
@@ -110,6 +116,7 @@ if(BUILD_TESTING)
   ament_add_gtest(
     test_gateway
     test/test_outbox.cpp
+    test/test_rate_limit.cpp
     test/test_server.cpp
     test/test_static_site.cpp
     test/test_wire.cpp

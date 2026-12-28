@@ -414,6 +414,14 @@ words:
   - bcmgenet
   - rmem
   # the gateway and the Godot viewer
+  - ceili
+  - extrinsics
+  - floori
+  - maxf
+  - minf
+  - roundi
+  - stylebox
+  - usec
   - absf
   - autowrap
   - cmdline

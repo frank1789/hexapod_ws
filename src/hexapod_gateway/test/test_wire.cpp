@@ -7,6 +7,7 @@
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "hexapod_gateway/message_json.h"
@@ -31,9 +32,19 @@ std::string Fixture(const std::string& t_name) {
 }
 
 TEST(Wire, HelloIsTheRecordedOne) {
+  const auto text = [](const std::string& t_name, const std::string& t_source) {
+    return Feed{.name = t_name, .source = t_source, .channel = std::nullopt};
+  };
   const std::array feeds{Feed{.name = "colour", .source = "/dashboard/color/compressed", .channel = 1},
-                         Feed{.name = "hud", .source = "/dashboard/hud", .channel = std::nullopt},
-                         Feed{.name = "status", .source = "/dashboard/status", .channel = std::nullopt}};
+                         text("hud", "/dashboard/hud"),
+                         text("status", "/dashboard/status"),
+                         text("motion", "/motion_enabled"),
+                         text("joints", "/dashboard/joint_degrees"),
+                         text("gait", "/gait/state"),
+                         text("track", "/dashboard/track"),
+                         text("obstacles", "/dashboard/obstacles"),
+                         text("gyro", "/d455/gyro/sample"),
+                         text("accel", "/d455/accel/sample")};
   EXPECT_EQ(EncodeHello(feeds), Fixture("hello.json"));
 }
 
@@ -58,7 +69,86 @@ TEST(Wire, StatusIsTheRecordedOne) {
   EXPECT_EQ(EncodeMessage("status", kStamp, ToJson(message)), Fixture("status.json"));
 }
 
-TEST(Wire, AliveIsTheRecordedOne) { EXPECT_EQ(EncodeAlive(), Fixture("alive.json")); }
+TEST(Wire, AliveIsTheRecordedOne) { EXPECT_EQ(EncodeAlive(kStamp), Fixture("alive.json")); }
+
+TEST(Wire, MotionIsTheRecordedOne) {
+  std_msgs::msg::Bool message;
+  message.data = true;
+  EXPECT_EQ(EncodeMessage("motion", kStamp, ToJson(message)), Fixture("motion.json"));
+}
+
+TEST(Wire, JointsAreTheRecordedOnes) {
+  sensor_msgs::msg::JointState message;
+  for (const std::string side : {"L", "R"}) {
+    for (const std::string leg : {"front", "mid", "back"}) {
+      for (const std::string joint : {"coxa", "femur", "tibia"}) {
+        message.name.push_back(side + "_" + leg + "_" + joint + "_jnt");
+        message.position.push_back(90.0);
+      }
+    }
+  }
+  message.position[0] = 99.0;
+  message.position[1] = 171.0;
+  message.position[2] = 45.0;
+  message.position.back() = 0.0;
+  EXPECT_EQ(EncodeMessage("joints", kStamp, ToJson(message)), Fixture("joints.json"));
+}
+
+TEST(Wire, GaitIsTheRecordedOne) {
+  hexapod_msgs::msg::GaitState message;
+  message.gait = "ripple";
+  message.selected = "wave";
+  message.speed = 0.5;
+  message.walking = true;
+  message.base_x = 0.25;
+  message.base_y = -0.1;
+  message.base_yaw = 0.1;
+  // A tenth of a millimetre is less than anything shows.
+  message.foot_x = {0.1386, 0.0, -0.1386, 0.1386, 0.0, -0.1386};
+  message.foot_y = {0.1389, 0.1718, 0.1389, -0.1389, -0.1718, -0.1389};
+  message.foot_z = {0.03, 0.0, 0.0, 0.0, 0.0, 0.0};
+  EXPECT_EQ(EncodeMessage("gait", kStamp, ToJson(message)), Fixture("gait.json"));
+}
+
+TEST(Wire, TrackIsTheRecordedOne) {
+  nav_msgs::msg::Path message;
+  for (const auto& [x, y] : {std::pair{0.0, 0.0}, std::pair{0.125, -0.025}, std::pair{0.25, -0.1}}) {
+    message.poses.emplace_back();
+    message.poses.back().pose.position.x = x;
+    message.poses.back().pose.position.y = y;
+  }
+  EXPECT_EQ(EncodeMessage("track", kStamp, ToJson(message)), Fixture("track.json"));
+}
+
+TEST(Wire, ObstaclesAreTheRecordedOnes) {
+  hexapod_msgs::msg::DashboardObstacles message;
+  message.image_width = 424;
+  message.image_height = 240;
+  message.x = {318, 371};
+  message.y = {120, 160};
+  message.width = {53, 53};
+  message.height = {40, 40};
+  message.distance_m = {0.53F, 0.521F};
+  EXPECT_EQ(EncodeMessage("obstacles", kStamp, ToJson(message)), Fixture("obstacles.json"));
+}
+
+TEST(Wire, NothingNearIsEmptyListsAndNotNothing) {
+  const auto data = ToJson(hexapod_msgs::msg::DashboardObstacles{});
+  EXPECT_EQ(data["x"].dump(), "[]");
+  EXPECT_EQ(data["distance_m"].dump(), "[]");
+}
+
+TEST(Wire, GyroAndAccelAreTheRecordedOnes) {
+  sensor_msgs::msg::Imu message;
+  message.angular_velocity.x = 0.1;
+  message.angular_velocity.y = -0.2;
+  message.angular_velocity.z = 0.35;
+  message.linear_acceleration.x = -1.697;
+  message.linear_acceleration.y = -9.624;
+  message.linear_acceleration.z = 0.855;
+  EXPECT_EQ(EncodeMessage("gyro", kStamp, GyroToJson(message)), Fixture("gyro.json"));
+  EXPECT_EQ(EncodeMessage("accel", kStamp, AccelToJson(message)), Fixture("accel.json"));
+}
 
 TEST(Wire, PictureIsTheRecordedOne) {
   const std::string jpeg = Fixture("sample.jpg");

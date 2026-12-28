@@ -43,12 +43,13 @@ struct Feed {
                                         const nlohmann::ordered_json& t_data);
 
 /**
- * @brief The sign of life: nothing but that the gateway is there.
+ * @brief The sign of life: that the gateway is there, and what its clock says.
  *
  * A viewer cannot see the pings of the WebSocket, and without this could not tell a gateway
- * whose topics are quiet from one that is gone.
+ * whose topics are quiet from one that is gone. The clock is what the age of a picture is
+ * told by: that of the viewer is not the one that stamped it.
  */
-[[nodiscard]] std::string EncodeAlive();
+[[nodiscard]] std::string EncodeAlive(std::int64_t t_stamp_ns);
 
 /** @brief A picture: the header, and the bytes of the JPEG as they came. */
 [[nodiscard]] std::string EncodePicture(std::uint8_t t_channel, std::int64_t t_stamp_ns,

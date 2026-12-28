@@ -9,14 +9,16 @@
 #define HEXAPOD_GATEWAY_GATEWAY_NODE_H_
 
 #include <chrono>
-#include <hexapod_msgs/msg/dashboard_status.hpp>
+#include <cstddef>
 #include <memory>
+#include <nlohmann/json.hpp>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/compressed_image.hpp>
-#include <std_msgs/msg/string.hpp>
-#include <string>
+#include <vector>
 
 #include "hexapod_gateway/server.h"
+#include "hexapod_gateway/wire.h"
 
 namespace hexapod::gateway {
 
@@ -28,8 +30,9 @@ namespace hexapod::gateway {
  * viewer therefore has no way to the robot through here, and test_gateway_node fails when
  * the ROS graph shows one.
  *
- * The picture is subscribed to only while a client is connected: the previews make it only
- * while somebody reads it, and the camera sends nothing for it otherwise.
+ * Every topic is subscribed to only while a client is connected: the previews make the
+ * picture and look for obstacles only while somebody reads them, and the camera sends nothing
+ * for them otherwise.
  */
 class GatewayNode : public rclcpp::Node {
  public:
@@ -43,18 +46,26 @@ class GatewayNode : public rclcpp::Node {
   [[nodiscard]] int port() const { return server_->port(); }
 
  private:
+  /** @brief Subscribe to everything the hello announces. */
+  void Watch();
+
+  /** @brief Subscribe to one topic and pass it on as text, so many times a second at most. */
+  template <typename Message>
+  void Carry(std::size_t t_feed, nlohmann::ordered_json (*t_to_json)(const Message&),
+             std::optional<double> t_rate_hz = std::nullopt);
+
   void OnTimer();
   void OnPicture(const sensor_msgs::msg::CompressedImage& t_message);
   void LogTraffic();
 
-  std::string color_topic_;
+  std::vector<Feed> feeds_;
+  double feed_rate_hz_;
+  double track_rate_hz_;
   std::unique_ptr<Server> server_;
   ServerStats logged_;
   std::chrono::steady_clock::time_point log_due_;
 
-  rclcpp::Subscription<sensor_msgs::msg::CompressedImage>::SharedPtr color_subscriber_;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr hud_subscriber_;
-  rclcpp::Subscription<hexapod_msgs::msg::DashboardStatus>::SharedPtr status_subscriber_;
+  std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::TimerBase::SharedPtr alive_timer_;
 };

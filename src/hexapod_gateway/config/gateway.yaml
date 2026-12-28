@@ -16,11 +16,27 @@ hexapod_gateway:
     # HEXAPOD_GATEWAY_HOSTS=station,station.local does the same.
     # allowed_hosts: ["station"]
 
-    # The topics, and what a client knows them as: colour, hud, status.
-    # The picture must be JPEG; it is passed on as it is.
+    # How often at most a client gets each of the fast topics, joints, gait, gyro
+    # and accel: gait/state comes 50 times a second and the gyroscope 200. The
+    # newest passes, the rest is not sent. 0.1 to 100, both.
+    feed_rate_hz: 15.0
+    # The same for the track, whose every message holds up to 500 points.
+    track_rate_hz: 2.0
+
+    # The topics, and what a client knows them as: the name before _topic, and
+    # colour for the picture, which must be JPEG and is passed on as it is. All
+    # of them are read only while a client is connected.
     color_topic: "/dashboard/color/compressed"
     hud_topic: "/dashboard/hud"
     status_topic: "/dashboard/status"
+    motion_topic: "/motion_enabled"
+    joints_topic: "/dashboard/joint_degrees"
+    gait_topic: "/gait/state"
+    track_topic: "/dashboard/track"
+    obstacles_topic: "/dashboard/obstacles"
+    # Absent unless the camera runs with enable_imu:=true.
+    gyro_topic: "/d455/gyro/sample"
+    accel_topic: "/d455/accel/sample"
 
     # The web viewer, where docker/Dockerfile puts it. Without it the gateway
     # still serves the WebSocket, and says so to a browser.

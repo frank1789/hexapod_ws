@@ -8,15 +8,30 @@
 #include "hexapod_gateway/message_json.h"
 
 #include <cmath>
+#include <geometry_msgs/msg/vector3.hpp>
+#include <utility>
 
 namespace hexapod::gateway {
 
 namespace {
 
 // A float32 written as a double shows digits that mean nothing: 0.10000000149.
-double Rounded(const float t_value) {
+double Rounded(const double t_value) {
   constexpr double kSteps = 1000.0;
-  return std::round(static_cast<double>(t_value) * kSteps) / kSteps;
+  return std::round(t_value * kSteps) / kSteps;
+}
+
+template <typename Numbers>
+nlohmann::ordered_json RoundedList(const Numbers& t_values) {
+  auto list = nlohmann::ordered_json::array();
+  for (const auto value : t_values) {
+    list.push_back(Rounded(value));
+  }
+  return list;
+}
+
+nlohmann::ordered_json AxesToJson(const geometry_msgs::msg::Vector3& t_axes) {
+  return {{"x", Rounded(t_axes.x)}, {"y", Rounded(t_axes.y)}, {"z", Rounded(t_axes.z)}};
 }
 
 }  // namespace
@@ -34,6 +49,53 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::DashboardStatus& t_messag
           {"camera_rate_hz", Rounded(t_message.camera_rate_hz)},
           {"camera_width", t_message.camera_width},
           {"camera_height", t_message.camera_height}};
+}
+
+nlohmann::ordered_json ToJson(const std_msgs::msg::Bool& t_message) { return {{"enabled", t_message.data}}; }
+
+nlohmann::ordered_json ToJson(const sensor_msgs::msg::JointState& t_message) {
+  return {{"name", t_message.name}, {"position", RoundedList(t_message.position)}};
+}
+
+nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitState& t_message) {
+  return {{"gait", t_message.gait},
+          {"selected", t_message.selected},
+          {"speed", Rounded(t_message.speed)},
+          {"walking", t_message.walking},
+          {"base_x", Rounded(t_message.base_x)},
+          {"base_y", Rounded(t_message.base_y)},
+          {"base_yaw", Rounded(t_message.base_yaw)},
+          {"foot_x", RoundedList(t_message.foot_x)},
+          {"foot_y", RoundedList(t_message.foot_y)},
+          {"foot_z", RoundedList(t_message.foot_z)}};
+}
+
+nlohmann::ordered_json ToJson(const nav_msgs::msg::Path& t_message) {
+  auto x = nlohmann::ordered_json::array();
+  auto y = nlohmann::ordered_json::array();
+  for (const auto& kept : t_message.poses) {
+    x.push_back(Rounded(kept.pose.position.x));
+    y.push_back(Rounded(kept.pose.position.y));
+  }
+  return {{"x", std::move(x)}, {"y", std::move(y)}};
+}
+
+nlohmann::ordered_json ToJson(const hexapod_msgs::msg::DashboardObstacles& t_message) {
+  return {{"image_width", t_message.image_width},
+          {"image_height", t_message.image_height},
+          {"x", t_message.x},
+          {"y", t_message.y},
+          {"width", t_message.width},
+          {"height", t_message.height},
+          {"distance_m", RoundedList(t_message.distance_m)}};
+}
+
+nlohmann::ordered_json GyroToJson(const sensor_msgs::msg::Imu& t_message) {
+  return AxesToJson(t_message.angular_velocity);
+}
+
+nlohmann::ordered_json AccelToJson(const sensor_msgs::msg::Imu& t_message) {
+  return AxesToJson(t_message.linear_acceleration);
 }
 
 }  // namespace hexapod::gateway

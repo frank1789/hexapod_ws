@@ -37,7 +37,14 @@ The first frame of every connection, as text:
 {"type":"hello","protocol":1,"topics":[
   {"name":"colour","kind":"picture","source":"/dashboard/color/compressed","channel":1},
   {"name":"hud","kind":"text","source":"/dashboard/hud"},
-  {"name":"status","kind":"text","source":"/dashboard/status"}]}
+  {"name":"status","kind":"text","source":"/dashboard/status"},
+  {"name":"motion","kind":"text","source":"/motion_enabled"},
+  {"name":"joints","kind":"text","source":"/dashboard/joint_degrees"},
+  {"name":"gait","kind":"text","source":"/gait/state"},
+  {"name":"track","kind":"text","source":"/dashboard/track"},
+  {"name":"obstacles","kind":"text","source":"/dashboard/obstacles"},
+  {"name":"gyro","kind":"text","source":"/d455/gyro/sample"},
+  {"name":"accel","kind":"text","source":"/d455/accel/sample"}]}
 ```
 
 On the wire it is one line, without the breaks. `topics` is what may come, not what is
@@ -55,21 +62,33 @@ a `channel` that is no whole number from 0 to 255 for a broken hello, and says s
 | Name | `data` |
 |---|---|
 | `hud` | `text`: [the lines of text](dashboard.md#the-lines-of-text), separated by `\n` |
-| `status` | the fields of `hexapod_msgs/msg/DashboardStatus` [under their own names](dashboard.md#the-status), numbers to a thousandth |
+| `status` | the fields of `hexapod_msgs/msg/DashboardStatus` [under their own names](dashboard.md#the-status) |
+| `motion` | `enabled`: whether the bridge lets the servos move |
+| `joints` | `name` and `position`, two lists of equal length: the names of the URDF, and degrees as they were commanded, 90 at rest |
+| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians |
+| `track` | `x` and `y`, two lists of equal length: the way walked, in metres |
+| `obstacles` | the fields of `hexapod_msgs/msg/DashboardObstacles` [under their own names](dashboard.md#obstacles), without its `stamp` |
+| `gyro` | `x`, `y`, `z`: the angular velocity in rad/s, in the axes of the camera: x to its right, y down, z ahead |
+| `accel` | `x`, `y`, `z`: the acceleration in m/s², gravity included, in the same axes |
 
-- `stamp_ns` is when **the gateway received** the message, in nanoseconds since 1970: neither
-  message carries a time of its own. A client that reads JSON numbers as doubles loses the
+- Numbers that are measured or calculated are rounded to a thousandth.
+- `joints`, `gait`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
+  at most `track_rate_hz`, the newest message each time. The rest goes out as it comes.
+- `gyro` and `accel` are silent unless the camera runs with its IMU on, which is not the default.
+- `stamp_ns` is when **the gateway received** the message, in nanoseconds since 1970. A client that reads JSON numbers as doubles loses the
   last few hundred nanoseconds.
 - A number that is not finite becomes `null`, and bytes that are not UTF-8 become `U+FFFD`.
 
 ### The sign of life
 
 ```json
-{"type":"alive"}
+{"type":"alive","stamp_ns":1798406513123456789}
 ```
 
-Every two seconds, `alive_period_ms`, whatever the topics do. It carries nothing and is no
-topic, so the hello does not announce it: that it arrived is all it says. It comes from the ROS
+Every two seconds, `alive_period_ms`, whatever the topics do. It is no topic, so the hello does
+not announce it. It says that the gateway is there, and what its clock says: with that a client
+can tell how old a picture is, whatever its own clock says, as long as the clocks of the gateway
+and of the camera agree. It comes from the ROS
 side of the gateway, so it stops when either half hangs. The pings of the WebSocket do not do
 this job, because neither a browser nor Godot shows them to a program.
 
@@ -118,8 +137,8 @@ was 27 ms.
   listens or the handshake got a `403` or `503`, hence the "or".
 - The handshake is refused with `403` to a page of another site, or one that calls the gateway
   by a name it does not know, and with `503` past `max_clients`.
-- **The colour picture is read from ROS only while a client is connected**, so that the
-  preview and the camera rest when nobody looks. The first one comes up to half a second
+- **The topics are read from ROS only while a client is connected**, so that the
+  previews and the camera rest when nobody looks. The first frame comes up to half a second
   after the hello, plus the time ROS needs to find the publisher.
 
 ### Which pages may read it
@@ -143,9 +162,10 @@ people's web pages out, not people: whoever reaches the port can watch.
 
 - **The depth preview.** `/dashboard/depth_preview` is a raw `sensor_msgs/msg/Image` of
   sixteen bits, not a JPEG, so it has no place in a binary frame of version 1.
-- The joints, the track, the feet and the obstacles, until the panels that show them exist.
+- `joint_states` and the model of the robot, until there is a panel that shows them.
+- `/dashboard/footholds`: `gait` holds the same feet, without the shapes to draw them with.
 
-A new topic, a new field or a new `type` keeps the version. Anything an older client would read wrongly
+A new topic, a new channel, a new field or a new `type` keeps the version. Anything an older client would read wrongly
 raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 
 ## Parameters
@@ -160,7 +180,9 @@ raises it, in `wire.h` and in `gateway_frame.gd`, with new recorded frames.
 | `allowed_hosts` | none, or `HEXAPOD_GATEWAY_HOSTS`, with commas between them | the names a browser may use beside `localhost` and an IP address, without a port; see [which pages](#which-pages-may-read-it) |
 | `alive_period_ms` | 2000 | how often the sign of life goes out, 100 to 4000 |
 | `max_clients` | 8 | 1 to 64 |
-| `color_topic`, `hud_topic`, `status_topic` | `/dashboard/…` | what is carried as `colour`, `hud`, `status` |
+| `feed_rate_hz` | 15 | the most a client gets of `joints`, `gait`, `gyro` and `accel` each, a second; 0.1 to 100 |
+| `track_rate_hz` | 2 | the same for `track`, whose every message holds up to 500 points |
+| `color_topic` and, for every other name in the hello, `<name>_topic` | the `source` above | the topic it is read from |
 | `web_root` | `/opt/hexapod-viewer/web` | read once, at the start |
 
 The files are read into memory when the node starts, and an address is only looked up among
