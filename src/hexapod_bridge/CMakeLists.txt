@@ -115,6 +115,11 @@ if(BUILD_TESTING)
   if(TARGET test_bridge)
     target_link_libraries(test_bridge bridge_core)
   endif()
+
+  # What the launch file of the whole robot starts and hands on. No process.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_robot_launch test/test_robot_launch.py
+                        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 ament_package()
