@@ -40,6 +40,11 @@ def generate_launch_description():
                 description="the colour picture of the camera",
             ),
             DeclareLaunchArgument(
+                "color_jpeg_quality",
+                default_value="80",
+                description="JPEG quality of the colour preview, 1 to 100",
+            ),
+            DeclareLaunchArgument(
                 "depth_topic",
                 default_value="/d455/depth/image_rect_raw",
                 description="the depth picture of the camera, 16UC1 in millimetres",
@@ -66,7 +71,15 @@ def generate_launch_description():
                 output="screen",
                 respawn=True,
                 respawn_delay=2.0,
-                parameters=[{"in_transport": "raw", "out_transport": "compressed"}],
+                parameters=[
+                    {
+                        "in_transport": "raw",
+                        "out_transport": "compressed",
+                        "out.compressed.jpeg_quality": ParameterValue(
+                            LaunchConfiguration("color_jpeg_quality"), value_type=int
+                        ),
+                    }
+                ],
                 remappings=[
                     ("in", LaunchConfiguration("color_topic")),
                     ("out/compressed", "dashboard/color/compressed"),

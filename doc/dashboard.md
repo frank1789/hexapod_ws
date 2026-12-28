@@ -160,7 +160,18 @@ turns them into two topics it can:
 - **The compressed depth topic of the camera node is no substitute.** Its plugin writes
   JPEG, which cannot hold sixteen bits. That is read from the source, not observed.
 
-The JPEG stream measured 2.94 MB/s, see [below](#the-previews-measured).
+The size of the JPEG depends on the scene and on `color_jpeg_quality`, an argument of
+`camera_preview.launch.py`, 80 by default. The plugin's own default is 95, and a dark scene full of
+noise then took 144 kB a picture, 33 Mbit/s. The same picture, 640×480, measured on 28 December
+2026:
+
+| Quality | A picture | At 29 a second |
+|---|---|---|
+| 95 | 143 kB | 33 Mbit/s |
+| 90 | 101 kB | 23 Mbit/s |
+| 85 | 72 kB | 17 Mbit/s |
+| **80** | 61 kB | 14 Mbit/s |
+| 60 | 36 kB | 8 Mbit/s |
 
 ## Obstacles
 

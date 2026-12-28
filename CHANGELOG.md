@@ -147,6 +147,9 @@ subjects.
 
 ### Changed
 
+- The colour preview is JPEG of quality 80 and no longer 95, the default of the plugin: 60 kB
+  instead of 144 kB for a picture of a dark scene. `color_jpeg_quality` of
+  `camera_preview.launch.py` sets it
 - `dashboard/hud` is a `std_msgs/msg/String`: the lines of text, from the top down, with a
   line break between two. The reticle, the heading and the sticks are no longer drawn by the
   node: a viewer has `gait/state` and `joypad/state` for them. It goes out without a camera
