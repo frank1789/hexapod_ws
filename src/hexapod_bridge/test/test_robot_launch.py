@@ -102,6 +102,31 @@ def test_the_ends_of_the_colours_reach_who_draws_and_who_tells():
     assert (gateway["depth_near_m"], gateway["depth_far_m"]) == (0.5, 2.5)
 
 
+PREVIEW = {**ALL_OFF, "with_preview": "true", "with_gateway": "true"}
+
+
+@pytest.mark.parametrize(("given", "expected"), [({}, True), ({"depth_alignment": "false"}, False)])
+def test_the_alignment_reaches_who_does_it_and_who_tells(given, expected):
+    nodes = started(**PREVIEW, **given)
+    for executable in ("hexapod_depth_preview_node", "hexapod_gateway_node"):
+        assert parameters_of(executable, nodes)["depth_alignment"] is expected
+
+
+def test_the_preview_reads_the_depth_it_is_told_to():
+    def read(**given):
+        return parameters_of("hexapod_depth_preview_node", started(**PREVIEW, **given))
+
+    assert read()["input_topic"] == "/d455/depth/image_rect_raw"
+    assert read(depth_topic="/other")["input_topic"] == "/other"
+
+
+def test_compose_hands_the_dashboard_the_alignment_and_the_depth():
+    compose = (SOURCES.parent / "compose.yaml").read_text()
+    dashboard = compose.split("container_name: hexapod-dashboard\n")[1].split("container_name:")[0]
+    assert '- "depth_alignment:=${HEXAPOD_DEPTH_ALIGNMENT:-true}"' in dashboard
+    assert '- "depth_topic:=${HEXAPOD_DEPTH_TOPIC:-/d455/depth/image_rect_raw}"' in dashboard
+
+
 def test_the_preset_reaches_the_camera():
     camera = {**ALL_OFF, "with_camera": "true"}
     preset = "depth_module.visual_preset"

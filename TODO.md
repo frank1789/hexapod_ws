@@ -129,14 +129,14 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
       see where a step would go before anybody arms
 - [x] The `Depth` layer, coloured, over the colour or the infrared picture, and the `IR` layer: each
       made and sent only while a viewer asks for it
-- [ ] Lay the depth over the colour picture in its true proportions: it is stretched to the same
-      rectangle, as the obstacles are. By the focal lengths of the two lenses it would cover about 756×428
-      of the pixels of a 640×480 picture, off centre by the distance between the lenses
+- [x] Lay the depth and the obstacles exactly over the colour picture, on the station, out of the calibration
+      the camera publishes
+- [ ] Look at that with the live camera, near the edges most of all: on recorded pictures the distortion of
+      the colour lens fitted best at a little over half its strength, see
+      `doc/vision.md`. Measure the preview node in the running service
 - [x] See `HEXAPOD_DEPTH_PRESET` take effect: `depth_module.visual_preset` read 4 after a start with
       `high_density`
 - [ ] Compare the share of pixels with a depth with and without the preset, the camera unmoved
-- [ ] Put the obstacles exactly where they are on the colour picture: send the intrinsics of both
-      lenses and the extrinsics between them, or find them in aligned depth
 - [ ] Tilt the camera by hand, look at roll, pitch and the horizon, and take "unconfirmed" out of
       the window. With the real IMU on and the camera at rest they were seen on 28 December
       2026: roll +2.3°, pitch +0.9°
@@ -199,8 +199,6 @@ In the mockup, and nothing publishes the data:
 - [ ] Latency of the link in milliseconds: `dashboard/status` says how stale `gait/state` is,
       which is not the same thing. It needs clocks that agree on the two machines
 - [ ] Footholds drawn in the camera picture: it needs the camera mount above
-- [ ] Obstacles over the colour picture: they are cells of the depth today. It needs
-      aligned depth
 
 ## Containers and the two machines
 

@@ -129,9 +129,10 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
   to 2 s when only the sign of life arrives.
 - **A layer whose data do not come is disabled**, and says `not available` under the pointer.
   `Depth` and `IR` are, too, with a gateway from before them.
-- **The boxes of the obstacles are only roughly in place.** They come from the depth lens, which
-  sits beside the colour one and sees more; calculated from the two fields of view, a box near the
-  edge of a 640×480 picture can be up to about 58 pixels off to the side and 26 up or down.
+- **The boxes of the obstacles lie where the things are in the colour picture**, because the station
+  [lays the depth over it](#the-previews) before it looks for them. With `HEXAPOD_DEPTH_ALIGNMENT=false` they are
+  only roughly in place, up to about 58 pixels of a 640×480 picture to the side and 26 up or down by the two fields
+  of view. The line below the picture says which of the two holds.
 - **The path and the feet are not drawn over the picture**: they are counted from the steps, and
   nothing joins them to the camera.
 - **Roll and pitch come from the direction of gravity**, so they are right only while the
@@ -244,17 +245,20 @@ on**, and all of that ends with it.
   is moved. The row below shows the colours from near, dark blue, over cyan and yellow to far, dark
   red, with the two distances: 0.3 m and 4.0 m unless
   [the station was told otherwise](#the-previews). Nearer and farther keep the colour of the end.
-- **Black is no data**, a pixel the camera could not resolve. It is neither near nor far, and
-  something can stand there.
+- **Black is no data**, a pixel the camera could not resolve, or one the colour lens sees and the depth lens does
+  not: beside the edge of a near thing, mostly. It is neither near nor far, and something can stand there.
 - **`IR`** takes the place of the colour picture; the two are not blended. It needs
   `HEXAPOD_WITH_INFRARED=true` where the camera is; without that it says `NO DATA`.
-- **`Depth` over `IR` is exact, pixel on pixel**: the depth is computed in the picture of the left
-  infrared lens. **`Depth` over the colour picture is not**: the lenses sit side by side and see
-  fields of different size. A line below the picture says which of the two holds.
+- **`Depth` and the obstacles are laid over the colour picture**, by the calibration of the camera. **Over `IR` their
+  place is then only approximate**: that picture stays as its own lens saw it, because it has no distances to be
+  moved by, and moving it by those of the depth would tear a hole wherever there are none.
+- With `HEXAPOD_DEPTH_ALIGNMENT=false` it is the other way round: exact over `IR`, whose lens the depth is computed
+  in, and approximate over the colour picture. A line below the picture says which of the two holds; the
+  gateway [tells the viewer](gateway-protocol.md).
 - `Depth` goes when it is older than a second, and when the picture below it is, and the row says
   `NO DATA` or `NOT LIVE` with its age. An old infrared picture is dimmed like a colour one.
 
-Aligned depth would put it exactly on the colour picture. It is work for the machine that holds the
+The camera node can align the depth itself. That is work for the machine that holds the
 camera, at every picture, and stays off.
 
 ### Commanding the robot
@@ -366,15 +370,24 @@ turns them into topics it can:
 | From | To | How |
 |---|---|---|
 | `/d455/color/image_raw` | `/dashboard/color/compressed` | `republish` of `image_transport`: JPEG, every picture |
-| `/d455/depth/image_rect_raw` | `/dashboard/depth/compressed` | `hexapod_depth_preview_node`: one pixel in two each way, 5 Hz, in false colour, `bgr8` on `/dashboard/depth`; then `republish`: JPEG |
-| `/d455/infra1/image_rect_raw` | `/dashboard/infrared/compressed` | the same node, the same pixels, 10 Hz, `mono8` on `/dashboard/infrared`; then `republish`: JPEG |
+| `/d455/depth/image_rect_raw` | `/dashboard/depth/compressed` | `hexapod_depth_preview_node`: one pixel in two each way, laid over the colour picture, 5 Hz, in false colour, `bgr8` on `/dashboard/depth`; then `republish`: JPEG |
+| `/d455/infra1/image_rect_raw` | `/dashboard/infrared/compressed` | the same node, one pixel in two each way, not aligned, 10 Hz, `mono8` on `/dashboard/infrared`; then `republish`: JPEG |
 | `/d455/depth/image_rect_raw` | `/dashboard/depth_preview` | the same node: the pixels as they are, for a program |
 
-- **The depth preview is still depth.** It stays `16UC1` in millimetres, 424×240, so
+- **The depth is laid over the colour picture** out of the calibration the camera publishes, see
+  [how](vision.md#laying-the-depth-over-the-colour-picture). It then has the size of the colour picture divided by
+  `depth_decimation`, 320×240, and the frame of the colour lens. **Until the whole calibration has come nothing is
+  published**, neither depth nor obstacles, and the log of the service names the topic that is missing.
+- **`depth_alignment`**, `HEXAPOD_DEPTH_ALIGNMENT` in the `dashboard` service, is on by default. Off, the depth goes out
+  as its own lens saw it, 424×240, and needs no calibration.
+- **`depth_topic`**, `HEXAPOD_DEPTH_TOPIC`, must be a raw depth while that is on. The depth the camera node
+  aligned, `/d455/aligned_depth_to_color/image_raw`, is refused, with a line in the log, so that nothing is aligned twice. To
+  use it, switch the alignment here off; the viewer then says "approximate", since the gateway cannot know better.
+- **The depth preview is still depth.** It stays `16UC1` in millimetres, so
   a viewer can colour it and read a distance off it as from the full picture. Pixels are
   copied, never averaged: the mean of a wall and of a pixel the camera could not resolve,
   which is 0, would be a distance nothing is at.
-- **It is about 1 MB/s** against 24.4, worked out from its size and rate.
+- **It is less than 1 MB/s** against 24.4, worked out from its size and rate.
 - **The coloured depth is a picture and no measurement.** From `depth_near_m`, 0.3, dark blue, over
   cyan and yellow to `depth_far_m`, 4.0, dark red; a pixel without a distance is **black**, which no
   distance is.
@@ -383,8 +396,8 @@ turns them into topics it can:
   no picture while only the obstacles are read.
 - Arguments of the launch file: `depth_rate_hz` 5.0, `infrared_rate_hz` 10.0,
   `depth_decimation` 2 for both, `depth_near_m`, `depth_far_m`, `depth_jpeg_quality` and
-  `infrared_jpeg_quality` 80. `hexapod.launch.py` has the two distances as well, and hands them
-  to the gateway for the legend: set them there.
+  `infrared_jpeg_quality` 80. `hexapod.launch.py` has the two distances and the alignment as well, and hands them
+  to the gateway for the legend and the note: set them there.
 - **The compressed depth topic of the camera node is no substitute.** Its plugin writes
   JPEG, which cannot hold sixteen bits. That is read from the source, not observed.
 
@@ -451,11 +464,13 @@ otherwise.
 
 What it is not:
 
-- **Its pixels are those of the depth picture.** It is not registered to the colour picture,
-  whose lens sits elsewhere on the camera and sees another field; that needs aligned
-  depth, which is off by default. The viewer draws it over the colour picture all the same, scaled
-  to its size, and says that the place is approximate.
-- **A pixel with no depth counts as nothing there**, however near the thing stands.
+- **Its pixels are those of the depth preview**, so they fit the colour picture only while that is
+  [laid over it](#the-previews), which is the default. The viewer scales them to the size of the picture, and says so when
+  the place is approximate.
+- **A pixel with no depth counts as nothing there**, however near the thing stands. Laid over the colour picture, that
+  is every pixel of a strip at the top, about 35 of 480 rows, and at the bottom, about 20, which the depth lens does not see.
+- **A thing beside the colour picture is not reported**, though the depth lens, which sees about 5° more to each side,
+  has it. With the alignment off it is.
 - **It is not a map.** Nothing is remembered from one picture to the next, and nothing is
   placed in the room.
 - **Nothing in the robot acts on it.** It is for a person to look at.
@@ -577,6 +592,21 @@ of 10 W. The watchdog restarted the camera three times in twenty minutes.
 **Why the pictures had once fallen to 16 a second, and the obstacles to 2.3, is open.** That was not seen again at
 the running gateway. Infrared and IMU were not switched off for comparison, which takes a restart of the
 camera, so what they cost the colour picture is not known either.
+
+### The alignment, measured
+
+On the LattePanda on 29 December 2026, in a container without a network: four recorded depth pictures replayed at 30 a
+second with the real calibration, a gateway, and one client with `Depth` on. The preview node, in percent of one core,
+three rounds of 30 s:
+
+| Node | Round 1 | Round 2 | Round 3 | `depth` arrives | `obstacles` arrive |
+|---|---|---|---|---|---|
+| of the image, before | 2.8 | 3.1 | 2.9 | 4.4 to 4.5 a second | 4.5 to 4.6 a second |
+| new, alignment off | 3.7 | 3.5 | 3.2 | 4.4 to 4.5 a second | 4.5 to 4.6 a second |
+| new, alignment on | 6.7 | 6.1 | 8.1 | 4.6 to 4.7 a second | 4.6 to 4.7 a second |
+
+The alignment of one picture, 424×240 to 320×240, took 8.5 ms in the median and 11.9 ms with a distance in every pixel.
+**It was not measured in the running service with the live camera.**
 
 ### The viewer, measured
 
@@ -738,6 +768,8 @@ Not checked:
 - **A robot that walks**: the line of the track and a foot in the air were seen with recorded
   messages, never with a walk.
 - The distances of the obstacles against a ruler.
+- **The depth laid over the colour picture, in the window, with the live camera.** It was checked on recorded
+  pictures, see [the vision notes](vision.md#laying-the-depth-over-the-colour-picture).
 - The Windows program, on Windows. The web viewer in anything but Chromium, and on a real tablet
   or phone: a window of the size of a phone was tried, with a finger that scrolls, in Chromium.
 - A viewer open for hours, or one on another machine, over the LAN or through Tailscale.

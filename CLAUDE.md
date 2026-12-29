@@ -291,12 +291,14 @@ simulated boards; run it after any change to either.
   aligned depth, infrared and IMU are switches, all off by default) and three C++ nodes:
   `hexapod_stream_node`, which MediaMTX starts for each RTSP path somebody watches and which
   feeds an ffmpeg; `hexapod_depth_preview_node`, which with `image_transport republish` makes
-  the light pictures of the dashboard (`camera_preview.launch.py`) and finds near things in
+  the light pictures of the dashboard (`camera_preview.launch.py`), lays the depth over the colour
+  picture (`DepthAlignment`, switch `depth_alignment`: **without the whole calibration it publishes
+  nothing**, and it refuses a depth the camera node aligned) and finds near things in
   the depth preview (`dashboard/obstacles`: not a map, and nothing acts on it); and
   `hexapod_camera_watchdog_node`, whose exit ends the launch when either stream of a camera
   that was streaming goes silent (`topics`: depth and colour `camera_info`). **The watchdog ends everything its launch started, so it stays off (0) wherever
   the servos run in the same launch**; only the `camera` service sets it. `StreamOptions`,
-  `DepthHeatmap`, `FrameConverter`, `FfmpegCommand`, `ChildProcess`, `Decimate`, `RateGate`,
+  `DepthHeatmap`, `FrameConverter`, `FfmpegCommand`, `ChildProcess`, `Decimate`, `DepthAlignment`, `RateGate`,
   `ObstacleGrid` and `StallDetector` are free of ROS, and `test_stream` exercises them without a camera.
   clang-tidy ran on it once, with LLVM 18 outside the dev container; see `STATUS.md`.
 - **`hexapod_dashboard`** — publishes what a viewer of the robot needs: `joint_states` under

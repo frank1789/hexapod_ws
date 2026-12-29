@@ -368,6 +368,10 @@ services:
     <<: *service
     profiles: ["station", "dashboard"]
     container_name: hexapod-dashboard
+    # HEXAPOD_DEPTH_ALIGNMENT=false shows the depth and the obstacles as the depth
+    # lens saw them, not laid over the colour picture. HEXAPOD_DEPTH_TOPIC is the
+    # depth they are made from; /d455/aligned_depth_to_color/image_raw, which the
+    # camera node aligns itself, needs the alignment here off. See doc/dashboard.md.
     command:
       - ros2
       - launch
@@ -380,6 +384,8 @@ services:
       - "with_dashboard:=true"
       - "with_preview:=true"
       - "with_gateway:=true"
+      - "depth_alignment:=${HEXAPOD_DEPTH_ALIGNMENT:-true}"
+      - "depth_topic:=${HEXAPOD_DEPTH_TOPIC:-/d455/depth/image_rect_raw}"
     environment:
       <<: *ros
       # Where viewers connect, a browser included. Whoever can reach the port

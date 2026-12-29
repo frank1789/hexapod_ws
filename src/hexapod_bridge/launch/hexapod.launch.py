@@ -56,7 +56,9 @@ unless HEXAPOD_GATEWAY_COMMANDS is false.
 enough for that dashboard. It belongs on the station, not on the robot,
 and it reads the camera only while somebody watches. `depth_near_m` and
 `depth_far_m` are the ends of the colours the depth is drawn in, given to the
-preview and to the gateway, which tells the viewers.
+preview and to the gateway, which tells the viewers. The preview lays the depth over
+the colour picture; `depth_alignment:=false` leaves it as the depth lens saw it.
+`depth_topic` is the depth it reads, raw and not aligned by the camera node.
 
 None of the last five has to run where the servos are. compose.yaml starts this
 file once per service, each with its own switches: the legs and the camera on
@@ -135,6 +137,8 @@ def generate_launch_description():
         "depth_near_m": LaunchConfiguration("depth_near_m"),
         "depth_far_m": LaunchConfiguration("depth_far_m"),
     }
+    # Asked of the preview, which does it, and told to the viewers by the gateway.
+    depth_alignment = {"depth_alignment": LaunchConfiguration("depth_alignment")}
     camera_watchdog_s = LaunchConfiguration("camera_watchdog_s")
 
     # Resolved when the include runs rather than now, unlike the two paths
@@ -256,6 +260,17 @@ def generate_launch_description():
                 description="where the colours of the depth end, metres",
             ),
             DeclareLaunchArgument(
+                "depth_alignment",
+                default_value="true",
+                description="lay the depth and the obstacles over the colour picture "
+                "(with_preview, and with_gateway, which tells the viewers)",
+            ),
+            DeclareLaunchArgument(
+                "depth_topic",
+                default_value="/d455/depth/image_rect_raw",
+                description="the depth picture the preview reads, 16UC1 (with_preview)",
+            ),
+            DeclareLaunchArgument(
                 "camera_watchdog_s",
                 default_value="0",
                 description="end this launch when the camera, once streaming, is silent for "
@@ -335,7 +350,11 @@ def generate_launch_description():
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(preview_launch),
-                launch_arguments=depth_range.items(),
+                launch_arguments={
+                    "depth_topic": LaunchConfiguration("depth_topic"),
+                    **depth_range,
+                    **depth_alignment,
+                }.items(),
                 condition=IfCondition(with_preview),
             ),
             IncludeLaunchDescription(
@@ -344,7 +363,7 @@ def generate_launch_description():
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(gateway_launch),
-                launch_arguments=depth_range.items(),
+                launch_arguments={**depth_range, **depth_alignment}.items(),
                 condition=IfCondition(with_gateway),
             ),
         ]
