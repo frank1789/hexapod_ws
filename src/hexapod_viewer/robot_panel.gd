@@ -53,6 +53,10 @@ func _turn_row() -> void:
 	_row.vertical = _is_narrow or _row.size.y > _row.size.x
 
 
+func tell_light(device: String) -> void:
+	_view.tell_light(device)
+
+
 func take_joints(data: Dictionary, now_ms: int) -> void:
 	_pose.take_joints(data, now_ms)
 

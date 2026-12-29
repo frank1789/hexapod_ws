@@ -89,7 +89,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 45 |
 | `hexapod_gateway` | 113 |
-| `hexapod_viewer`, outside `colcon test` | 192 |
+| `hexapod_viewer`, outside `colcon test` | 195 |
 | `hexapod_msgs` | 12 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |

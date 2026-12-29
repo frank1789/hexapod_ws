@@ -20,11 +20,24 @@ const LIGHT_ENERGY := 0.8
 const STUDIO_ENERGY := 2.0
 ## Turned until the plates reflect a lamp in the view the panel opens with.
 const STUDIO_DEGREES := 120.0
+## The brightest parts of the robot in the first picture, 0 to 1: above 0.5 in the light of the
+## studio, about 0.1 where nothing is reflected.
+const STUDIO_LEAST_LIGHT := 0.25
+const BRIGHT_SHARE := 0.05
+const SAMPLES := 64
+## What is reflected instead, and the lamp beside it.
+const PLAIN_LIGHT := Color(0.72, 0.72, 0.74)
+const PLAIN_LAMP_ENERGY := 1.6
+# Around every place the camera can be, and nearer than it sees.
+const WALLS_M := 8.0
 const LIGHT_DEGREES := Vector3(-50.0, -150.0, 0.0)
 
 var _orbit := Orbit.new()
 var _viewport := SubViewport.new()
 var _camera := Camera3D.new()
+var _environment := _surroundings()
+var _lamp := _light()
+var _note := Label.new()
 var _picture := TextureRect.new()
 var _state_panel := PanelContainer.new()
 var _state_label := Label.new()
@@ -37,6 +50,11 @@ var _problem := ""
 var _shown_degrees := {}
 # Finger -> where it is.
 var _fingers := {}
+var _is_studio_measured := false
+# Negative until it is measured.
+var _studio_light := -1.0
+# What draws the page; empty unless it was asked for.
+var _device := ""
 
 
 func _init() -> void:
@@ -47,8 +65,10 @@ func _init() -> void:
 	_viewport.msaa_3d = Viewport.MSAA_4X
 	# It draws when something moved, and not with every picture of the camera beside it.
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_viewport.add_child(_surroundings())
-	_viewport.add_child(_light())
+	var world := WorldEnvironment.new()
+	world.environment = _environment
+	_viewport.add_child(world)
+	_viewport.add_child(_lamp)
 	_viewport.add_child(_grid())
 	_camera.near = 0.02
 	_camera.far = 10.0
@@ -71,13 +91,12 @@ func _ready() -> void:
 
 
 func _build_words() -> void:
-	var note := Label.new()
-	note.theme_type_variation = &"Small"
-	note.text = Labels.ROBOT_NOTE
-	note.mouse_filter = MOUSE_FILTER_IGNORE
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE, PRESET_MODE_MINSIZE, MARGIN)
-	note.grow_vertical = GROW_DIRECTION_BEGIN
+	_note.theme_type_variation = &"Small"
+	_note.text = Labels.ROBOT_NOTE
+	_note.mouse_filter = MOUSE_FILTER_IGNORE
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE, PRESET_MODE_MINSIZE, MARGIN)
+	_note.grow_vertical = GROW_DIRECTION_BEGIN
 	_state_panel.theme_type_variation = &"Shade"
 	_state_panel.mouse_filter = MOUSE_FILTER_IGNORE
 	_state_panel.set_anchors_and_offsets_preset(PRESET_CENTER)
@@ -93,11 +112,11 @@ func _build_words() -> void:
 	_reset.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, MARGIN)
 	_reset.grow_horizontal = GROW_DIRECTION_BEGIN
 	_reset.pressed.connect(reset_view)
-	for child: Control in [note, _state_panel, _reset]:
+	for child: Control in [_note, _state_panel, _reset]:
 		add_child(child)
 
 
-static func _surroundings() -> WorldEnvironment:
+static func _surroundings() -> Environment:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Palette.BACKGROUND
@@ -106,9 +125,7 @@ static func _surroundings() -> WorldEnvironment:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = AMBIENT_ENERGY
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	var node := WorldEnvironment.new()
-	node.environment = environment
-	return node
+	return environment
 
 
 ## What lights the robot and what the metal reflects: without it metal is black. It is never seen itself, and is worked
@@ -242,6 +259,79 @@ func _look() -> void:
 func _draw_again() -> void:
 	if is_visible_in_tree():
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		if not _is_studio_measured and mini(_viewport.size.x, _viewport.size.y) >= SAMPLES:
+			_is_studio_measured = true
+			RenderingServer.frame_post_draw.connect(_measure_studio, CONNECT_ONE_SHOT)
+
+
+## Asks the device itself what became of the studio, once, after the first picture.
+func _measure_studio() -> void:
+	take_studio_light(light_of(_viewport.get_texture().get_image()))
+
+
+## How light the lightest parts of a picture are, 0 for no picture. A few glints do not count.
+static func light_of(picture: Image) -> float:
+	if picture == null or picture.is_empty():
+		return 0.0
+	picture.resize(SAMPLES, SAMPLES, Image.INTERPOLATE_NEAREST)
+	var lights := PackedFloat32Array()
+	for y in SAMPLES:
+		for x in SAMPLES:
+			lights.append(picture.get_pixel(x, y).get_luminance())
+	lights.sort()
+	return lights[int(lights.size() * (1.0 - BRIGHT_SHARE))]
+
+
+func take_studio_light(light: float) -> void:
+	_studio_light = light
+	if light < STUDIO_LEAST_LIGHT:
+		_light_plainly()
+	_tell_light()
+
+
+## Without the studio the metal would be black. A plain colour is reflected in its place: that needs
+## no picture, no cubemap and no extension. The colour is that of the background, so dark walls
+## stand in front of it. A transparent picture would do, but in a browser it stays empty.
+func _light_plainly() -> void:
+	_environment.background_color = PLAIN_LIGHT
+	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	_environment.ambient_light_color = PLAIN_LIGHT
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_lamp.light_energy = PLAIN_LAMP_ENERGY
+	_viewport.add_child(_walls())
+	_draw_again()
+
+
+static func _walls() -> MeshInstance3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Palette.BACKGROUND
+	material.cull_mode = BaseMaterial3D.CULL_FRONT
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * WALLS_M
+	box.material = material
+	var node := MeshInstance3D.new()
+	node.name = "Walls"
+	node.mesh = box
+	return node
+
+
+## Whether the address of the page asks for the line of `tell_light`: ?gl
+static func asks_for_light(query: String) -> bool:
+	return query.trim_prefix("?").split("&").has("gl")
+
+
+## Say below the model what draws it, and whether the studio arrived there.
+func tell_light(device: String) -> void:
+	_device = device
+	_tell_light()
+
+
+func _tell_light() -> void:
+	if _device.is_empty() or _studio_light < 0.0:
+		return
+	var words := Labels.STUDIO_MISSING if _studio_light < STUDIO_LEAST_LIGHT else Labels.STUDIO_THERE
+	_note.text = Labels.ROBOT_NOTE + "\n" + Labels.ROBOT_LIGHT % [_device, _studio_light, words]
 
 
 ## As many pixels as the screen has there, whatever the scale of the window.

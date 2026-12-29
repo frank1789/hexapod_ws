@@ -9,8 +9,15 @@ const PictureFeed := preload("res://picture_feed.gd")
 const PictureState := preload("res://picture_state.gd")
 const Labels := preload("res://labels.gd")
 const Layout := preload("res://layout.gd")
+const RobotView := preload("res://robot_view.gd")
 const Settings := preload("res://settings.gd")
 
+# The engine only knows the name for everybody, "WebKit WebGL".
+const NAME_OF_GPU := """(() => {
+	const gl = document.createElement("canvas").getContext("webgl2");
+	const names = gl && gl.getExtension("WEBGL_debug_renderer_info");
+	return gl ? gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "no WebGL 2";
+})()"""
 const SMALLEST_WINDOW := Vector2i(1100, 700)
 ## Below this all panels stand under each other.
 const NARROW_WIDTH := 1100.0
@@ -71,6 +78,8 @@ func _ready() -> void:
 		# A page may only read the gateway it came from, so there is nothing to choose.
 		var location := JavaScriptBridge.get_interface("location")
 		_top_bar.name_page(location.host)
+		if RobotView.asks_for_light(location.search):
+			_robot.tell_light(str(JavaScriptBridge.eval(NAME_OF_GPU)))
 		_link.open(GatewayAddress.url_of_page(location.protocol, location.host))
 	else:
 		get_window().min_size = SMALLEST_WINDOW

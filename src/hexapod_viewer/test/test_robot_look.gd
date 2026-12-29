@@ -2,6 +2,8 @@ extends "res://test/suite.gd"
 ## The robot has the pictures of its material, and light in which they can be seen.
 
 const ImportScript := preload("res://model/reduce_on_import.gd")
+const Labels := preload("res://labels.gd")
+const Palette := preload("res://palette.gd")
 const RobotView := preload("res://robot_view.gd")
 
 const PICTURES := "res://model/Textures/Hexy_UV_principledshader_%s.png"
@@ -105,4 +107,47 @@ func test_the_robot_is_lit_by_the_picture_of_a_studio() -> void:
 			for x in picture.get_width():
 				brightest = maxf(brightest, picture.get_pixel(x, y).get_luminance())
 		check(brightest > 4.0, "lamps brighter than white, or it is no HDR: %.1f" % brightest)
+	view.free()
+
+
+## A device that cannot make the reflections must not leave the metal black.
+func test_without_the_studio_the_robot_is_lit_all_the_same() -> void:
+	var view := RobotView.new()
+	var environment := (view._viewport.find_children("*", "WorldEnvironment", true, false)[0] as WorldEnvironment).environment
+	var lamp: DirectionalLight3D = view._viewport.find_children("*", "DirectionalLight3D", true, false)[0]
+	var lamp_energy := lamp.light_energy
+	view.take_studio_light(0.6)
+	check_equal(environment.reflected_light_source, Environment.REFLECTION_SOURCE_SKY, "the studio is there and stays")
+	view.take_studio_light(0.0)
+	check_equal(environment.reflected_light_source, Environment.REFLECTION_SOURCE_BG, "a plain colour is reflected, without a cubemap")
+	check_equal(environment.ambient_light_source, Environment.AMBIENT_SOURCE_COLOR, "and lights")
+	check(environment.background_color.get_luminance() > 0.4, "a light one: %s" % environment.background_color)
+	check(environment.ambient_light_color.get_luminance() > 0.4, "both: %s" % environment.ambient_light_color)
+	check(lamp.light_energy > lamp_energy, "with a stronger lamp for the edges")
+	var walls: MeshInstance3D = view._viewport.get_node_or_null("Walls")
+	check(walls != null and walls.mesh.surface_get_material(0).albedo_color == Palette.BACKGROUND, "the background stays dark")
+	check(not view._viewport.transparent_bg, "a browser shows nothing of a transparent picture")
+	view.free()
+
+
+func test_the_light_of_a_picture_is_that_of_its_bright_parts() -> void:
+	check_equal(RobotView.light_of(null), 0.0, "no picture")
+	var picture := Image.create(200, 100, false, Image.FORMAT_RGBA8)
+	picture.fill(Color(0.1, 0.1, 0.1))
+	picture.fill_rect(Rect2i(0, 0, 200, 2), Color.WHITE)
+	check(absf(RobotView.light_of(picture.duplicate()) - 0.1) < 0.01, "glints on a dark robot do not count")
+	picture.fill_rect(Rect2i(0, 0, 200, 15), Color(0.6, 0.6, 0.6))
+	check(absf(RobotView.light_of(picture) - 0.6) < 0.01, "light plates do")
+
+
+func test_the_page_says_what_light_a_device_got() -> void:
+	check(RobotView.asks_for_light("?gl") and RobotView.asks_for_light("?a=1&gl"), "asked")
+	check(not RobotView.asks_for_light("") and not RobotView.asks_for_light("?glow"), "not asked")
+	var view := RobotView.new()
+	view.take_studio_light(0.6)
+	check_equal(view._note.text, Labels.ROBOT_NOTE, "silent unless asked")
+	view.tell_light("Apple GPU")
+	check_equal(view._note.text, Labels.ROBOT_NOTE + "\n" + "Apple GPU · studio 0.60 · reflected", "the studio")
+	view.take_studio_light(0.0)
+	check_equal(view._note.text, Labels.ROBOT_NOTE + "\n" + "Apple GPU · studio 0.00 · missing, plain light instead", "without it")
 	view.free()

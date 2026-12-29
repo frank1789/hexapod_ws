@@ -272,6 +272,27 @@ priority (`nice -n 19`) beside the other work of the machine, whose load was not
 The rest was measured as the figures above, on 29 December 2026; *blown* is a pixel with all three colours above 250. The web page was Firefox on the
 LattePanda, **drawing on the processor**: a phone, or a browser with a graphics card, was not tried.
 
+#### Without the studio
+
+A device that cannot make the reflections would show black metal. None was seen: the studio needs only what WebGL 2 always has (the formats
+[`RGB9_E5` and `RGB10_A2`](https://github.com/godotengine/godot/blob/4.8-stable/drivers/gles3/rasterizer_scene_gles3.cpp), no extension), and no
+report of such a fault on iOS was found. The panel looks all the same. **After its first picture it reads that picture back once**: where the
+lightest twentieth of it is darker than `STUDIO_LEAST_LIGHT`, 0.25, the studio did not arrive. Then `robot_view.gd` lets the metal reflect one plain
+light colour, which needs no picture and no cubemap, and makes the lamp as strong as it was. Dark walls keep the background dark.
+
+**`?gl` at the end of the address** adds a line below the model: what draws the page, the light that was read, and `reflected` or
+`missing, plain light instead`. With a phone in the hand, that line is what to report.
+
+| Chrome on the Intel UHD graphics, 1440×900, with a pose | Brightness | Light read |
+|---|---|---|
+| the studio | 91.9 | 0.53 |
+| without float extensions, with 16 textures as on Apple's devices, named an iPhone | the same | 0.53 |
+| nothing drawn into any cubemap, before this was built | 23.7 | |
+| the same, now | 91.4 | 0.14 |
+
+The missing features were hidden from the page by a script that ran before the engine. In the shape of a phone, 390×844 with three pixels in one,
+the light read was the same. It imitates an iPhone and is none.
+
 #### Why the robot was dark
 
 The first suspect was the renderer: a studio that does not arrive on a real graphics card. It was tested on 29 December 2026 with the web page, 1440×900,
@@ -285,8 +306,11 @@ against a gateway of its own that played recorded messages. The brightness is th
 So the graphics card draws what the processor draws, and the missing pose makes the robot dark. All pictures of the studio had been taken with a pose.
 Without one the robot is now lit like with one: 77 over those pixels, where it stands a little differently.
 
-**Not confirmed by the owner yet**: that his page said `NO DATA` or `NOT LIVE` is concluded from his station, not seen. No iPhone and no Windows
-machine was tried here.
+The owner saw it in Safari on iOS and in Opera on Windows with an RTX 2080 Super. The cause is the same for both, because the viewer dimmed the finished
+picture itself, whatever the browser had drawn it with. Chrome above is Chromium with ANGLE, as Opera is, but on OpenGL, where Windows normally has
+Direct3D. **WebKit and Direct3D were not tried here.**
+
+**Not confirmed by the owner yet**: that his page said `NO DATA` or `NOT LIVE` is concluded from his station, not seen.
 
 #### A new export of the model
 
