@@ -9,6 +9,17 @@ string selected   # asked for: it begins once the feet in the air are down
 float64 speed     # of the steps, 1 is the speed in gait.yaml
 bool walking      # false when every foot stands at rest
 
+# The step being walked with, not the one asked for: a new length begins once the feet in
+# the air are down, a new height with the next foot that lifts.
+float64 step_length
+float64 step_height
+
+# What the node accepts in GaitSettings, ends included. Anything else is refused.
+float64 step_length_min
+float64 step_length_max
+float64 step_height_min
+float64 step_height_max
+
 # Counted from the steps since the node started: a robot that slips is somewhere else.
 float64 base_x
 float64 base_y

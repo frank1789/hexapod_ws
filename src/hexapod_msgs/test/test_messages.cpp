@@ -91,6 +91,11 @@ TEST(GaitState, DefaultsToARobotStandingAtItsStart) {
   EXPECT_TRUE(message.gait.empty());
   EXPECT_TRUE(message.selected.empty());
   EXPECT_FALSE(message.walking);
+  EXPECT_DOUBLE_EQ(message.step_length, 0.0);
+  EXPECT_DOUBLE_EQ(message.step_height, 0.0);
+  // A range that holds nothing, so that nobody takes it for one the robot gave.
+  EXPECT_DOUBLE_EQ(message.step_length_max, 0.0);
+  EXPECT_DOUBLE_EQ(message.step_height_max, 0.0);
   EXPECT_DOUBLE_EQ(message.base_x, 0.0);
   EXPECT_DOUBLE_EQ(message.base_y, 0.0);
   EXPECT_DOUBLE_EQ(message.base_yaw, 0.0);
@@ -103,6 +108,8 @@ TEST(GaitSettings, DefaultsToChangingNothing) {
   const hexapod_msgs::msg::GaitSettings message;
   EXPECT_TRUE(message.gait.empty());
   EXPECT_DOUBLE_EQ(message.speed, 0.0);
+  EXPECT_DOUBLE_EQ(message.step_length, 0.0);
+  EXPECT_DOUBLE_EQ(message.step_height, 0.0);
 }
 
 // What nobody filled in must not arm the robot, nor say that it did.
