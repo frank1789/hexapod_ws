@@ -51,6 +51,8 @@ subjects.
   had the names of other legs, and brings four pictures: base colour, metallic, roughness and normal. They are shown at 1024×1024, and
   the page grew from 12.4 to 13.8 MB (`index.pck` and `index.wasm` after `gzip -9`). A picture that is missing stops the build. The model reflects a sky
   that is not shown, without which metal is black
+- **`scripts/scrub_fbx_paths.py`** takes the directories of the exporting computer out of an FBX file, and with `--check`, which a git hook runs,
+  refuses one that has them. `Hexy.fbx` is without them now, and imports as before
 - **Four layouts of the viewer**, in a list at the top: `Robot 3D`, which it now opens with, `Side by side`, `Video`, as it
   was until now, and `Piloting`. Each viewer remembers its own. The commands stay on top in all of them
 - **The viewer commands the robot.** A strip in the window arms, stops, also with the space bar,

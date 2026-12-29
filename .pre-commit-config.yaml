@@ -111,6 +111,13 @@ repos:
         types_or: [c++, c]
         pass_filenames: false
 
+      # Maya writes the directories of the exporting computer into the file.
+      - id: fbx-paths
+        name: no private path in an fbx
+        entry: scripts/scrub_fbx_paths.py --check
+        language: script
+        files: ^src/hexapod_viewer/model/.*\.fbx$
+
       - id: commit-message-layout
         name: commit message 52/72 layout
         entry: scripts/check-commit-message.sh

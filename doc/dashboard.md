@@ -247,12 +247,16 @@ of one part of the robot in another, nor shadows.
 
 1. Put it in the place of `src/hexapod_viewer/model/Hexy.fbx`, under the same name. Leave `Hexy.fbx.import` alone: it
    holds the settings of the import.
-2. Put its pictures in the place of those in `src/hexapod_viewer/model/Textures/`, under the same names, where the FBX looks for
+2. Run `scripts/scrub_fbx_paths.py src/hexapod_viewer/model/Hexy.fbx`. Maya writes into every export where the scene and the pictures
+   were, with the user folder of the exporter. The script writes over each such path with one of the same length that begins at the file, as
+   `././Textures/...`; nothing else changes, and Godot finds the pictures as before. With `--check` it only looks, and a git hook does that
+   for every `.fbx` in `model/`.
+3. Put its pictures in the place of those in `src/hexapod_viewer/model/Textures/`, under the same names, where the FBX looks for
    them. Leave the `.import` files alone. A picture with another name has to end in `BaseColor`, `Metallic`,
    `Roughness` or `Normal`, needs a `.import` file with the settings of the old one, and its name in `test_robot_look.gd`.
-3. If the normal map is exported for OpenGL one day, set `process/normal_map_invert_y=false` in its `.import` file, and turn the
+4. If the normal map is exported for OpenGL one day, set `process/normal_map_invert_y=false` in its `.import` file, and turn the
    test of it round. **Nothing notices this by itself.**
-4. Run `scripts/check-viewer.sh`, and look at the panel.
+5. Run `scripts/check-viewer.sh`, and look at the panel.
 
 The bones may be called as in the URDF, `L_front_coxa_jnt`, or as in the rig, `L_Front_Leg_coxa_FS_jnt`; capitals do
 not matter. **The viewer compares where each bone is with the URDF.** A joint without a bone in its place, or a mesh
