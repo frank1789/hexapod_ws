@@ -11,6 +11,11 @@ const Urdf := preload("res://test/urdf.gd")
 const NEAR_M := 0.001
 const BODY := "Body_01_FS_jnt"
 const MOST_TRIANGLES := 150000
+# How the export of 28 December 2026 named its bones, in the form of FAULTS of robot_model.gd.
+const WRONG_LEGS := {
+	"L_front": "R_Back", "L_mid": "R_Mid", "L_back": "R_Front",
+	"R_front": "L_Front", "R_mid": "L_Mid", "R_back": "L_Back",
+}
 
 
 func test_every_pose_is_that_of_the_urdf() -> void:
@@ -112,8 +117,8 @@ func _bones_of_the_next_export(form: String) -> Array:
 func test_the_next_export_needs_no_table() -> void:
 	for form: String in ["%s_%s_jnt", "%s_Leg_%s_FS_jnt"]:
 		var file := _bones_of_the_next_export(form)
-		# With the table of the old file still there, and with an empty one.
-		for table: Dictionary in [RobotModel.FAULTS["legs"], {}]:
+		# With the table of a faulty file still there, and with an empty one.
+		for table: Dictionary in [WRONG_LEGS, {}]:
 			var found := RobotModel.find_bones(file[0], file[1], table)
 			check_equal(found["wrong"], "", "a joint without a bone")
 			check_equal(found["bones"].size(), 18, "bones")
@@ -121,18 +126,18 @@ func test_the_next_export_needs_no_table() -> void:
 			check_equal(file[0][found["bones"]["L_back_femur_jnt"]], form % ["L_back", "femur"], "a bone")
 
 
-func test_the_old_file_without_its_table_is_refused() -> void:
-	var view := RobotView.new()
-	var names := PackedStringArray()
-	var places := PackedVector3Array()
-	for bone in view._skeleton.get_bone_count():
-		names.append(view._skeleton.get_bone_name(bone))
-		places.append(view._skeleton.get_bone_global_rest(bone).origin)
-	check_equal(RobotModel.find_bones(names, places)["is_faulty"], true, "the old file")
-	var found := RobotModel.find_bones(names, places, {})
+func test_bones_named_after_other_legs_need_the_table() -> void:
+	var file := _bones_of_the_next_export("%s_%s_jnt")
+	var names := PackedStringArray(file[0])
+	for leg: String in WRONG_LEGS:
+		for part in ServoActivation.PARTS:
+			names[file[0].find(RobotModel.joint_of(leg, part))] = "%s_Leg_%s_FS_jnt" % [WRONG_LEGS[leg], part]
+	var found := RobotModel.find_bones(names, file[1], {})
 	check_equal(found["wrong"], "L_front_coxa_jnt", "every name is there, and at the wrong leg")
 	check_equal(found["bones"], {}, "nothing to move")
-	view.free()
+	found = RobotModel.find_bones(names, file[1], WRONG_LEGS)
+	check_equal(found["is_faulty"], true, "faulty")
+	check_equal(names[found["bones"]["L_back_femur_jnt"]], "R_Front_Leg_femur_FS_jnt", "a bone")
 
 
 func test_a_missing_bone_is_named() -> void:

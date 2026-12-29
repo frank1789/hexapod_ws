@@ -430,6 +430,8 @@ words:
   - metatraffic
   - udpv
   # the gateway and the Godot viewer, with its model
+  - principledshader
+  - lanczos
   - aabb
   - clampf
   - lods

@@ -45,9 +45,12 @@ subjects.
   so **the robot and the station have to be updated together**
 - **The robot in 3D in the viewer**, moved by the angles commanded to the servos and labelled so. Without a pose it
   rests, dimmed, with `NO DATA`; an old one says `NOT LIVE`. Drag, wheel and two fingers turn and zoom it. The
-  model is the owner's export from Maya, `src/hexapod_viewer/model/Hexy.fbx`, reduced from 300 066 triangles to 128 268
-  when it is imported. That export names its bones after the wrong legs and leaves one mesh loose: both are put right by one table
-  in `robot_model.gd`, which the next export needs empty. A file whose bones do not fit the URDF is refused
+  model is the owner's export from Maya, `src/hexapod_viewer/model/Hexy.fbx`, reduced from 299 774 triangles to 132 206
+  when it is imported. A file whose bones do not fit the URDF is refused
+- **The robot in 3D has its colours and its metal.** The owner's export of 29 December 2026 replaces that of the day before, whose bones
+  had the names of other legs, and brings four pictures: base colour, metallic, roughness and normal. They are shown at 1024×1024, and
+  the page grew from 12.4 to 13.8 MB. A picture that is missing stops the build. The model reflects a sky
+  that is not shown, without which metal is black
 - **Four layouts of the viewer**, in a list at the top: `Robot 3D`, which it now opens with, `Side by side`, `Video`, as it
   was until now, and `Piloting`. Each viewer remembers its own. The commands stay on top in all of them
 - **The viewer commands the robot.** A strip in the window arms, stops, also with the space bar,

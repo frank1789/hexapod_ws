@@ -194,46 +194,62 @@ turns by its angle in `dashboard/joint_degrees`, forward kinematics and nothing 
   is up, as in the walk from above. Over the model neither the wheel nor a finger scrolls the page.
 - It is drawn when a joint or the view moves, not with every picture of the camera.
 
-#### The model, and what is wrong in it
+#### The model and its pictures
 
-`src/hexapod_viewer/model/Hexy.fbx` is the export from Maya of 28 December 2026, 9.7 MB, in metres, with y up and the
+`src/hexapod_viewer/model/Hexy.fbx` is the export from Maya of 29 December 2026, 11.4 MB, in metres, with y up and the
 front at +x. Godot reads it when the viewer is built, and `model/reduce_on_import.gd` then takes out what
-moves no surface by more than 1 mm by the measure of the engine: 300 066 triangles become 128 268. Only the result
-is in the viewer; compressed, the page grew from 10.0 to 12.4 MB.
+moves no surface by more than 1 mm by the measure of the engine: 299 774 triangles become 132 206. Only the result
+is in the viewer.
 
 At rest it stands as the URDF does with every joint at 0, which is 90° at the servos. `test_robot_model.gd` compares
 the femur, the tibia and the foot of every leg with the real URDF in six poses, to 1 mm.
 
-The file has two faults. Both are in one table, `FAULTS` in `robot_model.gd`, and nowhere else:
+**The file has no known fault**: every bone has the name of the leg it moves, and every mesh hangs on one bone. The table
+`FAULTS` in `robot_model.gd`, which put the export of 28 December right, is empty.
 
-- **The bones have the names of other legs.** The names of the meshes are right.
+One material, `Hexy_mat`, is on all 25 meshes, with four pictures of 4096×4096 in `model/Textures/`. They are kept as they were delivered,
+and their size in the viewer is a setting in the `.import` file beside each of them:
 
-  | Leg of the URDF and of the mesh | Its bones are called |
-  |---|---|
-  | `L_front` | `R_Back_Leg_...` |
-  | `L_mid` | `R_Mid_Leg_...` |
-  | `L_back` | `R_Front_Leg_...` |
-  | `R_front` | `L_Front_Leg_...` |
-  | `R_mid` | `L_Mid_Leg_...` |
-  | `R_back` | `L_Back_Leg_...` |
+| Picture `Hexy_UV_principledshader_...` | In the viewer | Compressed |
+|---|---|---|
+| `BaseColor.png` | 1024×1024, lossy | 148 kB |
+| `Metallic.png` | 1024×1024, lossless, which is smaller here | 88 kB |
+| `Roughness.png` | 1024×1024, lossy | 83 kB |
+| `Normal.png` | 1024×1024, lossy, green turned round | 76 kB |
 
-- **`L_back_coxa_geo` is bound to no bone.** The viewer hangs it on the right one when it loads the model.
+- **Godot connects all four by itself, but with a strength of 0 for the normal map**, as the file has it, so that map
+  would do nothing. `reduce_on_import.gd` sets it to 1. It also checks each picture: **without one of them the import
+  ends with an error, and so does the build of the image**.
+- **The normal map is made for DirectX**, green down. Compared with the height map, red leans the way it should and green
+  the opposite way, equally in every quarter of the picture. Godot wants green up, so the import turns it (`process/normal_map_invert_y`).
+- **1024 is enough.** In the window as it opens, 0.25 % of the pixels of the robot differ from the originals by more than 20
+  levels of 255, and 0.13 % with 2048. Nearer, the grain of the plastic is lost with either. 2048 would add 0.6 MB to the page and
+  take 43 MB of the memory of the graphics card instead of 11.
+- The pictures are not in a format of the graphics card (S3TC, ETC2), because no single one is read by desktops and phones alike.
+- The page downloads as 13.8 MB, compressed; with the export of 28 December, without pictures, it was 12.4. Of the 1.4 MB more, 1.0 is what each
+  corner needs to carry a picture, and 0.4 the pictures.
+- **There is a height map, `Hexy_UV_principledshader_Height.png`, and it is left out on purpose.** The FBX does not use it, it holds only two
+  neighbouring greys, and parallax would cost the browser time in every frame for nothing one could see.
+
+Metal shows what it reflects, and there is nothing around the robot, so `robot_view.gd` gives it a sky to reflect. The sky itself
+is not shown. The web page and the programs use the same renderer (Compatibility), so they look alike; neither has reflections
+of one part of the robot in another, nor shadows.
 
 #### A new export of the model
 
 1. Put it in the place of `src/hexapod_viewer/model/Hexy.fbx`, under the same name. Leave `Hexy.fbx.import` alone: it
    holds the settings of the import.
-2. Empty the table in `robot_model.gd`: `"legs": {}` and `"loose_meshes": {}`.
-3. In `test_robot_model.gd`, delete `test_the_old_file_without_its_table_is_refused`, which is about the old file.
+2. Put its pictures in the place of those in `src/hexapod_viewer/model/Textures/`, under the same names, where the FBX looks for
+   them. Leave the `.import` files alone. A picture with another name has to end in `BaseColor`, `Metallic`,
+   `Roughness` or `Normal`, needs a `.import` file with the settings of the old one, and its name in `test_robot_look.gd`.
+3. If the normal map is exported for OpenGL one day, set `process/normal_map_invert_y=false` in its `.import` file, and turn the
+   test of it round. **Nothing notices this by itself.**
 4. Run `scripts/check-viewer.sh`, and look at the panel.
 
 The bones may be called as in the URDF, `L_front_coxa_jnt`, or as in the rig, `L_Front_Leg_coxa_FS_jnt`; capitals do
-not matter. **The viewer compares where each bone is with the URDF**, so it recognises right names even with the old
-table still there, and says in its log that the table can go. A joint without a bone in its place, or a mesh
-without one, is refused: the panel names it and shows no model.
-
-A texture inside the file is kept as it is, without compression, so its size adds to the download of the page.
-**No export with a texture has been tried.**
+not matter. **The viewer compares where each bone is with the URDF.** A joint without a bone in its place, or a mesh
+without one, is refused: the panel names it and shows no model. The table `FAULTS` can put such a file right until it is
+exported again.
 
 ### The layers of the camera
 

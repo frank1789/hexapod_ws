@@ -24,8 +24,8 @@ repos:
     hooks:
       - id: check-added-large-files
         args: [--maxkb=4096]
-        # The export of the robot from Maya, 9.7 MB, which the viewer is built from.
-        exclude: ^src/hexapod_viewer/model/Hexy\.fbx$
+        # The export of the robot from Maya, 11.4 MB, and its normal map, 7.7 MB, which the viewer is built from.
+        exclude: ^src/hexapod_viewer/model/(Hexy\.fbx|Textures/Hexy_UV_principledshader_Normal\.png)$
       - id: check-case-conflict
       - id: check-executables-have-shebangs
       - id: check-shebang-scripts-are-executable

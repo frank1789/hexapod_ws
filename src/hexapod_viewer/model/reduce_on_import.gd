@@ -3,6 +3,9 @@ extends EditorScenePostImport
 ## Makes the model of Maya light enough for a browser while Godot imports it: fewer triangles,
 ## no surface further than TOLERANCE_M from where it was, and only what the materials use. It
 ## runs again by itself for a new Hexy.fbx, and prints what it did.
+##
+## It also sees to it that the robot is not grey: a material without one of its pictures ends
+## the import with an error, and so the build of the viewer.
 
 const TOLERANCE_M := 0.001
 # Edges between faces that meet at less than this are smooth. The export has a corner of its
@@ -10,9 +13,20 @@ const TOLERANCE_M := 0.001
 const MERGE_DEGREES := 60.0
 # The engine does not read it any more, and still wants it.
 const SPLIT_DEGREES := 25.0
+# What each picture of the material is called at the end of its name.
+const PICTURES := {
+	BaseMaterial3D.TEXTURE_ALBEDO: "BaseColor",
+	BaseMaterial3D.TEXTURE_METALLIC: "Metallic",
+	BaseMaterial3D.TEXTURE_ROUGHNESS: "Roughness",
+	BaseMaterial3D.TEXTURE_NORMAL: "Normal",
+}
 
 
 func _post_import(scene: Node) -> Object:
+	var wrong := _dress(scene)
+	if not wrong.is_empty():
+		push_error("%s: %s" % [get_source_file(), wrong])
+		return null
 	var before := 0
 	var after := 0
 	for instance: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
@@ -21,6 +35,23 @@ func _post_import(scene: Node) -> Object:
 		after += _triangles_of(instance.mesh)
 	print("%s: %d triangles, %d after the import" % [get_source_file(), before, after])
 	return scene
+
+
+## Finds the pictures the engine connected, and makes them count: Maya leaves the strength of
+## the normal map at 0. Gives what is wrong, empty when nothing is.
+static func _dress(scene: Node) -> String:
+	for instance: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		for surface in instance.mesh.get_surface_count():
+			var material := instance.mesh.surface_get_material(surface) as BaseMaterial3D
+			if material == null:
+				return "%s has no material with pictures" % instance.name
+			for slot: BaseMaterial3D.TextureParam in PICTURES:
+				var picture := material.get_texture(slot)
+				if picture == null or not picture.resource_path.get_basename().ends_with(PICTURES[slot]):
+					return "%s of %s is without its picture ..._%s.png" % [material.resource_name, instance.name, PICTURES[slot]]
+			material.normal_enabled = true
+			material.normal_scale = 1.0
+	return ""
 
 
 static func _triangles_of(mesh: Mesh) -> int:

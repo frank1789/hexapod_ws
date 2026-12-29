@@ -9,16 +9,13 @@ const ServoActivation := preload("res://servo_activation.gd")
 
 const PATH := "res://model/Hexy.fbx"
 
-## What is wrong in the export of 28 December 2026, and all of it. THE NEXT ONE NEEDS THIS
-## EMPTY, both entries `{}`; see doc/dashboard.md, "A new export of the model".
+## What is wrong in the export, for one that names its bones after other legs or leaves a mesh
+## loose. That of 29 December 2026 has no fault; see doc/dashboard.md, "A new export of the model".
 const FAULTS := {
 	# Leg of the URDF, and of the mesh -> the leg its bones are named after.
-	"legs": {
-		"L_front": "R_Back", "L_mid": "R_Mid", "L_back": "R_Front",
-		"R_front": "L_Front", "R_mid": "L_Mid", "R_back": "L_Back",
-	},
+	"legs": {},
 	# Mesh that is bound to no bone -> the joint that has to carry it.
-	"loose_meshes": {"L_back_coxa_geo": "L_back_coxa_jnt"},
+	"loose_meshes": {},
 }
 
 ## Where the URDF puts each coxa on the body: metres ahead and to the left, and degrees from

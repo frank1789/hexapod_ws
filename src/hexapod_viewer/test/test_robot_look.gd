@@ -1,0 +1,97 @@
+extends "res://test/suite.gd"
+## The robot has the pictures of its material, and light in which they can be seen.
+
+const ImportScript := preload("res://model/reduce_on_import.gd")
+const RobotView := preload("res://robot_view.gd")
+
+const PICTURES := "res://model/Textures/Hexy_UV_principledshader_%s.png"
+const SIDE := 1024
+
+
+func test_every_mesh_wears_the_four_pictures() -> void:
+	var view := RobotView.new()
+	var meshes := view._viewport.find_children("*_geo", "MeshInstance3D", true, false)
+	check_equal(meshes.size(), 25, "meshes")
+	for mesh: MeshInstance3D in meshes:
+		for surface in mesh.mesh.get_surface_count():
+			var material: BaseMaterial3D = mesh.get_active_material(surface)
+			for slot: Array in [[BaseMaterial3D.TEXTURE_ALBEDO, "BaseColor"], [BaseMaterial3D.TEXTURE_METALLIC, "Metallic"],
+					[BaseMaterial3D.TEXTURE_ROUGHNESS, "Roughness"], [BaseMaterial3D.TEXTURE_NORMAL, "Normal"]]:
+				var picture := material.get_texture(slot[0])
+				check_equal(picture.resource_path if picture != null else "", PICTURES % slot[1], "%s of %s" % [slot[1], mesh.name])
+			# Each picture is multiplied by one of these, and Maya leaves the last at 0.
+			check_equal([material.albedo_color, material.metallic, material.roughness, material.normal_enabled, material.normal_scale],
+					[Color.WHITE, 1.0, 1.0, true, 1.0], "strengths on %s" % mesh.name)
+			var arrays := mesh.mesh.surface_get_arrays(surface)
+			for kind: int in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TANGENT]:
+				check(arrays[kind] != null and not arrays[kind].is_empty(), "%s has no data of kind %d" % [mesh.name, kind])
+	view.free()
+
+
+func test_a_material_without_a_picture_ends_the_import() -> void:
+	var material := StandardMaterial3D.new()
+	material.resource_name = "Hexy_mat"
+	material.normal_scale = 0.0
+	for slot: BaseMaterial3D.TextureParam in ImportScript.PICTURES:
+		material.set_texture(slot, load(PICTURES % ImportScript.PICTURES[slot]))
+	var mesh := MeshInstance3D.new()
+	mesh.name = "thorax_geo"
+	mesh.mesh = BoxMesh.new()
+	mesh.mesh.material = material
+	var scene := Node3D.new()
+	scene.add_child(mesh)
+	check_equal(ImportScript._dress(scene), "", "with all four")
+	check_equal(material.normal_scale, 1.0, "the strength of the normal map")
+	for slot: BaseMaterial3D.TextureParam in ImportScript.PICTURES:
+		var picture := material.get_texture(slot)
+		var other := BaseMaterial3D.TEXTURE_ALBEDO if slot != BaseMaterial3D.TEXTURE_ALBEDO else BaseMaterial3D.TEXTURE_NORMAL
+		for wrong: Texture2D in [null, material.get_texture(other)]:
+			material.set_texture(slot, wrong)
+			check(ImportScript._dress(scene).contains(ImportScript.PICTURES[slot]), "%s is missing or another" % ImportScript.PICTURES[slot])
+		material.set_texture(slot, picture)
+	mesh.mesh.material = null
+	check(ImportScript._dress(scene).contains("thorax_geo"), "no material at all")
+	scene.free()
+
+
+func test_the_pictures_are_stored_for_a_small_robot_on_any_screen() -> void:
+	for name: String in ["BaseColor", "Metallic", "Roughness", "Normal"]:
+		var image := (load(PICTURES % name) as Texture2D).get_image()
+		check_equal(image.get_size(), Vector2i(SIDE, SIDE), name)
+		check(image.has_mipmaps(), "%s would flicker from afar" % name)
+		check(not image.is_compressed(), "%s is in a format that phones do not read" % name)
+
+
+## It is delivered for DirectX, where green points down; the engine wants it up.
+func test_the_normal_map_is_turned_to_green_up() -> void:
+	var source := Image.load_from_file(ProjectSettings.globalize_path(PICTURES % "Normal"))
+	var imported := (load(PICTURES % "Normal") as Texture2D).get_image()
+	source.resize(imported.get_width(), imported.get_height(), Image.INTERPOLATE_LANCZOS)
+	# How far the two agree, from -1 to 1, in red and in green. The lossy copy is not the same.
+	var together := Vector2.ZERO
+	var before := Vector2.ZERO
+	var after := Vector2.ZERO
+	for y in range(0, imported.get_height(), 3):
+		for x in range(0, imported.get_width(), 3):
+			var was := source.get_pixel(x, y)
+			var is_now := imported.get_pixel(x, y)
+			var a := Vector2(was.r, was.g) - Vector2(0.5, 0.5)
+			var b := Vector2(is_now.r, is_now.g) - Vector2(0.5, 0.5)
+			together += a * b
+			before += a * a
+			after += b * b
+	var agree := together / Vector2(sqrt(before.x * after.x), sqrt(before.y * after.y))
+	check(agree.x > 0.4, "red is as it was: %.2f" % agree.x)
+	check(agree.y < -0.4, "green is turned: %.2f" % agree.y)
+
+
+## Metal shows what it reflects. There is nothing in the scene, so without a sky it is black.
+func test_the_metal_has_something_to_reflect() -> void:
+	var view := RobotView.new()
+	var environment := (view._viewport.find_children("*", "WorldEnvironment", true, false)[0] as WorldEnvironment).environment
+	check_equal(environment.reflected_light_source, Environment.REFLECTION_SOURCE_SKY, "what is reflected")
+	check(environment.sky != null and environment.sky.sky_material != null, "a sky")
+	# It is drawn once and may then rest for long: a sky that takes several pictures is not ready.
+	check_equal(environment.sky.process_mode if environment.sky != null else -1, Sky.PROCESS_MODE_QUALITY, "worked out at once")
+	check_equal(view._viewport.render_target_update_mode, SubViewport.UPDATE_DISABLED, "and drawn only when something moves")
+	view.free()

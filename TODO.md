@@ -108,9 +108,10 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [x] A bar for each servo, the gyroscope, the telemetry, the walk from above, and the obstacles
       and the horizon over the picture
 - [x] The robot in 3D, moved by the commanded angles, and four layouts to choose from
-- [ ] **Take the new export of the model**, which the owner makes: the skinning mended, one material with a
-      texture, the bones named after the legs they move. Then [swap the file and empty the
-      table](doc/dashboard.md#a-new-export-of-the-model), and weigh the page with its texture
+- [x] Take the new export of the model, of 29 December 2026, with its four pictures: see
+      [the model](doc/dashboard.md#the-model-and-its-pictures)
+- [ ] Remove the code for a faulty export, `FAULTS` in `robot_model.gd` with `_hang()` in `robot_view.gd`, or decide to
+      keep it for the next one: the table is empty since 29 December 2026
 - [x] Look at the robot in 3D in a browser: seen on 29 December 2026 in Firefox 154 on Linux with
       software WebGL 2, from 1920×1080 down to 480 wide, with the four layouts, `Depth` and `IR`
 - [ ] Look at it in Chrome and Edge on Windows, and by touch on a phone: neither was tried

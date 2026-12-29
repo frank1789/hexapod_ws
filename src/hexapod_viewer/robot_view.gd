@@ -14,8 +14,11 @@ const ServoActivation := preload("res://servo_activation.gd")
 const MARGIN := 6
 const GRID_REACH_M := 0.6
 const GRID_STEP_M := 0.1
-const AMBIENT_ENERGY := 0.4
-const LIGHT_ENERGY := 0.7
+const AMBIENT_ENERGY := 1.0
+const LIGHT_ENERGY := 1.6
+const SKY_TOP := Color(0.95, 0.97, 1.0)
+const SKY_HORIZON := Color(0.62, 0.66, 0.72)
+const SKY_GROUND := Color(0.3, 0.32, 0.35)
 const LIGHT_DEGREES := Vector3(-50.0, -150.0, 0.0)
 
 var _orbit := Orbit.new()
@@ -97,12 +100,29 @@ static func _surroundings() -> WorldEnvironment:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Palette.BACKGROUND
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Palette.TEXT
+	environment.sky = _sky()
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = AMBIENT_ENERGY
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	var node := WorldEnvironment.new()
 	node.environment = environment
 	return node
+
+
+## What the metal reflects: without it metal is black. It is never seen itself, and is worked
+## out once, in the first picture, because there may be no second one for a long time.
+static func _sky() -> Sky:
+	var material := ProceduralSkyMaterial.new()
+	material.sky_top_color = SKY_TOP
+	material.sky_horizon_color = SKY_HORIZON
+	material.ground_horizon_color = SKY_HORIZON
+	material.ground_bottom_color = SKY_GROUND
+	material.sun_angle_max = 0.0
+	var sky := Sky.new()
+	sky.sky_material = material
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	return sky
 
 
 static func _light() -> DirectionalLight3D:
