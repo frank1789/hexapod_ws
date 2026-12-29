@@ -432,10 +432,32 @@ the D455, to get a mesh for collisions and paths. See
 - [x] **Decision** (owner): the voxels are computed by a separate program, beside the Godot
       client on its machine, not inside Godot
 - [x] **Decision** (owner): the splat grows while the robot moves
-- [ ] **Research: an online / incremental Gaussian-splat producer from D455 colour + depth.**
-      First, because the splat grows while the robot moves: the offline training does not
-      give that, and no producer ready for ROS 2 with a RealSense was found (online splat
-      SLAM was deferred for its licences and maturity)
+- [x] **Research: an online / incremental Gaussian-splat producer from D455 colour + depth.**
+      Done on 29 December 2026, nothing run: see
+      [the annex](docs/research/09g-produttore-splat-online.md). One ready for ROS 2 exists,
+      RGBD-3DGS-SLAM, without loop closure and with at most 60,000 Gaussians. Proposed: poses from
+      RTAB-Map and a small mapper of our own on gsplat, in submaps that never change once closed
+- [ ] **One day: RTAB-Map and a submap mapper**, on the recording listed below, with a throwaway
+      script. RTAB-Map runs on the LattePanda beside the usual services: under 10 Hz of
+      odometry, or over 1.5 cores, moves it to the workstation. Drop the route if tracking is
+      lost more than once or the loop does not close, a keyframe takes over 1 s (p95), VRAM peaks
+      over 6 GB, PSNR is under 20 dB, a distance is off by more than 3%, or over 1% of the
+      floor strays by more than one 2 cm voxel
+- [ ] In the same trial, compare with no optimisation at all, the Gaussians straight from the
+      depth. Drop the optimiser if it gains less than 2 dB and no better floor
+- [ ] **One day, the fallback: RGBD-3DGS-SLAM as it is**, on the same recording. Needs Linux or
+      WSL2 with Docker and CUDA. Drop it if it does not start in half a day, gives under 2 poses a
+      second, strays over 10 cm from the path of RTAB-Map, peaks over 6 GB, reaches its
+      60,000 Gaussians before the end of the room, changes over 1% of the solid voxels out of
+      sight for 30 s, or fails the same floor test
+- [ ] **Decision** (owner): may the workstation run WSL2 or Linux with CUDA? Which Windows is it?
+- [ ] **Decision** (owner): a mapper of our own to maintain, or a ready program even if worse?
+- [ ] **Decision** (owner): are licences for non-commercial use only (Inria) acceptable, and
+      GPL or AGPL for separate programs?
+- [ ] **Decision** (owner): does the producer get its keyframes through the gateway, which needs a
+      new message, or may it be a ROS 2 node on the workstation, against today's rule?
+- [ ] **Decision** (owner): a closed loop moves the map. Does the robot stop while voxels and
+      paths are computed again?
 - [ ] **One day: the reference tool.** `splat-transform` on one room of known scale at 5 and
       2 cm, on the RTX 2080 Super. Drop it if it does not start, takes over 60 s at 2 cm, or
       writes over 100k triangles or 10 MB a room

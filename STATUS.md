@@ -59,7 +59,7 @@ flowchart LR
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works in the `camera` service, as the user of the image, with `compose.imu.yaml` and the udev rules; but there too the accelerometer read double after one start of five |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
-| Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves, and no online producer ready for ROS 2 with a RealSense was found |
+| Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves: a producer for that was researched on 29 December 2026, nothing run. The one found ready for ROS 2 closes no loops and holds 60,000 Gaussians; proposed are poses from RTAB-Map and a small mapper of our own, each route with a one-day trial in `TODO.md` |
 | Splats in the viewer | 🔴 | researched, nothing run: GDGS on the desktop to be tried on Godot 4.8; in the browser still open |
 | Voxels and mesh from the splat | 🔴 | decided and designed on 28 December 2026, nothing built: a separate program beside the viewer, incremental; a throwaway prototype gave the same reachable space incrementally as in a full pass; `splat-transform` itself not run |
 | Paths and goals from the client | 🔴 | decided, nothing built: click a goal, set the step; the LattePanda is the fallback. The gait cannot follow a path yet |

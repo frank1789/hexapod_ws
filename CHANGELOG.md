@@ -76,7 +76,8 @@ subjects.
   `docs/research/09-splat-voxel-pathfinding.md` and its annexes: a Gaussian splat from the D455,
   voxels and a mesh for collisions and paths, and commands from the viewer. It records the
   decision to let the gateway write as well as read. Nothing was built or run on the project's
-  hardware
+  hardware. Annex `09g` looks for a program that makes the splat grow while the robot walks, and
+  proposes one route and one fallback, with a trial for each
 - **A viewer of our own**, `src/hexapod_viewer`: a Godot 4.8 project without ROS, as a web page
   that the station serves on port 8090, and as a program for Linux and one for Windows, which
   has not been started yet. It shows the colour picture with its age, dimmed when it is older than

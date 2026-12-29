@@ -450,6 +450,11 @@ words:
   - optin
   - uwebsockets
   # splats, voxels and paths, see docs/research/09-splat-voxel-pathfinding.md
+  - Gaussians
+  - gsplat
+  - RGBD
+  - submap
+  - submaps
   - GDGS
   - iperf
   - LichtFeld

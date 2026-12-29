@@ -10,7 +10,8 @@ del prototipo di 09f.
 Allegati, con la lettera con cui si citano fra loro: [09a](09a-creazione-splat.md) (A, creazione),
 [09b](09b-streaming-godot.md) (B, Godot), [09c](09c-voxelizzazione.md) (C, voxel),
 [09d](09d-pathfinding-godot.md) (D, percorsi), [09e](09e-video-voxel.md) (E, il video, con la
-[trascrizione](09e-video-transcript-en.txt)), [09f](09f-voxel-streaming.md) (F, voxel a flusso).
+[trascrizione](09e-video-transcript-en.txt)), [09f](09f-voxel-streaming.md) (F, voxel a flusso),
+[09g](09g-produttore-splat-online.md) (G, il produttore di splat online, 29 dicembre 2026).
 
 ## La richiesta
 
@@ -46,7 +47,8 @@ efficiente sullo streaming dello splat», come nel
 13. **Lo splat cresce mentre il robot si muove.** Quindi serve la voxelizzazione incrementale (a
     flusso) e, a monte, **un produttore di splat incrementale, online**: non ne è stato trovato uno
     pronto per ROS 2 con una RealSense (09a ha rimandato il SLAM a splat online). È la prima ricerca
-    da fare per la parte splat, prima del voxelizzatore.
+    da fare per la parte splat, prima del voxelizzatore. *Fatta il 29 dicembre 2026:
+    [09g](09g-produttore-splat-online.md).*
 
 **Lettura di questa ricerca, non parole del proprietario**: il client comanda al livello del joypad
 (goal, andatura, velocità, passo, arm, stop) e **non scrive angoli dei giunti**; la velocità dei
@@ -104,12 +106,27 @@ registrazione [P].
 09f). Un training offline tocca tutte le gaussiane; il SLAM a splat online è rimandato per licenze
 e maturità (09a). Lo streaming presuppone un produttore che congeli le tessere lontane, da trovare.
 Poiché lo splat deve crescere mentre il robot si muove (decisione 13), **quel produttore è
-necessario**: il training offline qui sopra serve alle prime prove, non al risultato chiesto. Nessun
-prodotto pronto per ROS 2 con una RealSense è stato trovato.
+necessario**: il training offline qui sopra serve alle prime prove, non al risultato chiesto.
 
-**Esperimento** (soglie proposte): 3-5 minuti a mano, con scatole di 3, 5 e 10 cm, tre distanze
+**Esperimento offline** (soglie proposte): 3-5 minuti a mano, con scatole di 3, 5 e 10 cm, tre distanze
 note, muro bianco e gambe di sedia. Si scarta se il tracking si perde più di una volta o l'anello
 non si chiude, PSNR < 22 dB, distanze oltre il 3%, più di 7,5 GB o di 1 ora a 1,5 M di splat.
+
+### Il produttore online ([09g](09g-produttore-splat-online.md), 29 dicembre 2026)
+
+Il 28 dicembre nessun prodotto pronto per ROS 2 era stato trovato. **Ora uno c'è**, RGBD-3DGS-SLAM,
+che legge colore e depth da ROS 2 e scrive la mappa mentre cresce [V]; ma non chiude gli anelli, si
+ferma a 60.000 gaussiane e dal vivo insegue male la camera [V, misure del suo autore]. Niente è
+stato eseguito qui.
+
+- **Via principale** [P]: RTAB-Map sul LattePanda per le pose; i soli keyframe all'MSI attraverso il
+  gateway, 2-5 Mbit/s [S]; lì un piccolo mapper nostro su gsplat, a **sottomappe che una volta
+  chiuse non cambiano più**. Un anello sposta la loro posa, non il contenuto.
+- **Ripiego** [P]: RGBD-3DGS-SLAM così com'è, che richiede Linux o WSL2 sull'MSI.
+- Prova di un giorno per ciascuna, con le soglie, in 09g e in `TODO.md`. Prima serve la
+  registrazione.
+- 09g corregge 09a: 2DGS-SLAM, GS-ICP, RTG-SLAM e GPS-SLAM contengono codice Inria solo non
+  commerciale.
 
 ## Lo splat in Godot (09b)
 
@@ -291,7 +308,7 @@ Scelti dal proprietario, contro il parere degli allegati dove indicato:
 | Che cosa | Stato |
 |---|---|
 | 09c consiglia la depth; la decisione è lo splat | Deciso; il rischio resta, con la mitigazione di 09f |
-| 09a: training offline, SLAM a splat online rimandato; decisione: lo splat cresce mentre il robot si muove | Serve un produttore incrementale: da ricercare per primo |
+| 09a: training offline, SLAM a splat online rimandato; decisione: lo splat cresce mentre il robot si muove | Ricercato in 09g: un mapper nostro a sottomappe, da provare |
 | 09c: `-g cpu` forse voxelizza | 09f: **no**, serve WebGPU |
 | 09c: 20-60 coppie gaussiana-voxel a 2 cm | 09f: circa dieci volte di più; i tempi desktop erano ottimistici |
 | 09b e 09c non dicono che GDGS genera collisioni; greedy meshing «non ricercato» | Superato da 09f |
@@ -310,14 +327,19 @@ Scelti dal proprietario, contro il parere degli allegati dove indicato:
 2. Il robot può passare in punti più stretti di 48 cm con le zampe raccolte? Oggi il raggio li
    chiude.
 3. Un pavimento mai osservato è vietato, o percorribile con un avviso?
-4. La depth serve solo a inizializzare lo splat, o deve anche supervisionarne il training?
+4. La depth serve solo a inizializzare lo splat, o deve anche supervisionarne il training? 09g
+   propone entrambe le cose.
+5. Dal produttore online (09g, §5): l'MSI può avere WSL2 o Linux con CUDA? Va bene mantenere un
+   mapper nostro? Sono accettabili licenze solo non commerciali? Il produttore passa dal gateway o
+   può essere un nodo ROS 2? Il robot si ferma mentre la mappa si ricalcola dopo un anello?
 
 ## Non verificato
 
 - `splat-transform`, GDGS, RTAB-Map, Brush, LichtFeld, Nav2, bake di navmesh: mai eseguiti qui.
 - Scala e rumore del pavimento di uno splat vero; stime C++, a 400 MHz e sulla workstation.
 - Sottrazione esatta su GPU; GDGS a runtime e su 4.8; tessere di navmesh a 2 cm; web.
-- Un produttore di splat a tessere; banda per tessere, pose e depth; posa dal vivo.
+- Il produttore di splat di 09g: velocità, VRAM e qualità sulla RTX 2080 Super, RTAB-Map
+  sull'N5105, banda vera dei keyframe.
 - Fps e sort degli splat; VRAM e tempo di training; Tailscale su Wi-Fi 5.
 - Collisioni del modello 3D del robot contro la mesh: non ricercato.
 - Due dati di partenza errati: il Pi 4 ha **8 GB** (`TODO.md`; il brief diceva classe 4 GB) e la

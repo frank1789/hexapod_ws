@@ -2,14 +2,16 @@
 
 Tutte le fonti usate nei documenti da `01` a `07`, consultate il 25 dicembre 2026 salvo dove è
 scritto altrimenti. Questo file è generato dalle tabelle `## Fonti` di quei documenti: una fonte si
-corregge là, non qui. La colonna *Doc.* dice in quali documenti compare; quando una fonte serve a più
-documenti, ciò che ciascuno ne ha ricavato è separato da un punto e virgola.
+corregge là, non qui. Le fonti di [09g](09g-produttore-splat-online.md), del 29 dicembre 2026, sono
+aggiunte a mano; quelle degli altri allegati di `09` stanno solo nei loro testi. La colonna *Doc.*
+dice in quali documenti compare; quando una fonte serve a più documenti, ciò che ciascuno ne ha
+ricavato è separato da un punto e virgola.
 
 I livelli di affidabilità di ogni singola affermazione ([V] verificato, [R] riportato, [S] stima)
 stanno nel testo dei documenti, accanto all'affermazione. Le note grezze dei ricercatori, con le
 fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 
-## Fonti in rete (396)
+## Fonti in rete (428)
 
 | URL | Consultata | Tipo | Doc. | Cosa ne è stato ricavato |
 |---|---|---|---|---|
@@ -18,15 +20,20 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://arxiv.org/abs/2106.00289> | 25/12/2026 | paper, numeri solo da riassunto | 01 | CPU di S-MSCKF e VINS-Mono su Pi 4B |
 | <https://arxiv.org/abs/2204.12876> | 2026-12-25 | paper (abstract) | 03 | contesto di `elevation_mapping_cupy`; nessun numero nell'abstract |
 | <https://arxiv.org/abs/2309.07496> | 25/12/2026 | paper (arXiv, rivista) | 01 | latenze DDS / Zenoh su Wi-Fi, con i limiti |
+| <https://arxiv.org/abs/2403.12550> | 29/12/2026 | paper | 09g | GS-ICP SLAM: fps su RTX 4090 |
+| <https://arxiv.org/abs/2404.19706> | 29/12/2026 | paper | 09g | RTG-SLAM: 16 fps con Azure Kinect, RTX 4090 |
 | <https://arxiv.org/abs/2407.03091> | 25/12/2026 | paper (arXiv), solo abstract | 01 | confronto su rete mesh |
+| <https://arxiv.org/abs/2408.12677> | 29/12/2026 | paper | 09g | GSFusion: fps e memoria su RTX 3060, D455 su drone con pose OKVIS2 |
 | <https://arxiv.org/abs/2412.10628> | 25/12/2026 | paper arXiv, senza codice | 04 | robot, sensori, curriculum, alzate e pedate reali, risultati, fallimenti |
 | <https://arxiv.org/abs/2503.01255> | 25/12/2026 | paper arXiv | 04 | attrito statico; fallimento dell'actuator network |
 | <https://arxiv.org/abs/2505.02734> | 25/12/2026 | paper, solo dal risultato di ricerca | 01 | Fast DDS e messaggi da 4 MB |
 | <https://arxiv.org/abs/2505.12537> | 25/12/2026 | paper, solo da riassunto | 01 | Jetson Orin Nano per VIO e mappa di elevazione |
+| <https://arxiv.org/abs/2509.11574> | 29/12/2026 | paper | 09g | GPS-SLAM: fps e memoria, anche di RTG-SLAM, GSFusion e GS-ICP |
 | <https://arxiv.org/abs/2601.22074> | 25/12/2026 | paper arXiv con codice | 04 | scopo e limiti dichiarati di mjlab; nessun numero di VRAM |
 | <https://arxiv.org/abs/2602.06382> | 25/12/2026 | paper arXiv | 04 | ricetta di rumore depth, teacher-student, 50 Hz |
 | <https://arxiv.org/abs/2602.20850> | 25/12/2026 | paper arXiv, solo riassunto | 04 | ElSpider 4 Air, gradini 12 / 35 cm |
 | <https://arxiv.org/abs/2608.25366> | 2026-12-25 | paper (abstract) | 03 | RAEM: esplorazione multi-piano con quadrupede e LiDAR, nessun codice |
+| <https://arxiv.org/abs/2609.07274> | 29/12/2026 | paper | 09g | LightSplat: 5,84 fps e 6,4 GB su RTX 4080 |
 | <https://arxiv.org/abs/2609.26989> | 25/12/2026 | paper arXiv | 04 | SpiderBot |
 | <https://arxiv.org/abs/2611.16472> | 25/12/2026 | paper, abstract | 02 | RTAB-Map e ORB-SLAM3 su Pi 5: tempi per frame |
 | <https://arxiv.org/abs/2611.35124> | 25/12/2026 | paper, abstract | 02 | Argus: VIO su Raspberry Pi; l'abstract non nomina OpenVINS |
@@ -75,6 +82,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://docs.foxglove.dev/docs/visualization/extensions> | 25/12/2026 | Documentazione | 07 | API delle estensioni, developer seat |
 | <https://docs.foxglove.dev/docs/visualization/panels/3d> | 25/12/2026 | Documentazione ufficiale | 06, 07 | Sorgenti URDF e formati mesh; URDF, JointState, mesh, griglie |
 | <https://docs.foxglove.dev/docs/visualization/panels/image> | 25/12/2026 | Documentazione | 07 | Codec, annotazioni, modelli di distorsione, Rectify |
+| <https://docs.gsplat.studio/whl/pt24cu124/gsplat/> | 29/12/2026 | indice ufficiale | 09g | wheel Windows di gsplat 1.5.3 |
 | <https://docs.isaacsim.omniverse.nvidia.com/latest/importer_exporter/export_urdf.html> | 25/12/2026 | Documentazione ufficiale | 06 | Limiti dell'exporter USD→URDF |
 | <https://docs.isaacsim.omniverse.nvidia.com/latest/importer_exporter/import_urdf.html> | 25/12/2026 | Documentazione ufficiale | 06 | Importer 1.5.0, script `urdf_import.py` |
 | <https://docs.isaacsim.omniverse.nvidia.com/latest/installation/requirements.html> | 25/12/2026 | documentazione ufficiale | 01 | requisiti di Isaac Sim 6.3 |
@@ -84,7 +92,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://docs.nav2.org/rolling/community/roadmaps/> | 2026-12-25 | documentazione ufficiale | 03 | assenza di 3D, più piani, zampe, esplorazione |
 | <https://docs.nav2.org/rolling/configuration_and_development/configuration_guide/controller_plugins/mppi_controller/configuring_mppic/> | 2026-12-25 | documentazione ufficiale | 03 | modelli di moto MPPI, prestazione dichiarata |
 | <https://docs.nav2.org/rolling/configuration_and_development/navigation_plugins/> | 2026-12-25 | documentazione ufficiale | 03 | drivetrain per planner e controller, elenco dei layer costmap |
-| <https://docs.nvidia.com/cuda/wsl-user-guide/index.html> | 25/12/2026 | documentazione ufficiale | 01 | requisiti e limiti di CUDA su WSL2 |
+| <https://docs.nvidia.com/cuda/wsl-user-guide/index.html> | 25/12/2026, 29/12/2026 | documentazione ufficiale | 01, 09g | requisiti e limiti di CUDA su WSL2; WSL2: Turing supportata, solo `--gpus all`, limiti |
 | <https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html> | 25/12/2026 | documentazione ufficiale | 01 | CDI automatico dalla 1.18.0 |
 | <https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html> | 25/12/2026 | documentazione ufficiale | 01 | versione 1.20.3, installazione |
 | <https://docs.ollama.com/capabilities/structured-outputs> | 25/12/2026 | documentazione ufficiale | 05 | Campo `format`, raccomandazioni, visione, niente cloud |
@@ -108,6 +116,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/abulhasnat-abdullah/Nav2-Traversability-Layer> | 2026-12-25 | repository di terzi | 03 | layer costmap per le feature di FastDEM |
 | <https://github.com/adityakamath/tof_imager_ros> | 25/12/2026 | repository | 02 | driver VL53L5CX/L8CX |
 | <https://github.com/adobe/USD-Fileformat-plugins> | 25/12/2026 | Repository ufficiale | 06 | 2026.12; FBX SDK 2020.3.9; USD 23.08–25.11; `usdcat` FBX↔USD |
+| <https://github.com/alepot55/SplatSLAM> | 29/12/2026 | repository | 09g | licenza MIT a monte |
 | <https://github.com/alvarobartt/sys1> | 25/12/2026 | repository | 05 | Server Rust compatibile |
 | <https://github.com/anderslanglands/bbl-usd> | 25/12/2026 | Repository | 07 | Binding fermo a OpenUSD 23.08 |
 | <https://github.com/AndrejOrsula/pxr_rs> | 25/12/2026 | Repository | 07 | Binding fermo a OpenUSD 22.11 |
@@ -120,6 +129,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/apirrone/Open_Duck_Playground> | 25/12/2026 | repository senza licenza | 04 | task con backlash |
 | <https://github.com/ArduCAM/Arducam_tof_camera> | 25/12/2026 | repository | 02 | nessuna licenza |
 | <https://github.com/ariegweomamerie/hexapod_ros2> | 25/12/2026 | repository, MIT | 04 | Jazzy, solo simulazione, tripod |
+| <https://github.com/ArthurBrussee/brush> | 29/12/2026 | repository | 09g | release; nessuna modalità incrementale trovata |
 | <https://github.com/assimp/assimp> | 25/12/2026 | Repository | 06 | Data dell'ultimo push |
 | <https://github.com/Atostek/ros2-client> | 25/12/2026 | Repository | 07 | Backend DDS e Zenoh |
 | <https://github.com/Autodesk/maya-usd> | 25/12/2026 | Repository ufficiale | 06 | 0.38.0; meccanismo Adaptor; nessun export fisico integrato |
@@ -132,8 +142,10 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/byangw/PCT_planner> | 2026-12-25 | repository | 03 | GPL-2.0, fermo al 2025-02 |
 | <https://github.com/C00kieMonsta/pi-hexapod> | 25/12/2026 | repository, MIT | 04 | servo PWM con interruttori sui piedi e arresto su sovracorrente |
 | <https://github.com/caochao39/tare_planner> | 2026-12-25 | repository | 03 | branch ROS 2, licenza assente |
+| <https://github.com/catid/Zdepth> | 29/12/2026 | repository | 09g | rapporti di compressione e tempi su Azure Kinect |
 | <https://github.com/chengxuxin/extreme-parkour> | 25/12/2026 | repository | 04 | configurazione depth, dipendenza da Isaac Gym |
 | <https://github.com/chenpeiting/spider> | 25/12/2026 | repository senza licenza | 04 | CPG + residuo RL su SpiderPi |
+| <https://github.com/chenyuting3077/realsense-to-usd> | 29/12/2026 | repository | 09g | confronto di tracker su registrazioni D455 |
 | <https://github.com/chvmp/champ> | 25/12/2026 | repository, BSD-3 | 04 | branch `ros2` fermo al 24/02/2023, quadrupedi |
 | <https://github.com/cra-ros-pkg/robot_localization> | 25/12/2026 | repository ufficiale | 02 | ramo `jazzy-devel`, BSD, data |
 | <https://github.com/CruxDevStuff/allan_ros2> | 25/12/2026 | repository | 02 | ROS 2, BSD-3 |
@@ -141,6 +153,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/ctu-mrs/mrs_icm_imu_driver> | 25/12/2026 | repository | 02 | driver ICM-42688 |
 | <https://github.com/Denys88/rl_games> | 25/12/2026 | repository | 04 | versione e data |
 | <https://github.com/dfki-ric/phobos> | 25/12/2026 | Repository ufficiale | 06 | 2.0.2; Blender ≥ 3.3; CLI; avviso di migrazione |
+| <https://github.com/dhruba564/live-3d-reconstruction> | 29/12/2026 | repository | 09g | on-the-fly-nvs su un portatile Windows da 4 GB |
 | <https://github.com/dottxt-ai/outlines> | 25/12/2026 | repository | 05 | Apache-2.0, 1.3.3 |
 | <https://github.com/EasyNavigation/StrataSLAM> | 2026-12-25 | repository | 03 | v1.1.0, Apache-2.0, Jazzy/Lyrical, RGB-D, submap per piano |
 | <https://github.com/eclipse-cyclonedds/cyclonedds> | 25/12/2026 | repository | 01 | versione e manutenzione |
@@ -155,6 +168,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/ethz-asl/rovio> | 25/12/2026 | metadati del repository | 02 | data |
 | <https://github.com/ethz-asl/voxblox> | 2026-12-25 | repository | 03 | fermo dal 2024, ROS 1 |
 | <https://github.com/ethz-asl/wavemap> | 2026-12-25 | repository | 03 | fermo dal 2024, interfaccia ROS 1 |
+| <https://github.com/ethz-mrl/GSFusion> | 29/12/2026 | repository | 09g | licenze, ingressi solo da dataset |
 | <https://github.com/ethz-mrl/okvis2> | 25/12/2026 | repository ufficiale | 02 | licenza BSD, config D455, ROS 2 |
 | <https://github.com/ethz-mrl/OKVIS2-X> | 25/12/2026 | repository ufficiale | 02 | data, licenza, sensori aggiuntivi |
 | <https://github.com/facebookincubator/FBX2glTF> | 25/12/2026 | Repository | 06 | Vincolo FBX SDK 2019.2 |
@@ -179,19 +193,22 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/google-deepmind/mujoco_warp> | 25/12/2026 | repository | 01, 04 | MJWarp v4.2.0; v4.2.0, parte di Newton |
 | <https://github.com/google/brax> | 25/12/2026 | repository ufficiale | 04 | non più mantenuto; MuJoCo Warp successore |
 | <https://github.com/gpuweb/gpuweb/wiki/Implementation-Status> | 25/12/2026 | Wiki ufficiale | 07 | Stato di WebGPU per browser e piattaforma |
+| <https://github.com/GradientSpaces/LoopSplat> | 29/12/2026 | repository | 09g | attività, file Inria |
+| <https://github.com/graphdeco-inria/on-the-fly-nvs> | 29/12/2026 | repository | 09g | Windows 11, solo RGB, niente anello, licenza Inria |
 | <https://github.com/haosulab/ManiSkill> | 25/12/2026 | repository | 04 | stato di manutenzione (scartato) |
 | <https://github.com/Hellod035/Now_You_See_That> | 25/12/2026 | repository senza licenza | 04 | codice del paper precedente |
 | <https://github.com/Hiwonder/JetHexa> | 25/12/2026 | repository, MIT | 04 | ROS 1 |
 | <https://github.com/Hiwonder/SpiderPi-Pro> | 25/12/2026 | repository, MIT | 04 | Python senza ROS |
+| <https://github.com/hjr37/CG-SLAM> | 29/12/2026 | repository | 09g | licenza e rasterizzatore Inria |
 | <https://github.com/hku-mars/FAST_LIO> | 25/12/2026 | repository | 02 | licenza GPL-2.0 |
 | <https://github.com/HKUST-Aerial-Robotics/VINS-Fusion> | 25/12/2026 | metadati del repository | 02 | data, licenza |
 | <https://github.com/HoangGiang93/urdf_importer> | 25/12/2026 | Repository | 06 | Importer URDF per Blender, 147 stelle |
 | <https://github.com/huggingface/lerobot> | 25/12/2026 | repository | 05 | LeRobot v0.7.1, Apache-2.0 |
 | <https://github.com/iit-DLSLab/elevation_mapping_gpu_ros2> | 2026-12-25 | repository | 03 | port Humble di terzi, stato |
 | <https://github.com/Ikhyeon-Cho/FastDEM> | 2026-12-25 | repository | 03 | README, dipendenze, prestazioni dichiarate, licenza, date |
-| <https://github.com/introlab/rtabmap> | 25/12/2026 | repository ufficiale | 02 | strategie di odometria, licenza BSD, release 0.24.2 |
+| <https://github.com/introlab/rtabmap> | 25/12/2026, 29/12/2026 | repository ufficiale | 02, 09g | strategie di odometria, licenza BSD, release 0.24.2; release 0.24.2, binari Windows, frequenza dei nodi |
 | <https://github.com/introlab/rtabmap/wiki/Multi-session> | 2026-12-25 | wiki ufficiale | 03 | multi-sessione; nulla su piani e scale |
-| <https://github.com/introlab/rtabmap_ros> | 25/12/2026 | repository ufficiale | 02, 03 | esempi RealSense, emettitore spento, nota su `unite_imu_method`; 0.23.13, binari Jazzy |
+| <https://github.com/introlab/rtabmap_ros> | 25/12/2026, 29/12/2026 | repository ufficiale | 02, 03, 09g | esempi RealSense, emettitore spento, nota su `unite_imu_method`; 0.23.13, binari Jazzy; pacchetti Jazzy, messaggi `MapGraph` e `MapData` |
 | <https://github.com/introlab/rtabmap_ros#recommended-dds> | 25/12/2026 | repository | 01 | misure 17,5 / 26 / 27 Hz, `LARGE_DATA` |
 | <https://github.com/iory/mjcf2urdf> | 25/12/2026 | Repository | 06 | Fermo dal 2020 |
 | <https://github.com/isaac-sim/IsaacLab> | 25/12/2026 | Repository ufficiale | 06 | 3.1.0 |
@@ -200,6 +217,8 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/isaac-sim/IsaacLab/releases/tag/v3.1.0> | 25/12/2026 | release ufficiale | 04 | multi-backend, Newton di default, deprecazione del percorso Kit |
 | <https://github.com/isaac-sim/IsaacSim> | 25/12/2026 | Repository ufficiale | 06 | 6.3.0, requisiti GPU e sistema, licenza |
 | <https://github.com/isaac-sim/urdf-importer-extension> | 25/12/2026 | Repository | 06 | Archiviato dal 24/07/2025 |
+| <https://github.com/jagennath-hari/RGBD-3DGS-SLAM> | 29/12/2026 | repository, sorgente | 09g | ingressi ROS 2, istantanee, limite di 60.000, misure dell'autore |
+| <https://github.com/jagennath-hari/SplatSLAM> | 29/12/2026 | sorgente (`54174c5`) | 09g | mapper incrementale, eliminazione al limite, commenti su MonoGS |
 | <https://github.com/josuebcc/hexapod-ros2> | 25/12/2026 | repository, MIT | 04 | solo metadati |
 | <https://github.com/jzhzhang/Uni-NaVid> | 25/12/2026 | repository | 05 | MIT, Vicuna-7B, 5 Hz su A100, solo valutazione offline |
 | <https://github.com/Kaneki11-re/Hexapod> | 25/12/2026 | repository, Apache-2.0 | 04 | solo metadati |
@@ -210,9 +229,12 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/kscalelabs/ksim> | 25/12/2026 | repository | 04 | stato di manutenzione (scartato) |
 | <https://github.com/kscalelabs/urdf2mjcf> | 25/12/2026 | Repository | 06 | Fermo dal 26/09/2025 |
 | <https://github.com/KumarRobotics/msckf_vio> | 25/12/2026 | metadati del repository | 02 | data |
+| <https://github.com/Lab-of-AI-and-Robotics/GS_ICP_SLAM> | 29/12/2026 | repository | 09g | licenza del rasterizzatore, nessun ingresso dal vivo |
 | <https://github.com/ldrobotSensorTeam/ldlidar_stl_ros2> | 25/12/2026 | repository | 02 | driver ufficiale fermo al 01/02/2024 |
+| <https://github.com/leggedrobotics/DiskChunGS> | 29/12/2026 | repository | 09g | GPL-3.0 con parti Inria |
 | <https://github.com/leggedrobotics/elevation_mapping_cupy> | 25/12/2026 | repository | 01, 03 | ramo `ros2`, v2.2.0 per Jazzy; branch `ros2`, requisiti, `plane_segmentation/COLCON_IGNORE`, issue #139 e #141, `core_param.yaml` |
 | <https://github.com/leggedrobotics/elevation_mapping_cupy/releases> | 2026-12-25 | release notes | 03 | contenuto di v2.1.0 e v2.2.0 |
+| <https://github.com/leggedrobotics/jetfast> | 29/12/2026 | repository | 09g | codice non ancora pubblicato, LiDAR |
 | <https://github.com/leggedrobotics/legged_gym> | 25/12/2026 | repository | 04 | stato di manutenzione (scartato) |
 | <https://github.com/leggedrobotics/rsl_rl> | 25/12/2026 | repository | 04 | v6.1.0 |
 | <https://github.com/leggedrobotics/wild_visual_navigation> | 2026-12-25 | repository | 03 | ROS 1, integrazione con il branch `main` di cupy |
@@ -236,15 +258,20 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/micro-ROS/micro_ros_setup> | 25/12/2026 | repository | 01 | distro supportate, release 6.1.0 |
 | <https://github.com/mike-tr/Hexapod> | 25/12/2026 | repository, MIT | 04 | solo metadati |
 | <https://github.com/mikedh/trimesh> | 25/12/2026 | Repository | 06 | Versione, licenza |
+| <https://github.com/MisEty/GPS-SLAM> | 29/12/2026 | repository | 09g | AGPL-3.0 con file Inria, viewer in linea da fare |
+| <https://github.com/MisEty/RTG-SLAM> | 29/12/2026 | repository | 09g | GPL-3.0 con file Inria, attività |
 | <https://github.com/MIT-SPARK/Kimera-VIO> | 25/12/2026 | metadati del repository | 02 | data, licenza, stato del wrapper ROS 2 |
 | <https://github.com/MorningStar0709/jumper-locomotion> | 25/12/2026 | repository, Apache-2.0 | 04 | RL con mjlab sullo stesso robot |
 | <https://github.com/MrChenWang/StairNet-DepthIn> | 2026-12-25 | repository | 03 | nessuna licenza, scartato |
+| <https://github.com/MrNeRF/LichtFeld-Studio/releases/tag/v0.5.5> | 29/12/2026 | release | 09g | SLAM nativo da registrazioni |
 | <https://github.com/mujocolab/mjlab> | 25/12/2026 | repository e documentazione ufficiale | 04 | requisiti, terreni, sensori, attuatori, ritardo, progetti, issue #753 #782 #784 |
 | <https://github.com/mujocolab/mjlab/blob/main/docs/source/installation.rst> | 25/12/2026 | documentazione ufficiale | 04 | "Turing or newer", driver 580+, Python 3.11+ |
+| <https://github.com/muskie82/MonoGS> | 29/12/2026 | repository | 09g | licenza non commerciale di Imperial College |
 | <https://github.com/mxpv/openusd> | 25/12/2026 | Repository | 07 | Copertura di USD in Rust, conformità, maturità, contributori |
 | <https://github.com/Myzhar/ldrobot-lidar-ros2> | 25/12/2026 | repository | 02 | driver LD19, Apache-2.0 |
 | <https://github.com/nasa-jpl/rosa> | 25/12/2026 | repository | 05 | Apache-2.0, v1.0.11, assistente per l'operatore |
 | <https://github.com/naturerobots/mesh_navigation> | 2026-12-25 | repository | 03 | 3.0.0, Humble/Jazzy/Lyrical, basato su MBF |
+| <https://github.com/nerfstudio-project/gsplat> | 29/12/2026 | repository, sorgente | 09g | Apache-2.0, resa di colore e depth, Windows |
 | <https://github.com/newton-physics/mujoco-usd-converter> | 25/12/2026 | Repository ufficiale | 06 | 0.11.0, stato alpha, corpi annidati, MjcPhysics, changelog |
 | <https://github.com/newton-physics/newton> | 25/12/2026 | repository ufficiale | 04, 06 | v1.9.0, Linux Foundation, requisiti; 1.9.0, Apache-2.0; `add_usd` e resolver di schema |
 | <https://github.com/newton-physics/newton-usd-schemas> | 25/12/2026 | Repository ufficiale | 06 | Schemi codeless 0.9.0, stato sperimentale, intento di promozione |
@@ -255,7 +282,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/ntnu-arl/gbplanner_ros> | 2026-12-25 | repository | 03 | stato, BSD-3, requisiti |
 | <https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_nvblox> | 2026-12-25 | repository | 03 | v5.2-0, uscite (costmap 2D, mesh), tempi dichiarati, licenza |
 | <https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_visual_slam> | 25/12/2026 | repository ufficiale | 02 | wrapper ROS 2, Apache-2.0 |
-| <https://github.com/nvidia-isaac/cuVSLAM> | 25/12/2026 | repository ufficiale | 02 | modalità, requisito CUDA, licenza limitata a NVIDIA, consiglio sull'esposizione |
+| <https://github.com/nvidia-isaac/cuVSLAM> | 25/12/2026, 29/12/2026 | repository ufficiale | 02, 09g | modalità, requisito CUDA, licenza limitata a NVIDIA, consiglio sull'esposizione; licenza, piattaforme, modi RGB-D e inerziale |
 | <https://github.com/nvidia-isaac/nvblox> | 2026-12-25 | repository | 03 | libreria solo GPU; licenza non riconosciuta |
 | <https://github.com/NVIDIA-Omniverse/mjcf-importer-extension> | 25/12/2026 | Repository | 06 | Archiviato dal 24/07/2025 |
 | <https://github.com/NVIDIA/warp> | 25/12/2026 | repository | 01 | v1.20.1, requisiti di driver e GPU |
@@ -271,6 +298,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/PiggyGaGa/URDF2FBX> | 25/12/2026 | Repository | 06 | Esistenza, MIT, 02/2025, 9 stelle |
 | <https://github.com/PlanSys2/ros2_planning_system> | 25/12/2026 | repository | 05 | Apache-2.0, 4.0.0 |
 | <https://github.com/Prassi07/staircase_autonomy> | 2026-12-25 | repository | 03 | ROS 2 Humble, BSD-3, ipotesi sulla camera |
+| <https://github.com/PRBonn/2DGS-SLAM> | 29/12/2026 | repository, sorgente | 09g | D455 dal vivo, licenze Inria nelle sottocartelle |
 | <https://github.com/princeton-vl/DPVO> | 25/12/2026 | metadati del repository | 02 | data, licenza |
 | <https://github.com/princeton-vl/DROID-SLAM> | 25/12/2026 | metadati del repository | 02 | data, licenza |
 | <https://github.com/qiayuanl/legged_control> | 25/12/2026 | repository archiviato | 04 | scartato |
@@ -304,6 +332,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/robosoft-ai/SMACC2> | 25/12/2026 | repository | 05 | Apache-2.0, 3.1.0, attivo a 11/2026 |
 | <https://github.com/RobotecAI/rai> | 25/12/2026 | repository | 05 | Apache-2.0, 2.12.4, Jazzy, tool Nav2 |
 | <https://github.com/robotology/blender-robotics-utils> | 25/12/2026 | Repository | 06 | Fermo dal 04/12/2024 |
+| <https://github.com/rootlesswater/DiskChunGS-RealSense> | 29/12/2026 | repository | 09g | RealSense via TCP verso un server con GPU |
 | <https://github.com/ros-controls/ros2_control> | 25/12/2026 | repository | 01 | attivo, Apache-2.0 |
 | <https://github.com/ros-misc-utilities/ffmpeg_encoder_decoder> | 25/12/2026 | repository | 01 | nessun percorso a 16 bit |
 | <https://github.com/ros-misc-utilities/ffmpeg_image_transport> | 25/12/2026 | repository | 01 | encoder supportati, bit rate di default |
@@ -325,7 +354,9 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/RossHartley/invariant-ekf> | 25/12/2026 | repository | 02 | BSD-3, fermo al 2019 |
 | <https://github.com/rpng/MINS> | 25/12/2026 | metadati del repository | 02 | data, licenza |
 | <https://github.com/rpng/open_vins> | 25/12/2026 | repository | 01, 02 | GPL-3.0, stato di Jazzy; GPL-3.0, config D455, guida di calibrazione, issue #435, PR #500 e #556 |
+| <https://github.com/saguru23/LightSplat> | 29/12/2026 | repository, sorgente | 09g | ingresso ROS 1, file Inria |
 | <https://github.com/sair-lab/AirSLAM> | 25/12/2026 | metadati del repository | 02 | data, licenza |
+| <https://github.com/Sanidhya-Verma/Gaussian_Splat> | 29/12/2026 | repository | 09g | gaussiane dalla depth D455 senza training |
 | <https://github.com/SeanReg/nav2_wavefront_frontier_exploration> | 2026-12-25 | repository | 03 | stato e licenza |
 | <https://github.com/search> | 25/12/2026 | Ricerca | 06 | Assenza di esportatori Maya/Houdini→URDF; progetti minori |
 | <https://github.com/sequenceplanner/r2r> | 25/12/2026 | Repository | 07 | Funzioni, distro supportate |
@@ -339,6 +370,7 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://github.com/stella-cv/stella_vslam> | 25/12/2026 | metadati del repository | 02 | data |
 | <https://github.com/SteveMacenski/spatio_temporal_voxel_layer> | 2026-12-25 | repository | 03 | 2.7.0, LGPL-2.1 |
 | <https://github.com/suchetanrs/roadmap-explorer> | 2026-12-25 | repository | 03 | stato e licenza |
+| <https://github.com/SuperDiver/ORB2GS> | 29/12/2026 | repository | 09g | pose più gsplat incrementale, anello spento |
 | <https://github.com/syundo0730/urdf2any> | 25/12/2026 | Repository | 06 | 0.3.0, funzioni e limiti, 1 stella |
 | <https://github.com/szturobotics/Stair-detection-and-modelling-project> | 2026-12-25 | repository | 03 | GPL-3.0, scartato |
 | <https://github.com/tauri-apps/tauri> | 25/12/2026 | Repository | 07 | 2.13.1 stabile, 3.0 alpha, runtime CEF |
@@ -359,10 +391,12 @@ fonti lette e poi non usate, sono in [scratch/notes/](scratch/notes/).
 | <https://huggingface.co/convaiinnovations/laya> | 25/12/2026 | model hub | 05 | Apache-2.0, 421 M di parametri, modello base |
 | <https://huggingface.co/lerobot/smolvla_base> | 25/12/2026 | model hub | 05 | 450 M di parametri |
 | <https://ieeexplore.ieee.org/document/8870968> | 25/12/2026 | paper ECMR 2019, via riassunto | 02 | esapode con T265 e D435 [R] |
+| <https://www.ipb.uni-bonn.de/wp-content/papercite-data/pdf/zhong2026tro.pdf> | 29/12/2026 | paper | 09g | 2DGS-SLAM: 0,92 fps e 10,8 GB su A6000; LoopSplat |
 | <https://isaac-sim.github.io/IsaacLab/main/source/isaaclab/installation.html> | 25/12/2026 | documentazione | 01 | Isaac Lab 3.1.0, Newton, kitless, pin di torch |
 | <https://www.lattepanda.com/lattepanda-alpha> | 25/12/2026 | produttore | 01 | oggi solo i5-8210Y/8200Y; coprocessore 32U4 |
+| <https://learn.microsoft.com/en-us/windows/wsl/networking> | 29/12/2026 | documentazione | 09g | rete «mirrored» e multicast |
 | <https://www.linuxfoundation.org/press/aousd-drives-global-3d-data-interoperability-ai-workflows-with-core-spec-milestones-and-members> | 25/12/2026 | Comunicato, letto solo in riassunto | 06 | [R] Stato del Physics Working Group AOUSD |
-| <https://www.microsoft.com/en-us/research/uploads/prod/2018/09/p100-wilson.pdf> | 25/12/2026 | paper (RVL), solo dal risultato di ricerca | 01 | argomento contro la depth lossy |
+| <https://www.microsoft.com/en-us/research/uploads/prod/2018/09/p100-wilson.pdf> | 25/12/2026, 29/12/2026 | paper (RVL), solo dal risultato di ricerca | 01, 09g | argomento contro la depth lossy; RVL: tempo di compressione |
 | <https://nvidia-isaac-ros.github.io/concepts/scene_reconstruction/nvblox/index.html> | 2026-12-25 | documentazione ufficiale | 03 | TSDF/ESDF, requisiti sugli imager |
 | <https://nvidia-isaac-ros.github.io/getting_started/requirements.html> | 25/12/2026 | documentazione ufficiale | 01, 03 | requisiti di Isaac ROS, solo Lyrical; "latest": ROS 2 Lyrical, GPU Ampere+ 8 GB, driver, CUDA 13 |
 | <https://nvidia-isaac-ros.github.io/releases/index.html> | 25/12/2026 | release notes ufficiali | 01 | 5.0 → Lyrical, limiti con la D455 |
