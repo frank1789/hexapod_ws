@@ -101,7 +101,7 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 | Part | Shows | From |
 |---|---|---|
 | Top bar | the time of the gateway in UTC, the connection, the camera, the infrared picture and the IMU. `IR off` while its layer is not on. `servo: no feedback` always says so | every frame |
-| Commands | whether the robot is armed, gone after one second, and the gait and speed it says it was told; beside them [the controls](#commanding-the-robot) and what became of the last command | `motion`, `gait`, the answers |
+| Commands | whether the robot is armed, gone after one second, and the gait, the speed and the step it says it walks with; beside them [the controls](#commanding-the-robot) and what became of the last command | `motion`, `gait`, the answers |
 | Video | the colour picture, its size, the pictures shown a second, and **its age** | `colour` |
 | `Telemetry` over it | [the lines of text](#the-lines-of-text) | `hud` |
 | `Depth` over it | [the depth in false colour](#the-layers-of-the-camera), through which the picture shows; off at first | `depth` |
@@ -266,6 +266,7 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 | `STOP`, or **the space bar** | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, and works as long as the window is connected |
 | `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them, from Maya for one, it always says `no valid pose is arriving`**. It is off for a moment after every stop, and as long as the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with; the strip then says so |
 | `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the robot follows the rig when it is armed |
+| `step`, `lift` | how long and how high a step is, in millimetres, within [the range the robot gives](gait.md#which-steps-it-takes). A new length pauses the walk until the feet in the air are down, so the number follows a moment later. `n/a` before the robot has said its step, `NO DATA` when it fell silent. Off, with the reason, when the gateway or the robot is from before them |
 | `servos` | the time between two motor writes: the robot's own, or slower ones. The robot does not say which it uses, so none is shown as chosen |
 
 - **The strip shows what the robot says, never what was asked.** A gait that was chosen appears

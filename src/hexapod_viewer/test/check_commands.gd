@@ -13,6 +13,8 @@ const Labels := preload("res://labels.gd")
 const LIMIT_MS := 30000
 const WAVE := 2
 const SPEED := 0.5
+const STEP_LENGTH := 0.06
+const STEP_HEIGHT := 0.04
 
 var _main: Node
 var _is_stranger := OS.get_cmdline_user_args().has("--stranger=yes")
@@ -46,6 +48,16 @@ func _steps_of_a_friend() -> Array:
 			return said["other"] == "walk: accepted" and said["gait"] == "wave"],
 		[func() -> void: _main._commands._speed.value = SPEED, func(said: Dictionary) -> bool:
 			return said["other"] == "walk: accepted" and said["speed"] == Labels.TIMES % SPEED],
+		# The real walk at rest takes both at once, and says so.
+		[func() -> void: _main._commands._step_length.value = STEP_LENGTH, func(said: Dictionary) -> bool:
+			return said["other"] == "walk: accepted" and said["step_length"] == "60 mm" and said["step_height"] == "30 mm"],
+		[func() -> void: _main._commands._step_height.value = STEP_HEIGHT, func(said: Dictionary) -> bool:
+			return said["other"] == "walk: accepted" and said["step_length"] == "60 mm" and said["step_height"] == "40 mm"],
+		[func() -> void: _send('{"type":"gait_settings","id":98,"step_length":0.15}'), func(said: Dictionary) -> bool:
+			return _was_refused("out_of_range") and _answers.back()["detail"].contains("from 0.02 to 0.1 m") \
+					and said["step_length"] == "60 mm"],
+		[func() -> void: _press_space_on(_main._commands._step_length), func(said: Dictionary) -> bool:
+			return _asked == ["stop"] and said["stop"] == "stop: accepted" and said["step_length"] == "60 mm"],
 		[func() -> void: _main._commands._servo.item_selected.emit(1), func(said: Dictionary) -> bool:
 			return said["other"].contains("no hexapod_servomotor")],
 		[func() -> void: _open(_main._commands._gait), func(_said: Dictionary) -> bool:
@@ -92,11 +104,21 @@ func _process(_delta: float) -> bool:
 	return false
 
 
-## With an entry marked, so that a key which picks would pick it.
-func _open(list: OptionButton) -> void:
-	# Not from _initialize(): the window has no strip before it is ready.
+## Not from _initialize(): the window has no strip before it is ready.
+func _listen() -> void:
 	if not _main._commands.asked.is_connected(_note_asked):
 		_main._commands.asked.connect(_note_asked)
+
+
+func _press_space_on(control: Control) -> void:
+	_listen()
+	control.grab_focus()
+	_press_space()
+
+
+## With an entry marked, so that a key which picks would pick it.
+func _open(list: OptionButton) -> void:
+	_listen()
 	list.show_popup()
 	list.get_popup().set_focused_item(0)
 

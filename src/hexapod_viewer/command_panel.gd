@@ -14,6 +14,7 @@ const GatewayLink := preload("res://gateway_link.gd")
 const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
+const WalkSlider := preload("res://walk_slider.gd")
 
 const STOP := "stop"
 const ARM := "arm"
@@ -25,10 +26,15 @@ const STOP_KEY := KEY_SPACE
 const STOP_SIZE := Vector2(170, 46)
 const ARM_SIZE := Vector2(80, 46)
 const STATE_WIDTH := 132.0
-const SLIDER_WIDTH := 150.0
 const SPEED_WIDTH := 46.0
+const STEP_WIDTH := 60.0
 const ANSWER_WIDTH := 260.0
 const SPEED_STEP := 0.05
+# Metres, of the length and of the height; both are shown in millimetres.
+const STEP_BY := 0.005
+const MILLIMETRES_PER_METRE := 1000.0
+const STEP_LENGTH := "step_length"
+const STEP_HEIGHT := "step_height"
 # The bridge says it ten times a second, so it is not shown from memory.
 const ARMED_LIMIT_MS := 1000
 ## Milliseconds between two motor writes; 0 is the robot's own. From the factory the robot
@@ -48,8 +54,9 @@ var _stop := Button.new()
 var _arm := Button.new()
 var _armed_chip := Chip.new()
 var _gait := OptionButton.new()
-var _speed := HSlider.new()
-var _speed_text := Label.new()
+var _speed := WalkSlider.new(Labels.TIMES, SPEED_STEP)
+var _step_length := WalkSlider.new(Labels.MILLIMETRES, STEP_BY, MILLIMETRES_PER_METRE)
+var _step_height := WalkSlider.new(Labels.MILLIMETRES, STEP_BY, MILLIMETRES_PER_METRE)
 var _servo := OptionButton.new()
 var _why_not := Label.new()
 var _stop_said := Label.new()
@@ -58,7 +65,8 @@ var _alarm := Label.new()
 
 var _armed := AgedValue.new()
 var _walk := AgedValue.new()
-var _is_dragging := false
+# Whether the robot spoke of its walk since the connection was made.
+var _has_walked := false
 # The bounds the controls were last made for.
 var _bounds := {}
 # The newest command of each label: {label: {id, name, asked_ms}}. An older answer is not shown.
@@ -98,15 +106,12 @@ func _init() -> void:
 	_gait.tooltip_text = Labels.GAIT_TOOLTIP
 	_gait.item_selected.connect(func(index: int) -> void: asked.emit(GAIT, {"gait": _gait.get_item_text(index)}))
 	_speed.tooltip_text = Labels.WALK_SPEED_TOOLTIP
-	_speed.custom_minimum_size.x = SLIDER_WIDTH
-	_speed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	# The wheel scrolls the page, and must not change the walk on the way.
-	_speed.scrollable = false
-	_speed.drag_started.connect(func() -> void: _is_dragging = true)
-	_speed.drag_ended.connect(_on_drag_ended)
-	_speed.value_changed.connect(_on_speed_changed)
-	_speed_text.theme_type_variation = &"Small"
-	_speed_text.custom_minimum_size.x = SPEED_WIDTH
+	_speed.said.custom_minimum_size.x = SPEED_WIDTH
+	_speed.chosen.connect(func(speed: float) -> void: asked.emit(GAIT, {"speed": speed}))
+	_step_length.said.custom_minimum_size.x = STEP_WIDTH
+	_step_length.chosen.connect(func(length: float) -> void: asked.emit(GAIT, {STEP_LENGTH: length}))
+	_step_height.said.custom_minimum_size.x = STEP_WIDTH
+	_step_height.chosen.connect(func(height: float) -> void: asked.emit(GAIT, {STEP_HEIGHT: height}))
 	_servo.tooltip_text = Labels.SERVO_SPEED_TOOLTIP
 	for interval in SERVO_INTERVALS_MS:
 		_servo.add_item(Labels.SERVO_SPEED_OWN if interval == 0 else Labels.SERVO_SPEED_STEP % interval)
@@ -126,7 +131,9 @@ func _init() -> void:
 		said.add_child(label)
 	_why_not.add_theme_color_override("font_color", Palette.WARNING)
 	for child: Control in [
-		_stop, _arm, _armed_chip, _named(Labels.GAIT, [_gait]), _named(Labels.WALK_SPEED, [_speed, _speed_text]),
+		_stop, _arm, _armed_chip, _named(Labels.GAIT, [_gait]), _named(Labels.WALK_SPEED, [_speed, _speed.said]),
+		_named(Labels.STEP_LENGTH, [_step_length, _step_length.said]),
+		_named(Labels.STEP_HEIGHT, [_step_height, _step_height.said]),
 		_named(Labels.SERVO_SPEED, [_servo]), said,
 	]:
 		row.add_child(child)
@@ -194,6 +201,7 @@ func take_ticket(data: Dictionary, now_ms: int) -> void:
 
 func take_gait(data: Dictionary, now_ms: int) -> void:
 	_walk.take(data, now_ms)
+	_has_walked = true
 
 
 ## A command was handed to the link, which gave it this id, or could not send it.
@@ -234,6 +242,10 @@ func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
 	var problem := why_not(is_connected, commands)
 	if problem.is_empty() and types.has(ARM) and not has_ticket:
 		problem = Labels.CANNOT_ARM % Labels.NO_TICKET
+	var step_problem := _offer_steps(now_ms, types.get(GAIT, {}))
+	# Before the robot spoke, and while it is silent, the number beside each slider says so.
+	if problem.is_empty() and types.has(GAIT) and _walk.fresh(now_ms) != null and not step_problem.is_empty():
+		problem = Labels.CANNOT_STEP % step_problem
 	_why_not.text = problem
 	_why_not.visible = not problem.is_empty()
 	_stop.disabled = not types.has(STOP)
@@ -328,23 +340,6 @@ func _confirm_stops(said_at_ms: float) -> void:
 		_alarm.hide()
 
 
-func _on_drag_ended(is_changed: bool) -> void:
-	_is_dragging = false
-	if is_changed:
-		_ask_for_speed()
-
-
-# From the keyboard; a drag asks once, when it ends.
-func _on_speed_changed(value: float) -> void:
-	_speed_text.text = Labels.TIMES % value
-	if not _is_dragging:
-		_ask_for_speed()
-
-
-func _ask_for_speed() -> void:
-	asked.emit(GAIT, {"speed": _speed.value})
-
-
 ## Independent of the link, which takes much longer to say that it is dead.
 func _watch_the_clock(now_ms: int) -> void:
 	if not _unconfirmed_stops.is_empty() and now_ms - _unconfirmed_stops[0] >= ANSWER_LIMIT_MS:
@@ -359,19 +354,39 @@ func _take_bounds(bounds: Dictionary) -> void:
 	if bounds == _bounds:
 		return
 	_bounds = bounds
-	_is_dragging = false
 	_gait.clear()
 	for gait in JsonValues.texts(bounds, "gaits"):
 		_gait.add_item(gait)
-	var least := JsonValues.number(bounds, "speed_min")
-	var most := JsonValues.number(bounds, "speed_max")
-	_speed.editable = is_finite(least) and is_finite(most) and least < most
-	if _speed.editable:
-		_speed.set_block_signals(true)
-		_speed.min_value = least
-		_speed.max_value = most
-		_speed.step = SPEED_STEP
-		_speed.set_block_signals(false)
+	_speed.take_range(JsonValues.number(bounds, "speed_min"), JsonValues.number(bounds, "speed_max"))
+
+
+## Which steps may be chosen is what the robot says beside the one it takes, never this file.
+## Returns why one of them cannot be, for a person; empty when both can. `offer` is what the
+## gateway takes for the walk: one from before the step names no fields, and would refuse it.
+func _offer_steps(now_ms: int, offer: Dictionary) -> String:
+	var problem := ""
+	var data := _walk_data(now_ms)
+	var fields := JsonValues.texts(offer, "fields")
+	for step: Array in [[_step_length, STEP_LENGTH, Labels.STEP_LENGTH_TOOLTIP],
+			[_step_height, STEP_HEIGHT, Labels.STEP_HEIGHT_TOOLTIP]]:
+		var slider: WalkSlider = step[0]
+		var field: String = step[1]
+		if fields.has(field):
+			slider.take_range(JsonValues.number(data, field + "_min"), JsonValues.number(data, field + "_max"))
+		else:
+			slider.take_range(NAN, NAN)
+		var why := ""
+		if not slider.editable:
+			why = Labels.STEP_RANGE_UNKNOWN if fields.has(field) else Labels.STEP_NOT_OFFERED
+			problem = why
+		slider.tooltip_text = step[2] if why.is_empty() else why
+	return problem
+
+
+## What the robot last said of its walk; empty when that is too long ago.
+func _walk_data(now_ms: int) -> Dictionary:
+	var walk: Variant = _walk.fresh(now_ms)
+	return {} if walk == null else walk
 
 
 ## What the robot says of itself, and no choice where it says nothing.
@@ -382,8 +397,7 @@ func _show_robot(now_ms: int, can_walk: bool) -> void:
 				Palette.WARNING if armed else Palette.GOOD, armed)
 	else:
 		_armed_chip.say(Labels.ROBOT_IS % Labels.NOT_AVAILABLE, Palette.MUTED)
-	var walk: Variant = _walk.fresh(now_ms)
-	var data: Dictionary = {} if walk == null else walk
+	var data := _walk_data(now_ms)
 	_gait.disabled = not can_walk or _gait.item_count == 0
 	if not _gait.get_popup().visible:
 		_gait.select(_index_of(JsonValues.text(data, "selected")))
@@ -392,12 +406,10 @@ func _show_robot(now_ms: int, can_walk: bool) -> void:
 	if not _servo.get_popup().visible:
 		_servo.select(NOTHING_CHOSEN)
 		_servo.text = Labels.SERVO_SPEED_CHOOSE
-	if _is_dragging:
-		return
-	var speed := JsonValues.number(data, "speed")
-	_speed_text.text = Labels.TIMES % speed if is_finite(speed) else Labels.NOT_AVAILABLE
-	if is_finite(speed):
-		_speed.set_value_no_signal(speed)
+	_speed.show_robot(JsonValues.number(data, "speed"))
+	var without := Labels.NO_DATA if _has_walked and data.is_empty() else Labels.NOT_AVAILABLE
+	_step_length.show_robot(JsonValues.number(data, STEP_LENGTH), without)
+	_step_height.show_robot(JsonValues.number(data, STEP_HEIGHT), without)
 
 
 func _index_of(gait: String) -> int:
@@ -411,6 +423,7 @@ func _index_of(gait: String) -> int:
 func _forget() -> void:
 	_armed = AgedValue.new()
 	_walk = AgedValue.new()
+	_has_walked = false
 	_was_armed = false
 	_drop_ticket()
 	# It stays after the next connection is there, until that robot says that it is stopped.
@@ -437,6 +450,8 @@ func shown() -> Dictionary:
 	return {
 		"why_not": _why_not.text, "stop": _stop_said.text, "other": _other_said.text,
 		"alarm": _alarm.text if _alarm.visible else "", "robot": _armed_chip.text(),
-		"gait": _gait.text, "speed": _speed_text.text, "can_stop": not _stop.disabled, "can_arm": not _arm.disabled,
+		"gait": _gait.text, "speed": _speed.said.text, "can_stop": not _stop.disabled, "can_arm": not _arm.disabled,
 		"can_walk": not _gait.disabled and _speed.editable,
+		"step_length": _step_length.said.text, "step_height": _step_height.said.text,
+		"can_step": _step_length.editable and _step_height.editable,
 	}

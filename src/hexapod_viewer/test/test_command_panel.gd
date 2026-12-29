@@ -1,6 +1,7 @@
 extends "res://test/suite.gd"
 ## The command strip by itself: what it asks for, and what it says of the robot.
 
+const AgedValue := preload("res://aged_value.gd")
 const CommandPanel := preload("res://command_panel.gd")
 const Fixtures := preload("res://test/fixtures.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
@@ -49,10 +50,13 @@ func test_every_control_asks_for_its_command() -> void:
 	panel._stop.pressed.emit()
 	panel._gait.item_selected.emit(2)
 	_slide(panel, 0.5)
+	_slide(panel, 0.08, panel._step_length)
+	_slide(panel, 0.04, panel._step_height)
 	panel._servo.item_selected.emit(0)
 	panel._servo.item_selected.emit(2)
 	check_equal(asked, [
 		["arm", {"ticket": TICKET}], ["stop", {}], ["gait_settings", {"gait": "wave"}], ["gait_settings", {"speed": 0.5}],
+		["gait_settings", {"step_length": 0.08}], ["gait_settings", {"step_height": 0.04}],
 		["servo_speed", {"interval_ms": 0}], ["servo_speed", {"interval_ms": 200}],
 	], "asked")
 	panel.free()
@@ -68,6 +72,104 @@ func test_a_drag_asks_once_when_it_ends() -> void:
 	check_equal([asked, panel.shown()["speed"]], [[], "×1.50"], "while it is dragged")
 	panel._speed.drag_ended.emit(true)
 	check_equal(asked, [["gait_settings", {"speed": 1.5}]], "at the end")
+	panel.free()
+
+
+func test_the_step_is_what_the_robot_says_and_not_what_was_asked() -> void:
+	var panel := _on()
+	check_equal(_step(panel), [NOTHING, NOTHING, false], "the robot said nothing")
+	check_equal(panel._step_length.tooltip_text, Labels.STEP_RANGE_UNKNOWN, "and why it cannot be moved")
+	panel.take_gait(_gait(), HEARD_MS)
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal(_step(panel), ["60 mm", "30 mm", true], "what it said")
+	check_equal(panel._step_length.tooltip_text, Labels.STEP_LENGTH_TOOLTIP, "what it is")
+	_slide(panel, 0.08, panel._step_length)
+	_slide(panel, 0.05, panel._step_height)
+	panel.note_asked("gait_settings", 1, HEARD_MS)
+	panel.take_answer({"id": 1, "is_accepted": true, "reason": "", "detail": ""})
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal(_step(panel), ["60 mm", "30 mm", true], "until it says otherwise")
+	check_equal([panel._step_length.value, panel._step_height.value], [0.06, 0.03], "the sliders too")
+	var walk := _gait()
+	walk["step_length"] = 0.08
+	panel.take_gait(walk, HEARD_MS)
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal(_step(panel), ["80 mm", "30 mm", true], "now it does")
+	panel.free()
+
+
+func test_the_range_of_the_step_is_the_one_the_robot_gives() -> void:
+	var panel := _on()
+	panel.take_gait(_gait(), HEARD_MS)
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal([panel._step_length.min_value, panel._step_length.max_value], [0.02, 0.1], "length")
+	check_equal([panel._step_height.min_value, panel._step_height.max_value], [0.02, 0.05], "height")
+	var asked := _record(panel)
+	panel._step_length.value = 0.1
+	check_equal(panel._step_length.value, 0.1, "the end itself, and nothing beyond it")
+	var walk := _gait()
+	walk["step_length_max"] = 0.12
+	panel.take_gait(walk, HEARD_MS)
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal(panel._step_length.max_value, 0.12, "of another configuration")
+	check_equal(asked.filter(func(entry: Array) -> bool: return entry[1].has("step_height")), [], "a new range asks for nothing")
+	for odd: Variant in [null, "0.1", 0.02, 0.01]:
+		walk["step_length_max"] = odd
+		panel.take_gait(walk, HEARD_MS)
+		panel.refresh(HEARD_MS, true, _commands("hello"))
+		check_equal([panel._step_length.editable, panel._step_height.editable], [false, true], "a range up to %s" % [odd])
+		check_equal(panel.shown()["why_not"], Labels.CANNOT_STEP % Labels.STEP_RANGE_UNKNOWN, "and why")
+		check_equal(panel.shown()["step_length"], "60 mm", "what it walks with is known all the same")
+	panel.free()
+
+
+func test_a_silent_walk_shows_no_step() -> void:
+	var panel := _on()
+	panel.take_gait(_gait(), HEARD_MS)
+	panel.refresh(HEARD_MS + AgedValue.LIMIT_MS - 1, true, _commands("hello"))
+	check_equal(_step(panel), ["60 mm", "30 mm", true], "in time")
+	panel.refresh(HEARD_MS + AgedValue.LIMIT_MS, true, _commands("hello"))
+	check_equal(_step(panel), [Labels.NO_DATA, Labels.NO_DATA, false], "it spoke, and fell silent")
+	panel.refresh(HEARD_MS, false, {})
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal(_step(panel), [NOTHING, NOTHING, false], "another connection, perhaps another robot")
+	panel.free()
+
+
+# It would refuse the whole frame as malformed, so it is not asked.
+func test_a_gateway_from_before_the_step_is_not_asked_for_one() -> void:
+	var panel := _on()
+	var before := _commands("hello")
+	before["types"]["gait_settings"].erase("fields")
+	var walk := _gait()
+	for key in ["step_length", "step_height", "step_length_min", "step_length_max", "step_height_min", "step_height_max"]:
+		walk.erase(key)
+	panel.take_gait(walk, HEARD_MS)
+	panel.refresh(HEARD_MS, true, before)
+	check_equal(_step(panel), [NOTHING, NOTHING, false], "off")
+	check_equal(panel.shown()["why_not"], Labels.CANNOT_STEP % Labels.STEP_NOT_OFFERED, "and why")
+	check(panel.shown()["can_walk"], "the rest works")
+	panel.take_gait(_gait(), HEARD_MS)
+	panel.refresh(HEARD_MS, true, before)
+	check_equal(_step(panel), ["60 mm", "30 mm", false], "shown, and not offered")
+	panel.free()
+
+
+func test_a_step_is_dragged_like_the_speed() -> void:
+	var panel := _on()
+	panel.take_gait(_gait(), HEARD_MS)
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	var asked := _record(panel)
+	panel._step_length.drag_started.emit()
+	for length: float in [0.07, 0.08, 0.1]:
+		_slide(panel, length, panel._step_length)
+		panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal([asked, _step(panel)], [[], ["100 mm", "30 mm", true]], "while it is dragged")
+	panel._step_length.drag_ended.emit(true)
+	check_equal(asked, [["gait_settings", {"step_length": 0.1}]], "at the end")
+	panel._step_height.drag_started.emit()
+	panel.refresh(HEARD_MS + AgedValue.LIMIT_MS, true, _commands("hello"))
+	check_equal(panel.shown()["step_height"], Labels.NO_DATA, "the robot fell silent in the middle of a drag")
 	panel.free()
 
 
@@ -331,9 +433,16 @@ func _on() -> CommandPanel:
 
 
 # A slider outside a window keeps its signal to itself.
-func _slide(panel: CommandPanel, speed: float) -> void:
-	panel._speed.value = speed
-	panel._speed.value_changed.emit(speed)
+func _slide(panel: CommandPanel, value: float, slider: HSlider = panel._speed) -> void:
+	slider.set_block_signals(true)
+	slider.value = value
+	slider.set_block_signals(false)
+	slider.value_changed.emit(value)
+
+
+func _step(panel: CommandPanel) -> Array:
+	var said := panel.shown()
+	return [said["step_length"], said["step_height"], said["can_step"]]
 
 
 func _record(panel: CommandPanel) -> Array:
