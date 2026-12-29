@@ -114,8 +114,10 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
       keep it for the next one: the table is empty since 29 December 2026
 - [x] Look at the robot in 3D in a browser: seen on 29 December 2026 in Firefox 154 on Linux with
       software WebGL 2, from 1920×1080 down to 480 wide, with the four layouts, `Depth` and `IR`
-- [ ] See the robot in 3D on the owner's iPhone (Safari) and Windows workstation (Opera) after the dimming went: he found it
-      dark there on 29 December 2026. Open until he confirms, best with the line that `?gl` adds
+- [x] See the robot in 3D on the owner's iPhone (Safari) and Windows workstation (Opera) after the dimming went: he found it
+      dark there on 29 December 2026, and on 30 December 2026 saw it bright "in all browsers", with `NO DATA` over it
+- [ ] Have the owner read the line that `?gl` adds on his iPhone and in Opera: whether the studio is reflected there or
+      the plain light took its place is not known
 - [ ] Look at it in Chrome and Edge on Windows, and by touch on a phone: neither was tried
 - [ ] Tell an open tab that the page changed: a tab left open keeps the old page after a new
       image, as an iPhone did. A build identifier in the hello of the gateway, and a line

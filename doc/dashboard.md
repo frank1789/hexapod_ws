@@ -309,7 +309,8 @@ Without one the robot is now lit like with one: 77 over those pixels, where it s
 
 The owner saw it in Safari on iOS and in Opera on Windows with an RTX 2080 Super. The cause is the same for both, because the viewer dimmed the finished
 picture itself, whatever the browser had drawn it with. Chrome above is Chromium with ANGLE, as Opera is, but on OpenGL, where Windows normally has
-Direct3D. **WebKit and Direct3D were not tried here.**
+Direct3D. **WebKit and Direct3D were not tried here.** On 30 December 2026 the owner saw the robot bright in all his
+browsers, with `NO DATA` over it; what the line of `?gl` says there has not been read.
 
 **Not confirmed by the owner yet**: that his page said `NO DATA` or `NOT LIVE` is concluded from his station, not seen.
 
