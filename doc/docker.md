@@ -171,8 +171,7 @@ The Pi is a Raspberry Pi 4 with 8 GB, aarch64, on Debian 12. On 27 December 2026
 - **The servos were not switched on.** Nothing has moved under the new services.
 - The old single container, `hexapod`, was stopped and not removed. Compose reports it as
   an orphan; `docker rm hexapod` clears that once nobody wants it back.
-- The Pi has no camera today: the D455 is on the LattePanda. So "the robot sends raw
-  pictures" **has not been exercised between two machines**.
+- The Pi had no camera that day. The D455 moved to it on 29 December.
 - **The two machines were then joined into one graph**, each naming the other in
   `HEXAPOD_ROS_PEERS`, and the control topics crossed: see [two machines](#two-machines).
 
@@ -191,7 +190,7 @@ Then the GIDs are the defaults of `compose.yaml` unless set, see
 There is no `HEXAPOD_WITH_CAMERA`, `HEXAPOD_WITH_STREAMING` or
 `HEXAPOD_WITH_DASHBOARD` any more: starting the service is the switch.
 
-On two machines the control topics crossed and no picture did, see
+On two machines the control topics and the raw pictures crossed, see
 [two machines](#two-machines). On one machine all four ran, below.
 
 ### All four on one machine, measured
@@ -370,8 +369,9 @@ reboot brings back whatever was set last.
 | `HEXAPOD_GATEWAY_ADDRESS` | `dashboard` | the address it listens on; `127.0.0.1` keeps it to the machine | `0.0.0.0` |
 | `HEXAPOD_GATEWAY_HOSTS` | `dashboard` | the names a browser may open it by, with commas between them; an IP address always works, see [which pages](gateway-protocol.md#which-pages-may-read-it) | none |
 | `HEXAPOD_GATEWAY_COMMANDS` | `dashboard` | whether viewers on a private network or Tailscale may arm the robot, stop it and set its walk, see [commands](gateway-protocol.md#commands); `false` makes the gateway read-only | `true` |
-| `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE` | `LOCALHOST` |
-| `HEXAPOD_ROS_PEERS` | all four | `ROS_STATIC_PEERS`, the address of the other machine | empty |
+| `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE`; no effect with `compose.peers.yaml` | `LOCALHOST` |
+| `HEXAPOD_ROS_PEERS` | all four | the IPv4 address of the other machine, see [two machines](#two-machines) | empty |
+| `HEXAPOD_ROS_INTERFACE` | all four | the interface that leads there, written by `scripts/configure-machine.sh` | empty |
 | `ROS_DOMAIN_ID` | all four | the DDS domain | `0` |
 | `HEXAPOD_TAG` | all | the tag of the image | `latest` |
 
@@ -444,38 +444,113 @@ what did not change.
 
 ## Two machines
 
-> **Run once, for the control topics, over a cable.** On 27 December 2026 the Pi and the
-> LattePanda were joined into one graph through `ROS_STATIC_PEERS`, see
-> [what was seen](#what-was-seen). Raw pictures over Ethernet with Fast DDS, the kernel
-> socket buffers that large UDP messages may need, Wi-Fi, Tailscale and servos that are
-> switched on are all unverified.
+> **Raw pictures cross the cable, since 29 December 2026.** Colour, depth and infrared of the
+> camera on the Pi reach the dashboard on the LattePanda, see [measured](#raw-pictures-measured).
+> Wi-Fi, Tailscale as the link and servos that are switched on are unverified.
 
 With the default, `HEXAPOD_ROS_DISCOVERY_RANGE=LOCALHOST`, DDS stays on the machine,
-which is right when one computer runs everything. With a robot and a station, name
-the other machine on each, in `.env`:
+which is right when one computer runs everything. With a robot and a station, connect the
+cable, name the other machine on each in `.env`, and run the script on each:
 
 ```sh
-# on the robot, after scripts/configure-machine.sh
-HEXAPOD_ROS_PEERS=192.168.1.63      # the station
+echo HEXAPOD_ROS_PEERS=192.168.1.63 >> .env   # on the robot: the station
+echo HEXAPOD_ROS_PEERS=192.168.1.41 >> .env   # on the station: the robot
 
-# on the station, after scripts/configure-machine.sh
-HEXAPOD_ROS_PEERS=192.168.1.41      # the robot
+scripts/configure-machine.sh                  # on both
+docker compose up -d                          # on both
+scripts/check-ros-link.sh                     # on both, once they are up
 ```
 
-Those are the wired addresses of the LattePanda and of the Pi, `eth0`, as they were that
-day. The script keeps lines it does not own, so these survive when it is run again. Then
-`docker compose up -d` on each, which recreates the services.
+Those are the wired addresses of the LattePanda and of the Pi, as they were that day. The
+script finds the interface that leads to the other machine and writes two lines:
+`HEXAPOD_ROS_INTERFACE`, and `compose.peers.yaml` in `COMPOSE_FILE`. **Both machines need
+it.** No image has to be built: the settings are in `docker/fastdds-peers.xml`, which the
+containers read when they start. A machine alone uses neither file.
 
-Discovery then goes to that address alone, unicast, which is meant to work where
-multicast does not: most Wi-Fi, every VPN. Only the cable was tried. `HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET` is
-the other way: every machine of the network that runs ROS on this domain joins,
-wanted or not. **Neither is authentication.** A machine that can reach the robot can
+What the profile does, for Fast DDS 2.14.8 and `rmw_fastrtps` 8.4.6, those of the image:
+
+- **ROS speaks over that interface and the loopback, and to that one address.** Nothing goes
+  through Tailscale or Wi-Fi, and no multicast is opened.
+- It asks for a receive buffer of 4 MB, which the kernel cuts to `net.core.rmem_max`: 4194304 on
+  the LattePanda, 212992 on the Pi, where nothing large arrives.
+
+Its limits:
+
+- **One peer**, an IPv4 address on the network of the interface. With several, a name, an address
+  behind a router or one of Tailscale the script says so and leaves the profile out: ROS
+  then uses every interface, and no picture arrives.
+- **`HEXAPOD_ROS_DISCOVERY_RANGE` has no effect with it.**
+- The interface needs its address when the containers start. Pulling the cable out and
+  putting it back was not tried.
+- **Fast DDS does not stop at a profile it cannot read.** It logs `XMLPARSER` errors and opens
+  itself to every interface and to multicast, and the topics still arrive. This happened here with one
+  wrong word. `scripts/check-ros-link.sh` looks at the sockets and finds it.
+
+`HEXAPOD_ROS_DISCOVERY_RANGE=SUBNET`, without peers, is the other way: every machine of the network that runs ROS on
+this domain joins, wanted or not. **None of this is authentication.** A machine that can reach the robot can
 publish on its topics, `joint_command` and `motion_enabled` included: read
 [SECURITY.md](../SECURITY.md) before a robot with servos is put on a network it
 shares. **That is no longer a plan: the peers are set on the Pi.** Its servos are off,
 `HEXAPOD_WITH_SERVOS=false`, and nothing else stands between the network and them.
 
-### What was seen
+### Why no picture arrived
+
+On 29 December, with the peers set and no profile, the Pi sent 696 Mbit/s and three pictures in
+a minute reached a reader on the station. The two halves of the cause:
+
+- **Every picture was sent twice.** Each machine announces all its addresses, and Fast DDS sends to each:
+  once over the cable and once through Tailscale, 173 Mbit/s, for which `tailscaled` took 1.3 cores of the
+  Pi and still lost parts.
+- **The parts that were lost blocked the rest.** A picture goes out as UDP datagrams of 64 kB, which
+  the kernel cuts into fragments of 1.5 kB. Those of an incomplete datagram wait 30 s for the missing one
+  (`net.ipv4.ipfrag_time`) in a memory of 4 MB (`ipfrag_high_thresh`) that all interfaces share. It was full, 4194664
+  bytes of 4194304, and then the fragments that came by the cable were thrown away too: 212 datagrams put together and 2.6
+  million failures in 45 s. The pictures that did arrive were 30 s apart. The ROS documentation
+  [describes it](https://docs.ros.org/en/jazzy/How-To-Guides/DDS-tuning.html) for Wi-Fi.
+
+`grep FRAG /proc/net/sockstat` on the station shows that memory. It should be near 0 and is not a
+setting to raise first: here one path less was enough.
+
+### Raw pictures, measured
+
+On 29 December 2026, 60 s each, the camera on the Pi with infrared and IMU on, the servos off. "Dashboard" is one viewer with
+every layer open; the reader beside it is a Python node that takes the three raw topics as well.
+
+| | Peers alone, before | With the profile |
+|---|---|---|
+| Raw colour, depth, infrared at the reader, beside the dashboard | 0.03, 0.07, 0.12 Hz | 22.6, 27.0, 29.9 Hz, the cable full |
+| Colour, depth, infrared at the viewer, dashboard alone | 0.07, 0.07, 0.05 a second | 30.0, 4.5, 8.3 a second |
+| `camera_info` of colour and depth, dashboard alone | 17.3, 20.6 Hz | 30.0, 29.5 Hz |
+| `gait/state`, dashboard alone: rate, longest gap | 50 Hz, 44 ms | 50 Hz, 43 ms |
+| Sent by the Pi on `eth0`, dashboard and reader | 707 Mbit/s | 888 Mbit/s |
+| Sent by the Pi on `eth0`, dashboard alone | 607 Mbit/s | 550 Mbit/s |
+| Sent by the Pi on `tailscale0` | 180 Mbit/s | 0.6 Mbit/s |
+| `tailscaled`, camera node, on the Pi | 135 %, 80 % of a core | 2.4 %, 83 % |
+| Datagrams put together, failures, in 45 s | 434, 2.7 million | 49252, 0 |
+| Pi: temperature, throttled | 67 °C, no | 62 °C, no |
+
+The viewer gets depth and infrared slower by design, [5 and 10 a second](dashboard.md#the-previews) at most.
+
+**About 870 Mbit/s is what the cable carries**, and beyond it pictures are lost, colour first. That is reached by the
+dashboard with a second reader of all three: `gait/state` still came at 50 Hz, with gaps up to 75 ms. With the colour and
+the depth stream watched beside the dashboard, the cable was as full and the LattePanda busy to 94 %: the viewer
+got 24 colour pictures a second, and `gait/state` came at 49.5 Hz with a longest gap of 129 ms.
+
+Two other ways were tried that day and not taken:
+
+| Tried | Result |
+|---|---|
+| Datagrams of 1472 bytes, which need no putting together | 18 colour pictures a second: a system call for each took 132 % of a core of the Pi, and its camera node could not keep up |
+| TCP, as in the mode `LARGE_DATA` of Fast DDS | 30 a second, but after one start in four the gateway got no colour at all, and nothing said so |
+
+`FASTDDS_BUILTIN_TRANSPORTS`, where `LARGE_DATA` is normally chosen, would have had no effect: in the range `LOCALHOST` the RMW
+puts its own transports in place of the built-in ones.
+
+**The camera node hung once while it started**, at two cores and without a picture, with an earlier version of the
+profile. It did not in the twenty or so starts with the profile that followed, nor in ten without it. The cause is not known, and the
+watchdog does not see it, because that camera never streamed: `docker compose restart camera` ended it.
+
+### The first run, control topics only
 
 On 27 December 2026, wired Ethernet, `ROS_DOMAIN_ID` 0 on both, the discovery range left
 at `LOCALHOST` on both. ufw is active on the LattePanda and did not get in the way; the Pi
@@ -496,23 +571,12 @@ runs no firewall.
 - **Discovery is not immediate.** A `ros2 topic list` straight after the start showed
   nothing of the other machine; a later one with `--spin-time 15` showed everything.
 
-**Raw pictures do not pass on this link as it is.** Asked the other way round the same
-day, from the `motion` container of the Pi for the pictures the LattePanda publishes,
-`ros2 topic hz` counted 6.2 Hz of the 30 of `/d455/color/image_raw`, 5.87 MB/s arriving,
-and 7.1 Hz of `/d455/depth/image_rect_raw`. The colour alone is 27.6 MB/s, which is
-221 Mbit/s, and the Ethernet port of the Pi had come up at **100 Mbit/s**
-(`bcmgenet ... eth0: Link is Up - 100Mbps/Full`, with the LattePanda at 1000): the cable
-or the port of the switch, since the Pi 4 has a gigabit port. `net.core.rmem_max` is
-212992 bytes on the Pi against 4194304 on the LattePanda, and the interface counted
-dropped packets. The counter is a Python tool, which is slow with pictures of this size,
-so the figure is a floor, not a measurement of the link; the 100 Mbit/s is not in doubt.
-Before the camera goes to the robot: a link that comes up at 1000, then the socket
-buffer, then this measurement again.
+That day the Ethernet port of the Pi had come up at 100 Mbit/s and the camera was on the
+LattePanda. Asked from the Pi for its pictures, 6.2 of 30 colour pictures a second arrived. The
+port came up at 1000 on 29 December.
 
 Not tested:
 
-- **Raw pictures from the robot.** The D455 is plugged into the LattePanda and the Pi has
-  no camera, so the robot sent no picture to the station.
 - **The servos.** They were off at the Pi by the owner's choice, so nothing was armed or
   moved across the link.
 - Wi-Fi or Tailscale as the link.
@@ -527,12 +591,16 @@ encoding.
 |---|---|---|
 | `/d455/color/image_raw` | 640×480, `rgb8`, 30 Hz | 27.6 MB/s |
 | `/d455/depth/image_rect_raw` | 848×480, `16UC1`, 30 Hz | 24.4 MB/s |
+| `/d455/infra1/image_rect_raw`, if on | 848×480, `mono8`, 30 Hz | 12.2 MB/s |
 
 Those are the sizes of the pictures at the default [profiles](vision.md#the-profiles), worked out
-from their dimensions, not a measurement of the network. Half the rate is half of it. They cross only while something on the station
-subscribes: a stream somebody watches, or a camera tab open in the dashboard. Both
-together are 52 MB/s, about 416 Mb/s. **That needs the cable: wired gigabit
-Ethernet. Wi-Fi cannot carry it.**
+from their dimensions. Half the rate is half of it. They cross only while something on the station
+subscribes: a stream somebody watches, or a camera tab open in the dashboard. All three are
+64 MB/s, 514 Mbit/s. **That needs the cable: wired gigabit Ethernet. Wi-Fi cannot carry it.**
+
+**Every process that reads a picture gets a copy of its own over the cable.** The dashboard with all its layers
+open takes one of each. A viewer of the `color` stream adds 221 Mbit/s, one of `depth` 195, and each further
+viewer of the same stream nothing.
 
 The research in `docs/research/00-sintesi.md` and `01-architettura-calcolo.md`
 recommends compressed pictures and `rmw_zenoh` for Wi-Fi. The image has only

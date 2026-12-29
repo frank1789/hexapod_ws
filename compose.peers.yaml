@@ -1,0 +1,43 @@
+# The robot and the station on one ROS graph, over one wired interface.
+#
+#   HEXAPOD_ROS_PEERS=192.168.1.63      # in .env: the other machine, one IPv4 address
+#   scripts/configure-machine.sh        # finds the interface, adds this file
+#   docker compose up -d
+#
+# The script writes HEXAPOD_ROS_INTERFACE and puts this file in COMPOSE_FILE. A
+# machine alone does not use it and runs as compose.yaml says.
+#
+# Without it, ROS_STATIC_PEERS alone sends every topic to each address the other
+# machine has, Tailscale included, and no picture arrives: see
+# docker/fastdds-peers.xml, which holds the settings, and doc/docker.md. Both
+# machines need it, and both files are read when a container starts: no image has
+# to be built.
+
+x-peers: &peers
+  volumes:
+    - type: bind
+      source: ./docker/fastdds-peers.xml
+      target: /etc/hexapod/fastdds-peers.xml
+      read_only: true
+      # A missing file has to be an error. Docker would make a directory of that
+      # name, and ROS would then open itself to the whole network.
+      bind:
+        create_host_path: false
+  environment:
+    FASTRTPS_DEFAULT_PROFILES_FILE: /etc/hexapod/fastdds-peers.xml
+    # Leaves the discovery to that file. HEXAPOD_ROS_DISCOVERY_RANGE has no effect here.
+    ROS_AUTOMATIC_DISCOVERY_RANGE: SYSTEM_DEFAULT
+    # The peer is named in that file: the RMW reads this one in other ranges only.
+    ROS_STATIC_PEERS: ""
+    HEXAPOD_ROS_PEERS: "${HEXAPOD_ROS_PEERS:?set it to the IPv4 address of the other machine}"
+    HEXAPOD_ROS_INTERFACE: "${HEXAPOD_ROS_INTERFACE:?run scripts/configure-machine.sh, which finds it}"
+
+services:
+  motion:
+    <<: *peers
+  camera:
+    <<: *peers
+  streaming:
+    <<: *peers
+  dashboard:
+    <<: *peers

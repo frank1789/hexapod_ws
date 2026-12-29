@@ -19,8 +19,8 @@ Update the date and the counts in the change that alters them.
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
 | Packages with tests of their behaviour | `██████████` | 11 of 11 |
 | Services of `compose.yaml` run on one machine | `██████████` | 4 of 4 |
-| Services run across two machines | `████████░░` | 3 of 4: `motion` on the Pi, `streaming` and `dashboard` on the station, one graph over wired Ethernet; `camera` ran on the station, not on the robot |
-| What has crossed between the two machines | `███░░░░░░░` | 1 of 3: the control topics; no raw picture, no command to a servo |
+| Services run across two machines | `██████████` | 4 of 4: `motion` and `camera` on the Pi, `streaming` and `dashboard` on the station, one graph over wired Ethernet |
+| What has crossed between the two machines | `███████░░░` | 2 of 3: the control topics and the raw pictures; no command to a servo |
 | Parts of the dashboard mockup with data behind them | `████████░░` | 8 of 10; no battery sensor, no planner |
 | The same, shown by the viewer | `██████████` | 8 of 8. The gyroscope and the horizon were seen with the real IMU, at rest; the servo bars, a walk and a pose of the model in 3D with recorded messages only |
 | Project files | `██████████` | 4 of 4 |
@@ -51,7 +51,7 @@ flowchart LR
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
 | Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
-| Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines were joined into one graph over a cable on 27 December 2026: `gait/state` of the Pi reached the dashboard on the station at 50 Hz. No raw picture has crossed, and the servos were off |
+| Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines were joined into one graph over a cable on 27 December 2026: `gait/state` of the Pi reached the dashboard on the station at 50 Hz. Since 29 December the raw pictures of the camera on the Pi do too, once ROS was kept off Tailscale. The servos were off |
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request. The depth preset can be set by name, `HEXAPOD_DEPTH_PRESET`; on 29 December 2026 the camera of the LattePanda read 4 back after a start with `high_density`. Size and rate can be set, `HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`; 15 Hz for the depth ran for twenty minutes |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. The stalls come beside a compilation, seven in ten minutes, and did not in fifteen with the priority the camera has since 28 December 2026; one came with it on 29 December, during an image build, so it is no cure; the incomplete frames are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
@@ -65,7 +65,7 @@ flowchart LR
 | Paths and goals from the client | 🔴 | decided, nothing built but the step, which can be set: click a goal; the LattePanda is the fallback. The gait cannot follow a path yet |
 | Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait, its speed and the step and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya for one |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
-| Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on, and no camera on it today |
+| Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on. The camera is on it since 29 December 2026 |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
 | Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, within a range worked out and not measured; the real robot cannot follow yet |

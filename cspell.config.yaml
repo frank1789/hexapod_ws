@@ -413,6 +413,16 @@ words:
   - rete
   - bcmgenet
   - rmem
+  # the link between two machines
+  - fastdds
+  - XMLPARSER
+  - tailscaled
+  - ipfrag
+  - FRAG
+  - sockstat
+  - rtps
+  - metatraffic
+  - udpv
   # the gateway and the Godot viewer, with its model
   - aabb
   - clampf

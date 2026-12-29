@@ -167,7 +167,7 @@ also why streaming moved to the station.
 It matters between two machines as well: a stream node subscribes to the raw
 topic, so every viewer of `color` pulls 27.6 MB/s from the robot to the station,
 and every viewer of `depth` 24.4 MB/s. That needs wired gigabit Ethernet, and
-[no picture has crossed between the two machines yet](docker.md#two-machines).
+the dashboard takes copies of its own, see [what crosses the link](docker.md#what-crosses-the-link).
 
 ## Running it
 

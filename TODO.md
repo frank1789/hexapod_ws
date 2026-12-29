@@ -229,12 +229,15 @@ The four services and their profiles are in [running in a container](doc/docker.
 - [x] **Make the two machines exchange topics**: `HEXAPOD_ROS_PEERS` on both, wired
       Ethernet, 27 December 2026. The control topics crossed: `gait/state` of the Pi at
       50 Hz on the station
-- [ ] Put the camera on the Pi and send raw pictures to the station: the D455 is on the
-      LattePanda, so that has not been exercised between machines
-- [ ] **Make the Ethernet of the Pi come up at 1000 Mbit/s.** It negotiates 100, and the
-      raw colour alone is 221 Mbit/s: asked from the Pi, 6.2 Hz of 30 arrived. Cable or
-      port of the switch first; then `net.core.rmem_max` on the Pi, 212992 bytes; then
-      measure again, with a counter that is not Python
+- [x] Put the camera on the Pi and send raw pictures to the station: colour, depth and infrared
+      arrive at the rate of the camera since 29 December 2026, see `doc/docker.md`
+- [x] Make the Ethernet of the Pi come up at 1000 Mbit/s: it does, 29 December 2026
+- [ ] Let one copy of a raw picture serve all its readers on the station. Each process takes its own over
+      the cable, and the dashboard beside both streams fills it
+- [ ] Find why the camera node hung once while starting on the Pi, at 202 % of a core and without a
+      picture, 29 December 2026. The watchdog leaves a camera that never streamed alone
+- [ ] Pull the cable of the Pi out and put it back with the services up: whether ROS finds
+      its interface again was not tried
 - [ ] Arm and move the servos with the station on the graph: they were off on the Pi, so
       nothing was armed or moved across the link
 - [ ] Try Wi-Fi and Tailscale as the link: only the cable was used. Measure the throughput

@@ -43,8 +43,9 @@ The service listens on TCP port 8090. `HEXAPOD_GATEWAY_PORT` and `HEXAPOD_GATEWA
 change where; `127.0.0.1` keeps it to the machine. `HEXAPOD_GATEWAY_COMMANDS=false` makes it
 read-only.
 With the robot on another machine, the station also needs `HEXAPOD_ROS_PEERS`, see
-[two machines](docker.md#two-machines). That was done on 27 December 2026 with `motion` on
-the Pi: the dashboard read `gait/state` of the robot at 50 Hz.
+[two machines](docker.md#two-machines). Since 29 December 2026 `motion`
+and `camera` run on the Pi: the dashboard reads `gait/state` of the robot at 50 Hz and its raw
+pictures at the rate of the camera.
 
 Without the container:
 

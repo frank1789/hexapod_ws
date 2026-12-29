@@ -304,6 +304,12 @@ subjects.
 
 ### Fixed
 
+- **Raw pictures cross from the Pi to the station.** With `HEXAPOD_ROS_PEERS` alone Fast DDS sent every topic
+  through Tailscale as well as over the cable, and the parts lost there filled the memory in which the
+  kernel puts datagrams together, so that no picture arrived by either. `scripts/configure-machine.sh`
+  now adds `compose.peers.yaml`, which keeps ROS on the wired interface with the profile
+  `docker/fastdds-peers.xml`, and `scripts/check-ros-link.sh` checks it. **Run the first on both machines, then
+  `docker compose up -d`.** No image has to be built, and a machine alone is unchanged
 - A `camera_info` that gave a picture of size zero ended the dashboard node. It is logged
   and ignored
 - Six files of `hexapod_perception` had been committed without passing clang-format, and

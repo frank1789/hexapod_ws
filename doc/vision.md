@@ -64,7 +64,9 @@ see [the previews](dashboard.md#the-previews) and [streaming](camera-streaming.m
 | `/d455/depth/image_rect_raw` | 848×480, `16UC1` in millimetres, 30 Hz | 24.4 MB/s |
 
 Size and rate are the defaults, and [can be set](#the-profiles). The MB/s are worked out from the dimensions. What that means between two machines is in
-[running in a container](docker.md#what-crosses-the-link).
+[running in a container](docker.md#what-crosses-the-link). With the
+camera on the Pi they reach the station raw at the rate of the camera, over a cable, since 29 December 2026:
+[measured](docker.md#raw-pictures-measured).
 
 Three switches add to that, all **off by default**:
 

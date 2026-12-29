@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  How ROS talks between the robot and the station: over one wired interface, to
+  one named machine, and nowhere else. compose.peers.yaml mounts this file and
+  sets the two variables in it; a machine alone does not read it.
+
+  Written for Fast DDS 2.14.8 and rmw_fastrtps 8.4.6, those of the image. It
+  replaces what the RMW does by itself in the discovery range LOCALHOST: there it
+  adds a UDP transport of its own on every interface, which nothing here could
+  narrow, so the range has to be SYSTEM_DEFAULT.
+
+  One wrong element and Fast DDS drops the whole file, logs XMLPARSER errors and
+  goes back to its defaults, multicast to the whole network among them. After a
+  change run scripts/check-ros-link.sh. See doc/docker.md.
+-->
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <profiles>
+    <transport_descriptors>
+      <!-- Between the containers of one machine, as without this file. -->
+      <transport_descriptor>
+        <transport_id>shared_memory</transport_id>
+        <type>SHM</type>
+      </transport_descriptor>
+
+      <transport_descriptor>
+        <transport_id>wire</transport_id>
+        <type>UDPv4</type>
+        <!-- With the 212992 bytes the kernel gives by default about 27 datagrams
+             of picture a second were lost. The kernel cuts this to
+             net.core.rmem_max. -->
+        <receiveBufferSize>4194304</receiveBufferSize>
+        <!-- As many processes of one machine are looked for, as the RMW does. -->
+        <maxInitialPeersRange>32</maxInitialPeersRange>
+        <!-- Each socket sends only to its own subnet: without it the one of the
+             loopback would try every datagram for the other machine as well. -->
+        <netmask_filter>ON</netmask_filter>
+        <!-- The reason for this file. A second path, Tailscale, carried every
+             picture again and lost parts of it; the incomplete datagrams filled
+             the memory the kernel reassembles fragments in, 4 MB for 30 s, and
+             then no picture arrived by the cable either. -->
+        <interfaceWhiteList>
+          <interface>lo</interface>
+          <interface>${HEXAPOD_ROS_INTERFACE}</interface>
+        </interfaceWhiteList>
+      </transport_descriptor>
+    </transport_descriptors>
+
+    <participant profile_name="hexapod_peers" is_default_profile="true">
+      <rtps>
+        <builtin>
+          <!-- An address of its own to be found at, so that no multicast one is
+               opened: only the machine named below is spoken to. -->
+          <metatrafficUnicastLocatorList>
+            <locator><udpv4/></locator>
+          </metatrafficUnicastLocatorList>
+          <initialPeersList>
+            <locator><udpv4><address>127.0.0.1</address></udpv4></locator>
+            <locator><udpv4><address>${HEXAPOD_ROS_PEERS}</address></udpv4></locator>
+          </initialPeersList>
+        </builtin>
+        <userTransports>
+          <transport_id>shared_memory</transport_id>
+          <transport_id>wire</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

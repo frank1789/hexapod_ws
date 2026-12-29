@@ -41,8 +41,11 @@ also a profile of its own name. `scripts/realsense-viewer.sh` runs Intel's viewe
 `rs-*` tools out of the image; it needs the `camera` service stopped.
 All four use the host's network and IPC namespace, so there is no `ports:` list. The
 container names are `hexapod-motion`, `-camera`, `-streaming`, `-dashboard`. Two machines
-on one ROS graph (`HEXAPOD_ROS_PEERS`) exchanged the control topics over wired Ethernet on
-27 December 2026; **raw pictures across the link, and servos on, have not been tested**. See
+share one ROS graph over a cable (`HEXAPOD_ROS_PEERS`), raw pictures included since 29 December
+2026; **servos on have not been tested**. The script then adds `compose.peers.yaml`, whose Fast DDS
+profile, `docker/fastdds-peers.xml`, keeps ROS on the wired interface: with a second path no picture arrives.
+A profile Fast DDS cannot read opens ROS to the whole network without stopping, so run
+`scripts/check-ros-link.sh` after a change to it. See
 [doc/docker.md](doc/docker.md).
 
 Upgrading ROS 2 or clang is a one-line change in `.devcontainer/devcontainer.json`

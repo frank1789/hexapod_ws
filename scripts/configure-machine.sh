@@ -28,6 +28,11 @@
 # any picture: run this again after an update of the kernel. HEXAPOD_WITH_IMU=true
 # is still yours to write: it is what switches the IMU on.
 #
+# With HEXAPOD_ROS_PEERS in .env, the IPv4 address of the other machine, it also
+# finds the interface that leads there and adds compose.peers.yaml, which keeps ROS
+# on that interface: HEXAPOD_ROS_INTERFACE and COMPOSE_FILE. Run it again when the
+# address or the interface changes, and connect the cable first.
+#
 # Only the lines this script owns are replaced. Anything else in .env stays.
 
 set -euo pipefail
@@ -42,7 +47,8 @@ readonly REALSENSE_PRODUCTS="0ad3 0b07 0b3a 0b5c"
 # How the path of an IIO device of the D455 names the camera it sits in.
 readonly IMU_IN_PATH="8086:0B5C"
 readonly IMU_GROUP="video"
-readonly IMU_COMPOSE_FILES="compose.yaml:compose.imu.yaml"
+readonly IMU_COMPOSE_FILE="compose.imu.yaml"
+readonly PEERS_COMPOSE_FILE="compose.peers.yaml"
 
 is_raspberry_pi() {
   [ -r /proc/device-tree/model ] && grep -qa "Raspberry Pi" /proc/device-tree/model
@@ -80,6 +86,30 @@ imu_state() {
 
 iio_major() {
   awk '$2 == "iio" {print $1}' /proc/devices
+}
+
+# The interface a peer is reached by, or nothing when it is not a single IPv4
+# address on a network of this machine: docker/fastdds-peers.xml names one address and
+# sends only within the network of the interface. Tailscale gives each machine a
+# network of one, so its addresses are none either.
+peer_interface() {
+  local route device
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 0
+  route="$(ip -4 route get "$1" 2>/dev/null | head -n 1)"
+  [[ "${route}" != *" via "* ]] || return 0
+  device="$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<<"${route}")"
+  if ip -4 -o addr show dev "${device}" 2>/dev/null | grep -qv "/32 "; then
+    echo "${device}"
+  fi
+}
+
+# Whether COMPOSE_FILE is empty or one of the values this script writes.
+owns_compose_files() {
+  case "$1" in
+    "" | compose.yaml:"${IMU_COMPOSE_FILE}" | compose.yaml:"${PEERS_COMPOSE_FILE}" | \
+      compose.yaml:"${IMU_COMPOSE_FILE}":"${PEERS_COMPOSE_FILE}") return 0 ;;
+  esac
+  return 1
 }
 
 # The value a variable has in .env, or nothing.
@@ -155,17 +185,35 @@ set_variable HEXAPOD_INPUT_GID "$(group_id input)"
 set_variable HEXAPOD_VIDEO_GID "$(group_id video)"
 
 compose_files="$(value_of COMPOSE_FILE)"
+wanted_files=()
 imu="$(imu_state)"
 if [ "${imu}" = "open" ]; then
   set_variable HEXAPOD_IIO_MAJOR "$(iio_major)"
-  if [ -z "${compose_files}" ]; then
-    set_variable COMPOSE_FILE "${IMU_COMPOSE_FILES}"
-  elif [[ ":${compose_files}:" != *":compose.imu.yaml:"* ]]; then
-    echo "configure-machine: COMPOSE_FILE is yours and stays; the IMU needs compose.imu.yaml in it" >&2
+  wanted_files+=("${IMU_COMPOSE_FILE}")
+fi
+peers="$(value_of HEXAPOD_ROS_PEERS)"
+interface="$(peer_interface "${peers}")"
+set_variable HEXAPOD_ROS_INTERFACE "${interface}"
+if [ -n "${interface}" ]; then
+  wanted_files+=("${PEERS_COMPOSE_FILE}")
+fi
+
+if owns_compose_files "${compose_files}"; then
+  if [ "${imu}" != "open" ] && [[ "${compose_files}" == *"${IMU_COMPOSE_FILE}"* ]]; then
+    set_variable HEXAPOD_IIO_MAJOR ""
   fi
-elif [ "${compose_files}" = "${IMU_COMPOSE_FILES}" ]; then
-  set_variable COMPOSE_FILE ""
-  set_variable HEXAPOD_IIO_MAJOR ""
+  joined="$(printf ':%s' "${wanted_files[@]}")"
+  if [ "${#wanted_files[@]}" -eq 0 ]; then
+    set_variable COMPOSE_FILE ""
+  else
+    set_variable COMPOSE_FILE "compose.yaml${joined}"
+  fi
+else
+  for file in "${wanted_files[@]}"; do
+    if [[ ":${compose_files}:" != *":${file}:"* ]]; then
+      echo "configure-machine: COMPOSE_FILE is yours and stays; it needs ${file} in it" >&2
+    fi
+  done
 fi
 
 if is_raspberry_pi; then
@@ -190,6 +238,15 @@ esac
 if [ "${imu}" != "open" ] && [ "$(value_of HEXAPOD_WITH_IMU)" = "true" ]; then
   echo "configure-machine: HEXAPOD_WITH_IMU=true, and there is no IMU to read: the camera" >&2
   echo "  will send no picture at all until that line is gone or the IMU is there" >&2
+fi
+if [[ "$(value_of COMPOSE_FILE)" == *"${PEERS_COMPOSE_FILE}"* ]]; then
+  echo "configure-machine: ROS speaks to ${peers} over ${interface} and nothing else"
+  if [ ! -e "/sys/class/net/${interface}/device" ] || [ -e "/sys/class/net/${interface}/wireless" ]; then
+    echo "configure-machine: ${interface} is not a cable: raw pictures were measured on one only" >&2
+  fi
+elif [ -n "${peers}" ] && [ -z "${interface}" ]; then
+  echo "configure-machine: HEXAPOD_ROS_PEERS=${peers} is not one IPv4 address on a network of" >&2
+  echo "  this machine: ROS will use every interface, and no raw picture will arrive" >&2
 fi
 echo "configure-machine: profiles ${chosen// /, } (${reason})"
 echo "configure-machine: wrote ${ENV_FILE}:"

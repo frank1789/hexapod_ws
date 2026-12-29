@@ -52,7 +52,10 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   `joint_command` and `motion_enabled`**, which is everything the arming protects. A static
   peer is an address to send discovery to, not a list of who may answer. **This is the
   state of the robot since 27 December 2026**: the Pi and the station name each other in
-  `HEXAPOD_ROS_PEERS`, on wired Ethernet, and share one graph. The servos are switched off
+  `HEXAPOD_ROS_PEERS`, on wired Ethernet, and share one graph. Since 29 December 2026 ROS listens
+  there on the wired address and the loopback only, no longer on Tailscale and Wi-Fi
+  (`docker/fastdds-peers.xml`). That narrows from where it is reached, not who may publish. A profile Fast DDS
+  cannot read is ignored and opens ROS to every interface and to multicast: `scripts/check-ros-link.sh` tells. The servos are switched off
   on the Pi, `HEXAPOD_WITH_SERVOS=false`, and that alone is what makes it harmless today.
   A third machine trying to join was not tried. Use the
   two-machine setup only on a network where every device is trusted, preferably a cable
