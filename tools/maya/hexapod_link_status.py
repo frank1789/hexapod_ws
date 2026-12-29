@@ -76,7 +76,10 @@ def walk_text(connected, walk, age, waiting, silence=0.5):
         return "The robot is already walking. Let go of L3: the rig follows from its next walk"
     if walk.gait != walk.selected:
         return "Changing from %s to %s" % (walk.gait, walk.selected)
-    return "The robot walks" if walk.walking else "The robot stands"
+    doing = "The robot walks" if walk.walking else "The robot stands"
+    if walk.step is None:
+        return doing
+    return "%s. Its steps are %.1f cm long and %.1f cm high" % ((doing,) + walk.step)
 
 
 def robot_status(connected, sending, local, rate=0.0, stopped=None):

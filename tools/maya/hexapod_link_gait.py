@@ -35,8 +35,12 @@ ROBOT_LEGS = {
 #: How fast a foot in the air gives up the place where a person had put it, in cm/s.
 RETURN_SPEED = 10.0
 
-#: One decoded message. ``feet`` go by the names of the rig.
-Walk = namedtuple("Walk", "seq gait selected speed walking base feet")
+#: One decoded message. ``feet`` go by the names of the rig. ``step`` is how long and how high a
+#: step is, and ``step_range`` the least and the most of each; both are ``None`` from a robot
+#: whose software is from before them.
+Walk = namedtuple(
+    "Walk", "seq gait selected speed walking base feet step step_range", defaults=(None, None)
+)
 #: What to do to the rig: how far the base goes, and where the feet are after it.
 Step = namedtuple("Step", "moved feet")
 
@@ -66,18 +70,48 @@ def endpoints(joypad):
     return "%s:%d" % (host, port + 1), "%s:%d" % (host, port + 2)
 
 
-def encode_settings(gait, speed):
-    """Ask for a gait, or leave it with ``None``, and for the speed of the steps."""
+def encode_settings(gait, speed, step=(None, None)):
+    """Ask for a gait, for the speed of the steps, and for their length and height.
+
+    ``None`` leaves the gait, the length or the height as it is.
+    """
     message = {"schema": GAIT_SCHEMA, "type": "gait_settings", "speed": speed}
     if gait is not None:
         message["gait"] = gait
+    for name, size in zip(("step_length", "step_height"), step):
+        if size is not None:
+            message[name] = round(size / 100.0, 6)
     return json.dumps(message)
+
+
+def missing_step(asked, step):
+    """What of ``asked`` the robot does not have yet, as it says itself in ``step``."""
+    return tuple(
+        None if size is None or (step and abs(size - step[index]) < 1e-3) else size
+        for index, size in enumerate(asked)
+    )
 
 
 def _numbers(values, count, what):
     if not isinstance(values, list) or len(values) != count:
         raise core.LinkError("%s must be %d numbers" % (what, count))
     return [core.number(value, what) for value in values]
+
+
+def _step(message):
+    """The step and its range, or twice ``None`` when the robot says nothing of either."""
+    names = ("step_length", "step_height")
+    if not any(name in message for name in names):
+        return None, None
+
+    def size(name):
+        metres = core.number(message.get(name), name)
+        if metres <= 0.0:
+            raise core.LinkError("%s is not above zero" % name)
+        return round(100.0 * metres, 4)
+
+    ends = tuple((size(name + "_min"), size(name + "_max")) for name in names)
+    return tuple(size(name) for name in names), ends
 
 
 def decode_gait(payload):
@@ -108,7 +142,9 @@ def decode_gait(payload):
         x, y, z = _numbers(feet.get(name), 3, "foot " + name)
         placed[leg] = (100.0 * x, 100.0 * z, -100.0 * y)
     base = (100.0 * ahead, -100.0 * left, math.degrees(yaw))
-    return Walk(seq, message["gait"], message["selected"], speed, walking, base, placed)
+    return Walk(
+        seq, message["gait"], message["selected"], speed, walking, base, placed, *_step(message)
+    )
 
 
 class Follower:

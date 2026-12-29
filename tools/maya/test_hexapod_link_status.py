@@ -28,7 +28,7 @@ class Joypad(unittest.TestCase):
 
 
 class Walk(unittest.TestCase):
-    Message = collections.namedtuple("Message", "gait selected walking")
+    Message = collections.namedtuple("Message", "gait selected walking step", defaults=(None,))
 
     def test_each_state(self):
         stands = self.Message("tripod", "tripod", False)
@@ -44,6 +44,16 @@ class Walk(unittest.TestCase):
             ((True, stands, 0.1, False), "The robot stands"),
         ):
             self.assertIn(expected, status.walk_text(*arguments))
+
+    def test_the_step_is_said_when_the_robot_says_it(self):
+        walks = self.Message("tripod", "tripod", True, (6.0, 3.0))
+        self.assertEqual(
+            status.walk_text(True, walks, 0.1, False),
+            "The robot walks. Its steps are 6.0 cm long and 3.0 cm high",
+        )
+        self.assertEqual(
+            status.walk_text(True, walks._replace(step=None), 0.1, False), "The robot walks"
+        )
 
 
 class Robot(unittest.TestCase):

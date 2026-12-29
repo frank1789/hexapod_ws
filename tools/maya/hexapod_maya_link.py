@@ -137,6 +137,8 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         self.gait_combo.activated.connect(
             lambda _: self.session.ask_gait(self.gait_combo.currentData())
         )
+        self.length_spin.valueChanged.connect(lambda size: self.session.ask_step(length=size))
+        self.height_spin.valueChanged.connect(lambda size: self.session.ask_step(height=size))
         self.start_button.clicked.connect(lambda _: self.session.set_start())
         self._register_scene_callbacks()
         self.refresh_timer.start()
@@ -188,6 +190,18 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         gait_row = QtWidgets.QHBoxLayout()
         gait_row.addWidget(QtWidgets.QLabel("Gait"))
         gait_row.addWidget(self.gait_combo, 1)
+        self.length_spin = self._step_spin(
+            "How far the robot goes on one step.\n"
+            "While walking, the feet in the air come down before it changes."
+        )
+        self.height_spin = self._step_spin(
+            "How high the robot lifts a foot. It counts from the next foot that lifts."
+        )
+        step_row = QtWidgets.QHBoxLayout()
+        step_row.addWidget(QtWidgets.QLabel("Step"))
+        step_row.addWidget(self.length_spin, 1)
+        step_row.addWidget(QtWidgets.QLabel("Lift"))
+        step_row.addWidget(self.height_spin, 1)
         self.walk_label = QtWidgets.QLabel()
         self.walk_label.setWordWrap(True)
         self.place_label = QtWidgets.QLabel()
@@ -204,6 +218,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         column.addWidget(self.joypad_check)
         column.addLayout(speed_row)
         column.addLayout(gait_row)
+        column.addLayout(step_row)
         column.addWidget(self.walk_label)
         column.addWidget(self.joypad_box)
         column.addLayout(place_row)
@@ -336,6 +351,18 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             return
         self.session.connect_links(joypad, robot, self.config_edit.text().strip())
 
+    @staticmethod
+    def _step_spin(explanation):
+        """A size in cm. It is off until the robot says which ones it takes."""
+        spin = QtWidgets.QDoubleSpinBox()
+        spin.setDecimals(1)
+        spin.setSingleStep(0.5)
+        spin.setSuffix(" cm")
+        spin.setKeyboardTracking(False)  # one request for a number, not one for each digit
+        spin.setToolTip(explanation)
+        spin.setEnabled(False)
+        return spin
+
     def _on_interval(self, milliseconds):
         self.session.write_interval_ms = milliseconds or None
 
@@ -379,10 +406,21 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             box.setChecked(on)
         self.gait_combo.setEnabled(s.gait is not None)
         self.gait_combo.setCurrentIndex(self.gait_combo.findData(s.gait))
+        self._show_step(s)
         self.walk_label.setText(s.walk_text())
         self._show_place(s)
         self._show_inputs(s)
         self._show_robot(s)
+
+    def _show_step(self, s):
+        for index, spin in enumerate((self.length_spin, self.height_spin)):
+            spin.setEnabled(s.step is not None)
+            if s.step is None or spin.hasFocus():  # not while somebody writes in it
+                continue
+            spin.blockSignals(True)
+            spin.setRange(*s.step_range[index])
+            spin.setValue(s.step[index])
+            spin.blockSignals(False)
 
     def _show_place(self, s):
         try:

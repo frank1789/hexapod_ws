@@ -25,12 +25,16 @@ RESTS = {
     "R_back": (-0.1386, -0.1389),
 }
 TRIPODS = (("L_front", "L_back", "R_mid"), ("L_mid", "R_front", "R_back"))
-SPEED, TURN, STEP_SECONDS, STEP_HEIGHT = 0.04, 0.22, 0.75, 0.03
+SPEED, TURN, STEP_SECONDS = 0.04, 0.22, 0.75
+#: Metres, as the same file has them. The stand-in says the length and does not walk by it.
+STEP = {"step_length": 0.10, "step_height": 0.03}
+STEP_RANGE = {"step_length": (0.02, 0.10), "step_height": (0.02, 0.05)}
 
 
 class FakeGait:
     def __init__(self):
         self.seq, self.selected, self.speed = 0, GAITS[0], 1.0
+        self.step = dict(STEP)
         self.base = (0.0, 0.0, 0.0)
         self.feet = {leg: (x, y, 0.0) for leg, (x, y) in RESTS.items()}
         self.in_the_air, self._tripod, self._done, self._left = (), 0, 0.0, {}
@@ -71,7 +75,11 @@ class FakeGait:
             self.feet[leg] = (
                 start[0] + (target[0] - start[0]) * share,
                 start[1] + (target[1] - start[1]) * share,
-                STEP_HEIGHT * math.sin(math.pi * self._done) ** 2 if self._done < 1.0 else 0.0,
+                (
+                    self.step["step_height"] * math.sin(math.pi * self._done) ** 2
+                    if self._done < 1.0
+                    else 0.0
+                ),
             )
         if self._done >= 1.0:
             self.in_the_air, self._tripod = (), 1 - self._tripod
@@ -81,6 +89,9 @@ class FakeGait:
         if settings.get("gait") in GAITS:
             self.selected = settings["gait"]
         self.speed = settings.get("speed", self.speed)
+        for name, (least, most) in STEP_RANGE.items():
+            if least <= settings.get(name, 0.0) <= most:
+                self.step[name] = settings[name]
 
     def message(self):
         walking = bool(self.in_the_air) or any(
@@ -93,6 +104,9 @@ class FakeGait:
             "gait": self.selected,
             "selected": self.selected,
             "speed": self.speed,
+            **self.step,
+            **{name + "_min": least for name, (least, _) in STEP_RANGE.items()},
+            **{name + "_max": most for name, (_, most) in STEP_RANGE.items()},
             "walking": walking,
             "base": list(self.base),
             "feet": {leg: list(foot) for leg, foot in self.feet.items()},

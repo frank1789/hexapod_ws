@@ -47,6 +47,18 @@ class Decoding(unittest.TestCase):
         for leg, (x, height, z) in walk.feet.items():
             self.assertLess(math.dist((x, height, z), STANDING[leg]), 0.05, leg)
 
+    def test_the_step_is_in_the_centimetres_of_the_rig(self):
+        walk = gait.decode_gait(json.dumps(message(step_length=0.06)))
+        self.assertEqual(walk.step, (6.0, 3.0))
+        self.assertEqual(walk.step_range, ((2.0, 10.0), (2.0, 5.0)))
+
+    def test_a_robot_from_before_the_step_is_followed_all_the_same(self):
+        old = message(**{key: ... for key in message() if key.startswith("step_")})
+        walk = gait.decode_gait(json.dumps(old))
+        self.assertIsNone(walk.step)
+        self.assertIsNone(walk.step_range)
+        self.assertEqual(walk.gait, "tripod")
+
     def test_a_malformed_message_is_refused(self):
         feet = message()["feet"]
         for payload in (
@@ -61,6 +73,11 @@ class Decoding(unittest.TestCase):
             json.dumps(message(selected=...)),
             json.dumps(message(speed="fast")),
             json.dumps(message(speed=0)),
+            json.dumps(message(step_length="long")),
+            json.dumps(message(step_height=...)),
+            json.dumps(message(step_length=0)),
+            json.dumps(message(step_length_max=...)),
+            json.dumps(message(step_height_min=float("inf"))),
             json.dumps(message(walking=1)),
             json.dumps(message(base=[0, 0])),
             json.dumps(message(base=[0, 0, float("nan")])),
@@ -82,6 +99,35 @@ class Asking(unittest.TestCase):
             json.loads(gait.encode_settings(None, 0.5)),
             {"schema": 1, "type": "gait_settings", "speed": 0.5},
         )
+
+    def test_a_step_goes_out_in_metres_and_only_when_asked_for(self):
+        self.assertEqual(
+            json.loads(gait.encode_settings(None, 1.0, (6.0, None))),
+            {"schema": 1, "type": "gait_settings", "speed": 1.0, "step_length": 0.06},
+        )
+        self.assertEqual(
+            json.loads(gait.encode_settings("wave", 1.0, (10.0, 4.5))),
+            {
+                "schema": 1,
+                "type": "gait_settings",
+                "gait": "wave",
+                "speed": 1.0,
+                "step_length": 0.1,
+                "step_height": 0.045,
+            },
+        )
+
+    def test_what_the_robot_has_already_is_not_asked_for_again(self):
+        self.assertEqual(gait.missing_step((6.0, 4.0), (6.0, 3.0)), (None, 4.0))
+        self.assertEqual(gait.missing_step((None, 4.0), (6.0, 4.0)), (None, None))
+        self.assertEqual(gait.missing_step((6.0, None), None), (6.0, None))
+
+    def test_the_stand_in_takes_a_step_within_its_range(self):
+        robot = fake_gait.FakeGait()
+        robot.apply(json.loads(gait.encode_settings(None, 1.0, (6.0, 4.0))))
+        self.assertEqual(gait.decode_gait(json.dumps(robot.message())).step, (6.0, 4.0))
+        robot.apply(json.loads(gait.encode_settings(None, 1.0, (60.0, 1.0))))
+        self.assertEqual(gait.decode_gait(json.dumps(robot.message())).step, (6.0, 4.0))
 
     def test_the_walk_is_on_the_two_ports_after_the_joypad(self):
         self.assertEqual(

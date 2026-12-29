@@ -124,6 +124,9 @@ directions are those of the robot: after a turn, forward is where it now faces.
 - **Rig speed** makes the steps quicker or slower, not longer. At 100% the tripod does 20 cm/s,
   the ripple, which is the default, 15 and the wave 6. The lengths are in
   [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml), on the Raspberry Pi.
+- **Step** and **Lift** ask the robot for steps of another length and height, within the range it
+  gives. A new length counts once the feet in the air are down. They are off with a robot that says
+  no step. *Not tried in Maya yet.*
 - **Letting go**, or a joypad that falls silent, puts every foot down at rest. The robot
   stops within 0.4 s, and the feet follow in turn: up to 2.5 s in the wave.
 - **The rig joins a walk only at its beginning.** If the box is ticked while the robot walks,
@@ -134,8 +137,8 @@ directions are those of the robot: after a turn, forward is where it now faces.
 - **A leg in FK cannot walk.** The panel names it and stops.
 - **A foot moved by hand** goes back to rest as the robot walks.
 
-The walk arrives on the port after the joypad's, 5558, and the panel asks for a gait on the
-next, 5559. Without a Raspberry Pi that sends it, the rest of the panel works and the rig
+The walk arrives on the port after the joypad's, 5558, and the panel asks for a gait or a step on
+the next, 5559. Without a Raspberry Pi that sends it, the rest of the panel works and the rig
 does not walk.
 
 ### Where the robot is

@@ -3,7 +3,7 @@
 
     joypad (Raspberry Pi, PUB, binds 5557)  ->  session (SUB, connects)  ->  rig
     walk (Raspberry Pi, PUB, binds 5558)  ->  session (SUB, connects)  ->  rig
-    gait and speed  ->  session (PUB, connects)  ->  Raspberry Pi (SUB, binds 5559)
+    gait, speed and step  ->  session (PUB, connects)  ->  Raspberry Pi (SUB, binds 5559)
     rig  ->  session (PUB, connects)  ->  bridge (SUB, binds 5556)
 
 Everything runs on Maya's main thread from one QTimer: maya.cmds is only safe
@@ -49,6 +49,8 @@ class LinkSession(QtCore.QObject):
         #: The walk of the robot: its last message, when it came, and who follows it.
         self.walk, self.walk_time, self.follower = None, None, gait.Follower()
         self._asked, self._asked_until, self._ask_pacer = None, 0.0, core.Pacer(ASK_PERIOD)
+        #: Length and height in cm, each None unless a person asked for one the robot lacks.
+        self._asked_step, self._asked_step_until = (None, None), 0.0
         self._walk_refused, self._followed = False, 0.0
         self._body_blocked, self._walk_blocked = [], []
         #: Milliseconds between two motors to ask the robot for; None leaves it to the robot.
@@ -123,10 +125,47 @@ class LinkSession(QtCore.QObject):
             raise core.LinkError("unknown gait %r" % (name,))
         self._asked, self._asked_until = name, time.monotonic() + ASK_SECONDS
 
+    @property
+    def step_range(self):
+        """The least and the most of the length and of the height, if the robot says them."""
+        return self.walk.step_range if self.walk else None
+
+    @property
+    def step(self):
+        """The length and the height to show: what was just asked for, else the robot's."""
+        if not self.walk or self.walk.step is None:
+            return None
+        return tuple(
+            told if asked is None else asked
+            for asked, told in zip(self._asked_step, self.walk.step)
+        )
+
+    def ask_step(self, length=None, height=None):
+        """Ask the robot for steps of another length or height, in cm. None leaves one as it is."""
+        self._asked_step = tuple(
+            before if size is None else size
+            for before, size in zip(self._asked_step, (length, height))
+        )
+        self._asked_step_until = time.monotonic() + ASK_SECONDS
+
+    def _step_to_ask(self, now):
+        """What to repeat of the step: until the robot has it, and not for ever."""
+        self._asked_step = gait.missing_step(self._asked_step, self.walk.step)
+        if any(self._asked_step) and now > self._asked_step_until:
+            self.message.emit(
+                "info",
+                "The robot does not walk with the step asked for yet. A new length waits for "
+                "the feet in the air.",
+            )
+            self._asked_step = (None, None)
+        return self._asked_step
+
     def _ask(self, now):
         """Repeat what the robot does not have yet: a single message may be lost."""
         if self.walk is None or now - self.walk_time > self.silence:
             self._asked = None if now > self._asked_until else self._asked
+            if now > self._asked_step_until:
+                self._asked_step = (None, None)
             return
         if self._asked == self.walk.selected:
             self._asked = None
@@ -134,8 +173,11 @@ class LinkSession(QtCore.QObject):
             self.message.emit("error", "The robot did not take the gait %s" % self._asked)
             self._asked = None
         same_speed = abs(self.walk.speed - self.rig_speed) < 1e-6
-        if (self._asked or not same_speed) and self._ask_pacer.due(now):
-            self._settings_socket.send_string(gait.encode_settings(self._asked, self.rig_speed))
+        step = self._step_to_ask(now)
+        if (self._asked or not same_speed or any(step)) and self._ask_pacer.due(now):
+            self._settings_socket.send_string(
+                gait.encode_settings(self._asked, self.rig_speed, step)
+            )
 
     def _receive_walk(self, now):
         """Take the newest message. Returns whether there was one."""
