@@ -27,10 +27,14 @@ SCALARS = {"Y": 2, "C": 1, "B": 1, "I": 4, "F": 4, "D": 8, "L": 8}
 ARRAYS = "fdlibc"
 # Pictures lie in this directory beside the file, and Godot looks for them there.
 PICTURES = b"Textures"
+# Only the name of a scene or a picture is kept: a directory can have a dot in its name, too.
+FILE_NAME = re.compile(
+    rb"\.(?:fbx|ma|mb|bmp|dds|exr|gif|hdr|jpe?g|png|psd|tga|tiff?|tx|webp)$", re.IGNORECASE
+)
 
 # A drive, a share, a file: address, the root of a Unix system, or a way up from the file.
 PATH = re.compile(
-    rb"(?:file:[\\/]|(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[^\\]"
+    rb"(?:file:[\\/]|(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\[^\\]|^//[^/\s]"
     rb"|^/[^/\x00-\x1f]+/|(?:(?<=[\\/])|^)\.\.[\\/])"
     rb"[^\x00-\x1f]*"
 )
@@ -112,10 +116,10 @@ def find(data):
 def replacement(path):
     """A path of the same length that leads from the file itself to the same name."""
     parts = re.split(rb"[\\/]+", path)
-    kept = parts[-1] if b"." in parts[-1] else b""
+    kept = parts[-1] if FILE_NAME.search(parts[-1]) else b""
     if kept and len(parts) > 1 and parts[-2] == PICTURES:
         kept = PICTURES + b"/" + kept
-    # Every form of PATH has three characters or more in front of the name.
+    # Every form of PATH has two characters or more in front of the name.
     room = len(path) - len(kept)
     return b"./" * (room // 2) + b"/" * (room % 2) + kept
 

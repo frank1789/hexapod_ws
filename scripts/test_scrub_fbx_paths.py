@@ -63,6 +63,8 @@ class Scrub(unittest.TestCase):
             PICTURE,
             "C:\\Users\\somebody\\project",
             "\\\\server\\somebody\\Robot.mb",
+            "//server/share/somebody/Robot.mb",
+            "//server",
             "/home/somebody/Robot.mb",
             "/Users/somebody/Robot.mb",
             "..\\..\\somebody\\Robot.mb",
@@ -82,11 +84,18 @@ class Scrub(unittest.TestCase):
                     for word in (b"somebody", b"server", b"share", b"Users", b":\\", b":/"):
                         self.assertNotIn(word, after)
 
+    def test_a_directory_with_a_dot_is_no_file_name(self):
+        for path in ["C:/Users/some.body", "D:\\share\\some.body", "//server/some.body"]:
+            with self.subTest(path=path):
+                after = scrub.scrubbed(robot(path))
+                self.assertNotIn(b"some.body", after)
+                self.assertEqual(scrub.find(after), [])
+
     def test_a_picture_is_still_named_below_the_file(self):
-        after = scrub.scrubbed(robot(PICTURE, SOMEBODY, SOMEBODY + "1"))
+        after = scrub.scrubbed(robot(PICTURE, SOMEBODY, "C:\\Users\\somebody1\\Desktop\\Robot.MB"))
         values = [value for _, _, kind, value in scrub.properties(after) if kind == "S"]
         for value, name in zip(
-            values[2::2], ["Textures/Robot_Normal.png", "Robot.fbx", "Robot.fbx1"]
+            values[2::2], ["Textures/Robot_Normal.png", "Robot.fbx", "Robot.MB"]
         ):
             self.assertEqual(pathlib.PurePosixPath(value.decode()), pathlib.PurePosixPath(name))
 
