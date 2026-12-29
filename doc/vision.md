@@ -116,6 +116,8 @@ comes later. What the source of librealsense 2.59.2 and of the node 4.59.2 says 
 
 - **`depth_to_color` takes a point from the depth lens to the colour lens**, in metres, and its rotation is written
   **by columns**, unlike the matrices of ROS.
+- **Without a calibration between the lenses the node sends the identity and no distance on that topic**, and says so in its own
+  log only ("using unity as default"). That is refused, with an error, and nothing is published: the depth would lie 6 cm off.
 - The depth picture is rectified, its five coefficients are 0. A depth lens with any other is refused.
 - `camera_info` says `plumb_bob` for every Brown-Conrady model, also for the *inverse* one the colour stream of the D455
   has. librealsense projects with its coefficients as they are, and so does this.

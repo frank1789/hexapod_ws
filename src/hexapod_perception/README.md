@@ -45,7 +45,7 @@ colcon test --packages-select hexapod_perception && colcon test-result --all --v
 line, the heatmap, the conversion of a picture, the pipe into a child process, the depth
 preview, its alignment, the obstacles, the stall detector and the check of the rate. None needs a camera or a ROS graph.
 `test_preview_node` runs the preview node with made-up pictures, and `test_depth_preset` reads the
-names of the presets and the profiles. `colcon test` on 29 December 2026: 133 cases, 85 + 13 + 35, 0 failures. An earlier run found a real
+names of the presets and the profiles. `colcon test` on 29 December 2026: 134 cases, 85 + 14 + 35, 0 failures. An earlier run found a real
 defect in `StreamNodeName`, which is fixed.
 
 clang-tidy was run on this package on 27 December 2026, and again on the 29th without a finding: Ubuntu LLVM 18.1.3, with the

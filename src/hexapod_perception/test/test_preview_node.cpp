@@ -224,6 +224,8 @@ constexpr const char* kBetween{"/d455/extrinsics/depth_to_color"};
 constexpr const char* kObstaclesOut{"/dashboard/obstacles"};
 constexpr const char* kDepthFrame{"depth_lens"};
 constexpr const char* kColourFrame{"colour_lens"};
+/** @brief From the depth lens to the colour lens, metres, as on the D455 of this robot. */
+constexpr double kBaseline{-0.0591};
 constexpr std::uint32_t kColourWidth{60};
 constexpr std::uint32_t kColourHeight{40};
 
@@ -256,6 +258,7 @@ class AlignedPreviewTest : public PreviewNodeFixture<true> {
     SendAsDepth(wall);
     wall_ = wall;
     between_message_.rotation = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    between_message_.translation = {kBaseline, 0, 0};
   }
 
   void SendDepthLens() {
@@ -272,6 +275,7 @@ class AlignedPreviewTest : public PreviewNodeFixture<true> {
   /** @brief What goes out from now on; a test may change it. */
   [[nodiscard]] CameraInfo& DepthLens() { return depth_lens_; }
   [[nodiscard]] CameraInfo& ColourLens() { return colour_lens_; }
+  [[nodiscard]] Extrinsics& Between() { return between_message_; }
 
  private:
   Image wall_;
@@ -302,20 +306,22 @@ TEST_F(AlignedPreviewTest, PublishesTheDepthInThePixelsOfTheColourPicture) {
   EXPECT_EQ(last->header.frame_id, kColourFrame);
   EXPECT_EQ(last->header.stamp.sec, kStampS);
   ASSERT_EQ(last->data.size(), std::size_t{last->step} * last->height);
-  // One focal length, so 40 by 20 lies in the middle of 60 by 40: the first row is black, the middle dark blue.
+  // One focal length, so 40 by 20 would lie in the middle of 60 by 40, columns 5 to 24 of the result. The 59 mm
+  // between the lenses move it 40 * 0.0591 / 0.3 = 7.9 pixels to the left, 3.9 of the result: 0 to 20.
   const auto pixel = [&last](const std::size_t t_column, const std::size_t t_row) {
     const std::size_t first = t_row * last->step + t_column * 3;
     return std::vector<std::uint8_t>{last->data[first], last->data[first + 1], last->data[first + 2]};
   };
   EXPECT_EQ(pixel(15, 0), (std::vector<std::uint8_t>{0, 0, 0}));
-  EXPECT_EQ(pixel(2, 10), (std::vector<std::uint8_t>{0, 0, 0}));
+  EXPECT_EQ(pixel(2, 10), (std::vector<std::uint8_t>{128, 0, 0}));
+  EXPECT_EQ(pixel(22, 10), (std::vector<std::uint8_t>{0, 0, 0}));
   EXPECT_EQ(pixel(15, 10), (std::vector<std::uint8_t>{128, 0, 0}));
 
-  // The boxes are of that picture: none in its corner, where the depth picture has the wall.
+  // The boxes are of that picture: none at its top and its right edge, where the depth picture has the wall.
   EXPECT_EQ(boxes->image_width, kColourWidth / 2);
   EXPECT_EQ(boxes->image_height, kColourHeight / 2);
   ASSERT_FALSE(boxes->x.empty());
-  EXPECT_GT(boxes->x.front(), 0U);
+  EXPECT_LT(boxes->x.back() + boxes->width.back(), boxes->image_width);
   EXPECT_GT(boxes->y.front(), 0U);
 }
 
@@ -363,6 +369,29 @@ TEST_F(AlignedPreviewTest, RefusesACalibrationItCannotUseAndTakesTheNextOne) {
   EXPECT_FALSE(last.has_value()) << "the depth lens distorts";
   DepthLens().d[0] = 0.0;
   EXPECT_TRUE(Eventually([&last] { return last.has_value(); }));
+}
+
+// The camera node has no calibration between the lenses and says so in its log alone: on the topic it sends the
+// identity, "using unity as default". Taken for one, the depth would lie 6 cm off and be called aligned.
+TEST_F(AlignedPreviewTest, DoesNotTakeThePlaceholderOfTheCameraForACalibration) {
+  std::optional<Image> last;
+  std::optional<Image> millimetres;
+  int obstacles = 0;
+  const auto viewer = Watch(kColourOut, last);
+  const auto program = Watch("/dashboard/depth_preview", millimetres);
+  const auto other_viewer = CountObstacles(obstacles);
+  Between().translation = {0, 0, 0};
+  SendBetween();
+  SendDepthLens();
+  SendColourLens();
+  SpinAWhile();
+  ASSERT_TRUE(Reads(kDepthIn));
+  EXPECT_FALSE(last.has_value());
+  EXPECT_FALSE(millimetres.has_value());
+  EXPECT_EQ(obstacles, 0);
+  Between().translation = {kBaseline, 0, 0};
+  SendBetween();
+  EXPECT_TRUE(Eventually([&last, &millimetres, &obstacles] { return last && millimetres && obstacles > 0; }));
 }
 
 // What the camera node publishes as aligned depth is in the frame of the colour lens already.

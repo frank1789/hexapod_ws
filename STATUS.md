@@ -212,7 +212,7 @@ the next. It stops first and eases in now, and stays within 0.017 m/s. `colcon t
 gait and a stick thrown the other way still change the speed by up to 0.20 m/s at once, as before: see `TODO.md`.
 
 Last of that day, the depth was laid over the colour picture on the station. `colcon test` for `hexapod_perception`, `hexapod_gateway` and
-`hexapod_bridge`, in a container of the robot image: **355 tests, 0 errors, 0 failures**, 348 of them cases. The viewer: 187 tests, 0
+`hexapod_bridge`, in a container of the robot image: **356 tests, 0 errors, 0 failures**, 349 of them cases. The viewer: 187 tests, 0
 failed, and its window passed the check against the real gateway, run from the same `check.sh` as `scripts/check-viewer.sh` without
 building an image. The faults put into the unit, the node, the launch files and the viewer on purpose were each found, one only after its test was made
 stricter. Against the aligned depth of the camera node, on four recorded pictures, 99.3 to 99.5 % of the pixels agree once the distortion

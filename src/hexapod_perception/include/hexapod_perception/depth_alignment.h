@@ -74,8 +74,10 @@ void CheckRectified(const LensIntrinsics& t_depth);
 /**
  * @brief The extrinsics out of the fields of an `Extrinsics`.
  *
- * @throws std::invalid_argument if the nine numbers are not a rotation. A
- *         transposed one is a rotation too, and cannot be told here.
+ * @throws std::invalid_argument if the nine numbers are not a rotation, and for
+ *         the identity without a distance, which the camera node sends in place
+ *         of a calibration it does not have. A transposed rotation is a
+ *         rotation too, and cannot be told here.
  */
 [[nodiscard]] LensExtrinsics ReadExtrinsics(std::span<const double, 9> t_rotation,
                                             std::span<const double, 3> t_translation);

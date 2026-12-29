@@ -99,6 +99,14 @@ LensExtrinsics ReadExtrinsics(const std::span<const double, 9> t_rotation,
       }
     }
   }
+  // Two lenses of one camera are never in one place, so this is no measurement: realsense-ros 4.59.2 sends it
+  // when librealsense has no extrinsics (tfs.cpp, "using unity as default").
+  constexpr LensExtrinsics kPlaceholder{.rotation = {1, 0, 0, 0, 1, 0, 0, 0, 1}, .translation = {}};
+  if (extrinsics == kPlaceholder) {
+    throw std::invalid_argument(
+        "it is the identity, the placeholder the camera node sends when the camera has no calibration between the "
+        "lenses");
+  }
   return extrinsics;
 }
 

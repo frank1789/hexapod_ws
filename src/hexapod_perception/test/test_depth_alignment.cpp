@@ -403,7 +403,9 @@ TEST(DepthAlignment, RefusesACalibrationItCannotUse) {
   EXPECT_THROW((void)ReadIntrinsics(0, 60, kMatrix, "plumb_bob", none), std::invalid_argument);
   EXPECT_THROW((void)ReadIntrinsics(100, 0, kMatrix, "plumb_bob", none), std::invalid_argument);
 
-  EXPECT_NO_THROW((void)ReadExtrinsics(kNoRotation, kNowhere));
+  EXPECT_NO_THROW((void)ReadExtrinsics(kNoRotation, std::array<double, 3>{-0.0591, 0, 0}));
+  // What the camera node sends when it has no calibration.
+  EXPECT_THROW((void)ReadExtrinsics(kNoRotation, kNowhere), std::invalid_argument);
   EXPECT_THROW((void)ReadExtrinsics(std::array<double, 9>{}, kNowhere), std::invalid_argument);
   EXPECT_THROW((void)ReadExtrinsics(std::array<double, 9>{2, 0, 0, 0, 1, 0, 0, 0, 1}, kNowhere), std::invalid_argument);
   EXPECT_THROW((void)ReadExtrinsics(kNoRotation, std::array<double, 3>{std::nan(""), 0, 0}), std::invalid_argument);
