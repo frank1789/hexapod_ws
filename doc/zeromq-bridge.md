@@ -152,6 +152,10 @@ port 5558, fifty times a second, and every message is complete:
   "gait": "tripod",
   "selected": "wave",
   "speed": 1.0,
+  "step_length": 0.1,
+  "step_height": 0.03,
+  "step_length_min": 0.02, "step_length_max": 0.1,
+  "step_height_min": 0.02, "step_height_max": 0.05,
   "walking": true,
   "base": [0.12, 0.0, 0.0],
   "feet": {"L_front": [0.14, 0.139, 0.0], "L_mid": [0.0, 0.172, 0.03], "L_back": [-0.13, 0.139, 0.0],
@@ -161,13 +165,19 @@ port 5558, fifty times a second, and every message is complete:
 
 Metres and radians, x ahead, y to the left, z up. `base` is x, y and yaw from where the node
 started. `feet` are seen from the base. `gait` differs from `selected` until the feet in the
-air are down.
+air are down. `step_length` and `step_height` are the step in use, not the one asked for, and the
+four numbers after them [the range the walk accepts](gait.md#which-steps-it-takes). A receiver must
+not count on the six: a robot from before 29 December 2026 does not send them.
 
-A change arrives on port 5559. Either field can be left out:
+A change arrives on port 5559. Any of the four fields can be left out, but not all:
 
 ```json
-{"schema": 1, "type": "gait_settings", "gait": "wave", "speed": 0.5}
+{"schema": 1, "type": "gait_settings", "gait": "wave", "speed": 0.5, "step_length": 0.06, "step_height": 0.04}
 ```
+
+The bridge refuses a message in which one of the three numbers is not above zero, and logs why. Whether the robot
+takes that gait, speed or step is for the gait node to say: it refuses and logs each on its own, so
+the rest of the message counts. A bridge from before the step ignores the two new fields.
 
 There is no reply: the change is in the next messages of the walk. A sender should repeat it
 until then, because ZeroMQ may lose a single message.

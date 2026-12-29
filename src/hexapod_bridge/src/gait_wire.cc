@@ -26,10 +26,23 @@ void RequireFinite(const Numbers& t_numbers) {
   }
 }
 
+/** @brief A field that may be missing, and then is 0: as it is. */
+double ReadAboveZero(const nlohmann::json& t_document, const std::string& t_name) {
+  const auto field = t_document.find(t_name);
+  if (field == t_document.end()) {
+    return 0.0;
+  }
+  if (!field->is_number() || !std::isfinite(field->get<double>()) || field->get<double>() <= 0.0) {
+    throw std::invalid_argument(t_name + " is not a number above zero");
+  }
+  return field->get<double>();
+}
+
 }  // namespace
 
 std::string GaitWire::Encode(const GaitSnapshot& t_snapshot) {
-  RequireFinite(std::array{t_snapshot.speed});
+  RequireFinite(std::array{t_snapshot.speed, t_snapshot.step_length, t_snapshot.step_height, t_snapshot.step_length_min,
+                           t_snapshot.step_length_max, t_snapshot.step_height_min, t_snapshot.step_height_max});
   RequireFinite(t_snapshot.base);
 
   nlohmann::json document;
@@ -39,6 +52,12 @@ std::string GaitWire::Encode(const GaitSnapshot& t_snapshot) {
   document["gait"] = t_snapshot.gait;
   document["selected"] = t_snapshot.selected;
   document["speed"] = t_snapshot.speed;
+  document["step_length"] = t_snapshot.step_length;
+  document["step_height"] = t_snapshot.step_height;
+  document["step_length_min"] = t_snapshot.step_length_min;
+  document["step_length_max"] = t_snapshot.step_length_max;
+  document["step_height_min"] = t_snapshot.step_height_min;
+  document["step_height_max"] = t_snapshot.step_height_max;
   document["walking"] = t_snapshot.walking;
   document["base"] = t_snapshot.base;
   for (std::size_t leg = 0; leg < kLegNames.size(); ++leg) {
@@ -63,8 +82,8 @@ GaitRequest GaitWire::DecodeSettings(const std::string_view t_payload) {
 
   GaitRequest request;
   const auto gait = document.find("gait");
-  const auto speed = document.find("speed");
-  if (gait == document.end() && speed == document.end()) {
+  if (gait == document.end() && !document.contains("speed") && !document.contains("step_length") &&
+      !document.contains("step_height")) {
     throw std::invalid_argument("the gait settings change nothing");
   }
   if (gait != document.end()) {
@@ -74,12 +93,9 @@ GaitRequest GaitWire::DecodeSettings(const std::string_view t_payload) {
     }
     request.gait = gait->get<std::string>();
   }
-  if (speed != document.end()) {
-    if (!speed->is_number() || !std::isfinite(speed->get<double>()) || speed->get<double>() <= 0.0) {
-      throw std::invalid_argument("speed is not a number above zero");
-    }
-    request.speed = speed->get<double>();
-  }
+  request.speed = ReadAboveZero(document, "speed");
+  request.step_length = ReadAboveZero(document, "step_length");
+  request.step_height = ReadAboveZero(document, "step_height");
   return request;
 }
 

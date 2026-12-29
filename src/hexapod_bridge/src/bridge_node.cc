@@ -367,6 +367,12 @@ void BridgeNode::SendGaitState(const hexapod_msgs::msg::GaitState& t_message) {
   snapshot.gait = t_message.gait;
   snapshot.selected = t_message.selected;
   snapshot.speed = t_message.speed;
+  snapshot.step_length = t_message.step_length;
+  snapshot.step_height = t_message.step_height;
+  snapshot.step_length_min = t_message.step_length_min;
+  snapshot.step_length_max = t_message.step_length_max;
+  snapshot.step_height_min = t_message.step_height_min;
+  snapshot.step_height_max = t_message.step_height_max;
   snapshot.walking = t_message.walking;
   snapshot.base = {t_message.base_x, t_message.base_y, t_message.base_yaw};
   for (std::size_t leg = 0; leg < GaitSnapshot::kLegCount; ++leg) {
@@ -391,6 +397,8 @@ void BridgeNode::DrainGaitSettings() {
       hexapod_msgs::msg::GaitSettings settings;
       settings.gait = request.gait;
       settings.speed = request.speed;
+      settings.step_length = request.step_length;
+      settings.step_height = request.step_height;
       gait_settings_publisher_->publish(settings);
     }
   } catch (const std::exception& error) {

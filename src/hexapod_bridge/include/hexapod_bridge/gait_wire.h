@@ -24,15 +24,23 @@ struct GaitSnapshot {
   std::string gait;
   std::string selected;
   double speed{1.0};
+  double step_length{};
+  double step_height{};
+  double step_length_min{}; /**< What the walk accepts, ends included. */
+  double step_length_max{};
+  double step_height_min{};
+  double step_height_max{};
   bool walking{false};
   std::array<double, 3> base{};                        /**< x, y, yaw. */
   std::array<std::array<double, 3>, kLegCount> feet{}; /**< x, y, z of each leg. */
 };
 
-/** @brief A change to the walk. An empty name or a zero speed leaves it as it is. */
+/** @brief A change to the walk. An empty name or a zero leaves it as it is. */
 struct GaitRequest {
   std::string gait;
   double speed{0.0};
+  double step_length{0.0};
+  double step_height{0.0};
 };
 
 /**
@@ -42,14 +50,17 @@ struct GaitRequest {
  *
  * ```
  * {"schema": 1, "type": "gait", "seq": 42, "gait": "tripod", "selected": "wave",
- *  "speed": 1.0, "walking": true, "base": [0.12, 0.0, 0.0],
- *  "feet": {"L_front": [0.14, 0.139, 0.0], ...}}
+ *  "speed": 1.0, "step_length": 0.1, "step_height": 0.03,
+ *  "step_length_min": 0.02, "step_length_max": 0.1, "step_height_min": 0.02,
+ *  "step_height_max": 0.05, "walking": true,
+ *  "base": [0.12, 0.0, 0.0], "feet": {"L_front": [0.14, 0.139, 0.0], ...}}
  * ```
  *
- * In, with at least one of the two:
+ * In, with at least one of the four, the step in metres:
  *
  * ```
- * {"schema": 1, "type": "gait_settings", "gait": "wave", "speed": 0.5}
+ * {"schema": 1, "type": "gait_settings", "gait": "wave", "speed": 0.5,
+ *  "step_length": 0.06, "step_height": 0.04}
  * ```
  */
 class GaitWire {
@@ -69,7 +80,8 @@ class GaitWire {
   /**
    * @brief Decode and check one change.
    *
-   * Whether the gait exists and how fast it may go is for the gait node to say.
+   * Whether the gait exists, how fast it may go and which steps it takes is for the
+   * gait node to say.
    *
    * @throws std::invalid_argument naming the field that is wrong
    */
