@@ -49,7 +49,7 @@ subjects.
   when it is imported. A file whose bones do not fit the URDF is refused
 - **The robot in 3D has its colours and its metal.** The owner's export of 29 December 2026 replaces that of the day before, whose bones
   had the names of other legs, and brings four pictures: base colour, metallic, roughness and normal. They are shown at 1024×1024, and
-  the page grew from 12.4 to 13.8 MB. A picture that is missing stops the build. The model reflects a sky
+  the page grew from 12.4 to 13.8 MB (`index.pck` and `index.wasm` after `gzip -9`). A picture that is missing stops the build. The model reflects a sky
   that is not shown, without which metal is black
 - **Four layouts of the viewer**, in a list at the top: `Robot 3D`, which it now opens with, `Side by side`, `Video`, as it
   was until now, and `Piloting`. Each viewer remembers its own. The commands stay on top in all of them

@@ -217,14 +217,22 @@ and their size in the viewer is a setting in the `.import` file beside each of t
 | `Roughness.png` | 1024×1024, lossy | 83 kB |
 | `Normal.png` | 1024×1024, lossy, green turned round | 76 kB |
 
+**How the figures of this section were measured**, on 29 December 2026 with Godot 4.8. *Compressed* is after `gzip -9`: for a picture the file
+that Godot makes of it on import, for the page `index.pck.gz` and `index.wasm.gz` together, as the image serves them. The pixels
+were counted in the view of the model alone, 1440×900 with all joints at 90°, against the same view with the pictures at 4096×4096 and
+lossless. The memory is what the engine reports for all textures, less what it was with the export of 28 December. Pixels and memory are from
+the program on the LattePanda, with its Intel UHD graphics.
+
 - **Godot connects all four by itself, but with a strength of 0 for the normal map**, as the file has it, so that map
   would do nothing. `reduce_on_import.gd` sets it to 1. It also checks each picture: **without one of them the import
   ends with an error, and so does the build of the image**.
 - **The normal map is made for DirectX**, green down. Compared with the height map, red leans the way it should and green
   the opposite way, equally in every quarter of the picture. Godot wants green up, so the import turns it (`process/normal_map_invert_y`).
 - **1024 is enough.** In the window as it opens, 0.25 % of the pixels of the robot differ from the originals by more than 20
-  levels of 255, and 0.13 % with 2048. Nearer, the grain of the plastic is lost with either. 2048 would add 0.6 MB to the page and
-  take 43 MB of the memory of the graphics card instead of 11.
+  levels of 255, and 0.13 % with 2048. Nearer, the grain of the plastic is lost with either.
+- **Close up, 1024 shows**: on the lower brackets of the coxae the hard edges of the shading are a jagged sawtooth, and clean with 2048 and
+  4096. The size is the cause, not the lossy storage: with a lossless normal map of 1024 they are as jagged. 2048 would add
+  0.64 MB to the page and take 43 MB of the memory of the graphics card instead of 11.
 - The pictures are not in a format of the graphics card (S3TC, ETC2), because no single one is read by desktops and phones alike.
 - The page downloads as 13.8 MB, compressed; with the export of 28 December, without pictures, it was 12.4. Of the 1.4 MB more, 1.0 is what each
   corner needs to carry a picture, and 0.4 the pictures.
