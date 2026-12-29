@@ -107,9 +107,14 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [x] The gateway, and the viewer as a web page, a Linux and a Windows program
 - [x] A bar for each servo, the gyroscope, the telemetry, the walk from above, and the obstacles
       and the horizon over the picture
-- [ ] **The robot in 3D**, moved by `joint_states`, which the gateway has yet to carry. The
-      model will probably be re-exported from Maya as glTF, from the selection set of the
-      skeletal mesh: the owner supplies the file
+- [x] The robot in 3D, moved by the commanded angles, and four layouts to choose from
+- [ ] **Take the new export of the model**, which the owner makes: the skinning mended, one material with a
+      texture, the bones named after the legs they move. Then [swap the file and empty the
+      table](doc/dashboard.md#a-new-export-of-the-model), and weigh the page with its texture
+- [ ] Look at the model while the robot is sent poses, and compare the way each joint turns: `joint_signs`
+      are unmeasured, and the model has the same unknown
+- [ ] An idea: a second, transparent robot for a pose worked out by inverse kinematics, marked as a preview, to
+      see where a step would go before anybody arms
 - [x] The `Depth` layer, coloured, over the colour or the infrared picture, and the `IR` layer: each
       made and sent only while a viewer asks for it
 - [ ] Lay the depth over the colour picture in its true proportions: it is stretched to the same

@@ -5,9 +5,9 @@ page, a Linux program and a Windows program**. None has ROS in it. They read the
 through `hexapod_gateway`, a server on TCP port 8090, described with its protocol in
 [the gateway](gateway-protocol.md), and can [command it](#commanding-the-robot) the same way.
 
-It shows the strip of commands, the camera with its layers, the walk from above, the gyroscope, a bar for each servo and
-the telemetry: [what the window shows](#what-the-window-shows). The model in 3D is [still to be
-built](../TODO.md#dashboard).
+It shows the strip of commands, [the robot in 3D](#the-robot-in-3d) as it was asked to stand, the camera with its
+layers, the walk from above, the gyroscope, a bar for each servo and the telemetry: [what the window
+shows](#what-the-window-shows), in one of [four layouts](#layouts).
 
 ```mermaid
 flowchart LR
@@ -60,7 +60,7 @@ ros2 launch hexapod_gateway hexapod_gateway.launch.py        # the port the view
 address of the station on the network, or its Tailscale address. A name, `raspberrypi4` say, is
 refused until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it, see
 [which pages](gateway-protocol.md#which-pages-may-read-it). The page finds the
-gateway by itself, because the gateway served it. It needs WebGL 2, and downloads about 10 MB
+gateway by itself, because the gateway served it. It needs WebGL 2, and downloads about 12 MB
 the first time. An image built on arm64 has no web viewer: the gateway then answers with a
 line that says so, and the two programs still work with it.
 
@@ -106,7 +106,8 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 | `IR` instead of it | the infrared picture; off at first | `infrared` |
 | `Gyroscope` over it | the horizon | `accel` |
 | `Obstacles` over it | a box and a distance for each cell; gone after one second | `obstacles` |
-| Walk from above | the way walked (`Path`) and the feet (`Footholds`), blue in the air and white on the ground, ahead is up | `track`, `gait` |
+| Robot 3D | [the model in the pose that was asked of the servos](#the-robot-in-3d), not in a measured one | `joints`, `status` |
+| Walk from above, beside it | the way walked (`Path`) and the feet (`Footholds`), blue in the air and white on the ground, ahead is up | `track`, `gait` |
 | Gyroscope | roll, pitch, the speed of turning around z, and ten seconds of all three axes | `accel`, `gyro` |
 | Servo activation | [how far each servo is asked to go](#servo-activation) | `joints`, `status` |
 | Telemetry | `armed` or `stopped`, gone after one second; the poses sent to the servos a second; the pictures of the camera a second | `motion`, `status` |
@@ -143,8 +144,92 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
   `picture_overlay.gd`: another size of picture may need another. The distortion of the lens is left out.
 - Battery, network and the load of the computer on the robot are `n/a`: nothing measures them.
 
-The window needs 1100×700 at least, and shows everything without scrolling from about 1440×900; below 1100 wide, on a phone, the panels stand under each other
-and the page scrolls.
+The window needs 1100×700 at least, and shows everything without scrolling from about 1440×900, except with
+`Depth` on in the layout `Robot 3D`, whose small video then needs a little more; below 1100 wide, on a phone, the
+panels stand under each other and the page scrolls.
+
+### Layouts
+
+The list `layout` at the top moves the panels. The commands with `STOP` stay above everything and the servos
+at the bottom in each of them.
+
+| Layout | Main area | Right column |
+|---|---|---|
+| `Robot 3D`, at first | the robot, large, with the walk from above | video small, gyroscope, telemetry |
+| `Side by side` | the robot with the walk, and the video as large | gyroscope, telemetry |
+| `Video` | the video | robot and walk small, gyroscope, telemetry |
+| `Piloting` | the video over the whole width | none: what is measured of the telemetry stands beside the servos, and robot, walk and gyroscope are not shown |
+
+- The small video has all its layers and the scale of the depth. Its note is one line long; the whole is under
+  the pointer.
+- In `Piloting`, `Path` and `Footholds` cannot be pressed, because the walk they are drawn in is not there. The
+  horizon still is.
+- In a narrow window the panels follow each other in the order of the table, the servos last.
+- **Each viewer remembers its layout**: a program in `viewer.cfg` in its own data directory, where the
+  address is too, a page in the storage of the browser, for that address of the station. What cannot be read there is
+  `Robot 3D`.
+
+### The robot in 3D
+
+**The model shows the commanded angles, not measured ones**: the servos report nothing. Each joint
+turns by its angle in `dashboard/joint_degrees`, forward kinematics and nothing else, and the panel says so.
+
+| It says | When | The model |
+|---|---|---|
+| nothing | `joint_command` was heard in the last five seconds | in the commanded pose |
+| `NOT LIVE` | there was a pose, and it is older than that, or the connection fell silent | in the last pose, dimmed |
+| `NO DATA` | no pose was ever commanded, or nobody said how old it is | at rest, dimmed |
+| `no model: ...` | the file of the model cannot be moved as the robot is, and why | none |
+
+- **The body stands still** at its height at rest over a grid of 0.10 m. Nothing measures its height or its tilt, so
+  a foot can hang in the air or go through the ground.
+- **The directions of the joints are those of the URDF, and are as unconfirmed as they are there**: `joint_signs`
+  in `config/dashboard.yaml` has not been measured. The angles arrive from before those signs, so a joint
+  that turns out to need `-1.0` there needs the same in `axis_of()` of `robot_model.gd`.
+- Drag to turn it, the wheel or two fingers to zoom, `reset view` to go back. It opens from behind, so that ahead
+  is up, as in the walk from above. Over the model neither the wheel nor a finger scrolls the page.
+- It is drawn when a joint or the view moves, not with every picture of the camera.
+
+#### The model, and what is wrong in it
+
+`src/hexapod_viewer/model/Hexy.fbx` is the export from Maya of 28 December 2026, 9.7 MB, in metres, with y up and the
+front at +x. Godot reads it when the viewer is built, and `model/reduce_on_import.gd` then takes out what
+moves no surface by more than 1 mm by the measure of the engine: 300 066 triangles become 128 268. Only the result
+is in the viewer; compressed, the page grew from 10.0 to 12.4 MB.
+
+At rest it stands as the URDF does with every joint at 0, which is 90° at the servos. `test_robot_model.gd` compares
+the femur, the tibia and the foot of every leg with the real URDF in six poses, to 1 mm.
+
+The file has two faults. Both are in one table, `FAULTS` in `robot_model.gd`, and nowhere else:
+
+- **The bones have the names of other legs.** The names of the meshes are right.
+
+  | Leg of the URDF and of the mesh | Its bones are called |
+  |---|---|
+  | `L_front` | `R_Back_Leg_...` |
+  | `L_mid` | `R_Mid_Leg_...` |
+  | `L_back` | `R_Front_Leg_...` |
+  | `R_front` | `L_Front_Leg_...` |
+  | `R_mid` | `L_Mid_Leg_...` |
+  | `R_back` | `L_Back_Leg_...` |
+
+- **`L_back_coxa_geo` is bound to no bone.** The viewer hangs it on the right one when it loads the model.
+
+#### A new export of the model
+
+1. Put it in the place of `src/hexapod_viewer/model/Hexy.fbx`, under the same name. Leave `Hexy.fbx.import` alone: it
+   holds the settings of the import.
+2. Empty the table in `robot_model.gd`: `"legs": {}` and `"loose_meshes": {}`.
+3. In `test_robot_model.gd`, delete `test_the_old_file_without_its_table_is_refused`, which is about the old file.
+4. Run `scripts/check-viewer.sh`, and look at the panel.
+
+The bones may be called as in the URDF, `L_front_coxa_jnt`, or as in the rig, `L_Front_Leg_coxa_FS_jnt`; capitals do
+not matter. **The viewer compares where each bone is with the URDF**, so it recognises right names even with the old
+table still there, and says in its log that the table can go. A joint without a bone in its place, or a mesh
+without one, is refused: the panel names it and shows no model.
+
+A texture inside the file is kept as it is, without compression, so its size adds to the download of the page.
+**No export with a texture has been tried.**
 
 ### The layers of the camera
 
@@ -213,7 +298,7 @@ activation = |angle - 90°| / 90° × 100, from 0 to 100     rest 0 %, either en
 
 Orange is above 85 %, a colour and no alarm. A leg is told by the name of its joint in the URDF,
 `L_front_coxa_jnt`; a name of another form goes into a group `other`, and no leg is guessed.
-**The bars are `n/a` unless `joint_command` was heard in the last five seconds**, which
+**The bars are `n/a`, and [the model](#the-robot-in-3d) is not live, unless `joint_command` was heard in the last five seconds**, which
 `dashboard/status` tells: `dashboard/joint_degrees` itself repeats the last pose for ever, and
 says 90° before there was one.
 

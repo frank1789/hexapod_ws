@@ -197,7 +197,7 @@ exists as a program for Linux and one for Windows, which need neither ROS nor Do
 `scripts/export-viewer.sh` writes both to `dist/viewer`, and the address of the station goes
 into the field at the top, or after `-- --server=`. A browser is refused under a name
 of the station until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it; its IP address always works. The Windows one has never been
-started. The model in 3D is still to be built. The gyroscope needs the IMU of the camera and the layer
+started. The robot in 3D shows the commanded pose, not a measured one. The gyroscope needs the IMU of the camera and the layer
 `IR` its infrared picture, both off by default; the layer `Depth` works as it is. The port
 has no password, so **any device on the local network or Tailscale can arm the robot**;
 `HEXAPOD_GATEWAY_COMMANDS=false` in `.env` takes that away. Read [SECURITY.md](SECURITY.md), and [the dashboard](doc/dashboard.md) for the

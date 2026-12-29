@@ -1,6 +1,6 @@
 # Status
 
-Last updated: **28 December 2026**.
+Last updated: **29 December 2026**.
 
 Every bar counts finished items out of the total beside it; none is an estimate.
 Update the date and the counts in the change that alters them.
@@ -22,7 +22,7 @@ Update the date and the counts in the change that alters them.
 | Services run across two machines | `████████░░` | 3 of 4: `motion` on the Pi, `streaming` and `dashboard` on the station, one graph over wired Ethernet; `camera` ran on the station, not on the robot |
 | What has crossed between the two machines | `███░░░░░░░` | 1 of 3: the control topics; no raw picture, no command to a servo |
 | Parts of the dashboard mockup with data behind them | `████████░░` | 8 of 10; no battery sensor, no planner |
-| The same, shown by the viewer | `█████████░` | 7 of 8: the model in 3D is missing. The gyroscope and the horizon were seen with the real IMU, at rest; the servo bars and a walk with recorded messages only |
+| The same, shown by the viewer | `██████████` | 8 of 8. The gyroscope and the horizon were seen with the real IMU, at rest; the servo bars, a walk and a pose of the model in 3D with recorded messages only |
 | Project files | `██████████` | 4 of 4 |
 | Vision, steps of [the plan](doc/vision.md#order-of-work) | `░░░░░░░░░░` | 0 of 5 |
 
@@ -55,7 +55,7 @@ flowchart LR
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request. The depth preset can be set by name, `HEXAPOD_DEPTH_PRESET`; on 29 December 2026 the camera of the LattePanda read 4 back after a start with `high_density`. Size and rate can be set, `HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`; 15 Hz for the depth ran for twenty minutes |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. The stalls come beside a compilation, seven in ten minutes, and did not in fifteen with the priority the camera has since 28 December 2026; one came with it on 29 December, during an image build, so it is no cure; the incomplete frames are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
-| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The layers `Depth` and `IR` were seen over the running camera that evening, from nodes beside the services. The servo bars wait for poses. The Windows program was exported and never started. The model in 3D is still to be built. `hexapod_gateway` feeds it. The services still run the older image |
+| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The layers `Depth` and `IR` were seen over the running camera that evening, from nodes beside the services. The servo bars wait for poses. The Windows program was exported and never started. The model in 3D and the four layouts were seen on 29 December 2026 in the Linux program, with recorded messages and, without a pose, on the live gateway; the export from Maya has two known faults, which the viewer works around. `hexapod_gateway` feeds it. The services still run the older image |
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works in the `camera` service, as the user of the image, with `compose.imu.yaml` and the udev rules; but there too the accelerometer read double after one start of five |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |

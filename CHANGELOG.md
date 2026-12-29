@@ -18,6 +18,13 @@ subjects.
 
 ### Added
 
+- **The robot in 3D in the viewer**, moved by the angles commanded to the servos and labelled so. Without a pose it
+  rests, dimmed, with `NO DATA`; an old one says `NOT LIVE`. Drag, wheel and two fingers turn and zoom it. The
+  model is the owner's export from Maya, `src/hexapod_viewer/model/Hexy.fbx`, reduced from 300 066 triangles to 128 268
+  when it is imported. That export names its bones after the wrong legs and leaves one mesh loose: both are put right by one table
+  in `robot_model.gd`, which the next export needs empty. A file whose bones do not fit the URDF is refused
+- **Four layouts of the viewer**, in a list at the top: `Robot 3D`, which it now opens with, `Side by side`, `Video`, as it
+  was until now, and `Piloting`. Each viewer remembers its own. The commands stay on top in all of them
 - **The viewer commands the robot.** A strip in the window arms, stops, also with the space bar,
   chooses the gait and its speed, and slows the servos down. It shows what the robot reports and
   what became of each command, not what was asked. **Anybody on the local network or Tailscale
@@ -75,7 +82,7 @@ subjects.
   has not been started yet. It shows the colour picture with its age, dimmed when it is older than
   a second, and over it the lines of text, the obstacles and the horizon; the way walked and the
   feet from above; the gyroscope; a bar for each servo; and the telemetry. What has no source says
-  `n/a`, what fell silent `NO DATA`. The model in 3D has a place and is not built
+  `n/a`, what fell silent `NO DATA`
 - `hexapod_gateway`, which hands the topics to that viewer over a WebSocket and serves the
   page, on one port. A slow viewer misses pictures and delays nobody. The protocol is in
   `doc/gateway-protocol.md`. New: `with_gateway` in `hexapod.launch.py`, on in the `dashboard`
