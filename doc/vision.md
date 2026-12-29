@@ -152,7 +152,7 @@ What reads the rate:
 
 | Who | With a slower camera |
 |---|---|
-| the streaming | ffmpeg dates the pictures by a rate it is told, now that of the profile. Its node warns when the pictures come at a rate more than a quarter off that. **On two machines set the same two variables on the station** |
+| the streaming | ffmpeg dates the pictures by a rate it is told, now that of the profile. Its node warns when it takes pictures at a rate more than a quarter off that, which a slow encoder causes too. **On two machines set the same two variables on the station** |
 | the preview of the depth, at most 5 a second | from 15 a second 3.75 to 5; from 5 a second 2.5 to 5 |
 | the infrared of the viewer, at most 10 a second | from 30 a second 7.5 to 10; from 15 a second 7.5; from 5 a second 5 |
 | the watchdog, 15 s; `NOT LIVE` of the viewer and the silence of the dashboard, 1 s | nothing: at the slowest rate, 5, a picture comes every 0.2 s, and a preview at the latest after 0.4 s |
@@ -317,7 +317,7 @@ logged no USB disconnect before it. What set it off is not known.
 **What it does not show:**
 
 - **Why priority helped.** The time in which something in the camera container waited for a core, `some` of its `cpu.pressure`, hardly changed under
-  load: 35 and 33 % without, 33 % in all three runs with it. So the mechanism is not explained.
+  load: 35 and 33 % without, 33 % in the three runs with it at 30 a second. With it and 15 a second it was 25 %, in one run. So the mechanism is not explained.
 - **Whether the incomplete frames come from USB.** The kernel receives the pictures in threads of its own, which the
   priority of the container does not reach, so a delay there is not ruled out. Another cable, port or computer would tell.
 - That the stalls without a compilation are cured: twenty restarts included some of those, and none came in the four quiet rows,
