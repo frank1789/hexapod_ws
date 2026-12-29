@@ -26,6 +26,8 @@
   <depend>sensor_msgs</depend>
   <!-- The obstacles over the depth preview, DashboardObstacles. -->
   <depend>hexapod_msgs</depend>
+  <!-- Where the colour lens sits seen from the depth lens, Extrinsics. -->
+  <depend>realsense2_camera_msgs</depend>
   <exec_depend>ffmpeg</exec_depend>
 
   <test_depend>ament_cmake_gtest</test_depend>

@@ -4,8 +4,9 @@
 # is the same cell: the arrays always have the same length. Nothing near is five
 # empty arrays, which is still published: that is what clears a viewer.
 #
-# The cells lie over the depth preview and not over the colour picture, whose
-# lens sees another field. It is not a map, and nothing in the robot acts on it.
+# The cells lie over the depth preview. That is laid over the colour picture
+# unless the preview node runs with depth_alignment off, and then so are they.
+# It is not a map, and nothing in the robot acts on it.
 
 builtin_interfaces/Time stamp   # of the depth picture the cells were found in
 

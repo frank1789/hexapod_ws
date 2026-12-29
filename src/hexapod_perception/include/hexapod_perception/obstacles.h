@@ -50,12 +50,11 @@ struct Obstacle {
  * @brief Divides a depth picture into a grid and says which cells hold something near.
  *
  * This is the depth picture read in pieces and nothing more. A cell is a
- * rectangle of the depth picture, so it lies over the depth picture and not
- * over the colour one, whose lens is elsewhere on the camera and sees another
- * field: that needs the depth aligned to colour, which the camera does not
- * publish by default. It is not a map either: nothing is remembered from one
- * picture to the next, nothing is placed in the room, and what the camera
- * cannot resolve (0, no data) is not there for it, however near it stands.
+ * rectangle of the depth picture it is given, so it lies over the colour picture
+ * only if DepthAlignment laid that depth over it. It is not a map: nothing is
+ * remembered from one picture to the next, nothing is placed in the room, and
+ * what the camera cannot resolve (0, no data) is not there for it, however near
+ * it stands.
  *
  * A cell is an obstacle when at least `fraction` of its pixels hold a distance
  * and that distance is below `distance_m`. A pixel of 0 is never near.

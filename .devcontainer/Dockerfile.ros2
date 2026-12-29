@@ -136,6 +136,7 @@ RUN export DEBIAN_FRONTEND=noninteractive \
         ros-${ROS_DISTRO}-compressed-image-transport \
         ros-${ROS_DISTRO}-joy \
         ros-${ROS_DISTRO}-joint-state-publisher-gui \
+        ros-${ROS_DISTRO}-realsense2-camera-msgs \
         ros-${ROS_DISTRO}-robot-state-publisher \
         ros-${ROS_DISTRO}-rviz2 \
         ros-${ROS_DISTRO}-xacro \

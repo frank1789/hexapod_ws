@@ -110,6 +110,13 @@ RUN VCPKG_TRIPLET="$(uname -m | sed 's/aarch64/arm64-linux/; s/x86_64/x64-linux/
         --triplet "${VCPKG_TRIPLET}" \
         --clean-after-build
 
+# The message with the place of one lens of the camera to the other, which the
+# depth preview reads. The runtime stage gets it with realsense2-camera. Down
+# here, so that adding it does not resolve the vcpkg manifest again.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends "ros-${ROS_DISTRO}-realsense2-camera-msgs" \
+    && rm -rf /var/lib/apt/lists/*
+
 # The viewer is no ROS package, and leaving it out keeps an edit of it from
 # compiling the workspace again.
 COPY --exclude=hexapod_viewer src /ws/src

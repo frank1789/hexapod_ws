@@ -2,6 +2,8 @@
  * @file test_preview_node.cpp
  * @brief What the preview node reads and publishes, and that it does neither for nobody.
  *
+ * PreviewNodeTest runs it without the alignment, AlignedPreviewTest with it, as it is started.
+ *
  * SPDX-License-Identifier: MIT
  */
 
@@ -22,11 +24,15 @@
 
 #include "hexapod_msgs/msg/dashboard_obstacles.hpp"
 #include "hexapod_perception/preview_node.h"
+#include "realsense2_camera_msgs/msg/extrinsics.hpp"
+#include "sensor_msgs/msg/camera_info.hpp"
 #include "sensor_msgs/msg/image.hpp"
 
 namespace {
 
 using hexapod::perception::PreviewNode;
+using realsense2_camera_msgs::msg::Extrinsics;
+using sensor_msgs::msg::CameraInfo;
 using sensor_msgs::msg::Image;
 using std::chrono_literals::operator""ms;
 using std::chrono_literals::operator""s;
@@ -69,7 +75,8 @@ Image Infrared() {
   return image;
 }
 
-class PreviewNodeTest : public testing::Test {
+template <bool kIsAligned>
+class PreviewNodeFixture : public testing::Test {
  protected:
   static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
   static void TearDownTestSuite() { rclcpp::shutdown(); }
@@ -81,7 +88,7 @@ class PreviewNodeTest : public testing::Test {
       if (std::chrono::steady_clock::now() > deadline) {
         return false;
       }
-      depth_->publish(Depth());
+      depth_->publish(depth_picture_);
       infrared_->publish(infrared_picture_);
       rclcpp::spin_some(preview_);
       rclcpp::spin_some(other_);
@@ -92,6 +99,9 @@ class PreviewNodeTest : public testing::Test {
 
   /** @brief What goes out as the infrared picture from now on, in place of a good one. */
   void SendAsInfrared(Image t_image) { infrared_picture_ = std::move(t_image); }
+
+  /** @brief The same for the depth. */
+  void SendAsDepth(Image t_image) { depth_picture_ = std::move(t_image); }
 
   /** @brief Longer than the node takes to notice who watches. */
   void SpinAWhile() {
@@ -109,13 +119,19 @@ class PreviewNodeTest : public testing::Test {
 
   [[nodiscard]] bool Reads(const char* t_topic) const { return other_->count_subscribers(t_topic) > 0; }
 
+  [[nodiscard]] rclcpp::Node& Other() { return *other_; }
+
  private:
+  Image depth_picture_ = Depth();
   Image infrared_picture_ = Infrared();
-  std::shared_ptr<PreviewNode> preview_ = std::make_shared<PreviewNode>();
+  std::shared_ptr<PreviewNode> preview_ =
+      std::make_shared<PreviewNode>(rclcpp::NodeOptions().append_parameter_override("depth_alignment", kIsAligned));
   rclcpp::Node::SharedPtr other_ = std::make_shared<rclcpp::Node>("other");
   rclcpp::Publisher<Image>::SharedPtr depth_ = other_->create_publisher<Image>(kDepthIn, 1);
   rclcpp::Publisher<Image>::SharedPtr infrared_ = other_->create_publisher<Image>(kInfraredIn, 1);
 };
+
+using PreviewNodeTest = PreviewNodeFixture<false>;
 
 TEST_F(PreviewNodeTest, ReadsNothingFromTheCameraForNobody) {
   SpinAWhile();
@@ -200,6 +216,211 @@ TEST_F(PreviewNodeTest, RefusesAWindowOrARateThatIsNotOne) {
   EXPECT_THROW(with("far_m", kNearerThanNear), std::invalid_argument);
   EXPECT_THROW(with("near_m", -1.0), std::invalid_argument);
   EXPECT_THROW(with("infrared_rate_hz", 0.0), std::invalid_argument);
+}
+
+constexpr const char* kDepthInfo{"/d455/depth/camera_info"};
+constexpr const char* kColourInfo{"/d455/color/camera_info"};
+constexpr const char* kBetween{"/d455/extrinsics/depth_to_color"};
+constexpr const char* kObstaclesOut{"/dashboard/obstacles"};
+constexpr const char* kDepthFrame{"depth_lens"};
+constexpr const char* kColourFrame{"colour_lens"};
+constexpr std::uint32_t kColourWidth{60};
+constexpr std::uint32_t kColourHeight{40};
+
+/** @brief A lens that looks straight ahead at the middle of its picture. */
+CameraInfo Lens(const std::string& t_frame, const std::uint32_t t_width, const std::uint32_t t_height) {
+  constexpr double kFocalLength{40.0};
+  constexpr double kHalf{0.5};
+  constexpr std::size_t kCoefficients{5};
+  CameraInfo info;
+  info.header.frame_id = t_frame;
+  info.width = t_width;
+  info.height = t_height;
+  info.distortion_model = "plumb_bob";
+  info.d.assign(kCoefficients, 0.0);
+  info.k = {kFocalLength, 0, t_width * kHalf, 0, kFocalLength, t_height * kHalf, 0, 0, 1};
+  return info;
+}
+
+/** @brief The camera as well: its calibration goes out by hand, one part at a time. */
+class AlignedPreviewTest : public PreviewNodeFixture<true> {
+ protected:
+  AlignedPreviewTest() {
+    // A wall at 300 mm, all of it near.
+    Image wall = Depth();
+    wall.header.frame_id = kDepthFrame;
+    for (std::size_t byte = 0; byte < wall.data.size(); byte += 2) {
+      wall.data[byte] = kNearLow;
+      wall.data[byte + 1] = kNearHigh;
+    }
+    SendAsDepth(wall);
+    wall_ = wall;
+    between_message_.rotation = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+  }
+
+  void SendDepthLens() {
+    // Again and again, as the camera does.
+    timers_.push_back(Other().create_wall_timer(20ms, [this] { depth_info_->publish(depth_lens_); }));
+  }
+  void SendColourLens() {
+    timers_.push_back(Other().create_wall_timer(20ms, [this] { colour_info_->publish(colour_lens_); }));
+  }
+  /** @brief Once, as the camera does: whoever comes later gets it all the same. */
+  void SendBetween() { between_->publish(between_message_); }
+
+  [[nodiscard]] const Image& Wall() const { return wall_; }
+  /** @brief What goes out from now on; a test may change it. */
+  [[nodiscard]] CameraInfo& DepthLens() { return depth_lens_; }
+  [[nodiscard]] CameraInfo& ColourLens() { return colour_lens_; }
+
+ private:
+  Image wall_;
+  CameraInfo depth_lens_ = Lens(kDepthFrame, kWidth, kHeight);
+  CameraInfo colour_lens_ = Lens(kColourFrame, kColourWidth, kColourHeight);
+  Extrinsics between_message_;
+  rclcpp::Publisher<CameraInfo>::SharedPtr depth_info_ = Other().create_publisher<CameraInfo>(kDepthInfo, 1);
+  rclcpp::Publisher<CameraInfo>::SharedPtr colour_info_ = Other().create_publisher<CameraInfo>(kColourInfo, 1);
+  rclcpp::Publisher<Extrinsics>::SharedPtr between_ =
+      Other().create_publisher<Extrinsics>(kBetween, rclcpp::QoS{1}.transient_local());
+  std::vector<rclcpp::TimerBase::SharedPtr> timers_;
+};
+
+TEST_F(AlignedPreviewTest, PublishesTheDepthInThePixelsOfTheColourPicture) {
+  std::optional<Image> last;
+  std::optional<hexapod_msgs::msg::DashboardObstacles> boxes;
+  const auto viewer = Watch(kColourOut, last);
+  const auto of_boxes = Other().create_subscription<hexapod_msgs::msg::DashboardObstacles>(
+      kObstaclesOut, 1, [&boxes](const hexapod_msgs::msg::DashboardObstacles& t_boxes) { boxes = t_boxes; });
+  SendBetween();
+  SendDepthLens();
+  SendColourLens();
+  ASSERT_TRUE(Eventually([&last, &boxes] { return last.has_value() && boxes.has_value(); }));
+  // Half of the colour picture each way, and it says whose pixels they are.
+  EXPECT_EQ(last->width, kColourWidth / 2);
+  EXPECT_EQ(last->height, kColourHeight / 2);
+  EXPECT_EQ(last->step, last->width * 3);
+  EXPECT_EQ(last->header.frame_id, kColourFrame);
+  EXPECT_EQ(last->header.stamp.sec, kStampS);
+  ASSERT_EQ(last->data.size(), std::size_t{last->step} * last->height);
+  // One focal length, so 40 by 20 lies in the middle of 60 by 40: the first row is black, the middle dark blue.
+  const auto pixel = [&last](const std::size_t t_column, const std::size_t t_row) {
+    const std::size_t first = t_row * last->step + t_column * 3;
+    return std::vector<std::uint8_t>{last->data[first], last->data[first + 1], last->data[first + 2]};
+  };
+  EXPECT_EQ(pixel(15, 0), (std::vector<std::uint8_t>{0, 0, 0}));
+  EXPECT_EQ(pixel(2, 10), (std::vector<std::uint8_t>{0, 0, 0}));
+  EXPECT_EQ(pixel(15, 10), (std::vector<std::uint8_t>{128, 0, 0}));
+
+  // The boxes are of that picture: none in its corner, where the depth picture has the wall.
+  EXPECT_EQ(boxes->image_width, kColourWidth / 2);
+  EXPECT_EQ(boxes->image_height, kColourHeight / 2);
+  ASSERT_FALSE(boxes->x.empty());
+  EXPECT_GT(boxes->x.front(), 0U);
+  EXPECT_GT(boxes->y.front(), 0U);
+}
+
+// Whichever part is missing. The depth without it would lie somewhere else than it seems to.
+TEST_F(AlignedPreviewTest, PublishesNothingUntilTheWholeCalibrationIsThere) {
+  std::optional<Image> last;
+  std::optional<Image> millimetres;
+  int obstacles = 0;
+  const auto viewer = Watch(kColourOut, last);
+  const auto program = Watch("/dashboard/depth_preview", millimetres);
+  const auto other_viewer = CountObstacles(obstacles);
+  const auto nothing_came = [&last, &millimetres, &obstacles] { return !last && !millimetres && obstacles == 0; };
+  SpinAWhile();
+  ASSERT_TRUE(Reads(kDepthIn));
+  EXPECT_TRUE(nothing_came());
+  SendDepthLens();
+  SpinAWhile();
+  EXPECT_TRUE(nothing_came());
+  SendColourLens();
+  SpinAWhile();
+  EXPECT_TRUE(nothing_came());
+  SendBetween();
+  EXPECT_TRUE(Eventually([&last, &millimetres, &obstacles] { return last && millimetres && obstacles > 0; }));
+}
+
+// The node goes on after each, because it also makes the infrared picture.
+TEST_F(AlignedPreviewTest, RefusesACalibrationItCannotUseAndTakesTheNextOne) {
+  std::optional<Image> last;
+  const auto viewer = Watch(kColourOut, last);
+  ColourLens().distortion_model = "equidistant";
+  SendBetween();
+  SendDepthLens();
+  SendColourLens();
+  SpinAWhile();
+  EXPECT_FALSE(last.has_value());
+  ColourLens().distortion_model = "plumb_bob";
+  ASSERT_TRUE(Eventually([&last] { return last.has_value(); }));
+
+  // A good one does not stay in the place of a bad one that came after it.
+  constexpr double kSomeDistortion{0.1};
+  DepthLens().d[0] = kSomeDistortion;
+  SpinAWhile();
+  last.reset();
+  SpinAWhile();
+  EXPECT_FALSE(last.has_value()) << "the depth lens distorts";
+  DepthLens().d[0] = 0.0;
+  EXPECT_TRUE(Eventually([&last] { return last.has_value(); }));
+}
+
+// What the camera node publishes as aligned depth is in the frame of the colour lens already.
+TEST_F(AlignedPreviewTest, DoesNotAlignAPictureOfAnotherLens) {
+  std::optional<Image> last;
+  const auto viewer = Watch(kColourOut, last);
+  SendBetween();
+  SendDepthLens();
+  SendColourLens();
+  Image aligned = Wall();
+  aligned.header.frame_id = kColourFrame;
+  SendAsDepth(aligned);
+  SpinAWhile();
+  EXPECT_FALSE(last.has_value());
+  // Nor one of another size than its lens draws.
+  Image larger = Picture("16UC1", 2);
+  larger.header.frame_id = kDepthFrame;
+  larger.height = kHeight / 2;
+  SendAsDepth(larger);
+  SpinAWhile();
+  EXPECT_FALSE(last.has_value());
+  SendAsDepth(Wall());
+  EXPECT_TRUE(Eventually([&last] { return last.has_value(); }));
+}
+
+TEST_F(AlignedPreviewTest, FollowsAChangeOfTheColourPicture) {
+  std::optional<Image> last;
+  const auto viewer = Watch(kColourOut, last);
+  SendBetween();
+  SendDepthLens();
+  SendColourLens();
+  ASSERT_TRUE(Eventually([&last] { return last.has_value(); }));
+  ColourLens() = Lens(kColourFrame, 2 * kColourWidth, kColourHeight);
+  EXPECT_TRUE(Eventually([&last] { return last->width == kColourWidth; }));
+}
+
+TEST_F(AlignedPreviewTest, ReadsTheCalibrationOnlyWithTheDepth) {
+  std::optional<Image> last;
+  auto viewer = Watch(kInfraredOut, last);
+  ASSERT_TRUE(Eventually([&last] { return last.has_value(); }));
+  // The infrared picture is not aligned, and needs none of it.
+  EXPECT_EQ(last->width, kWidth / 2);
+  for (const char* topic : {kDepthInfo, kColourInfo, kBetween}) {
+    EXPECT_FALSE(Reads(topic)) << topic;
+  }
+  viewer = Watch(kColourOut, last);
+  EXPECT_TRUE(Eventually([this] { return Reads(kDepthInfo) && Reads(kColourInfo) && Reads(kBetween); }));
+  viewer.reset();
+  EXPECT_TRUE(Eventually([this] { return !Reads(kDepthInfo) && !Reads(kColourInfo) && !Reads(kBetween); }));
+}
+
+TEST_F(PreviewNodeTest, WithoutTheAlignmentTheCalibrationIsNotRead) {
+  std::optional<Image> last;
+  const auto viewer = Watch(kColourOut, last);
+  ASSERT_TRUE(Eventually([&last] { return last.has_value(); }));
+  for (const char* topic : {kDepthInfo, kColourInfo, kBetween}) {
+    EXPECT_FALSE(Reads(topic)) << topic;
+  }
 }
 
 }  // namespace

@@ -20,7 +20,7 @@ All three are C++20, and each keeps its ROS in one file.
 | Executable | Does | Started by |
 |---|---|---|
 | `hexapod_stream_node` | one image topic to an RTSP server as H.264, through an ffmpeg it starts | MediaMTX, through the `hexapod-stream` wrapper, on the first viewer of a path |
-| `hexapod_depth_preview_node` | the depth picture with one pixel in two each way, at 5 Hz, still `16UC1`, and the same in false colour; the infrared picture as small, at 10 Hz; and `dashboard/obstacles`, a box and a distance on each cell of a grid with something nearer than `obstacle_distance_m` | `camera_preview.launch.py` |
+| `hexapod_depth_preview_node` | the depth picture with one pixel in two each way, laid over the colour picture (`depth_alignment`), at 5 Hz, still `16UC1`, and the same in false colour; the infrared picture as small, at 10 Hz; and `dashboard/obstacles`, a box and a distance on each cell of a grid with something nearer than `obstacle_distance_m` | `camera_preview.launch.py` |
 | `hexapod_camera_watchdog_node` | exits 1 when the `camera_info` messages of the depth or of the colour stream, having arrived, stop for `timeout_s`; the streams are its parameter `topics` | `realsense_d455.launch.py`, with `watchdog_timeout_s` above 0 |
 
 `hexapod_stream_node` replaced the Python script `stream_topic.py` on 27 December 2026:
@@ -41,11 +41,11 @@ to stop, 1 when the stream broke and 2 for a bad command line. See
 colcon test --packages-select hexapod_perception && colcon test-result --all --verbose
 ```
 
-`test_stream` holds 70 gtest cases over the parts that have no ROS in them: the command
+`test_stream` holds 85 gtest cases over the parts that have no ROS in them: the command
 line, the heatmap, the conversion of a picture, the pipe into a child process, the depth
-preview, the obstacles, the stall detector and the check of the rate. None needs a camera or a ROS graph.
+preview, its alignment, the obstacles, the stall detector and the check of the rate. None needs a camera or a ROS graph.
 `test_preview_node` runs the preview node with made-up pictures, and `test_depth_preset` reads the
-names of the presets and the profiles. `colcon test` on 29 December 2026: 111 cases, 70 + 6 + 35, 0 failures. An earlier run found a real
+names of the presets and the profiles. `colcon test` on 29 December 2026: 133 cases, 85 + 13 + 35, 0 failures. An earlier run found a real
 defect in `StreamNodeName`, which is fixed.
 
 clang-tidy was run on this package on 27 December 2026, and again on the 29th without a finding: Ubuntu LLVM 18.1.3, with the
@@ -142,19 +142,23 @@ When the camera is running, it publishes to:
 - `/d455/infra1/image_rect_raw` - Left infrared picture, only with `enable_infrared:=true`
 - `/d455/color/camera_info` - RGB camera intrinsics
 - `/d455/depth/camera_info` - Depth camera intrinsics
+- `/d455/extrinsics/depth_to_color` - where the colour lens is, seen from the depth lens; published once and kept
 
 The pictures are published raw: 27.6 MB/s of colour and 24.4 MB/s of depth.
 
 With `camera_preview.launch.py`, on the machine the dashboard runs on:
 
 - `/dashboard/color/compressed` - the colour picture as JPEG
-- `/dashboard/depth/compressed` - depth in false colour as JPEG, 424×240 at 5 Hz: dark blue at 0.3 m to
+- `/dashboard/depth/compressed` - depth in false colour as JPEG, 320×240 at 5 Hz, laid over the colour picture: dark blue at 0.3 m to
   dark red at 4 m, black where there is no data. `/dashboard/depth` is the same before the JPEG, `bgr8`
 - `/dashboard/infrared/compressed` - the infrared picture as JPEG, 424×240 at 10 Hz; `/dashboard/infrared`
   before the JPEG, `mono8`
-- `/dashboard/depth_preview` - depth, 424×240 at 5 Hz, `16UC1` in millimetres
+- `/dashboard/depth_preview` - depth, laid over the colour picture, 320×240 at 5 Hz, `16UC1` in millimetres
 - `/dashboard/obstacles` - the near parts of the depth preview, `DashboardObstacles`;
   not a map, and nothing in the robot acts on it
+
+With `depth_alignment:=false` the depth is 424×240, as the depth lens saw it. See
+[how it is laid over the colour picture](../../doc/vision.md#laying-the-depth-over-the-colour-picture).
 
 ## Docker
 

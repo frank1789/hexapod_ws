@@ -85,13 +85,13 @@ ObstacleSettings ReadObstacleSettings(rclcpp::Node& t_node) {
 }
 
 /** @brief The obstacles of one preview. None is empty arrays, and that is what clears a viewer. */
-hexapod_msgs::msg::DashboardObstacles ToMessage(const std::vector<Obstacle>& t_obstacles, const PreviewShape& t_shape,
-                                                const builtin_interfaces::msg::Time& t_stamp) {
+hexapod_msgs::msg::DashboardObstacles ToMessage(const std::vector<Obstacle>& t_obstacles,
+                                                const sensor_msgs::msg::Image& t_preview) {
   ObstacleFields fields = ToFields(t_obstacles);
   hexapod_msgs::msg::DashboardObstacles message;
-  message.stamp = t_stamp;
-  message.image_width = static_cast<std::uint32_t>(t_shape.width);
-  message.image_height = static_cast<std::uint32_t>(t_shape.height);
+  message.stamp = t_preview.header.stamp;
+  message.image_width = t_preview.width;
+  message.image_height = t_preview.height;
   message.x = std::move(fields.x);
   message.y = std::move(fields.y);
   message.width = std::move(fields.width);
@@ -119,6 +119,16 @@ PreviewNode::PreviewNode(const rclcpp::NodeOptions& t_options)
       infrared_topic.empty() || obstacle_topic.empty()) {
     throw std::invalid_argument("every topic must be named");
   }
+  CalibrationTopics calibration{
+      .depth_info = declare_parameter<std::string>("depth_info_topic", "/d455/depth/camera_info"),
+      .colour_info = declare_parameter<std::string>("colour_info_topic", "/d455/color/camera_info"),
+      .depth_to_colour = declare_parameter<std::string>("depth_to_colour_topic", "/d455/extrinsics/depth_to_color")};
+  if (calibration.depth_info.empty() || calibration.colour_info.empty() || calibration.depth_to_colour.empty()) {
+    throw std::invalid_argument("every topic must be named");
+  }
+  if (declare_parameter<bool>("depth_alignment", true)) {
+    calibration_.emplace(*this, std::move(calibration), decimation_);
+  }
   // One picture kept: a viewer that falls behind gets the newest, not a queue.
   publisher_ = create_publisher<sensor_msgs::msg::Image>(output_topic, rclcpp::QoS{1});
   colour_publisher_ = create_publisher<sensor_msgs::msg::Image>(colour_topic, rclcpp::QoS{1});
@@ -126,11 +136,11 @@ PreviewNode::PreviewNode(const rclcpp::NodeOptions& t_options)
   obstacle_publisher_ = create_publisher<hexapod_msgs::msg::DashboardObstacles>(obstacle_topic, rclcpp::QoS{1});
   timer_ = create_wall_timer(kViewerPoll, [this]() { FollowViewers(); });
   RCLCPP_INFO(get_logger(),
-              "one pixel in %zu each way, when somebody watches: %s to %s, in colour to %s, what is near in it to %s; "
-              "%s to %s",
-              decimation_, input_topic_.c_str(), publisher_->get_topic_name(), colour_publisher_->get_topic_name(),
-              obstacle_publisher_->get_topic_name(), infrared_input_topic_.c_str(),
-              infrared_publisher_->get_topic_name());
+              "one pixel in %zu each way, when somebody watches: %s, %s, to %s, in colour to %s, what is near in it "
+              "to %s; %s to %s",
+              decimation_, input_topic_.c_str(), calibration_ ? "laid over the colour picture" : "not aligned",
+              publisher_->get_topic_name(), colour_publisher_->get_topic_name(), obstacle_publisher_->get_topic_name(),
+              infrared_input_topic_.c_str(), infrared_publisher_->get_topic_name());
 }
 
 void PreviewNode::FollowViewers() {
@@ -148,39 +158,69 @@ void PreviewNode::FollowViewers() {
     }
   };
   // Any one is enough: the boxes and the colours are read from the small picture, watched or not.
-  follow(publisher_->get_subscription_count() > 0 || colour_publisher_->get_subscription_count() > 0 ||
-             obstacle_publisher_->get_subscription_count() > 0,
-         input_topic_, subscription_, &PreviewNode::OnDepth);
+  const bool is_depth_watched = publisher_->get_subscription_count() > 0 ||
+                                colour_publisher_->get_subscription_count() > 0 ||
+                                obstacle_publisher_->get_subscription_count() > 0;
+  if (calibration_) {
+    calibration_->Follow(is_depth_watched);
+  }
+  follow(is_depth_watched, input_topic_, subscription_, &PreviewNode::OnDepth);
   follow(infrared_publisher_->get_subscription_count() > 0, infrared_input_topic_, infrared_subscription_,
          &PreviewNode::OnInfrared);
+}
+
+bool PreviewNode::Align(sensor_msgs::msg::Image& t_preview) {
+  DepthAlignment* const alignment = calibration_->Alignment();
+  if (alignment == nullptr) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kWarnEveryMs,
+                         "no depth and no obstacles: no calibration that can be used yet from %s",
+                         calibration_->Missing().c_str());
+    return false;
+  }
+  try {
+    if (t_preview.header.frame_id != calibration_->DepthFrame()) {
+      throw std::invalid_argument("it is in the frame '" + t_preview.header.frame_id + "' and the depth lens in '" +
+                                  calibration_->DepthFrame() +
+                                  "'. A picture the camera node aligned already needs depth_alignment off");
+    }
+    const PreviewShape shape = alignment->Align(ToView(t_preview), aligned_);
+    t_preview.header.frame_id = calibration_->ColourFrame();
+    t_preview.width = static_cast<std::uint32_t>(shape.width);
+    t_preview.height = static_cast<std::uint32_t>(shape.height);
+    t_preview.step = static_cast<std::uint32_t>(shape.step);
+    t_preview.data = aligned_;
+  } catch (const std::invalid_argument& error) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kWarnEveryMs, "a depth picture was left out: %s", error.what());
+    return false;
+  }
+  return true;
 }
 
 void PreviewNode::OnDepth(const sensor_msgs::msg::Image& t_image) {
   if (!gate_.Pass(RateGate::Clock::now())) {
     return;
   }
-  const PreviewShape shape = Decimate(ToView(t_image), decimation_, pixels_);
-  auto preview = EmptyLike(t_image, shape);
+  auto preview = EmptyLike(t_image, Decimate(ToView(t_image), decimation_, pixels_));
   preview.data = pixels_;
+  if (calibration_ && !Align(preview)) {
+    return;
+  }
   publisher_->publish(preview);
 
   if (colour_publisher_->get_subscription_count() > 0) {
-    auto coloured = EmptyLike(t_image, shape);
+    sensor_msgs::msg::Image coloured;
+    coloured.header = preview.header;
+    coloured.width = preview.width;
+    coloured.height = preview.height;
     coloured.encoding = kColourEncoding;
-    coloured.step = static_cast<std::uint32_t>(shape.width * std::tuple_size_v<Bgr>);
-    heatmap_.Draw(pixels_, shape.width, shape.height, shape.step, coloured.data);
+    coloured.step = static_cast<std::uint32_t>(preview.width * std::tuple_size_v<Bgr>);
+    heatmap_.Draw(preview.data, preview.width, preview.height, preview.step, coloured.data);
     colour_publisher_->publish(coloured);
   }
 
   // Read from the pixels that went out, so a box is where the viewer sees it,
   // and stamped as they are, so the viewer puts the two together.
-  const auto obstacles = obstacles_.Find({.width = shape.width,
-                                          .height = shape.height,
-                                          .step = shape.step,
-                                          .encoding = preview.encoding,
-                                          .big_endian = false,
-                                          .data = pixels_});
-  obstacle_publisher_->publish(ToMessage(obstacles, shape, preview.header.stamp));
+  obstacle_publisher_->publish(ToMessage(obstacles_.Find(ToView(preview)), preview));
 }
 
 void PreviewNode::OnInfrared(const sensor_msgs::msg::Image& t_image) {

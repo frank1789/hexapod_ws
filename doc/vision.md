@@ -82,10 +82,51 @@ viewer shows. It is computed in the camera anyway, so publishing it adds 12 MB/s
 
 Aligned depth was always on until 27 December 2026. It is work done inside the camera
 node, on the machine that holds the camera, for every picture and whether or not anybody
-reads the result. Anything that needs the two pictures registered has to ask for it.
+reads the result. The dashboard does not need it: the station
+[lays the depth over the colour picture itself](#laying-the-depth-over-the-colour-picture), for its own small
+preview and only while somebody looks.
 
 The launch file names the gyroscope and the accelerometer in both cases, never leaving
 them to the default of the node. The reason is under [the IMU on a PC](#on-a-pc-the-imu-through-the-kernel).
+
+### Laying the depth over the colour picture
+
+The depth is computed in the picture of the left infrared lens. The colour lens sits 59 mm beside it and sees
+another field, so a pixel of one is not the same pixel of the other, and how far off it is depends on the
+distance. `DepthAlignment` in `hexapod_perception` works out the depth the colour lens would have seen, for the
+[depth preview](dashboard.md#the-previews), after the decimation. For two opposite corners of each pixel with a distance:
+
+1. back into space, with the focal lengths and the centre of the depth lens;
+2. turned and moved into the frame of the colour lens;
+3. onto the colour picture, distortion of the lens included;
+4. the rectangle between them gets the distance, and where several meet **the nearest wins**. One that leaves the picture
+   is dropped.
+
+**The two lenses do not see the same field.** The depth lens sees more to the sides, which is lost, and less up and
+down: by the calibration, about 35 rows at the top and 20 at the bottom of a colour picture of 480 never have a depth. The 35 were
+seen on the recorded pictures as well.
+
+Other pixels nothing landed on stay 0 too, no data: at the edge of a near thing the colour lens sees past it to a place the
+depth lens did not. The distance written is the depth the camera gave, not the one from the colour lens, as in librealsense;
+the two differ by the 0.3 mm the lenses are apart in depth, and by the slight tilt.
+
+The calibration comes from three topics of the camera node, which it publishes without being asked:
+`/d455/depth/camera_info`, `/d455/color/camera_info` and `/d455/extrinsics/depth_to_color`, the last once and kept for who
+comes later. What the source of librealsense 2.59.2 and of the node 4.59.2 says about them:
+
+- **`depth_to_color` takes a point from the depth lens to the colour lens**, in metres, and its rotation is written
+  **by columns**, unlike the matrices of ROS.
+- The depth picture is rectified, its five coefficients are 0. A depth lens with any other is refused.
+- `camera_info` says `plumb_bob` for every Brown-Conrady model, also for the *inverse* one the colour stream of the D455
+  has. librealsense projects with its coefficients as they are, and so does this.
+
+**It does not match the aligned depth of the camera node pixel by pixel, on purpose.** The vectorised code the node runs,
+on a PC and on the Pi alike, leaves out the distortion of the colour lens for this model; the plain code beside it
+does not. Compared at full size on four pictures of 29 December 2026: without the distortion 99.3 to 99.5 % of the pixels
+both have are within 1 mm or 1 % of the official ones, with it 79 %. Which is closer to the colour picture was tried
+with the dots of the projector, which show in both the infrared and the colour picture: with the distortion they
+match better, most of all away from the centre. The best match was at a little over half its strength, so an
+error of the order of a pixel or two of 640 may remain near the edge.
 
 ### The depth preset
 

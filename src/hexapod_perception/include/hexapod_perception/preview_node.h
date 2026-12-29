@@ -11,11 +11,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 #include <vector>
 
 #include "hexapod_msgs/msg/dashboard_obstacles.hpp"
+#include "hexapod_perception/calibration_reader.h"
 #include "hexapod_perception/depth_heatmap.h"
 #include "hexapod_perception/depth_preview.h"
 #include "hexapod_perception/obstacles.h"
@@ -31,11 +33,20 @@ namespace hexapod::perception {
  * second and cost the machine a whole core. Half the pixels each
  * way at 5 Hz is 1 MB/s, and still millimetres.
  *
+ * With `depth_alignment`, which is on by default, the small picture is then laid
+ * over the colour picture by DepthAlignment, and all that follows is made from
+ * that: it has the size of the colour picture divided by `decimation`, and is
+ * in the frame of the colour lens. It needs the calibration of the camera, three
+ * topics. **Until they are there, and whenever they cannot be used, nothing is
+ * published**, neither depth nor obstacles, and the log says every five seconds
+ * what is missing: a picture that only looks aligned would be worse than none.
+ * Off, the small picture goes out as the depth lens saw it.
+ *
  * With each small picture goes a `DashboardObstacles`: the place and the
  * distance of every part of the picture with something near in it, in the
  * pixels of the small picture and with its time stamp. How it is drawn is the
- * business of the viewer. It is the depth picture read by ObstacleGrid, so it
- * lies over the depth picture, not over the colour one, and it is not a map. A
+ * business of the viewer. It is the small picture read by ObstacleGrid, so it
+ * lies over the colour picture if that does, and it is not a map. A
  * picture with nothing near sends a message with nothing in it, which is what
  * takes the last boxes away.
  *
@@ -43,7 +54,9 @@ namespace hexapod::perception {
  * drawn by DepthHeatmap, `bgr8`, and the infrared picture the depth is computed
  * from, made small in the same way, `mono8`. Both are raw: `republish` of
  * image_transport makes them JPEG, see camera_preview.launch.py. Neither is
- * worked out while nobody subscribes to it.
+ * worked out while nobody subscribes to it. The infrared picture is never
+ * aligned: it has no distances of its own, and would get a hole wherever the
+ * depth has no data.
  *
  * The node subscribes to a picture of the camera only while somebody
  * subscribes to something made from it, so a dashboard nobody looks at pulls
@@ -52,7 +65,8 @@ namespace hexapod::perception {
  * Parameters: `input_topic`, `output_topic`, `rate_hz`, `decimation`,
  * `colour_topic`, `near_m`, `far_m`, `infrared_input_topic`, `infrared_topic`,
  * `infrared_rate_hz`, `obstacle_topic`, `obstacle_distance_m`,
- * `obstacle_fraction`, `obstacle_columns`, `obstacle_rows`.
+ * `obstacle_fraction`, `obstacle_columns`, `obstacle_rows`, `depth_alignment`,
+ * `depth_info_topic`, `colour_info_topic`, `depth_to_colour_topic`.
  */
 class PreviewNode : public rclcpp::Node {
  public:
@@ -63,6 +77,12 @@ class PreviewNode : public rclcpp::Node {
   /** @brief Subscribe when the first viewer comes, let go when the last leaves. */
   void FollowViewers();
   void OnDepth(const sensor_msgs::msg::Image& t_image);
+  /**
+   * @brief Lay the small picture in `pixels_` over the colour picture.
+   *
+   * @return false if it could not be, which was logged; `t_preview` is then of no use
+   */
+  bool Align(sensor_msgs::msg::Image& t_preview);
   void OnInfrared(const sensor_msgs::msg::Image& t_image);
 
   std::string input_topic_;
@@ -73,6 +93,9 @@ class PreviewNode : public rclcpp::Node {
   DepthHeatmap heatmap_;
   ObstacleGrid obstacles_;
   std::vector<std::uint8_t> pixels_;
+  std::vector<std::uint8_t> aligned_;
+  /** @brief None with `depth_alignment` off. */
+  std::optional<CalibrationReader> calibration_;
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr publisher_;
   rclcpp::Publisher<hexapod_msgs::msg::DashboardObstacles>::SharedPtr obstacle_publisher_;
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr colour_publisher_;

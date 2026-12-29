@@ -8,12 +8,22 @@ connects, next to the dashboard, and turns them into topics it can:
 
     /d455/color/image_raw          ->  dashboard/color/compressed     JPEG, every picture
     /d455/depth/image_rect_raw     ->  dashboard/depth/compressed     JPEG in false colour,
-                                                                      a quarter of the
-                                                                      pixels, 5 Hz
-    /d455/infra1/image_rect_raw    ->  dashboard/infrared/compressed  JPEG in grey, the same
-                                                                      pixels, 10 Hz
+                                                                      laid over the colour
+                                                                      picture, a quarter of
+                                                                      its pixels, 5 Hz
+    /d455/infra1/image_rect_raw    ->  dashboard/infrared/compressed  JPEG in grey, a quarter
+                                                                      of the pixels, 10 Hz
     /d455/depth/image_rect_raw     ->  dashboard/depth_preview        16UC1, millimetres,
-                                                                      the same pixels, 5 Hz
+                                                                      the same pixels as
+                                                                      the coloured, 5 Hz
+
+The two lenses sit 6 cm apart and see other fields. With `depth_alignment`, on by
+default, the depth is turned into what the colour lens would have seen of it, out of the
+calibration the camera publishes: /d455/depth/camera_info, /d455/color/camera_info and
+/d455/extrinsics/depth_to_color. **Until all three have come there is no depth and there
+are no obstacles**, and the log says which is missing. Off, both are as the depth lens
+saw them. `depth_topic` must be the raw depth: what the camera node aligned itself is
+refused while this is on. The infrared stays as its lens saw it in either case.
 
 The colours of the depth run from dark blue at `depth_near_m` over cyan and
 yellow to dark red at `depth_far_m` and beyond. **Black is no data.** The
@@ -22,8 +32,8 @@ started with the same ones: hexapod.launch.py does that.
 
 With the depth preview goes `dashboard/obstacles`, for the viewer to draw over
 it: the place and the distance of each part of the depth picture with
-something nearer than `obstacle_distance_m`. It lies over the depth and the
-infrared, which come from one lens, not over the colour picture, and it is not a map.
+something nearer than `obstacle_distance_m`. It lies over the depth preview, so over
+the colour picture while that is aligned, and it is not a map.
 
 All subscribe to the camera only while somebody subscribes to them, so a
 dashboard nobody looks at pulls no picture off the robot.
@@ -81,6 +91,11 @@ def generate_launch_description():
                 "depth_topic",
                 default_value="/d455/depth/image_rect_raw",
                 description="the depth picture of the camera, 16UC1 in millimetres",
+            ),
+            DeclareLaunchArgument(
+                "depth_alignment",
+                default_value="true",
+                description="lay the depth and the obstacles over the colour picture",
             ),
             DeclareLaunchArgument(
                 "depth_rate_hz",
@@ -150,6 +165,9 @@ def generate_launch_description():
                 parameters=[
                     {
                         "input_topic": LaunchConfiguration("depth_topic"),
+                        "depth_alignment": ParameterValue(
+                            LaunchConfiguration("depth_alignment"), value_type=bool
+                        ),
                         "output_topic": "dashboard/depth_preview",
                         "colour_topic": "dashboard/depth",
                         "near_m": ParameterValue(
