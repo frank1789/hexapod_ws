@@ -29,7 +29,8 @@ flowchart LR
 | ripple | 4 | 15 cm/s | steadier; the default |
 | wave | 5 | 6 cm/s | the steadiest |
 
-A step lasts 0.33 s in all three, and is 10 cm long. In the tripod each leg is in the
+A step lasts 0.33 s in all three, and is 10 cm long unless [another one](#another-step-while-it-runs)
+is asked for: the speeds above go with its length. In the tripod each leg is in the
 air for 40% of the cycle, so all six feet stand for a moment between two steps. In the ripple
 and the wave the legs of a side step from the back to the front, half a cycle apart from the
 other side, as insects do. The table is in `gait_table.h`.
@@ -48,12 +49,62 @@ The tests in `src/hexapod_gait/test` check each of these, for every gait:
   base stops within 0.4 s. The feet then come down in turn: up to 1.1 s after letting go in the
   tripod, 1.5 s in the ripple and 2.5 s in the wave.
 
+- **A new length or height never moves a foot that is in the air**, nor the base, by a jump.
+
 If a foot would reach the end of its step before the cycle lifts it, the base waits.
+
+## Another step while it runs
+
+`gait/settings` takes `step_length` and `step_height`, in metres, beside the gait and the speed; 0
+leaves one as it is. They come from [the viewer](dashboard.md#commanding-the-robot) and from the
+Maya panel. **A foot in the air finishes the step it began:**
+
+| Change | Counts from | Until then |
+|---|---|---|
+| height | the next foot that lifts | the walk goes on without a pause |
+| length | the moment every foot is down, as a new gait does | no foot lifts and the base slows down, for the rest of the steps in the air |
+| either, with the robot at rest | at once | nothing moves |
+
+The length waits because it is also how fast the base goes and when a foot has to lift: under it,
+the feet have to stand where the new steps can take over from them. The length in
+use changes nothing when it is asked for again, so a sender may repeat itself. **A sender that keeps asking
+for other lengths keeps the robot nearly standing.** The last one counts.
+
+`gait/state` says `step_length` and `step_height` **as they are walked with, not as they were asked
+for**, and beside them the range the node accepts.
+
+### Which steps it takes
+
+| | Least | From the factory | Most |
+|---|---|---|---|
+| `step_length` | 2 cm | 10 cm | 10 cm |
+| `step_height` | 2 cm | 3 cm | 5 cm |
+
+Anything outside is refused, not cut to fit: the node logs it, and the gateway tells the client.
+The four ends are parameters in `gait.yaml`. The node does not start unless they are above zero, in
+order, hold the step it starts with, and end at 20 cm long and 10 cm high at the most
+(`step_limits.h`).
+
+**These ranges are not measured on the robot.** They are worked out from the lengths of the leg and
+±90° for each joint, `src/hexapod_model/config/legs.lua`, and from the resting places above. By those
+lengths the hips stand 11.7 cm above the feet at rest.
+
+- **Most, 10 cm long**: the step the robot already had, and the only one anybody has reasoned
+  about. A foot then moves up to 5 cm from its rest, every way, and every leg reaches that with the
+  hips 6.6 to 15.4 cm above the feet. A longer one, up to about 16 cm, may be within reach at rest.
+- **Most, 5 cm high**: with the longest step it still fits with the hips down to 8.6 cm, 3 cm below
+  their rest. Every
+  further centimetre of height costs about one of that.
+- **Least, 2 cm each**: a choice, with no measurement behind it. Shorter steps wear the servos for
+  little way, and a lower foot may catch on the floor.
+- Not in the sum: how far a real joint turns before it hits something, a leg that touches its
+  neighbour (the resting places are 14 cm apart, so two feet with the longest step stay 4 cm
+  apart), and a body that leans or is moved to a side.
 
 ## Settings
 
-`src/hexapod_gait/config/gait.yaml` holds the length, height and time of a step, the resting
-places of the feet and the response of the stick. The node refuses to start on a wrong value.
+`src/hexapod_gait/config/gait.yaml` holds the length, height and time of a step, the range of the
+first two, the resting places of the feet and the response of the stick. The node refuses to start on a wrong value.
 
 The place in `gait/state` is counted from the steps, not measured: a robot that slips is
 somewhere else.

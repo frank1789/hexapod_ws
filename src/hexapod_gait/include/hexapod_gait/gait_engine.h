@@ -14,6 +14,7 @@
 
 #include "hexapod_gait/gait_table.h"
 #include "hexapod_gait/planar.h"
+#include "hexapod_gait/step_limits.h"
 
 namespace hexapod::gait {
 
@@ -23,6 +24,8 @@ struct WalkSettings {
   double step_length{};
   /** @brief How high a foot is lifted. */
   double step_height{};
+  /** @brief The steps it may be told to take while it walks. */
+  StepLimits limits{};
   /** @brief How long a foot is in the air at full speed. */
   double swing_time{};
   /** @brief Where the feet rest, seen from the base, in the order of @ref kLegNames. */
@@ -60,8 +63,8 @@ class GaitEngine {
 
   /**
    * @param t_settings lengths, times and resting places
-   * @throws std::invalid_argument if a length or a time is not above zero, or
-   * a resting place is not finite or is the centre of the base
+   * @throws std::invalid_argument if a length or a time is not above zero, the
+   * limits are not usable or do not hold the step, or a resting place is not finite or is the centre of the base
    */
   explicit GaitEngine(const WalkSettings& t_settings);
 
@@ -92,6 +95,31 @@ class GaitEngine {
    */
   void SetPace(double t_pace);
 
+  /**
+   * @brief How far the base goes while a foot stands, from now on.
+   *
+   * Like a new gait it begins once the feet in the air are down, and none lifts before:
+   * the walk slows down for up to a step. The length already in use changes nothing.
+   *
+   * @throws std::invalid_argument outside the limits; the step stays as it was
+   */
+  void SetStepLength(double t_length);
+
+  /**
+   * @brief How high a foot is lifted, from the next one that lifts.
+   *
+   * A foot in the air goes on to the height it was lifted for, and the walk does not wait.
+   *
+   * @throws std::invalid_argument outside the limits; the step stays as it was
+   */
+  void SetStepHeight(double t_height);
+
+  /** @brief The length being walked with: the old one until the feet are down. */
+  [[nodiscard]] double step_length() const noexcept { return settings_.step_length; }
+  /** @brief The height the next foot is lifted to. */
+  [[nodiscard]] double step_height() const noexcept { return settings_.step_height; }
+  [[nodiscard]] const StepLimits& limits() const noexcept { return settings_.limits; }
+
   /** @brief The gait asked for last. */
   [[nodiscard]] std::size_t selected() const noexcept { return selected_; }
   /** @brief The gait being walked: the old one until its feet are down. */
@@ -119,6 +147,7 @@ class GaitEngine {
     Motion x;
     Motion y;
     double lifted_from{0.0};       /**< Height at which it began. */
+    double height{0.0};            /**< How high it goes. */
     std::optional<Vector2> target; /**< Where it comes down, as an offset from its rest. */
   };
 
@@ -144,6 +173,8 @@ class GaitEngine {
   [[nodiscard]] bool AnyInTheAir() const noexcept;
   [[nodiscard]] bool AtRest(std::size_t t_leg) const;
   [[nodiscard]] bool Moving() const noexcept;
+  /** @brief Whether a new gait or length waits for the feet in the air: until then none lifts. */
+  [[nodiscard]] bool Changing() const noexcept { return current_ != selected_ || asked_length_; }
   /** @brief One stretch of the walk with no foot lifting or landing inside it; returns its length. */
   double AdvanceStretch(double t_left);
 
@@ -158,6 +189,7 @@ class GaitEngine {
   double pace_{1.0};
   std::size_t current_{0};
   std::size_t selected_{0};
+  std::optional<double> asked_length_; /**< Only while the feet in the air come down. */
   bool walking_{false};
   bool fresh_{true}; /**< A gait that has not lifted a foot yet. */
 };

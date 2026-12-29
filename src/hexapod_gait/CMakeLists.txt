@@ -42,18 +42,24 @@ target_include_directories(
   gait_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                    $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 
-add_executable(${PROJECT_NAME}_node src/main.cc src/gait_node.cc)
-target_link_libraries(${PROJECT_NAME}_node PRIVATE gait_core rclcpp::rclcpp
-                                                   ${hexapod_msgs_TARGETS})
+add_library(gait_node STATIC src/gait_node.cc)
+target_link_libraries(gait_node PUBLIC gait_core rclcpp::rclcpp
+                                       ${hexapod_msgs_TARGETS})
+
+add_executable(${PROJECT_NAME}_node src/main.cc)
+target_link_libraries(${PROJECT_NAME}_node PRIVATE gait_node)
 
 install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
-# The names of the gaits and the bounds of the pace, for whoever checks a request
+# The names of the gaits and the bounds of the pace and the step, for whoever checks a request
 # before it gets here: hexapod_gateway. A copy of them could drift.
 install(
-  FILES include/hexapod_gait/gait_engine.h include/hexapod_gait/gait_table.h
-        include/hexapod_gait/joypad_drive.h include/hexapod_gait/planar.h
+  FILES include/hexapod_gait/gait_engine.h
+        include/hexapod_gait/gait_table.h
+        include/hexapod_gait/joypad_drive.h
+        include/hexapod_gait/planar.h
+        include/hexapod_gait/step_limits.h
   DESTINATION include/${PROJECT_NAME}/hexapod_gait)
 install(
   TARGETS gait_core
@@ -67,6 +73,17 @@ if(BUILD_TESTING)
                   test/test_joypad_drive.cpp)
   if(TARGET test_gait)
     target_link_libraries(test_gait gait_core)
+  endif()
+
+  # The node with the configuration that is shipped, on a graph nobody else is
+  # on.
+  ament_add_gtest(test_gait_node test/test_gait_node.cpp ENV
+                  ROS_AUTOMATIC_DISCOVERY_RANGE=OFF ROS_DOMAIN_ID=98)
+  if(TARGET test_gait_node)
+    target_link_libraries(test_gait_node gait_node)
+    target_compile_definitions(
+      test_gait_node
+      PRIVATE CONFIGURATION="${CMAKE_CURRENT_SOURCE_DIR}/config/gait.yaml")
   endif()
 endif()
 

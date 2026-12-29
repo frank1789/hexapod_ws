@@ -35,8 +35,8 @@ constexpr double kFastestRateHz{1000.0};
 
 }  // namespace
 
-GaitNode::GaitNode()
-    : rclcpp::Node("hexapod_gait"),
+GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
+    : rclcpp::Node("hexapod_gait", t_options),
       engine_{ReadWalkSettings()},
       joypad_{declare_parameter<double>("dead_zone"), declare_parameter<double>("stick_curve")} {
   const auto name = declare_parameter<std::string>("gait", std::string{kDefaultGait});
@@ -73,6 +73,10 @@ GaitNode::GaitNode()
 WalkSettings GaitNode::ReadWalkSettings() {
   WalkSettings settings{.step_length = declare_parameter<double>("step_length"),
                         .step_height = declare_parameter<double>("step_height"),
+                        .limits = {.length = {.least = declare_parameter<double>("step_length_min"),
+                                              .most = declare_parameter<double>("step_length_max")},
+                                   .height = {.least = declare_parameter<double>("step_height_min"),
+                                              .most = declare_parameter<double>("step_height_max")}},
                         .swing_time = declare_parameter<double>("swing_time")};
   const auto rest_x = declare_parameter<std::vector<double>>("rest_x");
   const auto rest_y = declare_parameter<std::vector<double>>("rest_y");
@@ -111,6 +115,22 @@ void GaitNode::OnSettings(const hexapod_msgs::msg::GaitSettings& t_message) {
                             error.what());
     }
   }
+  if (t_message.step_length != 0.0) {
+    try {
+      engine_.SetStepLength(t_message.step_length);
+    } catch (const std::invalid_argument& error) {
+      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "refused the step length %f: %s",
+                            t_message.step_length, error.what());
+    }
+  }
+  if (t_message.step_height != 0.0) {
+    try {
+      engine_.SetStepHeight(t_message.step_height);
+    } catch (const std::invalid_argument& error) {
+      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "refused the step height %f: %s",
+                            t_message.step_height, error.what());
+    }
+  }
 }
 
 void GaitNode::Select(const std::size_t t_gait) {
@@ -139,6 +159,12 @@ void GaitNode::Publish() {
   message.selected = kGaits.at(engine_.selected()).name;
   message.speed = engine_.pace();
   message.walking = engine_.walking();
+  message.step_length = engine_.step_length();
+  message.step_height = engine_.step_height();
+  message.step_length_min = engine_.limits().length.least;
+  message.step_length_max = engine_.limits().length.most;
+  message.step_height_min = engine_.limits().height.least;
+  message.step_height_max = engine_.limits().height.most;
   message.base_x = engine_.base().x;
   message.base_y = engine_.base().y;
   message.base_yaw = engine_.base().yaw;

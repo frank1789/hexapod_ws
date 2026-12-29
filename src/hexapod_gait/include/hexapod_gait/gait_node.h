@@ -36,7 +36,7 @@ class GaitNode : public rclcpp::Node {
   /**
    * @throws std::invalid_argument if a parameter is out of range
    */
-  GaitNode();
+  explicit GaitNode(const rclcpp::NodeOptions& t_options = rclcpp::NodeOptions());
 
  private:
   using Clock = std::chrono::steady_clock;

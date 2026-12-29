@@ -9,6 +9,14 @@
 
     step_length: 0.10     # how far the base goes while a foot stands
     step_height: 0.03
+
+    # What a client may choose from while the robot runs, ends included; anything else is
+    # refused. NOT MEASURED ON THE ROBOT: worked out from the lengths in legs.lua of
+    # hexapod_model, see "Which steps it takes" in doc/gait.md.
+    step_length_min: 0.02
+    step_length_max: 0.10
+    step_height_min: 0.02
+    step_height_max: 0.05
     swing_time: 0.3333    # how long a foot is in the air at full speed
 
     # L_front, L_mid, L_back, R_front, R_mid, R_back

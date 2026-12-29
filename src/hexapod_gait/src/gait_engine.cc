@@ -91,6 +91,12 @@ GaitEngine::GaitEngine(const WalkSettings& t_settings) : settings_{t_settings} {
       throw std::invalid_argument("step length, step height and swing time must be above zero");
     }
   }
+  if (!settings_.limits.AreUsable()) {
+    throw std::invalid_argument("the limits of a step must rise from above zero to at most 0.2 m long and 0.1 m high");
+  }
+  if (!settings_.limits.length.Holds(settings_.step_length) || !settings_.limits.height.Holds(settings_.step_height)) {
+    throw std::invalid_argument("the step to begin with is outside its own limits");
+  }
   for (const Vector2& rest : settings_.rests) {
     const double distance = std::hypot(rest.x, rest.y);
     if (!std::isfinite(distance) || distance <= 0.0) {
@@ -112,6 +118,25 @@ void GaitEngine::SetPace(const double t_pace) {
     throw std::invalid_argument("the pace is outside what the walk accepts");
   }
   pace_ = t_pace;
+}
+
+void GaitEngine::SetStepLength(const double t_length) {
+  if (!settings_.limits.length.Holds(t_length)) {
+    throw std::invalid_argument("the step length is outside what the walk accepts");
+  }
+  if (!walking_) {
+    settings_.step_length = t_length;
+  } else if (asked_length_ || t_length != settings_.step_length) {
+    // Also when it is the old one again: the lifts left out since are made up for by a fresh start.
+    asked_length_ = t_length;
+  }
+}
+
+void GaitEngine::SetStepHeight(const double t_height) {
+  if (!settings_.limits.height.Holds(t_height)) {
+    throw std::invalid_argument("the step height is outside what the walk accepts");
+  }
+  settings_.step_height = t_height;
 }
 
 FootOffset GaitEngine::FootInBase(const std::size_t t_leg) const {
@@ -224,8 +249,11 @@ void GaitEngine::LiftFeet(const std::array<double, kLegCount>& t_since, const Fl
       continue;
     }
     const Vector2& ground = t_flow.ground.at(leg);
-    steps_.at(leg) = Step{
-        .x = {.speed = ground.x}, .y = {.speed = ground.y}, .lifted_from = feet_.at(leg).z, .target = std::nullopt};
+    steps_.at(leg) = Step{.x = {.speed = ground.x},
+                          .y = {.speed = ground.y},
+                          .lifted_from = feet_.at(leg).z,
+                          .height = settings_.step_height,
+                          .target = std::nullopt};
   }
 }
 
@@ -272,12 +300,14 @@ void GaitEngine::SwingFoot(const std::size_t t_leg, const Flow& t_flow, const do
   const double done = (t_since + (t_rate * t_seconds)) / t_swing;
   const double arch = std::sin(std::numbers::pi * done);
   const double settled = done * done * (3.0 - (2.0 * done));
-  foot.z = (step.lifted_from * (1.0 - settled)) + (settings_.step_height * arch * arch);
+  foot.z = (step.lifted_from * (1.0 - settled)) + (step.height * arch * arch);
 }
 
 double GaitEngine::AdvanceStretch(const double t_left) {
-  if (current_ != selected_ && !AnyInTheAir()) {
+  if (Changing() && !AnyInTheAir()) {
     current_ = selected_;
+    settings_.step_length = asked_length_.value_or(settings_.step_length);
+    asked_length_.reset();
     fresh_ = true;
   }
   const Gait& gait = kGaits.at(current_);
@@ -296,7 +326,7 @@ double GaitEngine::AdvanceStretch(const double t_left) {
     const double moment = Wrap(phase_ - t_lift);
     return moment > 1.0 - kNow ? 0.0 : moment;
   });
-  if (current_ == selected_) {
+  if (!Changing()) {
     LiftFeet(since, flow);
   }
   if (!Moving() && !AnyInTheAir()) {  // every foot is down at rest
@@ -346,7 +376,7 @@ void GaitEngine::Advance(const Drive& t_wanted, const double t_seconds) {
     fresh_ = true;
     drive_ = {};
   }
-  if (current_ != selected_) {
+  if (Changing()) {
     wanted = {};
   }
   double left = std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0;
