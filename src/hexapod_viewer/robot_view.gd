@@ -84,6 +84,8 @@ func _build_words() -> void:
 	_state_panel.add_child(_state_label)
 	_reset.text = Labels.RESET_VIEW
 	_reset.tooltip_text = Labels.RESET_VIEW_TOOLTIP
+	# A click must not take the keyboard from STOP.
+	_reset.focus_mode = FOCUS_NONE
 	_reset.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, MARGIN)
 	_reset.grow_horizontal = GROW_DIRECTION_BEGIN
 	_reset.pressed.connect(reset_view)

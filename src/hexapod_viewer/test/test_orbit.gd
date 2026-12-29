@@ -79,6 +79,10 @@ func test_keys_and_a_mouse_that_only_passes_are_left_alone() -> void:
 	check(not view._turn_with(key), "the space bar stops the robot and nothing else")
 	check(not view._turn_with(InputEventMouseMotion.new()), "no button is held")
 	check_equal(view.focus_mode, Control.FOCUS_NONE, "it never has the keyboard")
+	var inside := view.find_children("*", "Control", true, false)
+	check(inside.has(view._reset), "what is inside was looked at")
+	for control: Control in inside:
+		check_equal(control.focus_mode, Control.FOCUS_NONE, "nor has %s \"%s\" inside it" % [control.get_class(), control.get("text")])
 	var copy := InputEventMouseMotion.new()
 	copy.device = InputEvent.DEVICE_ID_EMULATION
 	copy.button_mask = MOUSE_BUTTON_MASK_LEFT
