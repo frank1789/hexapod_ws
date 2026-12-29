@@ -220,7 +220,7 @@ and their size in the viewer is a setting in the `.import` file beside each of t
 **How the figures of this section were measured**, on 29 December 2026 with Godot 4.8. *Compressed* is after `gzip -9`: for a picture the file
 that Godot makes of it on import, for the page `index.pck.gz` and `index.wasm.gz` together, as the image serves them. The pixels
 were counted in the view of the model alone, 1440×900 with all joints at 90°, against the same view with the pictures at 4096×4096 and
-lossless. The memory is what the engine reports for all textures, less what it was with the export of 28 December. Pixels and memory are from
+lossless; these comparisons, the sawtooth among them, were measured under the painted sky, before the studio. The memory is what the engine reports for all textures, less what it was with the export of 28 December. Pixels and memory are from
 the program on the LattePanda, with its Intel UHD graphics.
 
 - **Godot connects all four by itself, but with a strength of 0 for the normal map**, as the file has it, so that map
@@ -255,12 +255,18 @@ bright it is, and `STUDIO_DEGREES`, how far it is turned; at 120° the upper pla
 - **The reflections are 128 pixels a side**, as before. With 256, 3.6 % of the pixels change by more than 20 levels, and it looks no better.
 - **Less is blown to white than under the painted sky it replaces**: seen from above 0.3 % of the robot instead of 1.4 %, and in the view the
   panel opens with 0.02 % instead of 0.05 %.
-- It takes 0.7 MB of the memory of the graphics card. A picture took 22 to 23 ms to draw, against 20 to 22 before: about the noise. As before, one
-  is drawn only when a joint or the view moves.
+- It takes 0.7 MB of the memory of the graphics card.
+- **It may cost about a millisecond a frame on the LattePanda.** Two rounds took 23.1 and 22.2 ms a frame with the studio, and 20.4 and 21.9 with the
+  painted sky. The two sides do not overlap, and two rounds are too few to tell the cost from the noise: earlier timings, with the
+  pictures at 1024, spread from 21 to 29 ms. As before, a frame is drawn only when a joint or the view moves.
 - **The web page shows the same reflections as the programs.** Both use the Compatibility renderer: in the panel no pixel of the robot differed by
   more than 12 levels. Neither has reflections of one part of the robot in another, nor shadows.
 
-These were measured as the figures above, on 29 December 2026; *blown* is a pixel with all three colours above 250. The web page was Firefox on the
+A round is the time by the clock for 200 frames, divided by 200: the view of the model alone, 1440×900, all joints at 90°, seen from 80° above and
+turning by 1° a frame, without waiting for the screen. The rounds took turns, painted sky first. The program ran at the lowest
+priority (`nice -n 19`) beside the other work of the machine, whose load was not written down.
+
+The rest was measured as the figures above, on 29 December 2026; *blown* is a pixel with all three colours above 250. The web page was Firefox on the
 LattePanda, **drawing on the processor**: a phone, or a browser with a graphics card, was not tried.
 
 #### A new export of the model
