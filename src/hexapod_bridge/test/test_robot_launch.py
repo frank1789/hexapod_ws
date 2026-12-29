@@ -206,6 +206,9 @@ def test_the_camera_never_outranks_the_legs():
         ("0", "10240", False),
         ("1000", "0", False),
         (None, "10240", True),
+        # Not from compose.yaml, which puts its default in place of both.
+        ("1", None, True),
+        ("1", "", True),
     ],
 )
 def test_legs_below_the_camera_do_not_start(monkeypatch, motion, camera, starts):
@@ -217,6 +220,16 @@ def test_legs_below_the_camera_do_not_start(monkeypatch, motion, camera, starts)
         started(**ALL_OFF)
         return
     with pytest.raises(ValueError, match="before the legs"):
+        started(**ALL_OFF)
+
+
+@pytest.mark.parametrize("name", ["HEXAPOD_MOTION_CPU_SHARES", "HEXAPOD_CAMERA_CPU_SHARES"])
+@pytest.mark.parametrize("value", ["many", "1024.5", " "])
+def test_shares_that_are_no_number_are_named(monkeypatch, name, value):
+    monkeypatch.setenv("HEXAPOD_MOTION_CPU_SHARES", "262144")
+    monkeypatch.setenv("HEXAPOD_CAMERA_CPU_SHARES", "10240")
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=f"{name} is '{value}', not a whole number"):
         started(**ALL_OFF)
 
 

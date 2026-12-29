@@ -84,6 +84,14 @@ from launch_ros.substitutions import FindPackageShare
 DEFAULT_CPU_SHARES = 1024
 
 
+def _cpu_shares(name, value):
+    try:
+        shares = int(value)
+    except ValueError:
+        raise ValueError(f"{name} is '{value}', not a whole number") from None
+    return shares or DEFAULT_CPU_SHARES
+
+
 def check_cpu_shares(environment):
     """Refuse to start legs that the camera would outrank.
 
@@ -93,7 +101,7 @@ def check_cpu_shares(environment):
     names = ("HEXAPOD_MOTION_CPU_SHARES", "HEXAPOD_CAMERA_CPU_SHARES")
     if not all(environment.get(name) for name in names):
         return
-    motion, camera = (int(environment[name]) or DEFAULT_CPU_SHARES for name in names)
+    motion, camera = (_cpu_shares(name, environment[name]) for name in names)
     if motion < camera:
         raise ValueError(
             f"{names[0]} is {motion}, below {names[1]}, {camera}: "
