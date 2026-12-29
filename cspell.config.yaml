@@ -413,7 +413,15 @@ words:
   - rete
   - bcmgenet
   - rmem
-  # the gateway and the Godot viewer
+  # the gateway and the Godot viewer, with its model
+  - aabb
+  - clampf
+  - lods
+  - MINSIZE
+  - msaa
+  - orthonormalized
+  - reparent
+  - wrapf
   - ceili
   - extrinsics
   - floori
