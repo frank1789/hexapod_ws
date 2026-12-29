@@ -112,8 +112,8 @@ func _init() -> void:
 		_servo.add_item(Labels.SERVO_SPEED_OWN if interval == 0 else Labels.SERVO_SPEED_STEP % interval)
 	_servo.item_selected.connect(func(index: int) -> void: asked.emit(SERVO, {"interval_ms": SERVO_INTERVALS_MS[index]}))
 	# A list that is open is a window of its own, and gets the keys instead of this one.
-	for list in [_gait, _servo]:
-		list.get_popup().window_input.connect(_stop_on_key)
+	for list: OptionButton in [_gait, _servo]:
+		stop_from(list)
 	var said := VBoxContainer.new()
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	said.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -150,6 +150,11 @@ func _init() -> void:
 func _input(event: InputEvent) -> void:
 	if _stop_on_key(event):
 		get_viewport().set_input_as_handled()
+
+
+## Let the space bar stop the robot while this list is open, too.
+func stop_from(list: OptionButton) -> void:
+	list.get_popup().window_input.connect(_stop_on_key)
 
 
 ## Always asks, whatever the robot is said to be doing.

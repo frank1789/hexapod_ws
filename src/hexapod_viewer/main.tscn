@@ -57,44 +57,54 @@ unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("2_top")
 
-[node name="Upper" type="BoxContainer" parent="Page/Scroll/Margin/Rows"]
+[node name="Body" type="HBoxContainer" parent="Page/Scroll/Margin/Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="Left" type="VBoxContainer" parent="Page/Scroll/Margin/Rows/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="MainRow" type="BoxContainer" parent="Page/Scroll/Margin/Rows/Body/Left"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="Video" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Upper"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-script = ExtResource("3_video")
-
-[node name="RightColumn" type="VBoxContainer" parent="Page/Scroll/Margin/Rows/Upper"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="Robot" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Upper/RightColumn"]
+[node name="Robot" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/Left/MainRow"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("4_robot")
 
-[node name="Gyro" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Upper/RightColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-script = ExtResource("5_gyro")
-
-[node name="Lower" type="BoxContainer" parent="Page/Scroll/Margin/Rows"]
+[node name="BottomRow" type="HBoxContainer" parent="Page/Scroll/Margin/Rows/Body/Left"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Servo" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Lower"]
+[node name="Servo" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/Left/BottomRow"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("6_servo")
 
-[node name="Telemetry" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Lower"]
+[node name="RightColumn" type="VBoxContainer" parent="Page/Scroll/Margin/Rows/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(380, 0)
+theme_override_constants/separation = 12
+
+[node name="Video" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/RightColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3_video")
+
+[node name="Gyro" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/RightColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("5_gyro")
+
+[node name="Telemetry" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/RightColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("7_telemetry")

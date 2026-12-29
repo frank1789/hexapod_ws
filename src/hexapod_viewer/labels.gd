@@ -163,4 +163,3 @@ const REFUSALS := {
 	"stopped": "a stop came first",
 }
 const REFUSAL_WITH_DETAIL := "%s (%s)"
-const ROBOT_EMPTY := "Robot 3D — not available yet"

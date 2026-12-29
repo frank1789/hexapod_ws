@@ -19,6 +19,7 @@ var _battery := Tile.new(Labels.BATTERY, Labels.NO_SOURCE)
 var _servo_cycle := Tile.new(Labels.SERVO_CYCLE, Labels.SERVO_CYCLE_TOOLTIP)
 var _camera := Tile.new(Labels.CAMERA_RATE)
 var _cpu := Tile.new(Labels.BOARD_CPU, Labels.NO_SOURCE)
+var _battery_graph := Tile.new(Labels.BATTERY_GRAPH, Labels.NO_SOURCE)
 var _armed := AgedValue.new()
 var _status := AgedValue.new()
 
@@ -32,15 +33,17 @@ func _init() -> void:
 	for tile: Control in [_state, _network, _battery, _servo_cycle, _camera, _cpu]:
 		_grid.add_child(tile)
 	column.add_child(_grid)
-	var graph := Tile.new(Labels.BATTERY_GRAPH, Labels.NO_SOURCE)
-	graph.custom_minimum_size.y = GRAPH_HEIGHT
-	graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(graph)
+	_battery_graph.custom_minimum_size.y = GRAPH_HEIGHT
+	_battery_graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(_battery_graph)
 	add_child(column)
 
 
-func arrange(is_low: bool) -> void:
-	_grid.columns = 3 if is_low else 2
+## The essential is what something measures.
+func arrange(is_crowded: bool, is_essential: bool) -> void:
+	_grid.columns = 3 if is_crowded or is_essential else 2
+	for tile: Control in [_network, _battery, _cpu, _battery_graph]:
+		tile.visible = not is_essential
 
 
 func take_motion(data: Dictionary, now_ms: int) -> void:

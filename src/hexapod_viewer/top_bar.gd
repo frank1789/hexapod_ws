@@ -2,9 +2,11 @@ extends HFlowContainer
 ## The name, the clock of the robot, the state of the connection and of the sensors.
 
 signal address_typed(typed: String)
+signal layout_chosen(preset: String)
 
 const Chip := preload("res://chip.gd")
 const Labels := preload("res://labels.gd")
+const Layout := preload("res://layout.gd")
 const Palette := preload("res://palette.gd")
 
 const ADDRESS_WIDTH := 170.0
@@ -24,6 +26,7 @@ var _servo := Chip.new()
 var _address_row := HBoxContainer.new()
 var _address := LineEdit.new()
 var _page := ""
+var _layouts := OptionButton.new()
 
 
 func _init() -> void:
@@ -43,10 +46,31 @@ func _init() -> void:
 	button.pressed.connect(func() -> void: address_typed.emit(_address.text))
 	_address_row.add_child(_address)
 	_address_row.add_child(button)
-	for child: Control in [title, _clock, _address_row, _link, _camera, _infrared, _imu, _servo]:
+	_layouts.tooltip_text = Labels.LAYOUT_TOOLTIP
+	for preset: String in Layout.PRESETS:
+		_layouts.add_item(Labels.LAYOUT_NAMES[preset])
+		_layouts.set_item_metadata(-1, preset)
+	_layouts.item_selected.connect(func(index: int) -> void: layout_chosen.emit(_layouts.get_item_metadata(index)))
+	var layout_row := HBoxContainer.new()
+	layout_row.add_theme_constant_override("separation", 6)
+	var layout_name := Label.new()
+	layout_name.theme_type_variation = &"Small"
+	layout_name.text = Labels.LAYOUT
+	layout_row.add_child(layout_name)
+	layout_row.add_child(_layouts)
+	for child: Control in [title, _clock, layout_row, _address_row, _link, _camera, _infrared, _imu, _servo]:
 		add_child(child)
 	_servo.say(Labels.SERVO_NO_FEEDBACK, Palette.WARNING, true)
 	_servo.tooltip_text = Labels.SERVO_TOOLTIP
+
+
+## The list of the layouts, open or not: the space bar has to stop the robot there too.
+func layouts() -> OptionButton:
+	return _layouts
+
+
+func show_layout(preset: String) -> void:
+	_layouts.select(Layout.PRESETS.keys().find(preset))
 
 
 ## A page can read only the gateway it came from: that is named, and there is nothing to type.
@@ -89,4 +113,7 @@ func show_state(clock_ms: float, problem: String, is_connected: bool, camera: St
 
 ## What the bar says, for a test.
 func shown() -> Dictionary:
-	return {"link": _link.text(), "camera": _camera.text(), "infrared": _infrared.text(), "imu": _imu.text(), "clock": _clock.text}
+	return {
+		"layout": _layouts.text, "link": _link.text(), "camera": _camera.text(), "infrared": _infrared.text(), "imu": _imu.text(),
+		"clock": _clock.text,
+	}

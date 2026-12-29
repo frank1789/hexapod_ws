@@ -8,10 +8,11 @@ const GatewayLink := preload("res://gateway_link.gd")
 const PictureFeed := preload("res://picture_feed.gd")
 const PictureState := preload("res://picture_state.gd")
 const Labels := preload("res://labels.gd")
+const Layout := preload("res://layout.gd")
+const Settings := preload("res://settings.gd")
 
-const SETTINGS := "user://viewer.cfg"
 const SMALLEST_WINDOW := Vector2i(1100, 700)
-## Below this the right column goes under the video.
+## Below this all panels stand under each other.
 const NARROW_WIDTH := 1100.0
 ## Below this the panels save height.
 const LOW_HEIGHT := 900.0
@@ -32,6 +33,7 @@ var pictures_shown: int:
 var _link := GatewayLink.new()
 var _pictures := {"colour": PictureFeed.new(), "depth": PictureFeed.new(), "infrared": PictureFeed.new()}
 var _refresh_at_ms := 0
+var _layout := Layout.DEFAULT
 # One time for all that happens in a frame, so that nothing seems to come from the future.
 var _now_ms := 0
 
@@ -42,6 +44,9 @@ var _now_ms := 0
 @onready var _gyro: Control = %Gyro
 @onready var _servo: Control = %Servo
 @onready var _telemetry: Control = %Telemetry
+@onready var _panels := {
+	Layout.ROBOT: _robot, Layout.VIDEO: _video, Layout.GYRO: _gyro, Layout.SERVO: _servo, Layout.TELEMETRY: _telemetry,
+}
 
 
 func _ready() -> void:
@@ -52,7 +57,11 @@ func _ready() -> void:
 	_top_bar.address_typed.connect(_on_address_typed)
 	_video.layer_toggled.connect(_robot.toggle)
 	_video.layer_toggled.connect(func(_layer: String, _is_on: bool) -> void: _follow_layers())
+	_top_bar.layout_chosen.connect(_on_layout_chosen)
+	_commands.stop_from(_top_bar.layouts())
 	_let_touches_through(self)
+	_layout = Layout.known(Settings.read("window", "layout", Layout.DEFAULT))
+	_top_bar.show_layout(_layout)
 	# A phone packs two or three of its pixels into one of a page, a sharp screen likewise.
 	get_window().content_scale_factor = maxf(1.0, DisplayServer.screen_get_scale())
 	resized.connect(_arrange)
@@ -96,6 +105,7 @@ func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 			_video.take_hud(data, _now_ms)
 		"status":
 			_servo.take_status(data, _now_ms)
+			_robot.take_status(data, _now_ms)
 			_telemetry.take_status(data, _now_ms)
 		"motion":
 			_telemetry.take_motion(data, _now_ms)
@@ -104,6 +114,7 @@ func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 			_commands.take_ticket(data, _now_ms)
 		"joints":
 			_servo.take_joints(data, _now_ms)
+			_robot.take_joints(data, _now_ms)
 		"gait":
 			_robot.take_gait(data, _now_ms)
 			_commands.take_gait(data, _now_ms)
@@ -126,12 +137,15 @@ func _on_address_typed(typed: String) -> void:
 	if url.is_empty():
 		_top_bar.ask_again()
 		return
-	var settings := ConfigFile.new()
-	settings.set_value("gateway", "address", typed.strip_edges())
-	if settings.save(SETTINGS) != OK:
-		push_warning("the address could not be saved")
+	Settings.write("gateway", "address", typed.strip_edges())
 	_top_bar.leave_address()
 	_link.open(url)
+
+
+func _on_layout_chosen(preset: String) -> void:
+	_layout = Layout.known(preset)
+	Settings.write("window", "layout", _layout)
+	_arrange()
 
 
 ## The infrared picture takes the place of the colour one, which is then not decoded.
@@ -187,20 +201,42 @@ func _refresh(now_ms: int) -> void:
 			_gyro.is_live(now_ms))
 
 
-## Lay the panels out for the size of the window.
+## Lay the panels out as chosen, for the size of the window.
 func _arrange() -> void:
 	var is_narrow := size.x < NARROW_WIDTH
 	var is_low := size.y < LOW_HEIGHT and not is_narrow
-	%Upper.vertical = is_narrow
-	%Lower.vertical = is_narrow
-	for column: Control in [%RightColumn, _telemetry]:
-		column.custom_minimum_size.x = 0.0 if is_narrow else RIGHT_COLUMN_WIDTH
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL if is_narrow else Control.SIZE_FILL
+	var places := Layout.places(_layout, is_narrow)
+	%MainRow.vertical = is_narrow
+	_put(places["main"], %MainRow)
+	_put(places["right"], %RightColumn)
+	_put(places["bottom"], %BottomRow)
+	%RightColumn.visible = not places["right"].is_empty()
+	%BottomRow.visible = not places["bottom"].is_empty()
+	for panel: String in Layout.PANELS:
+		_panels[panel].visible = Layout.is_shown(_layout, panel)
+	# Beside the servos it is as wide as the column it stands in otherwise.
+	var is_beside_servos: bool = places["bottom"].has(Layout.TELEMETRY)
+	_telemetry.custom_minimum_size.x = RIGHT_COLUMN_WIDTH if is_beside_servos else 0.0
+	_telemetry.size_flags_horizontal = Control.SIZE_FILL if is_beside_servos else Control.SIZE_EXPAND_FILL
 	var width := size.x - 2 * MARGIN
-	_video.arrange(is_narrow, is_low, width)
-	_robot.arrange(is_narrow)
+	var has_small_video: bool = places["right"].has(Layout.VIDEO)
+	_video.arrange(is_narrow, is_low, has_small_video, width)
+	_robot.arrange(is_narrow, Layout.is_large(_layout, Layout.ROBOT))
 	_servo.arrange(width if is_narrow else width - RIGHT_COLUMN_WIDTH - 2 * MARGIN)
-	_telemetry.arrange(is_low)
+	_gyro.arrange(is_low or has_small_video)
+	_telemetry.arrange(is_low or has_small_video, _layout == Layout.PILOTING)
+	_video.set_in_layout([Labels.LAYER_PATH, Labels.LAYER_FOOTHOLDS], _panels[Layout.ROBOT].visible)
+
+
+func _put(panels: Array, place: Container) -> void:
+	for i in panels.size():
+		var panel: Control = _panels[panels[i]]
+		if panel.get_parent() != place:
+			panel.reparent(place, false)
+		place.move_child(panel, i)
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# In a column the first one takes the height that is left.
+		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL if i == 0 else Control.SIZE_FILL
 
 
 ## A finger that moves over a panel scrolls the page: only what can be pressed keeps it.
@@ -213,9 +249,7 @@ func _let_touches_through(node: Node) -> void:
 
 
 func _saved_address() -> String:
-	var settings := ConfigFile.new()
-	settings.load(SETTINGS)
-	return settings.get_value("gateway", "address", GatewayAddress.LOCAL)
+	return str(Settings.read("gateway", "address", GatewayAddress.LOCAL))
 
 
 ## What every panel says, for a test: the words on the screen and not the data behind them.

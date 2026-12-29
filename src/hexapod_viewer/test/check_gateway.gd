@@ -3,8 +3,9 @@ extends SceneTree
 ##   1. found no gateway, and tried again until there was one,
 ##   2. shown in every panel what came through it, the depth over the picture included, and then
 ##      the infrared picture in the place of the colour one,
-##   3. taken all of it back after the topics stopped,
-##   4. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
+##   3. put its panels where each layout has them, the right ones hidden, with STOP on top,
+##   4. taken all of it back after the topics stopped,
+##   5. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
 ##      gateway is not.
 ## Started by check.sh, which also starts the gateway and sends the recorded messages.
 ##
@@ -12,6 +13,7 @@ extends SceneTree
 
 const GatewayLink := preload("res://gateway_link.gd")
 const Labels := preload("res://labels.gd")
+const Layout := preload("res://layout.gd")
 
 const ARRIVAL_LIMIT_MS := 45000
 const SILENCE_LIMIT_MS := 30000
@@ -33,7 +35,7 @@ const EXPECTED := {
 		"horizon": true,
 	},
 	"commands": {"can_arm": true},
-	"robot": {"caption": "Walk from above · ripple"},
+	"robot": {"caption": "Walk from above · ripple", "model": ""},
 	"gyro": {"roll": "+10.0°", "pitch": "+5.0°", "gyro_z": "+20.1 °/s", "no_data": false},
 	"servo": {
 		"L_front": {"coxa": "10 %", "femur": "90 %", "tibia": "50 %"},
@@ -59,7 +61,7 @@ const EXPECTED_SILENT := {
 		"layers": [Labels.LAYER_DEPTH, Labels.LAYER_INFRARED],
 	},
 	"commands": {"can_arm": false, "why_not": Labels.CANNOT_ARM % Labels.NO_TICKET},
-	"robot": {"caption": "Walk from above · n/a", "pose": {}},
+	"robot": {"caption": "Walk from above · n/a", "pose": {}, "model": Labels.NOT_LIVE},
 	"gyro": {"roll": NOTHING, "pitch": NOTHING, "gyro_z": NOTHING, "no_data": true},
 	"servo": {"L_front": {"coxa": NOTHING, "femur": NOTHING, "tibia": NOTHING}},
 	"telemetry": {"state": NOTHING, "servo_cycle": NOTHING, "camera": NOTHING},
@@ -99,6 +101,7 @@ func _process(_delta: float) -> bool:
 			_deadline_ms = Time.get_ticks_msec() + SILENCE_LIMIT_MS
 			_check_picture()
 			_check_walk(said["robot"])
+			_check_layouts()
 			if not _retried and _main != null:
 				_finish("the gateway was there from the start, so no second attempt was seen")
 			print("check_gateway: every panel shows what was sent; %s" % said["video"]["caption"])
@@ -157,6 +160,29 @@ func _check_picture() -> void:
 func _check_walk(robot: Dictionary) -> void:
 	if robot["track"].size() != 3 or robot["pose"].get("lifted", []).count(true) != 1:
 		_finish("the walk is not the one that was sent: %s" % robot)
+	if robot["degrees"].get("L_front_femur_jnt") != 171.0:
+		_finish("the pose is not the one that was sent: %s" % robot["degrees"])
+
+
+func _check_layouts() -> void:
+	var list: OptionButton = _main._top_bar.layouts()
+	# The default comes last, so that the rest of the check sees what a user sees first.
+	for preset: String in Layout.PRESETS.keys().slice(1) + [Layout.DEFAULT]:
+		var index := Layout.PRESETS.keys().find(preset)
+		list.select(index)
+		list.item_selected.emit(index)
+		var places := Layout.places(preset, _main.size.x < _main.NARROW_WIDTH)
+		var containers := {"main": "%MainRow", "right": "%RightColumn", "bottom": "%BottomRow"}
+		for place: String in containers:
+			var there := _main.get_node(containers[place]).get_children().filter(func(panel: Control) -> bool: return panel.visible)
+			var expected: Array = places[place].map(func(panel: String) -> Control: return _main._panels[panel])
+			if there != expected:
+				_finish("the layout %s has %s in %s" % [preset, there, place])
+		if not _main._commands.is_visible_in_tree():
+			_finish("the layout %s hides the commands" % preset)
+		if _main.Settings.read("window", "layout", "") != preset:
+			_finish("the layout %s is not remembered" % preset)
+	print("check_gateway: every layout has its panels in place")
 
 
 func _finish(problem: String) -> void:

@@ -348,3 +348,65 @@ func test_the_walk_plot() -> void:
 	check(not robot.has_feet(OLD_MS), "silent")
 	check_equal(robot.shown()["pose"], {}, "nothing is drawn")
 	robot.free()
+
+
+func test_the_model_says_what_it_shows() -> void:
+	var robot := RobotPanel.new()
+	robot.refresh(HEARD_MS)
+	check_equal([robot.shown()["model"], robot.shown()["degrees"]], [Labels.NO_DATA, {}], "nothing came")
+	check_equal(robot._view._picture.modulate, Palette.STALE, "dim")
+	robot.take_joints(_data("joints"), HEARD_MS)
+	robot.take_status(_data("status"), HEARD_MS)
+	robot.refresh(HEARD_MS)
+	check_equal([robot.shown()["model"], robot.shown()["degrees"]["R_back_tibia_jnt"]], ["", 0.0], "the pose as commanded")
+	check_equal(robot._view._picture.modulate, Color.WHITE, "bright")
+	robot.refresh(OLD_MS)
+	check_equal([robot.shown()["model"], robot.shown()["degrees"].size()], [Labels.NOT_LIVE, 18], "the last pose")
+	check_equal(robot._view._picture.modulate, Palette.STALE, "dim again")
+	robot.take_status({"joint_command_age_s": -1.0}, OLD_MS)
+	robot.refresh(OLD_MS)
+	check_equal([robot.shown()["model"], robot.shown()["degrees"]], [Labels.NO_DATA, {}], "never commanded")
+	var skeleton: Skeleton3D = robot._view._skeleton
+	for bone: int in robot._view._bones.values():
+		check(skeleton.get_bone_pose_rotation(bone).is_equal_approx(skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()),
+				"%s is back at rest" % skeleton.get_bone_name(bone))
+	robot.free()
+
+
+func test_a_small_video_keeps_every_layer() -> void:
+	var video := VideoPanel.new()
+	video.arrange(false, false, true, 1400.0)
+	for layer in VideoPanel.LAYERS:
+		video.set_available(layer, true)
+		check(not video._buttons[layer].disabled and video._buttons[layer].visible, "%s can be pressed" % layer)
+	check(not video._note.text.contains("\n") and video._note.tooltip_text.contains(Labels.NOTE_HORIZON), "one line, and the whole behind it")
+	video._buttons[Labels.LAYER_DEPTH].button_pressed = true
+	check(video._legend.visible and video._opacity.editable, "with the scale of the depth")
+	check_equal(video._note.text, Labels.NOTE_SHORT_DEPTH, "note")
+	video.arrange(false, false, false, 1400.0)
+	check(video._note.text.contains(Labels.NOTE_DEPTH_OVER_COLOUR) and video._note.tooltip_text.is_empty(), "large again")
+	video.free()
+
+
+func test_a_layer_drawn_in_a_panel_that_is_left_out_cannot_be_pressed() -> void:
+	var video := VideoPanel.new()
+	var path: Button = video._buttons[Labels.LAYER_PATH]
+	video.set_available(Labels.LAYER_PATH, true)
+	video.set_in_layout([Labels.LAYER_PATH], false)
+	check_equal([path.disabled, path.tooltip_text], [true, Labels.LAYER_NOT_IN_LAYOUT], "left out")
+	video.set_available(Labels.LAYER_PATH, false)
+	video.set_in_layout([Labels.LAYER_PATH], true)
+	check_equal([path.disabled, path.tooltip_text], [true, Labels.LAYER_NOT_AVAILABLE], "there, and nothing comes")
+	video.set_available(Labels.LAYER_PATH, true)
+	check_equal([path.disabled, path.tooltip_text], [false, ""], "there")
+	video.free()
+
+
+func test_essential_telemetry_is_what_is_measured() -> void:
+	var telemetry := TelemetryPanel.new()
+	telemetry.arrange(false, true)
+	check_equal([telemetry._state.visible, telemetry._servo_cycle.visible, telemetry._camera.visible], [true, true, true], "kept")
+	check_equal([telemetry._battery.visible, telemetry._network.visible, telemetry._cpu.visible], [false, false, false], "n/a")
+	telemetry.arrange(false, false)
+	check(telemetry._battery.visible and telemetry._battery_graph.visible, "all of it again")
+	telemetry.free()

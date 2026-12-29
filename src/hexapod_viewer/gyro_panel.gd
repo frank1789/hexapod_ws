@@ -13,6 +13,7 @@ const Tile := preload("res://tile.gd")
 const GRAPH_HEIGHT := 56.0
 
 var _heading := PanelHeading.new(Labels.GYROSCOPE)
+var _note := Label.new()
 var _roll := Tile.new(Labels.ROLL)
 var _pitch := Tile.new(Labels.PITCH)
 var _gyro_z := Tile.new(Labels.GYRO_Z)
@@ -41,12 +42,20 @@ func _init() -> void:
 	_graph.add_child(_no_data)
 	column.add_child(_graph)
 	column.add_child(_legend())
-	var note := Label.new()
-	note.theme_type_variation = &"Note"
-	note.text = Labels.GYROSCOPE_NOTE
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(note)
+	# Takes the height the panel is given beyond what it needs.
+	_graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_note.theme_type_variation = &"Note"
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.mouse_filter = MOUSE_FILTER_PASS
+	column.add_child(_note)
 	add_child(column)
+	arrange(false)
+
+
+## A crowded column gets one line, and the whole under the pointer.
+func arrange(is_crowded: bool) -> void:
+	_note.text = Labels.GYROSCOPE_NOTE_SHORT if is_crowded else Labels.GYROSCOPE_NOTE
+	_note.tooltip_text = Labels.GYROSCOPE_NOTE if is_crowded else ""
 
 
 func _legend() -> Control:

@@ -48,8 +48,13 @@ func _steps_of_a_friend() -> Array:
 			return said["other"] == "walk: accepted" and said["speed"] == Labels.TIMES % SPEED],
 		[func() -> void: _main._commands._servo.item_selected.emit(1), func(said: Dictionary) -> bool:
 			return said["other"].contains("no hexapod_servomotor")],
-		[func() -> void: _open_the_gaits(), func(_said: Dictionary) -> bool:
+		[func() -> void: _open(_main._commands._gait), func(_said: Dictionary) -> bool:
 			return _main._commands._gait.get_popup().visible],
+		[func() -> void: _press_space(), func(said: Dictionary) -> bool:
+			_main._commands._gait.get_popup().hide()
+			return _asked == ["stop"] and said["stop"] == "stop: accepted" and said["alarm"].is_empty()],
+		[func() -> void: _open(_main._top_bar.layouts()), func(_said: Dictionary) -> bool:
+			return _main._top_bar.layouts().get_popup().visible],
 		[func() -> void: _press_space(), func(said: Dictionary) -> bool:
 			return _asked == ["stop"] and said["stop"] == "stop: accepted" and said["alarm"].is_empty()],
 		[func() -> void: _send("garbage"), func(_said: Dictionary) -> bool: return _was_refused("malformed")],
@@ -88,11 +93,16 @@ func _process(_delta: float) -> bool:
 
 
 ## With an entry marked, so that a key which picks would pick it.
-func _open_the_gaits() -> void:
+func _open(list: OptionButton) -> void:
 	# Not from _initialize(): the window has no strip before it is ready.
-	_main._commands.asked.connect(func(command: String, _fields: Dictionary) -> void: _asked.append(command))
-	_main._commands._gait.show_popup()
-	_main._commands._gait.get_popup().set_focused_item(0)
+	if not _main._commands.asked.is_connected(_note_asked):
+		_main._commands.asked.connect(_note_asked)
+	list.show_popup()
+	list.get_popup().set_focused_item(0)
+
+
+func _note_asked(command: String, _fields: Dictionary) -> void:
+	_asked.append(command)
 
 
 ## On the way a real key takes.

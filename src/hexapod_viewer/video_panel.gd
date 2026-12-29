@@ -28,8 +28,12 @@ const OPACITY_PERCENT := 60.0
 const OPACITY_STEP := 5.0
 const HUD_MARGIN := 10.0
 const MIN_PICTURE := Vector2(240, 180)
+const SMALL_PICTURE_HEIGHT := 160.0
+# So that the lines of the robot do not hide a small picture.
+const SMALL_HUD_FONT_SIZE := 9
 const TOUCH_HEIGHT := 44.0
 const LOW_HEIGHT := 34.0
+const SMALL_HEIGHT := 28.0
 # An obstacle on a live picture is shown where it is, not where it was: they come 5 times a
 # second.
 const OBSTACLE_LIMIT_MS := 1000
@@ -52,6 +56,8 @@ var _obstacles := AgedValue.new()
 var _available := {}
 var _is_infrared := false
 var _is_depth_live := false
+# Layer -> whether the panel it is drawn in is not shown.
+var _left_out := {}
 var _legend := HFlowContainer.new()
 var _near_label := Label.new()
 var _far_label := Label.new()
@@ -59,6 +65,7 @@ var _depth_state_label := Label.new()
 var _opacity := HSlider.new()
 var _opacity_label := Label.new()
 var _note := Label.new()
+var _is_small := false
 
 
 func _init() -> void:
@@ -78,6 +85,8 @@ func _init() -> void:
 	column.add_child(_legend)
 	_note.theme_type_variation = &"Note"
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# A label shows its tooltip only when the pointer reaches it.
+	_note.mouse_filter = MOUSE_FILTER_PASS
 	column.add_child(_note)
 	add_child(column)
 	_follow_buttons()
@@ -184,19 +193,37 @@ func _follow_buttons() -> void:
 	if not has_depth:
 		depth_texture = null
 		_overlay.set_depth(null, 0.0)
+	_say_note()
+
+
+func _say_note() -> void:
 	var where := Labels.NOTE_OVER_COLOUR
-	if is_infrared:
+	var short := Labels.NOTE_SHORT
+	if is_shown(Labels.LAYER_INFRARED):
 		where = Labels.NOTE_INFRARED
-	elif has_depth:
+		short = Labels.NOTE_SHORT_INFRARED
+	elif is_shown(Labels.LAYER_DEPTH):
 		where = Labels.NOTE_DEPTH_OVER_COLOUR
-	_note.text = Labels.NOTE % [where, Labels.NOTE_HORIZON]
+		short = Labels.NOTE_SHORT_DEPTH
+	var whole := Labels.NOTE % [where, Labels.NOTE_HORIZON]
+	_note.text = short if _is_small else whole
+	_note.tooltip_text = whole if _is_small else ""
 
 
-## Low windows get lower buttons; a narrow one is a touch screen, and scrolls.
-func arrange(is_narrow: bool, is_low: bool, width: float) -> void:
+## Low windows and a small panel, which is also shorter of words, get lower buttons; a narrow one is a touch screen, and scrolls.
+func arrange(is_narrow: bool, is_low: bool, is_small: bool, width: float) -> void:
 	for button: Button in _buttons.values():
-		button.custom_minimum_size.y = LOW_HEIGHT if is_low and not is_narrow else TOUCH_HEIGHT
-	_stack.custom_minimum_size.y = maxf(MIN_PICTURE.y, width * 0.75) if is_narrow else MIN_PICTURE.y
+		button.custom_minimum_size.y = (
+				SMALL_HEIGHT if is_small else LOW_HEIGHT if is_low and not is_narrow else TOUCH_HEIGHT)
+	_is_small = is_small
+	if is_small:
+		_hud_label.add_theme_font_size_override("font_size", SMALL_HUD_FONT_SIZE)
+	else:
+		_hud_label.remove_theme_font_size_override("font_size")
+	_hud_panel.reset_size()
+	_say_note()
+	_stack.custom_minimum_size.y = (
+			maxf(MIN_PICTURE.y, width * 0.75) if is_narrow else SMALL_PICTURE_HEIGHT if is_small else MIN_PICTURE.y)
 
 
 ## A layer whose data do not come cannot be switched on.
@@ -204,9 +231,22 @@ func set_available(layer: String, is_available: bool) -> void:
 	if _available.get(layer) == is_available:
 		return
 	_available[layer] = is_available
-	_buttons[layer].disabled = not is_available
-	_buttons[layer].tooltip_text = "" if is_available else Labels.LAYER_NOT_AVAILABLE
+	_show_button(layer)
 	_follow_buttons()
+
+
+## Layers that are drawn in another panel have no button to press while that one is not shown.
+func set_in_layout(layers: Array, is_in_layout: bool) -> void:
+	for layer: String in layers:
+		_left_out[layer] = not is_in_layout
+		_show_button(layer)
+
+
+func _show_button(layer: String) -> void:
+	var is_left_out: bool = _left_out.get(layer, false)
+	_buttons[layer].disabled = is_left_out or not _available[layer]
+	_buttons[layer].tooltip_text = Labels.LAYER_NOT_IN_LAYOUT if is_left_out else (
+			"" if _available[layer] else Labels.LAYER_NOT_AVAILABLE)
 
 
 func is_shown(layer: String) -> bool:
