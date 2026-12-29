@@ -1,5 +1,5 @@
 extends Control
-## The model in 3D, in the pose that was asked of the servos. Without one it rests and is dim.
+## The model in 3D, in the pose that was asked of the servos. Without one it rests.
 ##
 ## Forward kinematics only: each joint turns by its commanded angle. The body stays where it
 ## stands at rest, because nothing measures its height or tilt.
@@ -21,7 +21,7 @@ const STUDIO_ENERGY := 2.0
 ## Turned until the plates reflect a lamp in the view the panel opens with.
 const STUDIO_DEGREES := 120.0
 ## The brightest parts of the robot in the first picture, 0 to 1: above 0.5 in the light of the
-## studio, about 0.1 where nothing is reflected.
+## studio, below 0.2 where nothing is reflected.
 const STUDIO_LEAST_LIGHT := 0.25
 const BRIGHT_SHARE := 0.05
 const SAMPLES := 64
@@ -259,9 +259,14 @@ func _look() -> void:
 func _draw_again() -> void:
 	if is_visible_in_tree():
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		if not _is_studio_measured and mini(_viewport.size.x, _viewport.size.y) >= SAMPLES:
+		if _can_measure_studio():
 			_is_studio_measured = true
 			RenderingServer.frame_post_draw.connect(_measure_studio, CONNECT_ONE_SHOT)
+
+
+func _can_measure_studio() -> bool:
+	# A picture without the robot says nothing about the studio.
+	return not _is_studio_measured and _problem.is_empty() and mini(_viewport.size.x, _viewport.size.y) >= SAMPLES
 
 
 ## Asks the device itself what became of the studio, once, after the first picture.
@@ -270,9 +275,12 @@ func _measure_studio() -> void:
 
 
 ## How light the lightest parts of a picture are, 0 for no picture. A few glints do not count.
+## Only the largest square in its middle is read: the robot fills it in a view of any shape.
 static func light_of(picture: Image) -> float:
 	if picture == null or picture.is_empty():
 		return 0.0
+	var side := mini(picture.get_width(), picture.get_height())
+	picture = picture.get_region(Rect2i((picture.get_size() - Vector2i(side, side)) / 2, Vector2i(side, side)))
 	picture.resize(SAMPLES, SAMPLES, Image.INTERPOLATE_NEAREST)
 	var lights := PackedFloat32Array()
 	for y in SAMPLES:

@@ -276,8 +276,8 @@ LattePanda, **drawing on the processor**: a phone, or a browser with a graphics 
 
 A device that cannot make the reflections would show black metal. None was seen: the studio needs only what WebGL 2 always has (the formats
 [`RGB9_E5` and `RGB10_A2`](https://github.com/godotengine/godot/blob/4.8-stable/drivers/gles3/rasterizer_scene_gles3.cpp), no extension), and no
-report of such a fault on iOS was found. The panel looks all the same. **After its first picture it reads that picture back once**: where the
-lightest twentieth of it is darker than `STUDIO_LEAST_LIGHT`, 0.25, the studio did not arrive. Then `robot_view.gd` lets the metal reflect one plain
+report of such a fault on iOS was found. The panel looks all the same. **After its first picture it reads the largest square in the middle of it back once**, which the
+robot fills in a window of any shape: where the lightest twentieth of that is darker than `STUDIO_LEAST_LIGHT`, 0.25, the studio did not arrive. Then `robot_view.gd` lets the metal reflect one plain
 light colour, which needs no picture and no cubemap, and makes the lamp as strong as it was. Dark walls keep the background dark.
 
 **`?gl` at the end of the address** adds a line below the model: what draws the page, the light that was read, and `reflected` or
@@ -285,13 +285,14 @@ light colour, which needs no picture and no cubemap, and makes the lamp as stron
 
 | Chrome on the Intel UHD graphics, 1440×900, with a pose | Brightness | Light read |
 |---|---|---|
-| the studio | 91.9 | 0.53 |
-| without float extensions, with 16 textures as on Apple's devices, named an iPhone | the same | 0.53 |
+| the studio | 91.9 | 0.57 |
+| without float extensions, with 16 textures as on Apple's devices, named an iPhone | the same | not read again |
 | nothing drawn into any cubemap, before this was built | 23.7 | |
-| the same, now | 91.4 | 0.14 |
+| the same, now | 91.4 | 0.16 |
 
 The missing features were hidden from the page by a script that ran before the engine. In the shape of a phone, 390×844 with three pixels in one,
-the light read was the same. It imitates an iPhone and is none.
+the light read was 0.53, and 0.14 without the cubemaps. It imitates an iPhone and is none. In a window of 1090×800, where the view is more than three times as
+wide as high, it was 0.56 and 0.17. There the first version, which read the whole picture with all its background, read 0.23 and took the studio for missing.
 
 #### Why the robot was dark
 

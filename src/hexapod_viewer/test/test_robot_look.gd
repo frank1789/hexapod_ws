@@ -140,6 +140,30 @@ func test_the_light_of_a_picture_is_that_of_its_bright_parts() -> void:
 	check(absf(RobotView.light_of(picture) - 0.6) < 0.01, "light plates do")
 
 
+## The robot keeps its size when the view gets wider, and there is only more background.
+func test_the_light_of_a_picture_does_not_depend_on_its_shape() -> void:
+	var readings := []
+	for shape: Vector2i in [Vector2i(100, 100), Vector2i(400, 100), Vector2i(100, 400)]:
+		var picture := Image.create(shape.x, shape.y, false, Image.FORMAT_RGBA8)
+		picture.fill(Palette.BACKGROUND)
+		picture.fill_rect(Rect2i(shape / 2 - Vector2i(20, 20), Vector2i(40, 40)), Color(0.6, 0.6, 0.6))
+		readings.append(snappedf(RobotView.light_of(picture), 0.01))
+	check_equal(readings, [0.6, 0.6, 0.6], "square, wide, high")
+
+
+## An empty picture says nothing about the studio.
+func test_without_a_model_the_studio_is_not_measured() -> void:
+	var view := RobotView.new()
+	view._viewport.size = Vector2i(300, 300)
+	check(view._can_measure_studio(), "a model in a view of some size")
+	view._viewport.size = Vector2i(2, 2)
+	check(not view._can_measure_studio(), "no size yet")
+	view._viewport.size = Vector2i(300, 300)
+	view._problem = Labels.MODEL_UNREADABLE
+	check(not view._can_measure_studio(), "no model")
+	view.free()
+
+
 func test_the_page_says_what_light_a_device_got() -> void:
 	check(RobotView.asks_for_light("?gl") and RobotView.asks_for_light("?a=1&gl"), "asked")
 	check(not RobotView.asks_for_light("") and not RobotView.asks_for_light("?glow"), "not asked")

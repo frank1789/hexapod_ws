@@ -44,7 +44,7 @@ subjects.
   start. `gait/state`, port 5558 and the feed `gait` say the step in use and the range. `GaitState` and `GaitSettings` grew,
   so **the robot and the station have to be updated together**
 - **The robot in 3D in the viewer**, moved by the angles commanded to the servos and labelled so. Without a pose it
-  rests, dimmed, with `NO DATA`; an old one says `NOT LIVE`. Drag, wheel and two fingers turn and zoom it. The
+  rests, with `NO DATA`; an old one says `NOT LIVE`. Drag, wheel and two fingers turn and zoom it. The
   model is the owner's export from Maya, `src/hexapod_viewer/model/Hexy.fbx`, reduced from 299 774 triangles to 132 206
   when it is imported. A file whose bones do not fit the URDF is refused
 - **The robot in 3D has its colours and its metal.** The owner's export of 29 December 2026 replaces that of the day before, whose bones
