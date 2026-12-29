@@ -365,8 +365,12 @@ Make the camera dependable first:
 - [x] Check the D455 on the robot: 30 Hz for colour and depth on USB 3
 - [ ] Find out why the IMU pauses for 2 seconds and sometimes reads double: try the camera
       on another computer, then another cable or a powered hub. See `doc/vision.md`
-- [ ] Publish the IMU in ROS on the Pi, once it is reliable: librealsense with the RSUSB
-      backend
+- [x] Publish the IMU in ROS on the Pi: the HID sensor drivers built as modules by
+      `scripts/build-hid-sensor-modules.sh`, 29 December 2026
+- [ ] Measure the rates and the readings of the IMU on the Pi through the kernel, and look for
+      the double reading and the pauses there
+- [ ] Build the HID sensor modules again by itself after an update of the kernel of the Pi
+      (DKMS, or a check at the start of the camera): today it is a script run by hand
 - [x] The IMU in ROS on a PC, through the kernel: `compose.imu.yaml`, checked as root in a
       test container
 - [ ] Install `docker/99-hexapod-realsense-imu.rules` on the LattePanda and check the IMU as

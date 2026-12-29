@@ -489,3 +489,7 @@ words:
   - rtprio
   - SCHED
   - ulimits
+  - libusb
+  - plugdev
+  - Kbuild
+  - depmod

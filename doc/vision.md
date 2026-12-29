@@ -414,11 +414,33 @@ of the Pi for six seconds, with the robot still:
 | Accelerometer | 239 Hz, asked for 250 | 9.45 m/s² in total; gravity is 9.81, so it needs calibration |
 | Gyroscope | 187 Hz, asked for 200 | within 0.002 rad/s of zero |
 
-**On the Pi, ROS does not see them.** In the container librealsense logs
-`No HID info provided, IMU is disabled`. The packaged library reads the IMU through the
-kernel's HID sensor drivers, and the Raspberry Pi OS kernel is built without them
-(`CONFIG_HID_SENSOR_HUB` is not set). No parameter of the camera node changes that. The
-way round it is librealsense built with the RSUSB backend, as on the host.
+**On the Pi the kernel lacks the drivers, and `scripts/build-hid-sensor-modules.sh` adds
+them.** Without them librealsense logs `No HID info provided, IMU is disabled` in the
+container: the packaged library reads the IMU through the kernel's HID sensor drivers, and
+the Raspberry Pi OS kernel is built without them (`CONFIG_HID_SENSOR_HUB` is not set). No
+parameter of the camera node changes that. The script builds the five modules for the
+running kernel from the sources of its version, installs them, and loads them at every
+start; then the Pi is [a machine with the IMU through the kernel](#on-a-pc-the-imu-through-the-kernel),
+with the same udev rule and `scripts/configure-machine.sh`:
+
+```sh
+scripts/build-hid-sensor-modules.sh
+sudo install -m 0644 docker/99-hexapod-realsense-imu.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+sudo udevadm trigger --action=add --subsystem-match=iio --subsystem-match=hidraw --subsystem-match=usb
+scripts/configure-machine.sh        # and HEXAPOD_WITH_IMU=true in .env
+```
+
+Done on the Pi 4 on 29 December 2026, kernel 6.12.119+rpt-rpi-v8: the camera node opened
+the accelerometer and the gyroscope beside depth, infrared and colour, and both reached the
+gateway of the station. **Their rates and readings were not measured there, and the faults
+below were not looked for.** Run the script again after every update of the kernel: a new
+kernel starts without the modules, and the camera node then sends no picture while
+`HEXAPOD_WITH_IMU=true`. Where Intel's `99-realsense-libusb.rules` is installed as well it
+gave the IMU to the group `plugdev`; the rule of this repository now sets its group with
+`:=`, which a later file cannot change.
+
+The other way round it is librealsense built with the RSUSB backend, as on the host.
 
 **That was tested in the container, and it is not reliable enough to deploy.** The IMU
 arrives at 200 Hz next to colour and depth, but in 22 starts of the camera on firmware

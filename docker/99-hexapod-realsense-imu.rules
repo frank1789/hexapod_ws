@@ -16,6 +16,10 @@
 # sets all of this to mode 0777 for every user of the machine; this one does
 # not.
 #
+# The group and the mode are set with ":=", which later rules cannot change:
+# Intel's own 99-realsense-libusb.rules, where it is installed, sorts after
+# this file and would otherwise hand the same nodes to the group plugdev.
+#
 # Install on the host, then replug the camera or trigger the rules:
 #
 #   sudo install -m 0644 docker/99-hexapod-realsense-imu.rules /etc/udev/rules.d/
@@ -26,6 +30,6 @@
 #
 # The IMU inside a container also needs compose.imu.yaml. See doc/vision.md.
 
-ACTION=="add|change", SUBSYSTEM=="iio", ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b5c", GROUP="video", MODE="0660", RUN+="/bin/sh -c 'chgrp -R video /sys%p && chmod -R g+rwX /sys%p'"
-ACTION=="add|change", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b5c", GROUP="video", MODE="0660"
-ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="8086", ATTR{idProduct}=="0b5c", GROUP="video", MODE="0660"
+ACTION=="add|change", SUBSYSTEM=="iio", ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b5c", GROUP:="video", MODE:="0660", RUN+="/bin/sh -c 'chgrp -R video /sys%p && chmod -R g+rwX /sys%p'"
+ACTION=="add|change", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b5c", GROUP:="video", MODE:="0660"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="8086", ATTR{idProduct}=="0b5c", GROUP:="video", MODE:="0660"

@@ -18,6 +18,10 @@ subjects.
 
 ### Added
 
+- **The IMU of the D455 on the Raspberry Pi.** `scripts/build-hid-sensor-modules.sh` builds the
+  HID sensor drivers the kernel of Raspberry Pi OS lacks, as modules for the running kernel.
+  Run it again after an update of the kernel. The udev rule of the IMU now keeps its group
+  where Intel's own rules are installed too.
 - **`hexapod_voxelise`, from a Gaussian splat to a mesh for collisions and paths**, in the new package
   `hexapod_voxel`, without ROS, Godot or a GPU. It adds up the density in voxels, cleans it up,
   finds the space a capsule of the size of the robot gets to from a seed, and writes the shell of that space as
