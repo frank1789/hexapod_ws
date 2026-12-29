@@ -212,10 +212,10 @@ and their size in the viewer is a setting in the `.import` file beside each of t
 
 | Picture `Hexy_UV_principledshader_...` | In the viewer | Compressed |
 |---|---|---|
-| `BaseColor.png` | 1024×1024, lossy | 148 kB |
-| `Metallic.png` | 1024×1024, lossless, which is smaller here | 88 kB |
-| `Roughness.png` | 1024×1024, lossy | 83 kB |
-| `Normal.png` | 1024×1024, lossy, green turned round | 76 kB |
+| `BaseColor.png` | 2048×2048, lossy | 310 kB |
+| `Metallic.png` | 2048×2048, lossless, which is smaller here | 229 kB |
+| `Roughness.png` | 2048×2048, lossy | 245 kB |
+| `Normal.png` | 2048×2048, lossy, green turned round | 255 kB |
 
 **How the figures of this section were measured**, on 29 December 2026 with Godot 4.8. *Compressed* is after `gzip -9`: for a picture the file
 that Godot makes of it on import, for the page `index.pck.gz` and `index.wasm.gz` together, as the image serves them. The pixels
@@ -226,16 +226,16 @@ the program on the LattePanda, with its Intel UHD graphics.
 - **Godot connects all four by itself, but with a strength of 0 for the normal map**, as the file has it, so that map
   would do nothing. `reduce_on_import.gd` sets it to 1. It also checks each picture: **without one of them the import
   ends with an error, and so does the build of the image**.
-- **The normal map is made for DirectX**, green down. Compared with the height map, red leans the way it should and green
-  the opposite way, equally in every quarter of the picture. Godot wants green up, so the import turns it (`process/normal_map_invert_y`).
-- **1024 is enough.** In the window as it opens, 0.25 % of the pixels of the robot differ from the originals by more than 20
-  levels of 255, and 0.13 % with 2048. Nearer, the grain of the plastic is lost with either.
-- **Close up, 1024 shows**: on the lower brackets of the coxae the hard edges of the shading are a jagged sawtooth, and clean with 2048 and
-  4096. The size is the cause, not the lossy storage: with a lossless normal map of 1024 they are as jagged. 2048 would add
-  0.64 MB to the page and take 43 MB of the memory of the graphics card instead of 11.
+- **The normal map is made for DirectX**, green down: inferred from the height map and confirmed by the owner on 29 December 2026. Compared with
+  the height map, red leans the way it should and green the opposite way, equally in every quarter of the picture. Godot wants green up, so the
+  import turns it (`process/normal_map_invert_y`).
+- **They are shown at 2048, by the owner's decision of 29 December 2026.** In the window as it opens, 0.13 % of the pixels of the robot differ
+  from the originals by more than 20 levels of 255. Nearer, only the grain of the plastic is lost. The pictures take 43 MB of the memory of the graphics card.
+- **1024 would make the page 0.64 MB smaller** and take 11 MB of that memory, and would show close up: on the lower brackets of the coxae the
+  hard edges of the shading become a jagged sawtooth, with a lossless normal map of that size as well. In the window as it opens it would be 0.25 % of the pixels.
 - The pictures are not in a format of the graphics card (S3TC, ETC2), because no single one is read by desktops and phones alike.
-- The page downloads as 13.8 MB, compressed; with the export of 28 December, without pictures, it was 12.4. Of the 1.4 MB more, 1.0 is what each
-  corner needs to carry a picture, and 0.4 the pictures.
+- The page downloads as 14.4 MB, compressed; with the export of 28 December, without pictures, it was 12.4. Of the 2.1 MB more, 1.0 is what each
+  corner needs to carry a picture, and 1.0 the pictures.
 - **There is a height map, `Hexy_UV_principledshader_Height.png`, and it is left out on purpose.** The FBX does not use it, it holds only two
   neighbouring greys, and parallax would cost the browser time in every frame for nothing one could see.
 

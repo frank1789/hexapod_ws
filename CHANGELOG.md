@@ -48,8 +48,8 @@ subjects.
   model is the owner's export from Maya, `src/hexapod_viewer/model/Hexy.fbx`, reduced from 299 774 triangles to 132 206
   when it is imported. A file whose bones do not fit the URDF is refused
 - **The robot in 3D has its colours and its metal.** The owner's export of 29 December 2026 replaces that of the day before, whose bones
-  had the names of other legs, and brings four pictures: base colour, metallic, roughness and normal. They are shown at 1024×1024, and
-  the page grew from 12.4 to 13.8 MB (`index.pck` and `index.wasm` after `gzip -9`). A picture that is missing stops the build. The model reflects a sky
+  had the names of other legs, and brings four pictures: base colour, metallic, roughness and normal. They are shown at 2048×2048, and
+  the page grew from 12.4 to 14.4 MB (`index.pck` and `index.wasm` after `gzip -9`). A picture that is missing stops the build. The model reflects a sky
   that is not shown, without which metal is black
 - **`scripts/scrub_fbx_paths.py`** takes the directories of the exporting computer out of an FBX file, and with `--check`, which a git hook runs,
   refuses one that has them. `Hexy.fbx` is without them now, and imports as before

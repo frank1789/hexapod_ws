@@ -5,7 +5,7 @@ const ImportScript := preload("res://model/reduce_on_import.gd")
 const RobotView := preload("res://robot_view.gd")
 
 const PICTURES := "res://model/Textures/Hexy_UV_principledshader_%s.png"
-const SIDE := 1024
+const SIDE := 2048
 
 
 func test_every_mesh_wears_the_four_pictures() -> void:
