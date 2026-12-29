@@ -131,6 +131,10 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
       2026: roll +2.3°, pitch +0.9°
 - [ ] The accelerometer of the D455 reads 19 m/s² instead of 9.4 after some starts, on the
       LattePanda too, not only on the Pi: find out why, or restart the camera when it does
+- [ ] Say in the window why the `Gyroscope` layer is off when the accelerometer is out of scale, instead of
+      only disabling the button
+- [ ] Find where pictures are lost between the camera and a viewer: the camera gave 29 to 30 a second and
+      the gateway delivered 18 to 21, on a quiet machine, on 29 December 2026
 - [ ] Look at the servo bars while the robot is sent poses
 - [ ] Record how the camera sits on the body, so that roll and pitch are those of the robot
 - [ ] The sticks of the joypad in the window: `joypad/state` is not carried
