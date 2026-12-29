@@ -430,6 +430,10 @@ words:
   - metatraffic
   - udpv
   # the gateway and the Godot viewer, with its model
+  - hdri
+  - kontrast
+  - Grzegorz
+  - Wronkowski
   - principledshader
   - lanczos
   - aabb

@@ -234,14 +234,34 @@ the program on the LattePanda, with its Intel UHD graphics.
 - **1024 would make the page 0.64 MB smaller** and take 11 MB of that memory, and would show close up: on the lower brackets of the coxae the
   hard edges of the shading become a jagged sawtooth, with a lossless normal map of that size as well. In the window as it opens it would be 0.25 % of the pixels.
 - The pictures are not in a format of the graphics card (S3TC, ETC2), because no single one is read by desktops and phones alike.
-- The page downloads as 14.4 MB, compressed; with the export of 28 December, without pictures, it was 12.4. Of the 2.1 MB more, 1.0 is what each
-  corner needs to carry a picture, and 1.0 the pictures.
+- The page downloads as 14.7 MB, compressed; with the export of 28 December, without pictures, it was 12.4. Of the 2.3 MB more, 1.0 is what each
+  corner needs to carry a picture, 1.0 the pictures, and 0.3 [the studio](#the-light-of-a-studio).
 - **There is a height map, `Hexy_UV_principledshader_Height.png`, and it is left out on purpose.** The FBX does not use it, it holds only two
   neighbouring greys, and parallax would cost the browser time in every frame for nothing one could see.
 
-Metal shows what it reflects, and there is nothing around the robot, so `robot_view.gd` gives it a sky to reflect. The sky itself
-is not shown. The web page and the programs use the same renderer (Compatibility), so they look alike; neither has reflections
-of one part of the robot in another, nor shadows.
+#### The light of a studio
+
+Metal shows what it reflects, and there is nothing around the robot. So `robot_view.gd` lights it with a photograph of a studio, an HDRI: a
+panorama in which the lamps keep their true brightness, far above white. **It is a trial the owner asked for, to be judged by eye.** The studio
+lights and is reflected; it is not shown, and the background stays dark. One weak lamp (`LIGHT_ENERGY`) stays, for the edges.
+
+The picture is [Studio Kontrast 04](https://polyhaven.com/a/studio_kontrast_04) from Poly Haven, CC0; its origin is written down in
+`src/hexapod_viewer/studio/README.md`. Of the four tried on the robot it is the greyest and has the largest soft boxes. In `studio_small_09` whole
+legs were black, `studio_small_08` was blue, and `monochrome_studio_02` brown. Two numbers set the look: `STUDIO_ENERGY`, how
+bright it is, and `STUDIO_DEGREES`, how far it is turned; at 120° the upper plate reflects a soft box in the view the panel opens with.
+
+- **It is stored as 512×256**, which is 0.28 MB of the page; the file in the repository is 1024×512, and would be 0.97. Close up, with
+  reflections of 256 pixels a side, the two differ by 0.7 levels of 255 on average, and fewer than one pixel in 10 000 by more than 20.
+- **The reflections are 128 pixels a side**, as before. With 256, 3.6 % of the pixels change by more than 20 levels, and it looks no better.
+- **Less is blown to white than under the painted sky it replaces**: seen from above 0.3 % of the robot instead of 1.4 %, and in the view the
+  panel opens with 0.02 % instead of 0.05 %.
+- It takes 0.7 MB of the memory of the graphics card. A picture took 22 to 23 ms to draw, against 20 to 22 before: about the noise. As before, one
+  is drawn only when a joint or the view moves.
+- **The web page shows the same reflections as the programs.** Both use the Compatibility renderer: in the panel no pixel of the robot differed by
+  more than 12 levels. Neither has reflections of one part of the robot in another, nor shadows.
+
+These were measured as the figures above, on 29 December 2026; *blown* is a pixel with all three colours above 250. The web page was Firefox on the
+LattePanda, **drawing on the processor**: a phone, or a browser with a graphics card, was not tried.
 
 #### A new export of the model
 
@@ -760,6 +780,7 @@ same version.
 | Godot, with its export templates | 4.8, the official release | MIT; the latest stable version, see above |
 | uWebSockets | 20.79.0 | Apache-2.0; [why this one](gateway-protocol.md#why-uwebsockets) |
 | IBM Plex Sans, IBM Plex Mono | 1.3.6, 2.5.0 | OFL 1.1; the two fonts of the viewer, licence beside them |
+| Studio Kontrast 04, the light of the 3D view | 1k, fetched on 29 December 2026 | CC0 1.0; [from Poly Haven](#the-light-of-a-studio) |
 | `compressed_image_transport` | 4.0.7, from the ROS apt repository | BSD; JPEG instead of 27 MB/s of raw picture |
 | `image_transport` | from the ROS apt repository; version not read | BSD; its `republish` makes the colour preview |
 

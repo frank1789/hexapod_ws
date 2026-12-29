@@ -13,5 +13,8 @@
 *.jpeg binary
 *.gif binary
 
+# light
+*.hdr binary
+
 # models
 *.fbx binary

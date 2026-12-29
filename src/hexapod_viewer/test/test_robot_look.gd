@@ -86,12 +86,23 @@ func test_the_normal_map_is_turned_to_green_up() -> void:
 
 
 ## Metal shows what it reflects. There is nothing in the scene, so without a sky it is black.
-func test_the_metal_has_something_to_reflect() -> void:
+func test_the_robot_is_lit_by_the_picture_of_a_studio() -> void:
 	var view := RobotView.new()
 	var environment := (view._viewport.find_children("*", "WorldEnvironment", true, false)[0] as WorldEnvironment).environment
+	check_equal(environment.background_mode, Environment.BG_COLOR, "the studio itself is not shown")
+	check_equal(environment.ambient_light_source, Environment.AMBIENT_SOURCE_SKY, "what lights")
 	check_equal(environment.reflected_light_source, Environment.REFLECTION_SOURCE_SKY, "what is reflected")
-	check(environment.sky != null and environment.sky.sky_material != null, "a sky")
 	# It is drawn once and may then rest for long: a sky that takes several pictures is not ready.
 	check_equal(environment.sky.process_mode if environment.sky != null else -1, Sky.PROCESS_MODE_QUALITY, "worked out at once")
 	check_equal(view._viewport.render_target_update_mode, SubViewport.UPDATE_DISABLED, "and drawn only when something moves")
+	var studio := environment.sky.sky_material as PanoramaSkyMaterial if environment.sky != null else null
+	check(studio != null and studio.panorama != null, "a panorama")
+	if studio != null and studio.panorama != null:
+		var picture := studio.panorama.get_image()
+		check_equal(picture.get_size(), Vector2i(512, 256), "as large as the reflections need")
+		var brightest := 0.0
+		for y in picture.get_height():
+			for x in picture.get_width():
+				brightest = maxf(brightest, picture.get_pixel(x, y).get_luminance())
+		check(brightest > 4.0, "lamps brighter than white, or it is no HDR: %.1f" % brightest)
 	view.free()

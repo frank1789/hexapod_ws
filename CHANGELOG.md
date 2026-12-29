@@ -49,8 +49,9 @@ subjects.
   when it is imported. A file whose bones do not fit the URDF is refused
 - **The robot in 3D has its colours and its metal.** The owner's export of 29 December 2026 replaces that of the day before, whose bones
   had the names of other legs, and brings four pictures: base colour, metallic, roughness and normal. They are shown at 2048×2048, and
-  the page grew from 12.4 to 14.4 MB (`index.pck` and `index.wasm` after `gzip -9`). A picture that is missing stops the build. The model reflects a sky
-  that is not shown, without which metal is black
+  the page grew from 12.4 to 14.4 MB (`index.pck` and `index.wasm` after `gzip -9`). A picture that is missing stops the build
+- **A studio lights the robot in 3D**, as a trial: an HDRI from Poly Haven, CC0, which the metal reflects and which is not shown itself. The page
+  grew by 0.3 MB, to 14.7
 - **`scripts/scrub_fbx_paths.py`** takes the directories of the exporting computer out of an FBX file, and with `--check`, which a git hook runs,
   refuses one that has them. `Hexy.fbx` is without them now, and imports as before
 - **Four layouts of the viewer**, in a list at the top: `Robot 3D`, which it now opens with, `Side by side`, `Video`, as it
