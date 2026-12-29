@@ -65,8 +65,9 @@ see [the previews](dashboard.md#the-previews) and [streaming](camera-streaming.m
 
 Size and rate are the defaults, and [can be set](#the-profiles). The MB/s are worked out from the dimensions. What that means between two machines is in
 [running in a container](docker.md#what-crosses-the-link). With the
-camera on the Pi they reach the station raw at the rate of the camera, over a cable, since 29 December 2026:
-[measured](docker.md#raw-pictures-measured).
+camera on the Pi they reach the station raw, over a cable, since 29 December 2026: 30 colour pictures a second at the
+dashboard, and 22.6 of colour, 27.0 of depth and 29.9 of infrared when a second reader takes all three and the cable is
+full, see [measured](docker.md#raw-pictures-measured).
 
 Three switches add to that, all **off by default**:
 

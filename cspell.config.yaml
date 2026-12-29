@@ -420,6 +420,12 @@ words:
   - ipfrag
   - FRAG
   - sockstat
+  - UNCONN
+  - wlan
+  - lunp
+  - RSTART
+  - RLENGTH
+  - gsub
   - rtps
   - metatraffic
   - udpv

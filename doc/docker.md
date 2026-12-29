@@ -371,7 +371,7 @@ reboot brings back whatever was set last.
 | `HEXAPOD_GATEWAY_COMMANDS` | `dashboard` | whether viewers on a private network or Tailscale may arm the robot, stop it and set its walk, see [commands](gateway-protocol.md#commands); `false` makes the gateway read-only | `true` |
 | `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE`; no effect with `compose.peers.yaml` | `LOCALHOST` |
 | `HEXAPOD_ROS_PEERS` | all four | the IPv4 address of the other machine, see [two machines](#two-machines) | empty |
-| `HEXAPOD_ROS_INTERFACE` | all four | the interface that leads there, written by `scripts/configure-machine.sh` | empty |
+| `HEXAPOD_ROS_INTERFACE` | all four | the interface that leads there, written by `scripts/configure-machine.sh`; `any` for all of them | empty |
 | `ROS_DOMAIN_ID` | all four | the DDS domain | `0` |
 | `HEXAPOD_TAG` | all | the tag of the image | `latest` |
 
@@ -450,15 +450,24 @@ what did not change.
 
 With the default, `HEXAPOD_ROS_DISCOVERY_RANGE=LOCALHOST`, DDS stays on the machine,
 which is right when one computer runs everything. With a robot and a station, connect the
-cable, name the other machine on each in `.env`, and run the script on each:
+cable and name the other machine in `.env` of each. **On the robot**, the address of the station:
 
 ```sh
-echo HEXAPOD_ROS_PEERS=192.168.1.63 >> .env   # on the robot: the station
-echo HEXAPOD_ROS_PEERS=192.168.1.41 >> .env   # on the station: the robot
+echo HEXAPOD_ROS_PEERS=192.168.1.63 >> .env
+```
 
-scripts/configure-machine.sh                  # on both
-docker compose up -d                          # on both
-scripts/check-ros-link.sh                     # on both, once they are up
+**On the station**, the address of the robot:
+
+```sh
+echo HEXAPOD_ROS_PEERS=192.168.1.41 >> .env
+```
+
+Then, on both:
+
+```sh
+scripts/configure-machine.sh
+docker compose up -d
+scripts/check-ros-link.sh     # once they are up
 ```
 
 Those are the wired addresses of the LattePanda and of the Pi, as they were that day. The
@@ -477,11 +486,17 @@ What the profile does, for Fast DDS 2.14.8 and `rmw_fastrtps` 8.4.6, those of th
 Its limits:
 
 - **One peer**, an IPv4 address on the network of the interface. With several, a name, an address
-  behind a router or one of Tailscale the script says so and leaves the profile out: ROS
-  then uses every interface, and no picture arrives.
+  behind a router, one of Tailscale or the machine's own, the script says so, ends with 1 and
+  leaves `.env` as it was. It does the same when the cable is out, so running it then takes nothing away.
+- **ROS on every interface has to be asked for**, with `HEXAPOD_ROS_INTERFACE=any` in `.env`. The script then
+  leaves the profile out, and with more than one way to the peer no picture arrives.
 - **`HEXAPOD_ROS_DISCOVERY_RANGE` has no effect with it.**
-- The interface needs its address when the containers start. Pulling the cable out and
-  putting it back was not tried.
+- **The interface needs its address when the containers start.** Fast DDS looks for it once. Without
+  one, after a reboot with the cable out or a late DHCP lease for example, the node is left with the loopback
+  and hears nothing of the other machine, also when the address comes later, and logs no error.
+  `scripts/check-ros-link.sh` names such processes. `docker compose restart` puts it right, once
+  `ip -4 addr show dev eth0`, or whatever `HEXAPOD_ROS_INTERFACE` is, shows an address. On the robot that restarts `motion`
+  too: support it first. This was read in the source; neither a reboot nor pulling the cable out was tried.
 - **Fast DDS does not stop at a profile it cannot read.** It logs `XMLPARSER` errors and opens
   itself to every interface and to multicast, and the topics still arrive. This happened here with one
   wrong word. `scripts/check-ros-link.sh` looks at the sockets and finds it.

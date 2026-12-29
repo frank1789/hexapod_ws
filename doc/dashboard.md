@@ -44,8 +44,8 @@ change where; `127.0.0.1` keeps it to the machine. `HEXAPOD_GATEWAY_COMMANDS=fal
 read-only.
 With the robot on another machine, the station also needs `HEXAPOD_ROS_PEERS`, see
 [two machines](docker.md#two-machines). Since 29 December 2026 `motion`
-and `camera` run on the Pi: the dashboard reads `gait/state` of the robot at 50 Hz and its raw
-pictures at the rate of the camera.
+and `camera` run on the Pi: the dashboard reads `gait/state` of the robot at 50 Hz and shows 30
+colour pictures a second of its camera; what arrives of the others is [measured](docker.md#raw-pictures-measured).
 
 Without the container:
 

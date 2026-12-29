@@ -229,8 +229,10 @@ The four services and their profiles are in [running in a container](doc/docker.
 - [x] **Make the two machines exchange topics**: `HEXAPOD_ROS_PEERS` on both, wired
       Ethernet, 27 December 2026. The control topics crossed: `gait/state` of the Pi at
       50 Hz on the station
-- [x] Put the camera on the Pi and send raw pictures to the station: colour, depth and infrared
-      arrive at the rate of the camera since 29 December 2026, see `doc/docker.md`
+- [x] Put the camera on the Pi and send raw pictures to the station: 29 December 2026. Of the
+      30 a second of the camera the dashboard showed 30 of colour. Read raw beside the dashboard, all three
+      at once, 22.6 of colour, 27.0 of depth and 29.9 of infrared arrived, the cable full, see `doc/docker.md`
+- [ ] Measure the raw depth with room on the cable: the most seen was 28.3 a second of 30, on a full one
 - [x] Make the Ethernet of the Pi come up at 1000 Mbit/s: it does, 29 December 2026
 - [ ] Let one copy of a raw picture serve all its readers on the station. Each process takes its own over
       the cable, and the dashboard beside both streams fills it

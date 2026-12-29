@@ -31,7 +31,9 @@
 # With HEXAPOD_ROS_PEERS in .env, the IPv4 address of the other machine, it also
 # finds the interface that leads there and adds compose.peers.yaml, which keeps ROS
 # on that interface: HEXAPOD_ROS_INTERFACE and COMPOSE_FILE. Run it again when the
-# address or the interface changes, and connect the cable first.
+# address or the interface changes, and connect the cable first: with no way to the
+# peer it ends with 1 and leaves .env as it was, because without that file ROS uses every
+# interface. To have that all the same, write HEXAPOD_ROS_INTERFACE=any.
 #
 # Only the lines this script owns are replaced. Anything else in .env stays.
 
@@ -49,6 +51,8 @@ readonly IMU_IN_PATH="8086:0B5C"
 readonly IMU_GROUP="video"
 readonly IMU_COMPOSE_FILE="compose.imu.yaml"
 readonly PEERS_COMPOSE_FILE="compose.peers.yaml"
+# What the user writes as HEXAPOD_ROS_INTERFACE to have ROS on every interface.
+readonly ANY_INTERFACE="any"
 
 is_raspberry_pi() {
   [ -r /proc/device-tree/model ] && grep -qa "Raspberry Pi" /proc/device-tree/model
@@ -88,19 +92,31 @@ iio_major() {
   awk '$2 == "iio" {print $1}' /proc/devices
 }
 
-# The interface a peer is reached by, or nothing when it is not a single IPv4
-# address on a network of this machine: docker/fastdds-peers.xml names one address and
-# sends only within the network of the interface. Tailscale gives each machine a
-# network of one, so its addresses are none either.
+# The interface a peer is reached by. Fails, and says why, when there is none that
+# docker/fastdds-peers.xml can use: it names one address and sends only within the
+# network of the interface. Tailscale gives each machine a network of one.
 peer_interface() {
   local route device
-  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 0
-  route="$(ip -4 route get "$1" 2>/dev/null | head -n 1)"
-  [[ "${route}" != *" via "* ]] || return 0
-  device="$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<<"${route}")"
-  if ip -4 -o addr show dev "${device}" 2>/dev/null | grep -qv "/32 "; then
-    echo "${device}"
+  if ! [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "configure-machine: HEXAPOD_ROS_PEERS=$1 is not one IPv4 address" >&2
+    return 1
   fi
+  route="$(ip -4 route get "$1" 2>/dev/null | head -n 1 || true)"
+  device="$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<<"${route}")"
+  if [[ "${route}" == local\ * ]] || [ "${device}" = "lo" ]; then
+    echo "configure-machine: HEXAPOD_ROS_PEERS=$1 is this machine itself: name the other one" >&2
+    return 1
+  fi
+  if [ -z "${device}" ] || [[ "${route}" == *" via "* ]]; then
+    echo "configure-machine: no direct way to $1: is the cable connected, and is it the" >&2
+    echo "  address of the other machine on it?" >&2
+    return 1
+  fi
+  if ! ip -4 -o addr show dev "${device}" 2>/dev/null | grep -qv "/32 "; then
+    echo "configure-machine: $1 is reached by ${device}, which has no network that both are on" >&2
+    return 1
+  fi
+  echo "${device}"
 }
 
 # Whether COMPOSE_FILE is empty or one of the values this script writes.
@@ -179,6 +195,18 @@ done
 chosen="${chosen// all/ robot station}"
 chosen="${chosen/#all/robot station}"
 
+# Before anything is written: a machine whose cable is out keeps what it had.
+peers="$(value_of HEXAPOD_ROS_PEERS)"
+interface=""
+if [ -n "${peers}" ]; then
+  if [ "$(value_of HEXAPOD_ROS_INTERFACE)" = "${ANY_INTERFACE}" ]; then
+    interface="${ANY_INTERFACE}"
+  elif ! interface="$(peer_interface "${peers}")"; then
+    echo "configure-machine: ${ENV_FILE} was left as it was" >&2
+    exit 1
+  fi
+fi
+
 set_variable COMPOSE_PROFILES "${chosen// /,}"
 set_variable HEXAPOD_I2C_GID "$(group_id i2c)"
 set_variable HEXAPOD_INPUT_GID "$(group_id input)"
@@ -191,10 +219,8 @@ if [ "${imu}" = "open" ]; then
   set_variable HEXAPOD_IIO_MAJOR "$(iio_major)"
   wanted_files+=("${IMU_COMPOSE_FILE}")
 fi
-peers="$(value_of HEXAPOD_ROS_PEERS)"
-interface="$(peer_interface "${peers}")"
 set_variable HEXAPOD_ROS_INTERFACE "${interface}"
-if [ -n "${interface}" ]; then
+if [ -n "${interface}" ] && [ "${interface}" != "${ANY_INTERFACE}" ]; then
   wanted_files+=("${PEERS_COMPOSE_FILE}")
 fi
 
@@ -244,9 +270,9 @@ if [[ "$(value_of COMPOSE_FILE)" == *"${PEERS_COMPOSE_FILE}"* ]]; then
   if [ ! -e "/sys/class/net/${interface}/device" ] || [ -e "/sys/class/net/${interface}/wireless" ]; then
     echo "configure-machine: ${interface} is not a cable: raw pictures were measured on one only" >&2
   fi
-elif [ -n "${peers}" ] && [ -z "${interface}" ]; then
-  echo "configure-machine: HEXAPOD_ROS_PEERS=${peers} is not one IPv4 address on a network of" >&2
-  echo "  this machine: ROS will use every interface, and no raw picture will arrive" >&2
+elif [ "${interface}" = "${ANY_INTERFACE}" ]; then
+  echo "configure-machine: HEXAPOD_ROS_INTERFACE=${ANY_INTERFACE}: ROS will use every interface, and with" >&2
+  echo "  more than one way to the peer no raw picture will arrive" >&2
 fi
 echo "configure-machine: profiles ${chosen// /, } (${reason})"
 echo "configure-machine: wrote ${ENV_FILE}:"
