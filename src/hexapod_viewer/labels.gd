@@ -32,6 +32,12 @@ const IMU := "IMU %s"
 const SERVO_NO_FEEDBACK := "servo: no feedback"
 const SERVO_TOOLTIP := "The servos report no position: what is shown is what was commanded"
 
+const LAYOUT := "layout"
+const LAYOUT_TOOLTIP := "Where the panels are. This viewer remembers it."
+const LAYOUT_NAMES := {
+	"robot": "Robot 3D", "side_by_side": "Side by side", "video": "Video", "piloting": "Piloting",
+}
+
 const VIDEO := "Video"
 const VIDEO_CAPTION := "%s · %s · %s · age %s"
 const NOTE_OVER_COLOUR := "Obstacles come from the depth lens beside the colour one: their place on this picture is approximate."
@@ -39,6 +45,10 @@ const NOTE_DEPTH_OVER_COLOUR := "The two lenses are not aligned: neither the dep
 const NOTE_INFRARED := "The infrared picture is shown instead of the colour one, and is not aligned with it. Depth and obstacles come from the same lens: here they lie pixel on pixel."
 const NOTE_HORIZON := "The horizon, from the tilt of the camera, is approximate; its directions are unconfirmed."
 const NOTE := "%s %s"
+## The same in one line, where the picture is small; the whole is under the pointer.
+const NOTE_SHORT := "Obstacles and horizon: only roughly in place"
+const NOTE_SHORT_DEPTH := "Depth, obstacles, horizon: roughly in place"
+const NOTE_SHORT_INFRARED := "IR, not colour. Horizon: roughly in place"
 const DEPTH_LEGEND := "depth"
 const DEPTH_NO_DATA := "black: no data"
 const DEPTH_OPACITY := "opacity"
@@ -59,9 +69,17 @@ const LAYER_PATH := "Path"
 const LAYER_FOOTHOLDS := "Footholds"
 const LAYER_OBSTACLES := "Obstacles"
 const LAYER_NOT_AVAILABLE := "not available"
+const LAYER_NOT_IN_LAYOUT := "drawn in the walk from above, which this layout leaves out"
 
 const ROBOT := "Robot 3D"
-const ROBOT_EMPTY := "Robot 3D — not available yet"
+const ROBOT_NOTE := "commanded angles, not measured"
+const ROBOT_TOOLTIP := "The pose asked of the servos, which report none. The body stands still: nothing measures its height or tilt.\nDrag to turn, wheel or two fingers to zoom."
+const RESET_VIEW := "reset view"
+const RESET_VIEW_TOOLTIP := "Look at the robot from where the window opened"
+const MODEL_UNREADABLE := "no model: the file cannot be read"
+const MODEL_WITHOUT_SKELETON := "no model: the file does not have one skeleton"
+const MODEL_WITHOUT_BONE := "no model: no bone where\n%s belongs"
+const MODEL_WITH_LOOSE_MESH := "no model: no bone carries\n%s"
 const WALK := "Walk from above"
 const WALK_NOTE := "ahead is up · grid %s"
 const WALK_TOOLTIP := "Counted from the steps: neither a plan nor a measurement"
@@ -72,6 +90,7 @@ const ROLL := "camera roll"
 const PITCH := "camera pitch"
 const GYRO_Z := "gyro z · ahead"
 const GYROSCOPE_NOTE := "Of the camera, not the body: x right, y down, z ahead. Turning around z is roll, not yaw. Signs unconfirmed."
+const GYROSCOPE_NOTE_SHORT := "Of the camera, not the body. Signs unconfirmed."
 const AXES: Array[String] = ["x", "y", "z"]
 const LEGEND_LINE := "— %s"
 const LEGEND_DASHED := "- - %s"
@@ -144,3 +163,4 @@ const REFUSALS := {
 	"stopped": "a stop came first",
 }
 const REFUSAL_WITH_DETAIL := "%s (%s)"
+const ROBOT_EMPTY := "Robot 3D — not available yet"
