@@ -57,7 +57,8 @@ The first frame of every connection, as text:
    "optional":true}],
  "commands":{"allowed":true,"types":[
   {"name":"stop"},{"name":"arm"},
-  {"name":"gait_settings","gaits":["tripod","ripple","wave"],"speed_min":0.05,"speed_max":2.0},
+  {"name":"gait_settings","fields":["gait","speed","step_length","step_height"],
+   "gaits":["tripod","ripple","wave"],"speed_min":0.05,"speed_max":2.0},
   {"name":"servo_speed"}]}}
 ```
 
@@ -72,7 +73,9 @@ A topic with `optional` is sent only to a client that [asked for it](#asking-for
 
 `commands` is what **this** client may ask for, with the bounds of the package that walks. A
 client that may not is told `{"allowed":false,"reason":"commands_off"}` or
-`{"allowed":false,"reason":"address_not_allowed"}`. **A gateway from before the commands sends
+`{"allowed":false,"reason":"address_not_allowed"}`. `fields` are those `gait_settings` may carry; **a client
+must send no other**, because the whole frame is then `malformed`. Without `fields` they are `gait` and
+`speed`. **A gateway from before the commands sends
 no such field, and throws away whatever it is sent without a word: a client must send nothing
 that the hello did not offer.**
 
@@ -88,14 +91,14 @@ that the hello did not offer.**
 | `status` | the fields of `hexapod_msgs/msg/DashboardStatus` [under their own names](dashboard.md#the-status) |
 | `motion` | `enabled`: whether the bridge lets the servos move |
 | `joints` | `name` and `position`, two lists of equal length: the names of the URDF, and degrees as they were commanded, 90 at rest |
-| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians |
+| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians. `step_length` and `step_height` are the step in use, and `step_length_min` to `step_height_max` [the range the robot accepts](gait.md#which-steps-it-takes) |
 | `track` | `x` and `y`, two lists of equal length: the way walked, in metres |
 | `obstacles` | the fields of `hexapod_msgs/msg/DashboardObstacles` [under their own names](dashboard.md#obstacles), without its `stamp` |
 | `gyro` | `x`, `y`, `z`: the angular velocity in rad/s, in the axes of the camera: x to its right, y down, z ahead |
 | `accel` | `x`, `y`, `z`: the acceleration in m/s², gravity included, in the same axes |
 | `arm_ticket` | `ticket`: what an [`arm`](#commands) sent now has to carry, a whole number of 64 bits **as text**, because a client may read numbers as doubles; `valid_ms`: the longest it is worth anything, counted from when the bridge issued it. About ten times a second. **None at all means that nobody can arm**: no bridge, a silent one, or one from before the tickets |
 
-- Numbers that are measured or calculated are rounded to a thousandth.
+- Numbers that are measured or calculated are rounded to a thousandth, but not the step and its range: a client may send an end of the range back.
 - `joints`, `gait`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
   at most `track_rate_hz`: the first message after the due time passes, and those between are not
   sent. The other topics go out as they come.
@@ -171,7 +174,7 @@ A client sends a command as a text frame, one JSON object of 1024 bytes at most.
 |---|---|---|
 | `{"type":"stop","id":1}` | none; whatever else is in the frame, and whatever is wrong with its `id`, is ignored | the same as `playstation`: the joints hold their last angles, and moving again needs a new arm |
 | `{"type":"arm","id":2,"ticket":"13835058055282163713"}` | `ticket`: the text of the newest `arm_ticket` the client had **when the person pressed**, 1 to 20 digits | the same as a press of `start`: the bridge lets the poses of the rig reach the servos, or says why not |
-| `{"type":"gait_settings","id":3,"gait":"wave","speed":0.5}` | `gait`, `speed`, or both: a name and a number within the bounds of the hello | changes the walk. It needs no arm, because it moves nothing by itself; a robot that is armed and follows the walk follows the change |
+| `{"type":"gait_settings","id":3,"gait":"wave","speed":0.5,"step_length":0.08,"step_height":0.04}` | at least one of the four: `gait` and `speed`, a name and a number within the bounds of the hello; `step_length` and `step_height`, in metres within the range that the feed `gait` gives | changes the walk, [the step](gait.md#another-step-while-it-runs) once the feet in the air allow it. It needs no arm, because it moves nothing by itself; a robot that is armed and follows the walk follows the change |
 | `{"type":"servo_speed","id":6,"interval_ms":200}` | a whole number of milliseconds between two motor writes; 0 is the robot's own setting | asks for another [update speed](servos.md#the-update-speed). The servo node keeps it between its floor and 1000 ms. From the factory the floor is its own setting, so a client can only make it slower |
 | `{"type":"goal","id":7,"frame":"gait_odom","x":1.25,"y":-0.5,"heartbeat_ms":500}` | | **reserved, always `not_implemented`** |
 
@@ -190,6 +193,15 @@ any topic that waits, and is never replaced by a newer frame.
 `accepted` means for `stop` and `arm` that the bridge confirmed it, and for the other two that it
 was published to somebody who listens. **What the robot then does is in `motion` and `gait`, not
 in the answer.** `servo_speed` cannot be read back: the servo node does not say which it uses.
+
+**A step has two checks.** What no robot could mean, not above zero, longer than 0.2 m or higher than
+0.1 m, is refused as `out_of_range` at once. The range itself is the robot's and is written down in `gait.yaml` alone: the
+gateway takes it from `gait/state`, the same message the client gets, and refuses a step outside it with a
+`detail` such as `the robot takes a step_length from 0.02 to 0.1 m`. Nothing of such a frame is carried
+out, neither the gait nor the speed in it. Before the robot has said its range the answer is
+`robot_unreachable`: `/gait/settings` is a topic, so a refusal by the gait node itself would reach
+nobody but its log. The gait node checks again all the same.
+
 `detail` is for a person, and may be missing. The list of reasons is closed:
 
 | `reason` | Because |
@@ -201,7 +213,7 @@ in the answer.** `servo_speed` cannot be read back: the servo node does not say 
 | `commands_off` | `allow_commands` is false |
 | `address_not_allowed` | the client is neither on a private network nor on Tailscale, see below |
 | `rate_limited` | more than `command_rate_hz` from this client, or `command_rate_total_hz` from all |
-| `robot_unreachable` | nobody on the ROS graph takes this command, the bridge is one from before the tickets, or it could not be sent |
+| `robot_unreachable` | nobody on the ROS graph takes this command, the bridge is one from before the tickets, the walk has not said which steps it takes, or it could not be sent |
 | `no_answer` | it was sent, and the bridge did not confirm it within `answer_timeout_ms`; for an arm not before its ticket has ended |
 | `robot_refused` | the bridge said no; `detail` holds its words |
 | `stopped` | a stop came first |
@@ -251,7 +263,7 @@ again helps, unless the link always takes that long; then `arm_ticket_ms` has to
 bind what comes through the gateway: `start` of the joypad and a call of `~/arm` need none.
 
 **The joypad and the clients have the same rights**, and there is no priority between them. For the
-gait, its speed and the update speed the last one wins, the Maya panel included. Either can stop
+gait, its speed, the step and the update speed the last one wins, the Maya panel included. Either can stop
 what the other armed; while `playstation` is held down nobody can arm. An arm sent after a stop of
 the joypad is a new arm, and counts.
 
@@ -344,6 +356,19 @@ types.
 compatible change: an `arm` without it is `malformed`. The version stayed 1 because no gateway with
 commands had been deployed anywhere by then. A viewer built from the days between cannot arm, and
 stops as before.
+
+**The step kept it as well**: two new fields of `gait_settings`, six of the feed `gait` and `fields`
+in the hello.
+
+| Viewer | Gateway | What happens |
+|---|---|---|
+| from before the step | this one | it ignores the new fields and never sends one; gait and speed work as before |
+| this one | from before the step | that gateway would refuse a step as `malformed`. The hello has no `fields`, so the viewer never sends one: its two sliders are off and say why, and the rest works |
+
+**Between the programs of the robot there is no such freedom**: `GaitState` and `GaitSettings` are ROS
+messages and grew, so whatever reads or writes them has to be built from the same version: `hexapod_gait`,
+`hexapod_bridge`, `hexapod_dashboard` and `hexapod_gateway`, on both machines. What an older one makes of a newer
+message was not tried.
 
 **Bridge and gateway belong together**, though they may run on two machines:
 

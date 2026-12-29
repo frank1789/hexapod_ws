@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <hexapod_msgs/msg/arm_ticket.hpp>
 #include <hexapod_msgs/msg/gait_settings.hpp>
+#include <hexapod_msgs/msg/gait_state.hpp>
 #include <hexapod_msgs/srv/arm_with_ticket.hpp>
 #include <memory>
 #include <mutex>
@@ -23,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include "hexapod_gait/step_limits.h"
 #include "hexapod_gateway/command.h"
 #include "hexapod_gateway/server.h"
 
@@ -40,6 +42,10 @@ namespace hexapod::gateway {
  *
  * The names are fixed here and are no parameters. It decides nothing about the robot:
  * MotionGate in the bridge says whether it may move, and asks the same of the joypad.
+ *
+ * `/gait/settings` is a topic, so nobody answers what is sent there. Which steps the robot
+ * takes is known from its own words alone, in `/gait/state`, so that the client is told when
+ * its step is not one of them. `hexapod_gait` checks it again.
  *
  * **A stop goes out at once, from the thread that read it**, whether or not an earlier one
  * was answered and whether or not the ROS executor still turns. It needs nothing but the
@@ -62,6 +68,12 @@ class CommandRelay {
 
   /** @brief Send an order on its way. Never waits for the robot; from any thread. */
   void Act(const Order& t_order, const std::string& t_peer, Reply t_reply);
+
+  /** @brief Hear from the walk which steps it takes. */
+  void OnGait(const hexapod_msgs::msg::GaitState& t_message);
+
+  /** @brief Nobody listens to the walk any more: what it said last is not to be relied on. */
+  void ForgetGait();
 
  private:
   using Clock = std::chrono::steady_clock;
@@ -98,6 +110,7 @@ class CommandRelay {
   Calls stops_;                           /**< Sent, and no word yet; the oldest first. */
   Calls arms_;                            /**< On their way and still wanted; the oldest first. */
   std::chrono::milliseconds ticket_life_; /**< The most one is worth, as the bridge said last. */
+  std::optional<gait::StepLimits> steps_; /**< As the walk said last; none before, and no copy of it here. */
 
   rclcpp::Client<Trigger>::SharedPtr stop_client_;
   rclcpp::Client<ArmWithTicket>::SharedPtr arm_client_;

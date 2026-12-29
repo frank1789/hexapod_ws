@@ -220,11 +220,15 @@ std::optional<CommandRules> GatewayNode::Commands() {
 
 template <typename Message>
 void GatewayNode::Carry(const std::size_t t_feed, nlohmann::ordered_json (*t_to_json)(const Message&),
-                        const std::optional<double> t_rate_hz) {
+                        const std::optional<double> t_rate_hz, std::function<void(const Message&)> t_heard) {
   const auto limit = t_rate_hz ? std::make_shared<RateLimit>(*t_rate_hz) : nullptr;
   const Feed& feed = feeds_.at(t_feed);
   subscriptions_.push_back(create_subscription<Message>(
-      feed.source, Newest(), [this, t_feed, name = feed.name, t_to_json, limit](const Message& t_message) {
+      feed.source, Newest(),
+      [this, t_feed, name = feed.name, t_to_json, limit, heard = std::move(t_heard)](const Message& t_message) {
+        if (heard) {
+          heard(t_message);
+        }
         if (!limit || limit->Pass(RateLimit::Clock::now())) {
           server_->Publish(t_feed, EncodeMessage(name, now().nanoseconds(), t_to_json(t_message)), false);
         }
@@ -237,12 +241,24 @@ void GatewayNode::Watch() {
   Carry<hexapod_msgs::msg::DashboardStatus>(kStatusFeed, ToJson);
   Carry<std_msgs::msg::Bool>(kMotionFeed, ToJson);
   Carry<sensor_msgs::msg::JointState>(kJointsFeed, ToJson, feed_rate_hz_);
-  Carry<hexapod_msgs::msg::GaitState>(kGaitFeed, ToJson, feed_rate_hz_);
+  Carry<hexapod_msgs::msg::GaitState>(kGaitFeed, ToJson, feed_rate_hz_,
+                                      [this](const hexapod_msgs::msg::GaitState& t_message) {
+                                        if (relay_) {
+                                          relay_->OnGait(t_message);
+                                        }
+                                      });
   Carry<nav_msgs::msg::Path>(kTrackFeed, ToJson, track_rate_hz_);
   Carry<hexapod_msgs::msg::DashboardObstacles>(kObstaclesFeed, ToJson);
   Carry<sensor_msgs::msg::Imu>(kGyroFeed, GyroToJson, feed_rate_hz_);
   Carry<sensor_msgs::msg::Imu>(kAccelFeed, AccelToJson, feed_rate_hz_);
   Carry<hexapod_msgs::msg::ArmTicket>(kArmTicketFeed, ToJson);
+}
+
+void GatewayNode::Unwatch() {
+  subscriptions_.clear();
+  if (relay_) {
+    relay_->ForgetGait();
+  }
 }
 
 void GatewayNode::OnTimer() {
@@ -251,7 +267,7 @@ void GatewayNode::OnTimer() {
   if (watched && subscriptions_.empty()) {
     Watch();
   } else if (!watched) {
-    subscriptions_.clear();
+    Unwatch();
   }
   for (const std::size_t feed : {kDepthFeed, kInfraredFeed}) {
     if (server_->Watchers(feed) == 0) {

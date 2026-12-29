@@ -16,3 +16,4 @@
 {"type":"answer","id":1,"command":"watch","result":"accepted"}
 {"type":"answer","id":2,"command":"unwatch","result":"accepted"}
 {"type":"answer","id":3,"command":"watch","result":"refused","reason":"out_of_range"}
+{"type":"answer","id":8,"command":"gait_settings","result":"refused","reason":"out_of_range","detail":"the robot takes a step_length from 0.02 to 0.1 m"}

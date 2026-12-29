@@ -74,6 +74,13 @@ func test_recorded_status() -> void:
 	check(data["camera_width"] == 640, "camera_width")
 
 
+func test_recorded_step() -> void:
+	var data: Dictionary = GatewayFrame.parse_text(Fixtures.text("gait.json"))["data"]
+	check_equal([data["step_length"], data["step_height"]], [0.06, 0.03], "the step in use")
+	check_equal([data["step_length_min"], data["step_length_max"]], [0.02, 0.1], "the lengths it takes")
+	check_equal([data["step_height_min"], data["step_height_max"]], [0.02, 0.05], "the heights it takes")
+
+
 # A number of JSON would lose its last digits here.
 func test_recorded_arm_ticket() -> void:
 	var data: Dictionary = GatewayFrame.parse_text(Fixtures.text("arm_ticket.json"))["data"]
@@ -145,6 +152,7 @@ func test_recorded_offers_of_commands() -> void:
 	check_equal(offered["types"].keys(), ["stop", "arm", "gait_settings", "servo_speed"], "types")
 	var walk: Dictionary = offered["types"]["gait_settings"]
 	check_equal([walk["gaits"], walk["speed_min"], walk["speed_max"]], [["tripod", "ripple", "wave"], 0.05, 2.0], "bounds")
+	check_equal(walk["fields"], ["gait", "speed", "step_length", "step_height"], "fields")
 	for case in [["hello_without_commands", ""], ["hello_commands_off", "commands_off"], ["hello_to_strangers", "address_not_allowed"]]:
 		var hello := GatewayFrame.parse_text(Fixtures.text(case[0] + ".json"))
 		check(GatewayFrame.is_hello(hello), "%s is a hello" % case[0])
@@ -167,7 +175,7 @@ func test_recorded_commands_are_what_the_viewer_can_write() -> void:
 
 func test_recorded_answers() -> void:
 	var lines := Fixtures.text("answers.jsonl").split("\n")
-	check_equal(lines.size(), 18, "answers")
+	check_equal(lines.size(), 19, "answers")
 	var reasons := {}
 	for line in lines:
 		var answer := GatewayFrame.answer_of(GatewayFrame.parse_text(line))

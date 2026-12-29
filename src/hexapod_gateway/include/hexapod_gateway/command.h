@@ -53,6 +53,8 @@ struct Arm {
 struct GaitChange {
   std::string gait;
   double speed{};
+  double step_length{}; /**< metres; the range is the robot's, so CommandRelay checks it */
+  double step_height{}; /**< the same */
 };
 
 /** @brief The time between two motor writes. The servo node limits it; 0 is its own setting. */

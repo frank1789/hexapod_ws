@@ -18,6 +18,7 @@
 
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/gait_table.h"
+#include "hexapod_gait/step_limits.h"
 
 namespace hexapod::gateway {
 
@@ -37,6 +38,8 @@ constexpr std::string_view kType = "type";
 constexpr std::string_view kId = "id";
 constexpr std::string_view kGait = "gait";
 constexpr std::string_view kSpeed = "speed";
+constexpr std::string_view kStepLength = "step_length";
+constexpr std::string_view kStepHeight = "step_height";
 constexpr std::string_view kInterval = "interval_ms";
 constexpr std::string_view kTicket = "ticket";
 constexpr std::string_view kTopic = "topic";
@@ -72,13 +75,37 @@ Content ReadArm(const Json& t_frame) {
   return Order(arm);
 }
 
+/** @brief A number of GaitChange: where it is on the wire, and what is refused whoever the robot is. */
+struct WalkNumber {
+  std::string_view name;
+  double GaitChange::* value;
+  bool (*is_possible)(double t_value);
+};
+
+constexpr std::array kWalkNumbers{
+    WalkNumber{
+        .name = kSpeed,
+        .value = &GaitChange::speed,
+        .is_possible =
+            [](const double t_pace) { return t_pace >= GaitEngine::kMinPace && t_pace <= GaitEngine::kMaxPace; }},
+    WalkNumber{.name = kStepLength,
+               .value = &GaitChange::step_length,
+               .is_possible = [](const double t_length) { return t_length > 0.0 && t_length <= gait::kLongestStep; }},
+    WalkNumber{.name = kStepHeight, .value = &GaitChange::step_height, .is_possible = [](const double t_height) {
+                 return t_height > 0.0 && t_height <= gait::kHighestStep;
+               }}};
+
 Content ReadGaitChange(const Json& t_frame) {
   const auto name = t_frame.find(kGait);
-  const auto speed = t_frame.find(kSpeed);
   const bool has_name = name != t_frame.end();
-  const bool has_speed = speed != t_frame.end();
-  if (!HasOnly(t_frame, {kGait, kSpeed}) || (!has_name && !has_speed) || (has_name && !name->is_string()) ||
-      (has_speed && !speed->is_number())) {
+  const auto is_wrong = [&t_frame](const WalkNumber& t_number) {
+    const auto field = t_frame.find(t_number.name);
+    return field != t_frame.end() && !field->is_number();
+  };
+  const bool has_number = std::ranges::any_of(
+      kWalkNumbers, [&t_frame](const WalkNumber& t_number) { return t_frame.contains(t_number.name); });
+  if (!HasOnly(t_frame, {kGait, kSpeed, kStepLength, kStepHeight}) || (!has_name && !has_number) ||
+      (has_name && !name->is_string()) || std::ranges::any_of(kWalkNumbers, is_wrong)) {
     return Refusal::kMalformed;
   }
   GaitChange change;
@@ -88,10 +115,12 @@ Content ReadGaitChange(const Json& t_frame) {
       return Refusal::kOutOfRange;
     }
   }
-  if (has_speed) {
-    change.speed = speed->get<double>();
-    if (const bool usable = change.speed >= GaitEngine::kMinPace && change.speed <= GaitEngine::kMaxPace; !usable) {
-      return Refusal::kOutOfRange;
+  for (const WalkNumber& number : kWalkNumbers) {
+    if (const auto field = t_frame.find(number.name); field != t_frame.end()) {
+      change.*number.value = field->get<double>();
+      if (!number.is_possible(change.*number.value)) {
+        return Refusal::kOutOfRange;
+      }
     }
   }
   return Order(std::move(change));
@@ -228,6 +257,7 @@ nlohmann::ordered_json CommandsOffered() {
   return Json{{"allowed", true},
               {"types", Json::array({Json{{"name", kStop}}, Json{{"name", "arm"}},
                                      Json{{"name", "gait_settings"},
+                                          {"fields", Json::array({kGait, kSpeed, kStepLength, kStepHeight})},
                                           {"gaits", std::move(gaits)},
                                           {"speed_min", GaitEngine::kMinPace},
                                           {"speed_max", GaitEngine::kMaxPace}},

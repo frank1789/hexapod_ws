@@ -88,7 +88,8 @@ endif()
 
 # The frames, the places they wait in, the files and the server have no ROS in
 # them: only message_json.cc knows the message types, as plain structures. The
-# names of the gaits and the bounds of their speed come from hexapod_gait.
+# names of the gaits, the bounds of their speed and the longest step anybody could
+# mean come from hexapod_gait.
 add_library(
   gateway_core STATIC
   src/command.cc src/message_json.cc src/outbox.cc src/peer_address.cc
@@ -105,8 +106,9 @@ target_link_libraries(
   PRIVATE hexapod_gait::gait_core ${HEXAPOD_UWS_TARGET} Threads::Threads)
 
 add_library(gateway_node STATIC src/command_relay.cc src/gateway_node.cc)
-target_link_libraries(gateway_node PUBLIC gateway_core rclcpp::rclcpp
-                                          ${std_srvs_TARGETS})
+target_link_libraries(
+  gateway_node PUBLIC gateway_core hexapod_gait::gait_core rclcpp::rclcpp
+                      ${std_srvs_TARGETS})
 
 add_executable(${PROJECT_NAME}_node src/main.cc)
 target_link_libraries(${PROJECT_NAME}_node PRIVATE gateway_node)

@@ -170,6 +170,25 @@ class FakeRobot {
   rclcpp::Subscription<std_msgs::msg::UInt32>::SharedPtr interval_;
 };
 
+// What hexapod_gait says of itself fifty times a second.
+class FakeWalk {
+ public:
+  explicit FakeWalk(rclcpp::Node& t_node)
+      : publisher_(t_node.create_publisher<hexapod_msgs::msg::GaitState>("/gait/state", 1)),
+        timer_(t_node.create_wall_timer(20ms, [this] { publisher_->publish(state); })) {
+    state.step_length_min = 0.02;
+    state.step_length_max = 0.1;
+    state.step_height_min = 0.02;
+    state.step_height_max = 0.05;
+  }
+
+  hexapod_msgs::msg::GaitState state;
+
+ private:
+  rclcpp::Publisher<hexapod_msgs::msg::GaitState>::SharedPtr publisher_;
+  rclcpp::TimerBase::SharedPtr timer_;
+};
+
 class GatewayNodeTest : public testing::Test {
  protected:
   static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
@@ -340,15 +359,19 @@ TEST_F(GatewayNodeTest, NothingAClientSendsReachesJointCommand) {
   const auto gate = robot_->create_subscription<std_msgs::msg::Bool>(
       "/motion_enabled", 10, [&poses](const std_msgs::msg::Bool& /*message*/) { ++poses; });
   FakeRobot robot(*robot_);
+  const FakeWalk walk(*robot_);
   ASSERT_TRUE(Met());
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
+  ASSERT_TRUE(Eventually([this] { return robot_->count_subscribers("/gait/state") == 1; }));
+  SpinAWhile();
   Names frames = test::FixtureLines("commands.jsonl");
   for (const std::string hostile :
        {R"({"type":"joint_command","id":1,"name":["L_coxaA"],"position":[1.0]})", R"({"type":"/joint_command","id":1})",
         R"({"type":"motion_enabled","id":1,"data":true})",
         R"({"type":"arm","id":1,"topic":"/joint_command","position":[1.0]})",
         R"({"type":"gait_settings","id":1,"gait":"wave","position":[1.0]})",
+        R"({"type":"gait_settings","id":1,"step_length":0.05,"topic":"/joint_command"})",
         R"({"type":"goal","id":1,"topic":"/joint_command","position":[1.0]})",
         R"({"topic":"/joint_command","data":{}})", "[]", "garbage"}) {
     frames.push_back(hostile);
@@ -365,7 +388,7 @@ TEST_F(GatewayNodeTest, NothingAClientSendsReachesJointCommand) {
   EXPECT_EQ(robot.stops, 1);
   EXPECT_EQ(robot.arms, 1);
   EXPECT_FALSE(robot.armed) << "with a ticket nobody was given";
-  EXPECT_EQ(robot.settings.size(), 3U);
+  EXPECT_EQ(robot.settings.size(), 4U);
 
   // And a pose would have been noticed.
   const auto publisher = robot_->create_publisher<sensor_msgs::msg::JointState>("/joint_command", 1);
@@ -396,11 +419,84 @@ TEST_F(GatewayNodeTest, PassesOrdersOnAndSaysWhatTheRobotSaid) {
   EXPECT_EQ(robot.intervals.at(0), 200U);
 }
 
+TEST_F(GatewayNodeTest, PassesAStepOnWithinTheRangeTheRobotGives) {
+  FakeRobot robot(*robot_);
+  FakeWalk walk(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
+  SpinAWhile();
+  EXPECT_EQ(Ask(viewer, R"({"type":"gait_settings","id":1,"step_length":0.1,"step_height":0.02})")["result"],
+            "accepted");
+  ASSERT_TRUE(Eventually([&robot] { return robot.settings.size() == 1; }));
+  EXPECT_EQ(robot.settings.at(0).step_length, 0.1);
+  EXPECT_EQ(robot.settings.at(0).step_height, 0.02);
+  EXPECT_EQ(robot.settings.at(0).speed, 0.0);
+  EXPECT_EQ(robot.settings.at(0).gait, "");
+  EXPECT_EQ(robot.arms, 0) << "a step is no arm";
+  EXPECT_EQ(robot.stops, 0) << "nor a stop";
+
+  const Json long_one = Ask(viewer, R"({"type":"gait_settings","id":2,"gait":"wave","step_length":0.101})");
+  EXPECT_EQ(long_one["reason"], "out_of_range");
+  EXPECT_EQ(long_one["detail"], "the robot takes a step_length from 0.02 to 0.1 m");
+  const Json low_one = Ask(viewer, R"({"type":"gait_settings","id":3,"step_height":0.019})");
+  EXPECT_EQ(low_one["reason"], "out_of_range");
+  EXPECT_EQ(low_one["detail"], "the robot takes a step_height from 0.02 to 0.05 m");
+  SpinAWhile();
+  EXPECT_EQ(robot.settings.size(), 1U) << "all of a frame or nothing";
+
+  // Another configuration of the robot counts as soon as it says so.
+  walk.state.step_length_max = 0.12;
+  SpinAWhile();
+  EXPECT_EQ(Ask(viewer, R"({"type":"gait_settings","id":4,"step_length":0.12})")["result"], "accepted");
+}
+
+// The gait node would refuse a wrong one in its own log only, where the client does not see it.
+TEST_F(GatewayNodeTest, SendsNoStepBeforeTheRobotHasSaidItsRange) {
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  const std::string step = R"({"type":"gait_settings","id":1,"step_length":0.05})";
+  const Json answer = Ask(viewer, step);
+  EXPECT_EQ(answer["reason"], "robot_unreachable");
+  EXPECT_EQ(answer["detail"], "hexapod_gait has not said which steps it takes");
+  EXPECT_EQ(Ask(viewer, R"({"type":"gait_settings","id":2,"speed":0.5})")["result"], "accepted") << "needs no range";
+  // One that says nothing of a range, too.
+  FakeWalk walk(*robot_);
+  walk.state = hexapod_msgs::msg::GaitState();
+  ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
+  SpinAWhile();
+  EXPECT_EQ(Ask(viewer, step)["reason"], "robot_unreachable");
+}
+
+// While nobody looks the gateway reads nothing, and the robot may be started anew with another range.
+TEST_F(GatewayNodeTest, ForgetsTheRangeWithTheLastClient) {
+  FakeRobot robot(*robot_);
+  auto walk = std::make_unique<FakeWalk>(*robot_);
+  ASSERT_TRUE(Met());
+  const std::string step = R"({"type":"gait_settings","id":1,"step_length":0.05})";
+  {
+    LoopbackClient viewer(gateway_->port());
+    viewer.Upgrade();
+    ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
+    SpinAWhile();
+    EXPECT_EQ(Ask(viewer, step)["result"], "accepted");
+  }
+  ASSERT_TRUE(Eventually([this] { return Heard() == 0; }));
+  walk.reset();
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  EXPECT_EQ(Ask(viewer, step)["reason"], "robot_unreachable");
+}
+
 TEST_F(GatewayNodeTest, SaysWhenThereIsNobodyToObey) {
   LoopbackClient viewer(gateway_->port());
   viewer.Upgrade();
   for (const std::string& frame :
        {kStopFrame, ArmFrame("7"), std::string(R"({"type":"gait_settings","id":3,"gait":"wave"})"),
+        std::string(R"({"type":"gait_settings","id":3,"step_length":0.05})"),
         std::string(R"({"type":"servo_speed","id":4,"interval_ms":200})")}) {
     EXPECT_EQ(Ask(viewer, frame)["reason"], "robot_unreachable") << frame;
   }

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <format>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -40,6 +41,14 @@ constexpr std::string_view kNoBridge = "no hexapod_bridge on the ROS graph";
 constexpr std::string_view kNoArmService = "no hexapod_bridge that takes tickets on the ROS graph";
 constexpr std::string_view kNotSent = "it could not be sent";
 constexpr std::string_view kStopFirst = "a stop came first, arm again to move";
+
+/** @brief What is wrong with a step, for a person; nothing when it is left as it is or the robot takes it. */
+std::optional<std::string> WrongStep(const std::string_view t_name, const double t_value, const gait::Range& t_range) {
+  if (t_value == 0.0 || t_range.Holds(t_value)) {
+    return std::nullopt;
+  }
+  return std::format("the robot takes a {} from {} to {} m", t_name, t_range.least, t_range.most);
+}
 
 // Once, however often it is called.
 void Tell(Reply& t_waiting, const std::optional<Refusal> t_refusal, const std::string_view t_detail = {}) {
@@ -88,7 +97,8 @@ void CommandRelay::Act(const Order& t_order, const std::string& t_peer, Reply t_
                      SendArm(t_arm, t_peer, std::move(t_reply));
                    },
                    [&](const GaitChange& t_change) {
-                     log("gait '" + t_change.gait + "', speed " + std::to_string(t_change.speed));
+                     log(std::format("gait '{}', speed {}, step {} m long and {} m high", t_change.gait, t_change.speed,
+                                     t_change.step_length, t_change.step_height));
                      Send(t_change, t_reply);
                    },
                    [&](const ServoSpeed& t_speed) {
@@ -96,6 +106,18 @@ void CommandRelay::Act(const Order& t_order, const std::string& t_peer, Reply t_
                      Send(t_speed, t_reply);
                    }},
              t_order);
+}
+
+void CommandRelay::OnGait(const hexapod_msgs::msg::GaitState& t_message) {
+  const gait::StepLimits steps{.length = {.least = t_message.step_length_min, .most = t_message.step_length_max},
+                               .height = {.least = t_message.step_height_min, .most = t_message.step_height_max}};
+  const std::scoped_lock lock(mutex_);
+  steps_ = steps.AreUsable() ? std::optional(steps) : std::nullopt;
+}
+
+void CommandRelay::ForgetGait() {
+  const std::scoped_lock lock(mutex_);
+  steps_.reset();
 }
 
 void CommandRelay::SendStop(const std::string& t_peer, Reply t_reply) {
@@ -201,9 +223,25 @@ void CommandRelay::Send(const GaitChange& t_change, const Reply& t_reply) {
     t_reply(Refusal::kRobotUnreachable, "no hexapod_gait on the ROS graph");
     return;
   }
+  if (t_change.step_length != 0.0 || t_change.step_height != 0.0) {
+    if (!steps_) {
+      t_reply(Refusal::kRobotUnreachable, "hexapod_gait has not said which steps it takes");
+      return;
+    }
+    auto wrong = WrongStep("step_length", t_change.step_length, steps_->length);
+    if (!wrong) {
+      wrong = WrongStep("step_height", t_change.step_height, steps_->height);
+    }
+    if (wrong) {
+      t_reply(Refusal::kOutOfRange, *wrong);
+      return;
+    }
+  }
   hexapod_msgs::msg::GaitSettings message;
   message.gait = t_change.gait;
   message.speed = t_change.speed;
+  message.step_length = t_change.step_length;
+  message.step_height = t_change.step_height;
   gait_publisher_->publish(message);
   t_reply(std::nullopt, {});
 }

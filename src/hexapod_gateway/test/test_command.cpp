@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string>
 #include <variant>
@@ -10,6 +11,7 @@
 #include "fixture.h"
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/gait_table.h"
+#include "hexapod_gait/step_limits.h"
 #include "hexapod_gateway/command.h"
 
 namespace hexapod::gateway {
@@ -37,7 +39,7 @@ std::string WithSpeed(const double t_speed) {
 
 TEST(Command, TheRecordedOnesAreRead) {
   const auto lines = FixtureLines("commands.jsonl");
-  ASSERT_EQ(lines.size(), 7U);
+  ASSERT_EQ(lines.size(), 8U);
   for (std::size_t line = 0; line < lines.size(); ++line) {
     EXPECT_EQ(ParseCommand(lines[line]).id, static_cast<std::int64_t>(line) + 1) << lines[line];
   }
@@ -52,6 +54,12 @@ TEST(Command, TheRecordedOnesAreRead) {
   EXPECT_EQ(OrderIn<ServoSpeed>(lines[5]).interval_ms, 200U);
   EXPECT_EQ(Why(lines[6]), Refusal::kNotImplemented);
   EXPECT_EQ(ParseCommand(lines[6]).command, "goal");
+  EXPECT_EQ(OrderIn<GaitChange>(lines[4]).step_length, 0.0) << "left as it is";
+  EXPECT_EQ(OrderIn<GaitChange>(lines[4]).step_height, 0.0) << "left as it is";
+  EXPECT_EQ(OrderIn<GaitChange>(lines[7]).step_length, 0.08);
+  EXPECT_EQ(OrderIn<GaitChange>(lines[7]).step_height, 0.04);
+  EXPECT_EQ(OrderIn<GaitChange>(lines[7]).gait, "") << "left as it is";
+  EXPECT_EQ(OrderIn<GaitChange>(lines[7]).speed, 0.0) << "left as it is";
 }
 
 TEST(Command, TheRecordedAnswersAreWritten) {
@@ -73,7 +81,8 @@ TEST(Command, TheRecordedAnswersAreWritten) {
       EncodeAnswer(2, "arm", Refusal::kStopped, "a stop came first, arm again to move"),
       EncodeAnswer(1, "watch", std::nullopt),
       EncodeAnswer(2, "unwatch", std::nullopt),
-      EncodeAnswer(3, "watch", Refusal::kOutOfRange)};
+      EncodeAnswer(3, "watch", Refusal::kOutOfRange),
+      EncodeAnswer(8, "gait_settings", Refusal::kOutOfRange, "the robot takes a step_length from 0.02 to 0.1 m")};
   EXPECT_EQ(answers, FixtureLines("answers.jsonl"));
 }
 
@@ -196,12 +205,38 @@ TEST(Command, AWalkThatMakesNoSenseIsRefused) {
   EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"gait":5})"), Refusal::kMalformed);
   EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":"1"})"), Refusal::kMalformed);
   EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":null})"), Refusal::kMalformed);
-  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":1,"step_length":0.1})"), Refusal::kMalformed);
+  EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":1,"step_width":0.1})"), Refusal::kMalformed);
   EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":1e999})"), Refusal::kMalformed);
   for (const std::string gait : {"", "gallop", "WAVE"}) {
     EXPECT_EQ(Why(R"({"type":"gait_settings","id":1,"speed":1,"gait":")" + gait + "\"}"), Refusal::kOutOfRange) << gait;
   }
   EXPECT_EQ(Why(WithSpeed(0.0)), Refusal::kOutOfRange) << "in the message of ROS it means: as it is";
+}
+
+// The range is the robot's, and CommandRelay asks it. Here only what no robot could mean is refused.
+TEST(Command, AStepIsAboveZeroAndNotLongerThanAnyRobotTakes) {
+  const auto why = [](const std::string& t_field, const std::string& t_value) {
+    return Why(R"({"type":"gait_settings","id":1,")" + t_field + "\":" + t_value + "}");
+  };
+  const std::map<std::string, double> most{{"step_length", gait::kLongestStep}, {"step_height", gait::kHighestStep}};
+  for (const auto& [field, limit] : most) {
+    EXPECT_EQ(why(field, "0.001"), std::nullopt) << field;
+    EXPECT_EQ(why(field, std::to_string(limit)), std::nullopt) << field;
+    for (const std::string& bad : {std::to_string(limit + 0.001), std::string("0"), std::string("0.0"),
+                                   std::string("-0.05"), std::string("8"), std::string("1e300")}) {
+      EXPECT_EQ(why(field, bad), Refusal::kOutOfRange) << field << bad;
+    }
+    for (const std::string bad : {"null", "true", "\"0.05\"", "[0.05]", "{}", "1e999", "NaN"}) {
+      EXPECT_EQ(why(field, bad), Refusal::kMalformed) << field << bad;
+    }
+  }
+}
+
+// A client may send only what the hello offers: this is how it tells this gateway from an older one.
+TEST(Command, TheHelloNamesTheFieldsOfTheWalkThatAreTaken) {
+  const auto walk = CommandsOffered()["types"][2];
+  EXPECT_EQ(walk["fields"].dump(), R"(["gait","speed","step_length","step_height"])");
+  EXPECT_FALSE(walk.contains("step_length_max")) << "the range is in the feed gait, from the robot";
 }
 
 TEST(Command, AServoSpeedIsAWholeNumberThatTheMessageHolds) {

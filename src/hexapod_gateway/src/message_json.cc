@@ -62,6 +62,13 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitState& t_message) {
   return {{"gait", t_message.gait},
           {"selected", t_message.selected},
           {"speed", Rounded(t_message.speed)},
+          // Not rounded: a client may send the ends of the range back, and they have to be in it.
+          {"step_length", t_message.step_length},
+          {"step_height", t_message.step_height},
+          {"step_length_min", t_message.step_length_min},
+          {"step_length_max", t_message.step_length_max},
+          {"step_height_min", t_message.step_height_min},
+          {"step_height_max", t_message.step_height_max},
           {"walking", t_message.walking},
           {"base_x", Rounded(t_message.base_x)},
           {"base_y", Rounded(t_message.base_y)},

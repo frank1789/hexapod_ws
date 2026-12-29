@@ -108,6 +108,12 @@ TEST(Wire, GaitIsTheRecordedOne) {
   message.gait = "ripple";
   message.selected = "wave";
   message.speed = 0.5;
+  message.step_length = 0.06;
+  message.step_height = 0.03;
+  message.step_length_min = 0.02;
+  message.step_length_max = 0.1;
+  message.step_height_min = 0.02;
+  message.step_height_max = 0.05;
   message.walking = true;
   message.base_x = 0.25;
   message.base_y = -0.1;

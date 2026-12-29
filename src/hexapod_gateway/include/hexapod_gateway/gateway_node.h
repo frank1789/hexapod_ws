@@ -10,6 +10,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -54,10 +55,17 @@ class GatewayNode : public rclcpp::Node {
   /** @brief Subscribe to everything the hello announces, but for what is optional. */
   void Watch();
 
-  /** @brief Subscribe to one topic and pass it on as text, so many times a second at most. */
+  /**
+   * @brief Subscribe to one topic and pass it on as text, so many times a second at most.
+   *
+   * `t_heard` gets every message, whatever the rate.
+   */
   template <typename Message>
   void Carry(std::size_t t_feed, nlohmann::ordered_json (*t_to_json)(const Message&),
-             std::optional<double> t_rate_hz = std::nullopt);
+             std::optional<double> t_rate_hz = std::nullopt, std::function<void(const Message&)> t_heard = nullptr);
+
+  /** @brief End every subscription, and with it what was learnt from one. */
+  void Unwatch();
 
   /** @brief What the server may let clients ask for; nothing when `allow_commands` is false. */
   [[nodiscard]] std::optional<CommandRules> Commands();
