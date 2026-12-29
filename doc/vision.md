@@ -114,8 +114,8 @@ docker exec hexapod-camera bash -c \
 
 With High Density set at run time 44.0 % of the pixels of the depth had a value, over 317 pictures
 of one room, on 28 December 2026. **That is a figure for that room**: compare two presets only with the camera
-unmoved. **Not checked on the camera: that the variable takes effect at the start.** It is unverified until the
-command above reads 4 back after a start with it. The source of `realsense2_camera` 4.59.2 says it should: `Parameters::setParam()`
+unmoved. **The variable takes effect at the start**: on 29 December 2026 the camera, recreated with
+`HEXAPOD_DEPTH_PRESET=high_density`, read 4 back. In `realsense2_camera` 4.59.2 it goes this way: `Parameters::setParam()`
 in `src/dynamic_params.cpp` calls the setter of the option when the value the node was started with is not the
 one the camera has, and `SensorParams::set_parameter()` in `src/sensor_params.cpp` then sets it on the sensor.
 
@@ -152,7 +152,7 @@ What reads the rate:
 
 | Who | With a slower camera |
 |---|---|
-| the streaming | ffmpeg dates the pictures by a rate it is told, now that of the profile. **On two machines set the same two variables on the station** |
+| the streaming | ffmpeg dates the pictures by a rate it is told, now that of the profile. Its node warns when the pictures come at a rate more than a quarter off that. **On two machines set the same two variables on the station** |
 | the preview of the depth, at most 5 a second | from 15 a second 3.75 to 5; from 5 a second 2.5 to 5 |
 | the infrared of the viewer, at most 10 a second | from 30 a second 7.5 to 10; from 15 a second 7.5; from 5 a second 5 |
 | the watchdog, 15 s; `NOT LIVE` of the viewer and the silence of the dashboard, 1 s | nothing: at the slowest rate, 5, a picture comes every 0.2 s, and a preview at the latest after 0.4 s |
@@ -229,9 +229,9 @@ see it. It watches both now, see below.
 CPU was the guess. **The second weakens it**: that afternoon the processor ran at 1.5 to
 2.2 GHz, no longer throttled. **The first was not a replug**: the kernel log shows no
 disconnect and no reset of the camera, `usb 2-5`, between 12:29 and the end of the stall.
-Neither was seen on the Pi, where the camera has not run since the split. **On 28 December 2026 stalls were provoked by a
-shortage of processor time and prevented by priority**, see [below](#priority-and-rate-measured); that this was the cause of these
-two is likely and not proven.
+Neither was seen on the Pi, where the camera has not run since the split. **On 28 December 2026 stalls came beside a
+compilation and stayed away with priority in runs of five minutes, and one came with priority that night**, see [below](#priority-and-rate-measured); that a shortage of processor time caused
+these two fits that and is not proven.
 
 **What the robot does about it.** `hexapod_camera_watchdog_node` listens to the
 `camera_info` of **both streams** — its parameter `topics`, a list, by default
@@ -276,8 +276,8 @@ If the watchdog is off and the pictures stop, `docker restart hexapod-camera`.
 
 ### Priority and rate, measured
 
-By 28 December 2026 the watchdog had restarted the camera of the LattePanda twenty times in under four hours. That night
-and the next the camera ran for five minutes at a time, started afresh for each row, with
+On 28 December 2026 Docker's `RestartCount` of `hexapod-camera` on the LattePanda, counted from its recreation at 20:05, was read as
+11 at 23:00 and 20 at 23:35. That night the camera ran for five minutes at a time, started afresh for each row, with
 [priority](docker.md#who-gets-the-processor-first), with the depth and the infrared at 15 a second, with both and with
 neither. Colour 640x480x30, depth and infrared 848x480, IMU on. The load is one compilation over and over, `nice -n 19`, one
 file at a time, in a container of its own.
@@ -302,23 +302,36 @@ read in the last seven rows, was 1.4 GHz of 2.9 on average.
 
 **What it shows:**
 
-- **A camera short of processor time stalls, and priority prevents it.** Seven restarts in ten minutes without,
-  none in fifteen with, beside one compilation. The listener missed the depth for up to 34 s as well, so the
-  watchdog was not mistaken.
-- **15 a second alone was enough too**, once, in five minutes, though the colour then fell to 25.
-- **The incomplete frames have another cause.** They came at the same pace, 13 to 18 in five minutes, with
-  and without load, priority and half the rate. The ones looked at were frames of the depth, by their size, and most did not lead to a stall.
+- **Beside one compilation the camera stalled without priority and did not with it, in these runs**: seven restarts in ten minutes,
+  none in fifteen. The listener missed the depth for up to 34 s as well, so the watchdog was not mistaken.
+- **At 15 a second without priority it did not stall either**, in the one run of five minutes, though the colour then fell to 25.
+- **Priority did not reduce the incomplete frames.** There were 13 to 18 in each window without a stall, with and without load. The two
+  windows with stalls had 9 and 10; the camera was down for part of those, which may be why. The ones looked at were
+  frames of the depth, by their size, and most did not lead to a stall.
+
+**Priority is not a cure.** On 29 December 2026 at 01:17, after 27 minutes, the camera stalled with it: `hexapod.slice` at 100 and the
+camera at 639, both read in the kernel afterwards. An image build was running, and a short run of tests in a container at `--cpu-shares 2`. The
+colour had been silent for 15 s when the watchdog ended the service; an incomplete frame of the depth still came 7 s before that. The kernel
+logged no USB disconnect before it. What set it off is not known.
 
 **What it does not show:**
 
+- **Why priority helped.** The time in which something in the camera container waited for a core, `some` of its `cpu.pressure`, hardly changed under
+  load: 35 and 33 % without, 33 % in all three runs with it. So the mechanism is not explained.
 - **Whether the incomplete frames come from USB.** The kernel receives the pictures in threads of its own, which the
   priority of the container does not reach, so a delay there is not ruled out. Another cable, port or computer would tell.
 - That the stalls without a compilation are cured: twenty restarts included some of those, and none came in the four quiet rows,
   with priority or without.
 - Anything about the Pi.
 
-**The price is paid by the rest.** Under load the gateway sent 3 to 6 pictures a second whatever the camera did: `dashboard` has no
-priority, and one compilation in a container, `nice` or not, weighs as much as it does.
+**The dashboard may pay for it.** Under load and at 30 a second the gateway sent 3.8 and 4.4 pictures a second without priority and
+2.6 and 2.9 with it, although the camera delivered more. Two runs each do not prove a cost, and that is the direction they point in. In the one run
+with the load at `--cpu-shares 2` it was 4.5, at 15 a second 4.6 and 6.2, against 18 to 21 without load: `dashboard` has no priority, and a
+compilation in a container, `nice` or not, weighs as much as it does.
+
+**The rate stays at 30 on this machine**, by the owner's decision of 29 December 2026. 15 a second for the depth,
+`HEXAPOD_DEPTH_PROFILE=848x480x15`, is something to try if the stalls come back, no more than that: it rests on one run of five minutes
+under load with priority and one without. The viewer shows at most 5 depth and 10 infrared pictures a second.
 
 ### Looking at the camera with Intel's tools
 

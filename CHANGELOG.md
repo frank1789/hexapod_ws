@@ -52,14 +52,15 @@ subjects.
 - **`HEXAPOD_DEPTH_PRESET`**, `depth_preset` in the launch files: the depth preset of the camera by name,
   `high_density` for one, handed to the camera node at every start. The default leaves the camera as it is, and an
   unknown name ends the launch
-- **The camera gets the processor before the rest**, and the legs before the camera: both services run in a slice of their own,
-  `hexapod.slice`, weighted by `HEXAPOD_CAMERA_CPU_SHARES` and `HEXAPOD_MOTION_CPU_SHARES`;
+- **The camera and the legs have a share of the processor of their own**, `hexapod.slice`, which gets as much as all other containers
+  together or as the desktop when all three want more than there is. Inside it the legs come first, weighted by `HEXAPOD_CAMERA_CPU_SHARES` and `HEXAPOD_MOTION_CPU_SHARES`;
   `HEXAPOD_CGROUP_PARENT` names another. On the LattePanda, beside one compilation, the watchdog restarted the camera seven times in
-  ten minutes without this and never in fifteen with it. `motion` and `camera` are recreated by the next `docker compose up -d`
+  ten minutes without this and not in fifteen with it, and once more later that night with it, during an image build. With the shares of the legs below those of the camera `motion` refuses to start.
+  **The next `docker compose up -d` recreates `motion` and `camera`**: do it with the robot supported and disarmed
 - **`HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`**, `depth_profile` and `color_profile` in the launch files: size and rate of
   the pictures. The infrared has the profile of the depth, because the camera takes no other. The defaults are what it ran at, and a
   profile the camera does not list ends the launch. The RTSP streams take their rate from the same two, so on two machines
-  the station needs them too
+  the station needs them too, and the stream node warns when the pictures come at another rate than declared
 - `scripts/configure-machine.sh` writes `HEXAPOD_IIO_MAJOR` and `COMPOSE_FILE` when it finds the IMU of the camera
   ready to read. Run it again after an update of the kernel
 - `hexapod_gait` exports its library, so that the gateway checks gaits and speeds against the

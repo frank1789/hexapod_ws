@@ -208,7 +208,8 @@ Environment variables of the `streaming` service, read by the streaming node.
 
 **The rate has to be the camera's**: ffmpeg dates the pictures by it, so with 30 declared and 15
 arriving the video runs at twice the speed. One machine sets both with one line of `.env`; on two machines
-the station needs the same line. `camera_streaming.launch.py` hands each path its rate through
+the station needs the same line. The stream node counts what arrives and **warns, at most once a minute, when that is more than a
+quarter off the declared rate**; it changes nothing in the stream. A profile the camera does not list ends the service. `camera_streaming.launch.py` hands each path its rate through
 `HEXAPOD_STREAM_DEPTH_FPS` and `HEXAPOD_STREAM_COLOR_FPS`, which `mediamtx.yml` puts into the commands: they
 are not for setting by hand.
 

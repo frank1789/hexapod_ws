@@ -115,9 +115,9 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] Lay the depth over the colour picture in its true proportions: it is stretched to the same
       rectangle, as the obstacles are. By the focal lengths of the two lenses it would cover about 756×428
       of the pixels of a 640×480 picture, off centre by the distance between the lenses
-- [ ] See `HEXAPOD_DEPTH_PRESET` take effect: recreate `camera` with it, read
-      `depth_module.visual_preset` back and compare the share of pixels with a depth, the camera
-      unmoved
+- [x] See `HEXAPOD_DEPTH_PRESET` take effect: `depth_module.visual_preset` read 4 after a start with
+      `high_density`
+- [ ] Compare the share of pixels with a depth with and without the preset, the camera unmoved
 - [ ] Put the obstacles exactly where they are on the colour picture: send the intrinsics of both
       lenses and the extrinsics between them, or find them in aligned depth
 - [ ] Tilt the camera by hand, look at roll, pitch and the horizon, and take "unconfirmed" out of
@@ -361,11 +361,13 @@ Make the camera dependable first:
 - [ ] The stall came back with the processor at 1.5 to 2.2 GHz, the colour stream first,
       after 61 `Incomplete video frame detected` in 46 minutes: look at the cable, the port
       and the power of USB before the processor
-- [x] Give the camera processor time before the rest and make its rates a setting: no stall in fifteen
-      minutes under a compilation, against seven in ten without
+- [x] Give the camera and the legs a share of the processor of their own and make its rates a setting: no stall in fifteen
+      minutes beside a compilation, against seven in ten without, but one later during an image build
+- [ ] Find what still stalls the camera with priority on, as on 29 December 2026 at 01:17 during an image build, and
+      why priority helps at all: the time the camera waits for a core hardly changed
 - [ ] Watch the camera for a day with the priority on: the stalls that came without a compilation did not come
       in the quiet measurements, so nothing shows yet that they are gone
-- [ ] Find where the incomplete depth frames come from, about three a minute whatever the load: another cable, another
+- [ ] Find where the incomplete depth frames come from, about three a minute, which priority did not reduce: another cable, another
       port, another computer
 - [ ] Read `cpu.weight` of `motion` and `camera` on the Pi, and its cgroup driver, before both run there
 - [ ] `dashboard` sends 3 to 6 pictures a second beside a compilation: decide whether it should get priority too

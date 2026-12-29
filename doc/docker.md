@@ -34,6 +34,9 @@ one `docker compose build` makes an image whose gateway and page belong together
 layer cache keeps the 1.4 GB download. The stage comes before the sources of the workspace
 are looked at, so editing C++ does not export again, and editing the viewer does not compile.
 
+On the LattePanda the `colcon build` of the eleven packages took about 22 minutes on 28 December 2026 and 54 min 24 s on the 29th, when
+tests ran beside it for a part of the time. How much of the difference was theirs was not measured.
+
 | Target | Makes | Used by |
 |---|---|---|
 | none, the last stage | the image of the robot | `docker compose build` |
@@ -339,7 +342,10 @@ respawn errors:
 | `HEXAPOD_WITH_INFRARED` | `camera` | The left infrared picture, for the layer `IR` of the viewer | `false` |
 | `HEXAPOD_WITH_IMU` | `camera` | The gyroscope and the accelerometer of the camera; needs `compose.imu.yaml`, see [the IMU on a PC](vision.md#on-a-pc-the-imu-through-the-kernel) | `false` |
 | `HEXAPOD_DEPTH_PRESET` | `camera` | Not a part but a setting: how the camera computes the depth, by [name](vision.md#the-depth-preset). A name it does not know ends the service | `as_is` |
+| `HEXAPOD_DEPTH_PROFILE` | `camera`, `streaming` | Width x height x pictures a second of the depth and of the infrared, out of [the list](vision.md#the-profiles). Any other ends the service | `848x480x30` |
+| `HEXAPOD_COLOR_PROFILE` | `camera`, `streaming` | The same for the colour picture | `640x480x30` |
 | `HEXAPOD_CAMERA_WATCHDOG_S` | `camera` | Seconds of silence, from a camera that was streaming, after which the service ends and is restarted; `0` turns the watchdog off. See [health](#health) | `15` |
+| `HEXAPOD_CAMERA_CPU_SHARES`, `HEXAPOD_MOTION_CPU_SHARES`, `HEXAPOD_CGROUP_PARENT` | `motion`, `camera` | Who gets the processor first, see [below](#who-gets-the-processor-first) | `10240`, `262144`, `hexapod.slice` |
 
 ```sh
 HEXAPOD_WITH_SERVOS=false docker compose --profile robot up -d   # boards not wired yet
@@ -349,13 +355,9 @@ Aligned depth used to be always on. It is work the camera node does for every
 picture, on the robot, whether or not anybody reads the result: leave it off unless
 something subscribes to it.
 
-Unlike the port variables, these are arguments of the launch file, baked into the
+Unlike the port variables, these are arguments of the launch file, or settings of the container itself, baked into the
 container when it is created — `up -d` with a different value recreates it, a
 reboot brings back whatever was set last.
-
-| `HEXAPOD_DEPTH_PROFILE` | `camera`, `streaming` | Width x height x pictures a second of the depth and of the infrared, out of [the list](vision.md#the-profiles). Any other ends the service | `848x480x30` |
-| `HEXAPOD_COLOR_PROFILE` | `camera`, `streaming` | The same for the colour picture | `640x480x30` |
-| `HEXAPOD_CAMERA_CPU_SHARES`, `HEXAPOD_MOTION_CPU_SHARES`, `HEXAPOD_CGROUP_PARENT` | `motion`, `camera` | Who gets the processor first, see [below](#who-gets-the-processor-first) | `10240`, `262144`, `hexapod.slice` |
 
 ### The other services
 
@@ -399,8 +401,13 @@ container of its own weighs as much as the camera did, 100. To make a container 
 **Nobody is starved, and the legs least of all.** Weights matter only while the processor is full, and
 what one group leaves is free for the rest. On a machine that runs both, `motion` weighs 10000 and
 `camera` 639. No value of the camera outranks the most Docker takes; only somebody who lowers
-`HEXAPOD_MOTION_CPU_SHARES` or takes one service out of the slice can undo that, and
-`test_robot_launch.py` checks the defaults.
+`HEXAPOD_MOTION_CPU_SHARES` or takes one service out of the slice can undo that. **With the shares of `motion` below
+those of `camera` in `.env`, `motion` does not start**: its launch file compares the two and ends with an error that names both.
+It is checked there because that runs on the robot at every start; `configure-machine.sh` runs once, before anybody edits the file. It
+compares what `.env` of that machine says, not what the kernel did.
+
+**The first `docker compose up -d` after this change recreates `motion`**, because its slice and its weight are new. The servo node ends
+with the old container and the new one starts stopped. Do it with the robot supported and disarmed.
 
 | Considered | Not taken, because |
 |---|---|
@@ -416,7 +423,13 @@ default and not 2048, which the old rule makes 79.
 Read on the LattePanda on 28 December 2026: Docker 29.1.3, Compose 2.40.3, runc 1.4.0, cgroup v2 with the
 systemd driver. With the driver `cgroupfs` a parent without a leading `/` lies
 [below the group of the daemon](https://docs.docker.com/reference/cli/dockerd/#default-cgroup-parent): use
-`/hexapod.slice` there. **Not tried on the Pi**, whose driver and runc were not read. Look with
+`/hexapod.slice` there. **Not tried on the Pi**, whose driver and runc were not read.
+
+- **Rootless Docker was not tried.** It may use a weight only if the CPU controller was delegated to the user, and its slice may lie below that of the
+  user: check the slice and the weight the container really got.
+- **cgroup v1 was not tried.** It has no `cpu.weight`: check `cpu.shares` of the container, and which group is its parent.
+
+Look with
 
 ```sh
 docker info | grep -i cgroup
@@ -424,9 +437,10 @@ systemd-cgls /hexapod.slice
 cat /sys/fs/cgroup/hexapod.slice/docker-*/cpu.weight
 ```
 
-**It works against [the stalls](vision.md#a-camera-that-stops)**: beside one compilation the camera was restarted seven times in ten
-minutes without it and not once in fifteen with it. The [table](vision.md#priority-and-rate-measured) also has
-what it does not cure.
+In the runs of 28 and 29 December 2026 the camera [stalled](vision.md#a-camera-that-stops) seven times in ten minutes beside one
+compilation without this, and not once in fifteen with it. **It is not a cure**: that same night it stalled once with the priority on,
+during an image build. The [table](vision.md#priority-and-rate-measured) also has
+what did not change.
 
 ## Two machines
 

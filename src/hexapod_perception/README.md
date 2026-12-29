@@ -41,15 +41,14 @@ to stop, 1 when the stream broke and 2 for a bad command line. See
 colcon test --packages-select hexapod_perception && colcon test-result --all --verbose
 ```
 
-`test_stream` holds 63 gtest cases over the parts that have no ROS in them: the command
+`test_stream` holds 70 gtest cases over the parts that have no ROS in them: the command
 line, the heatmap, the conversion of a picture, the pipe into a child process, the depth
-preview, the obstacles and the stall detector. None needs a camera or a ROS graph.
+preview, the obstacles, the stall detector and the check of the rate. None needs a camera or a ROS graph.
 `test_preview_node` runs the preview node with made-up pictures, and `test_depth_preset` reads the
-names of the presets and the profiles. `colcon test` on 28 December 2026: 81 cases, 0 failures; an 82nd, an
-infrared picture that cannot be read, came later that day and passed with the rest of `test_preview_node`. An earlier run found a real
+names of the presets and the profiles. `colcon test` on 29 December 2026: 111 cases, 70 + 6 + 35, 0 failures. An earlier run found a real
 defect in `StreamNodeName`, which is fixed.
 
-clang-tidy was run on this package on 27 December 2026: Ubuntu LLVM 18.1.3, with the
+clang-tidy was run on this package on 27 December 2026, and again on the 29th without a finding: Ubuntu LLVM 18.1.3, with the
 repository's `.clang-tidy`, in a throwaway container of the robot image. That is not the
 dev container, whose `LLVM_VERSION` is 21, so a newer clang-tidy may still find something.
 The first run had 34 findings — 29 magic numbers, almost all in the tests, `environ`, an
