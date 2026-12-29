@@ -169,6 +169,11 @@ services:
 
     environment:
       <<: *ros
+      # The two weights, for the launch file to compare: with the camera above the
+      # legs it ends with an error, and nothing starts.
+      HEXAPOD_MOTION_CPU_SHARES: "${HEXAPOD_MOTION_CPU_SHARES:-262144}"
+      HEXAPOD_CAMERA_CPU_SHARES: "${HEXAPOD_CAMERA_CPU_SHARES:-10240}"
+
       # --- ZeroMQ bridge ---------------------------------------------------
       # 0.0.0.0 so the socket answers on every interface of the robot. 5556 is
       # the endpoint the bridge binds for the animation package, and 5557 is

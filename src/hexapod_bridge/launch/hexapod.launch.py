@@ -80,8 +80,29 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
+# What Docker gives a container nobody gave any, which is also what it makes of 0.
+DEFAULT_CPU_SHARES = 1024
+
+
+def check_cpu_shares(environment):
+    """Refuse to start legs that the camera would outrank.
+
+    compose.yaml hands both weights to the `motion` service alone, so this says nothing anywhere
+    else. It is here because this runs at every start on the robot, after .env was edited by hand.
+    """
+    names = ("HEXAPOD_MOTION_CPU_SHARES", "HEXAPOD_CAMERA_CPU_SHARES")
+    if not all(environment.get(name) for name in names):
+        return
+    motion, camera = (int(environment[name]) or DEFAULT_CPU_SHARES for name in names)
+    if motion < camera:
+        raise ValueError(
+            f"{names[0]} is {motion}, below {names[1]}, {camera}: "
+            "the camera would get the processor before the legs"
+        )
+
 
 def generate_launch_description():
+    check_cpu_shares(os.environ)
     device_id = LaunchConfiguration("device_id")
     deadzone = LaunchConfiguration("deadzone")
     with_servos = LaunchConfiguration("with_servos")

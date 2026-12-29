@@ -194,3 +194,36 @@ def test_the_camera_never_outranks_the_legs():
     shares = r"cpu_shares: \$\{HEXAPOD_%s_CPU_SHARES:-(\d+)\}"
     assert int(re.search(shares % "MOTION", motion)[1]) == 262144
     assert int(re.search(shares % "CAMERA", camera)[1]) < 262144
+
+
+@pytest.mark.parametrize(
+    ("motion", "camera", "starts"),
+    [
+        ("262144", "10240", True),
+        ("10240", "10240", True),
+        ("10239", "10240", False),
+        # 0 is what Docker takes for 1024.
+        ("0", "10240", False),
+        ("1000", "0", False),
+        (None, "10240", True),
+    ],
+)
+def test_legs_below_the_camera_do_not_start(monkeypatch, motion, camera, starts):
+    for name, value in (("MOTION", motion), ("CAMERA", camera)):
+        monkeypatch.delenv(f"HEXAPOD_{name}_CPU_SHARES", raising=False)
+        if value is not None:
+            monkeypatch.setenv(f"HEXAPOD_{name}_CPU_SHARES", value)
+    if starts:
+        started(**ALL_OFF)
+        return
+    with pytest.raises(ValueError, match="before the legs"):
+        started(**ALL_OFF)
+
+
+def test_compose_hands_the_legs_both_weights_to_compare():
+    compose = (SOURCES.parent / "compose.yaml").read_text()
+    motion = compose.split("container_name: hexapod-motion\n")[1].split("container_name:")[0]
+    for name in ("MOTION", "CAMERA"):
+        # The same default as the weight itself, or the comparison is of something else.
+        weight = re.search(rf"cpu_shares: (\$\{{HEXAPOD_{name}_CPU_SHARES:-\d+\}})", compose)[1]
+        assert f'HEXAPOD_{name}_CPU_SHARES: "{weight}"' in motion
