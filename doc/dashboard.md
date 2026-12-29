@@ -62,7 +62,8 @@ refused until `HEXAPOD_GATEWAY_HOSTS` in `.env` lists it, see
 [which pages](gateway-protocol.md#which-pages-may-read-it). The page finds the
 gateway by itself, because the gateway served it. It needs WebGL 2, and downloads about 12 MB
 the first time. An image built on arm64 has no web viewer: the gateway then answers with a
-line that says so, and the two programs still work with it.
+line that says so, and the two programs still work with it. The robot in 3D has not yet been seen
+drawing in a browser, only in the Linux program.
 
 **As a program**, for a computer that has neither ROS nor Docker. On an x86-64 machine with
 Docker and this repository:

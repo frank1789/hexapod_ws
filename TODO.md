@@ -111,6 +111,7 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] **Take the new export of the model**, which the owner makes: the skinning mended, one material with a
       texture, the bones named after the legs they move. Then [swap the file and empty the
       table](doc/dashboard.md#a-new-export-of-the-model), and weigh the page with its texture
+- [ ] Look at the robot in 3D in a browser: it has been seen drawing only in the Linux program
 - [ ] Look at the model while the robot is sent poses, and compare the way each joint turns: `joint_signs`
       are unmeasured, and the model has the same unknown
 - [ ] An idea: a second, transparent robot for a pose worked out by inverse kinematics, marked as a preview, to
