@@ -38,10 +38,12 @@ StreamNode::StreamNode(StreamOptions t_options)
 
 void StreamNode::OnImage(const sensor_msgs::msg::Image& t_image) {
   if (const auto measured_hz = rate_check_.Heard(RateCheck::Clock::now())) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kWarnEveryMs,
-                         "%s comes %.1f times a second and ffmpeg was told %d: the video runs at the wrong speed. "
-                         "HEXAPOD_DEPTH_PROFILE and HEXAPOD_COLOR_PROFILE must be the same here and at the camera",
-                         options_.topic.c_str(), *measured_hz, options_.fps);
+    RCLCPP_WARN_THROTTLE(
+        get_logger(), *get_clock(), kWarnEveryMs,
+        "%s: took %.1f pictures a second and ffmpeg was told %d, so the video runs at the wrong speed. "
+        "Either HEXAPOD_DEPTH_PROFILE or HEXAPOD_COLOR_PROFILE differs between here and the camera, "
+        "or pictures are lost, as when the encoder cannot keep up",
+        options_.topic.c_str(), *measured_hz, options_.fps);
   }
   const Frame frame = converter_.Convert({.width = t_image.width,
                                           .height = t_image.height,

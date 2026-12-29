@@ -38,8 +38,9 @@ namespace hexapod::perception {
  * pictures that arrive meanwhile: the stream falls behind in rate, never in
  * time.
  *
- * Pictures that come at another rate than the one ffmpeg was told are warned
- * of and streamed as they are: the video then runs at the wrong speed.
+ * Pictures taken at another rate than the one ffmpeg was told are warned of
+ * and streamed as they are: the video then runs at the wrong speed. Those
+ * dropped for a slow ffmpeg are not counted, so that is a cause as well.
  *
  * Every failure is an exception out of the callback, which ends the spin: a
  * picture of the wrong kind, a size that changes, an ffmpeg that has gone.

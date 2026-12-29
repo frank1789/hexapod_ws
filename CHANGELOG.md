@@ -60,7 +60,7 @@ subjects.
 - **`HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`**, `depth_profile` and `color_profile` in the launch files: size and rate of
   the pictures. The infrared has the profile of the depth, because the camera takes no other. The defaults are what it ran at, and a
   profile the camera does not list ends the launch. The RTSP streams take their rate from the same two, so on two machines
-  the station needs them too, and the stream node warns when the pictures come at another rate than declared
+  the station needs them too, and the stream node warns when it takes pictures at another rate than declared
 - `scripts/configure-machine.sh` writes `HEXAPOD_IIO_MAJOR` and `COMPOSE_FILE` when it finds the IMU of the camera
   ready to read. Run it again after an update of the kernel
 - `hexapod_gait` exports its library, so that the gateway checks gaits and speeds against the
