@@ -62,13 +62,13 @@ flowchart LR
 | Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves: a producer for that was researched on 29 December 2026, nothing run. The one found ready for ROS 2 closes no loops and holds 60,000 Gaussians; proposed are poses from RTAB-Map and a small mapper of our own, each route with a one-day trial in `TODO.md` |
 | Splats in the viewer | 🔴 | researched, nothing run: GDGS on the desktop to be tried on Godot 4.8; in the browser still open |
 | Voxels and mesh from the splat | 🟡 | `hexapod_voxelise` turns a splat into a collision mesh, in one full pass, since 29 December 2026: tried on made-up splats only, on Linux only. In a made-up room most of a rough floor came out as invented, which has to be settled before a navmesh, see [doc/voxel.md](doc/voxel.md). The incremental version is designed, not built; `splat-transform` itself was not run |
-| Paths and goals from the client | 🔴 | decided, nothing built: click a goal, set the step; the LattePanda is the fallback. The gait cannot follow a path yet |
-| Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait and its speed and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya for one |
+| Paths and goals from the client | 🔴 | decided, nothing built but the step, which can be set: click a goal; the LattePanda is the fallback. The gait cannot follow a path yet |
+| Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait, its speed and the step and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya for one |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on, and no camera on it today |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
-| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows; the real robot cannot follow yet |
+| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, within a range worked out and not measured; the real robot cannot follow yet |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
@@ -80,16 +80,16 @@ style checks and CTest entries in its totals. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 72 |
-| `hexapod_gait` | 32 |
+| `hexapod_bridge` | 97 |
+| `hexapod_gait` | 48 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 45 |
-| `hexapod_gateway` | 108 |
-| `hexapod_viewer`, outside `colcon test` | 151 |
+| `hexapod_gateway` | 113 |
+| `hexapod_viewer`, outside `colcon test` | 186 |
 | `hexapod_msgs` | 12 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -196,6 +196,16 @@ The same day `hexapod_voxel` was added. `colcon test` for it, in a container of 
 failures**, 83 of them gtest cases, and no finding from clang-tidy 18.1.3. 26 faults put into the C++ on purpose were
 each found, one of them only after its test was made stricter. A made-up room of a million Gaussians took 15.5 s at 2 cm
 on the busy LattePanda, 5.1 s with a box around the room. No real splat, no Windows, no Godot yet.
+
+Also that day the step of the walk could be set from a client. `colcon test` for `hexapod_msgs`, `hexapod_gait`, `hexapod_bridge`,
+`hexapod_gateway`, `hexapod_dashboard` and `hexapod_description`, in a container of the robot image: **337 tests, 0 errors, 0 failures**,
+328 of them cases. The viewer: 186 tests, 0 failed. 23 faults put into the engine, the node, the bridge, the gateway and the
+viewer on purpose were each found. The check of the real window set the step of the real gait node through the real gateway and was
+refused one outside its range; it ran from the same `check.sh` as `scripts/check-viewer.sh`, but without building an image, which was not
+allowed there. `tools/servo_bench/bench.py` passed on the
+second run; the first ended with "the bridge did not start" on the loaded machine, and why was not found. clang-tidy 18.1.3 has no finding
+left in the new code, and four in older lines of `hexapod_gateway` (`message_json.cc`, `test_wire.cpp`).
+**Not tried: the robot, Maya, a browser and the Windows program**, and nobody saw the two sliders on a screen.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

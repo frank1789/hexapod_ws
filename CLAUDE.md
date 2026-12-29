@@ -273,6 +273,8 @@ simulated boards; run it after any change to either.
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
+  The step changes while it walks: a foot in the air finishes the one it began. Its range is in
+  `gait.yaml` **alone**, not measured on the robot, and travels in `GaitState`: copy it nowhere.
   It reaches no servo. The Maya panel follows it and must not grow a cycle of its own. "Ahead"
   is where the robot walks to; which motors that end has is still unsettled, see `TODO.md`.
 - **`hexapod_servomotor`** — `ServoController` is an `rclcpp::Node` owning two

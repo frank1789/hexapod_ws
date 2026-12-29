@@ -29,7 +29,7 @@ ports to the internet.**
 | 5556 | robot | poses, ZeroMQ | move the robot while it is armed |
 | 5557 | robot | joypad state, ZeroMQ | read every joypad input |
 | 5558 | robot | walk, ZeroMQ | read the gait and the place of the robot |
-| 5559 | robot | gait and speed of the walk, ZeroMQ | change how the Maya rig walks, and the robot if it is following the rig |
+| 5559 | robot | gait, speed and step of the walk, ZeroMQ | change how the Maya rig walks, and the robot if it is following the rig |
 | 8554 | station | camera, RTSP | watch the camera |
 | 8888 | station | camera, HLS | watch the camera |
 | 8889, and 8189/UDP | station | camera, WebRTC | watch the camera |
@@ -60,11 +60,15 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   A native build does not set the discovery range at all, so set it yourself.
 - **Any device on the local network or on Tailscale can arm the robot, without a password.** That
   is the owner's decision of 28 December 2026. Port 8090 has no login and no encryption, and
-  listens on every interface. Through it a client can arm, stop, choose the gait and its speed, and
-  slow the servos down; [the list](doc/gateway-protocol.md#commands) is closed, checked in C++
+  listens on every interface. Through it a client can arm, stop, choose the gait, its speed and the length and height of a
+  step, and slow the servos down; [the list](doc/gateway-protocol.md#commands) is closed, checked in C++
   and limited in rate. It can send no pose: arming lets those of the rig through, by the same gate
   as `start` on the joypad, and is refused while none arrive. **Turn it off** with
   `HEXAPOD_GATEWAY_COMMANDS=false` in `.env`: the gateway is then read-only.
+- **The range of the step is worked out, not measured on the robot.** A client chooses within it, on
+  port 8090 and on 5559, and the gait node refuses what is outside; see
+  [which steps it takes](doc/gait.md#which-steps-it-takes). A step moves no servo by itself. Somebody who
+  keeps changing the length keeps the walk nearly standing, and does no more than that.
 - **The check of the address is no login, and a proxy defeats it.** Commands are taken from
   loopback, private and Tailscale addresses, as the TCP connection has them. Whatever passes a
   connection on makes everybody look like the machine it runs on, and so allowed: a reverse

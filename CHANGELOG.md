@@ -23,6 +23,13 @@ subjects.
   finds the space a capsule of the size of the robot gets to from a seed, and writes the shell of that space as
   `.glb`. Faces that close a gap the robot does not fit into are a mesh of their own, `invented`. A seed in
   something solid is an error. Tried on made-up splats only, see `doc/voxel.md`
+- **The step can be set while the robot walks**, its length and its height, from the viewer, from ZeroMQ port
+  5559 and from the Maya panel, where it was not tried. A foot in the air finishes the step it began: a height counts from
+  the next foot that lifts, a length once all feet are down. Outside the range it is refused, not cut to fit. The range,
+  2 to 10 cm long and 2 to 5 cm high, is worked out from the leg and **not measured on the robot**: new parameters
+  `step_length_min`, `step_length_max`, `step_height_min` and `step_height_max` in `gait.yaml`, without which `hexapod_gait` does not
+  start. `gait/state`, port 5558 and the feed `gait` say the step in use and the range. `GaitState` and `GaitSettings` grew,
+  so **the robot and the station have to be updated together**
 - **The robot in 3D in the viewer**, moved by the angles commanded to the servos and labelled so. Without a pose it
   rests, dimmed, with `NO DATA`; an old one says `NOT LIVE`. Drag, wheel and two fingers turn and zoom it. The
   model is the owner's export from Maya, `src/hexapod_viewer/model/Hexy.fbx`, reduced from 300 066 triangles to 128 268

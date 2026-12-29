@@ -596,7 +596,10 @@ with them off.
 - [ ] Set a goal by clicking in the viewer
 - [ ] Make the gait follow a path: it takes orders from `joypad/state` alone, and
       `GaitSettings` has no direction
-- [ ] Add step length and step height to the changes the gait accepts
+- [x] Add step length and step height to the changes the gait accepts
+- [ ] Measure the step the legs can reach on the robot, body supported, and set `step_length_min` to
+      `step_height_max` in `gait.yaml` by it: today's range is worked out from the lengths of the leg
+- [ ] Try the step in the Maya panel: its two fields were never opened in Maya
 - [x] Set the servo speed from the window, within `min_write_interval_ms`:
       `max_joint_speed_deg_s` is read at the start only, and has no control
 - [ ] Fix six findings of clang-tidy 21.1.8 in `message_json.cc` and `test_wire.cpp`
@@ -626,7 +629,8 @@ Tailscale may arm, with no authentication for now.
 - [x] Design it in `doc/gateway-protocol.md`, with recorded fixtures: an extension of version 1
 - [x] Accept a closed list only, on names fixed in the server: arm, stop, gait, speed, servo
       speed. Never `joint_command` or `motion_enabled`
-- [ ] Add to that list: step, goal, path, cancel, voxel map and mesh. A goal or a path needs a
+- [x] Add the step to that list
+- [ ] Add to that list: goal, path, cancel, voxel map and mesh. A goal or a path needs a
       heartbeat of the client and a cancel on its silence: today a client that disconnects does
       not stop the robot
 - [x] Refuse writes from any other source address, and keep the `Origin` and `Host` check
