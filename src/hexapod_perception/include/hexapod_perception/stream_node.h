@@ -17,6 +17,7 @@
 
 #include "hexapod_perception/child_process.h"
 #include "hexapod_perception/frame.h"
+#include "hexapod_perception/rate_check.h"
 #include "hexapod_perception/stream_options.h"
 #include "sensor_msgs/msg/image.hpp"
 
@@ -36,6 +37,9 @@ namespace hexapod::perception {
  * When ffmpeg cannot keep up, the write waits and the subscription drops the
  * pictures that arrive meanwhile: the stream falls behind in rate, never in
  * time.
+ *
+ * Pictures that come at another rate than the one ffmpeg was told are warned
+ * of and streamed as they are: the video then runs at the wrong speed.
  *
  * Every failure is an exception out of the callback, which ends the spin: a
  * picture of the wrong kind, a size that changes, an ffmpeg that has gone.
@@ -65,6 +69,7 @@ class StreamNode : public rclcpp::Node {
 
   StreamOptions options_;
   FrameConverter converter_;
+  RateCheck rate_check_;
   std::optional<Shape> shape_;
   std::unique_ptr<ChildProcess> encoder_;
   std::uint64_t frames_{0};

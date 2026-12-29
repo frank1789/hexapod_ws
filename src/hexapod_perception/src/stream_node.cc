@@ -8,6 +8,7 @@
 #include "hexapod_perception/stream_node.h"
 
 #include <chrono>
+#include <cstdint>
 #include <stdexcept>
 #include <utility>
 
@@ -19,13 +20,16 @@ namespace {
 
 /** @brief How long ffmpeg has to send what it holds before it is killed. */
 constexpr std::chrono::milliseconds kEncoderPatience{5000};
+/** @brief How long until the wrong rate is said again. */
+constexpr std::int64_t kWarnEveryMs{60000};
 
 }  // namespace
 
 StreamNode::StreamNode(StreamOptions t_options)
     : rclcpp::Node{StreamNodeName(t_options.rtsp)},
       options_{std::move(t_options)},
-      converter_{options_.depth_min_m, options_.depth_max_m} {
+      converter_{options_.depth_min_m, options_.depth_max_m},
+      rate_check_{static_cast<double>(options_.fps)} {
   subscription_ = create_subscription<sensor_msgs::msg::Image>(
       options_.topic, rclcpp::SensorDataQoS{}, [this](const sensor_msgs::msg::Image& t_image) { OnImage(t_image); });
   RCLCPP_INFO(get_logger(), "streaming %s to %s via %s", options_.topic.c_str(), options_.rtsp.c_str(),
@@ -33,6 +37,12 @@ StreamNode::StreamNode(StreamOptions t_options)
 }
 
 void StreamNode::OnImage(const sensor_msgs::msg::Image& t_image) {
+  if (const auto measured_hz = rate_check_.Heard(RateCheck::Clock::now())) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kWarnEveryMs,
+                         "%s comes %.1f times a second and ffmpeg was told %d: the video runs at the wrong speed. "
+                         "HEXAPOD_DEPTH_PROFILE and HEXAPOD_COLOR_PROFILE must be the same here and at the camera",
+                         options_.topic.c_str(), *measured_hz, options_.fps);
+  }
   const Frame frame = converter_.Convert({.width = t_image.width,
                                           .height = t_image.height,
                                           .step = t_image.step,

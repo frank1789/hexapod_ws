@@ -159,8 +159,11 @@ def test_the_streaming_dates_its_video_by_the_rate_of_the_camera(monkeypatch):
         "HEXAPOD_STREAM_DEPTH_FPS": "15",
         "HEXAPOD_STREAM_COLOR_FPS": "5",
     }
-    with pytest.raises(ValueError, match="depth_profile"):
-        rates(depth_profile="15")
+    # What the camera refuses, the station refuses: 25 a second is no rate it has.
+    with pytest.raises(ValueError, match="depth_profile is '848x480x25'.*848x480x30"):
+        rates(depth_profile="848x480x25")
+    with pytest.raises(ValueError, match="color_profile is '640x480x90'"):
+        rates(color_profile="640x480x90")
     # Set by hand it still goes first, as doc/camera-streaming.md says.
     monkeypatch.setenv("HEXAPOD_STREAM_FPS", "25")
     assert set(rates(depth_profile="848x480x15").values()) == {"25"}

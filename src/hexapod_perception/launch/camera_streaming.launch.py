@@ -16,15 +16,17 @@ cheap, and it means the camera can come and go underneath it.
 
 ffmpeg is told how many pictures a second to expect, and dates them by that. So
 `depth_profile` and `color_profile` have to be those the camera was started with,
-here on the station too: with another rate the video runs too fast or too slow.
+here on the station too: with another rate the video runs too fast or too slow, and
+the stream node warns. A profile the camera does not have ends the launch.
 HEXAPOD_STREAM_FPS, when it is set, goes before both.
 
 The service runs on the host's network, so the ports of config/mediamtx.yml
 are ports of the machine.
 """
 
+import importlib.util
 import os
-import re
+from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -33,19 +35,27 @@ from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 
 
-def _rate_of(argument, profile):
-    """Give the pictures a second of a profile, width x height x rate."""
-    parts = re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*x([1-9][0-9]*)", profile)
-    if parts is None:
-        raise ValueError(f"{argument} is '{profile}', not width x height x rate, as 848x480x30")
-    return parts[1]
+def _camera_profiles():
+    """Load the profiles from the file beside this one, which is in no Python package."""
+    path = Path(__file__).with_name("camera_profiles.py")
+    spec = importlib.util.spec_from_file_location("camera_profiles", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+profiles_of_camera = _camera_profiles()
 
 
 def stream_rates(depth_profile, color_profile, fps):
     """Give the variables config/mediamtx.yml hands to ffmpeg, one for each path."""
     rates = {
-        "HEXAPOD_STREAM_DEPTH_FPS": _rate_of("depth_profile", depth_profile),
-        "HEXAPOD_STREAM_COLOR_FPS": _rate_of("color_profile", color_profile),
+        "HEXAPOD_STREAM_DEPTH_FPS": profiles_of_camera.rate_of(
+            profiles_of_camera.checked_depth(depth_profile)
+        ),
+        "HEXAPOD_STREAM_COLOR_FPS": profiles_of_camera.rate_of(
+            profiles_of_camera.checked_color(color_profile)
+        ),
     }
     return dict.fromkeys(rates, fps) if fps else rates
 

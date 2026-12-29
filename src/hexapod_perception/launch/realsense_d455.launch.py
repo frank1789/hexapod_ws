@@ -6,6 +6,8 @@ is not connected. If the camera is missing, a warning is logged but the launch
 continues without crashing ROS.
 """
 
+import importlib.util
+from pathlib import Path
 from typing import List
 
 from launch import LaunchDescription
@@ -36,66 +38,27 @@ DEPTH_PRESETS = {
     "edge_enhancement": 7,
 }
 
-# The profiles of each stream, width x height x pictures a second: those realsense2_camera 4.59.2
-# lists for a D455 on USB 3 in `ros2 param describe /d455 depth_module.depth_profile` and
-# `rgb_camera.color_profile`. The node answers one it does not know with a line in the log and
-# its own default, so it is refused here.
+
+def _camera_profiles():
+    """Load the profiles from the file beside this one, which is in no Python package."""
+    path = Path(__file__).with_name("camera_profiles.py")
+    spec = importlib.util.spec_from_file_location("camera_profiles", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def _profiles(rates_of):
-    return {f"{size}x{rate}" for size, rates in rates_of.items() for rate in rates}
-
-
-DEPTH_PROFILES = _profiles(
-    {
-        "1280x720": (5, 15, 30),
-        "848x480": (5, 15, 30, 60, 90),
-        "848x100": (100,),
-        "640x480": (5, 15, 30, 60, 90),
-        "640x360": (5, 15, 30, 60, 90),
-        "480x270": (5, 15, 30, 60, 90),
-        "424x240": (5, 15, 30, 60, 90),
-        "256x144": (90,),
-    }
-)
-# The infrared is the picture the depth is computed from, and has to have its profile. Tried on
-# 28 December 2026: asked for another rate the camera gave the depth at that of the infrared, 30
-# instead of 15, while the node logged 15; asked for another size it gave no infrared at all.
-INFRARED_PROFILES = DEPTH_PROFILES - {"256x144x90"}
-COLOR_PROFILES = _profiles(
-    {
-        "1280x800": (5, 10, 15, 30),
-        "1280x720": (5, 10, 15, 30),
-        "848x480": (5, 15, 30, 60),
-        "640x480": (5, 15, 30, 60),
-        "640x360": (5, 15, 30, 60, 90),
-        "480x270": (5, 15, 30, 60, 90),
-        "424x240": (5, 15, 30, 60, 90),
-    }
-)
-
-
-def _by_size(profile):
-    return [int(number) for number in profile.split("x")]
-
-
-def _checked(argument, profile, known):
-    if profile not in known:
-        names = ", ".join(sorted(known, key=_by_size))
-        raise ValueError(f"{argument} is '{profile}', not one of: {names}")
-    return profile
+profiles_of_camera = _camera_profiles()
 
 
 def profile_parameters(depth, color, with_infrared):
     """Give the parameters of the camera node that set the size and the rate of each stream."""
     parameters = {
-        "depth_module.depth_profile": _checked("depth_profile", depth, DEPTH_PROFILES),
-        "rgb_camera.color_profile": _checked("color_profile", color, COLOR_PROFILES),
+        "depth_module.depth_profile": profiles_of_camera.checked_depth(depth),
+        "rgb_camera.color_profile": profiles_of_camera.checked_color(color),
     }
     if with_infrared:
-        parameters["depth_module.infra_profile"] = _checked(
-            "depth_profile with the infrared on", depth, INFRARED_PROFILES
-        )
+        parameters["depth_module.infra_profile"] = profiles_of_camera.checked_infrared(depth)
     return parameters
 
 

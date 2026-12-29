@@ -44,7 +44,8 @@ add_library(
   stream_core STATIC
   src/camera_watchdog.cc src/child_process.cc src/depth_heatmap.cc
   src/depth_preview.cc
-  src/ffmpeg_command.cc src/frame.cc src/obstacles.cc src/stream_options.cc)
+  src/ffmpeg_command.cc src/frame.cc src/obstacles.cc src/rate_check.cc
+  src/stream_options.cc)
 target_include_directories(stream_core PUBLIC include)
 
 add_executable(hexapod_stream_node src/stream_main.cc src/stream_node.cc)
@@ -79,7 +80,8 @@ if(BUILD_TESTING)
   ament_add_gtest(
     test_stream test/test_camera_watchdog.cpp test/test_child_process.cpp
     test/test_depth_preview.cpp
-    test/test_frame.cpp test/test_obstacles.cpp test/test_stream_options.cpp)
+    test/test_frame.cpp test/test_obstacles.cpp test/test_rate_check.cpp
+    test/test_stream_options.cpp)
   if(TARGET test_stream)
     target_link_libraries(test_stream stream_core)
   endif()
