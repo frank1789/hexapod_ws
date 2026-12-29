@@ -111,7 +111,18 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] **Take the new export of the model**, which the owner makes: the skinning mended, one material with a
       texture, the bones named after the legs they move. Then [swap the file and empty the
       table](doc/dashboard.md#a-new-export-of-the-model), and weigh the page with its texture
-- [ ] Look at the robot in 3D in a browser: it has been seen drawing only in the Linux program
+- [x] Look at the robot in 3D in a browser: seen on 29 December 2026 in Firefox 154 on Linux with
+      software WebGL 2, from 1920×1080 down to 480 wide, with the four layouts, `Depth` and `IR`
+- [ ] Look at it in Chrome and Edge on Windows, and by touch on a phone: neither was tried
+- [ ] Tell an open tab that the page changed: a tab left open keeps the old page after a new
+      image, as an iPhone did. A build identifier in the hello of the gateway, and a line
+      "new version, reload" in the viewer
+- [ ] Make `Depth` and `IR` when off look different from a button that cannot be pressed
+- [ ] Below 1100 pixels of width the video goes under the robot and `Depth` needs scrolling:
+      decide what a narrow window shows first
+- [ ] With `Depth` on and a slow renderer the web page logged "Buffer payload full! Dropping
+      data" 208 times: find whether pictures are lost there, and size the inbound buffer of
+      the WebSocket or ask for fewer
 - [ ] Look at the model while the robot is sent poses, and compare the way each joint turns: `joint_signs`
       are unmeasured, and the model has the same unknown
 - [ ] An idea: a second, transparent robot for a pose worked out by inverse kinematics, marked as a preview, to
