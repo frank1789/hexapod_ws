@@ -455,6 +455,10 @@ words:
   - RGBD
   - submap
   - submaps
+  - cutoff
+  - logit
+  - MSVC
+  - voxelise
   - GDGS
   - iperf
   - LichtFeld

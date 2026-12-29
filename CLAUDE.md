@@ -326,6 +326,13 @@ simulated boards; run it after any change to either.
   is in scripts without a node, each with a test. **It never shows a value nobody measured**: no
   source is `n/a`, silence `NO DATA`, an old picture `NOT LIVE`. Every word is in `labels.gd`, and
   a new topic needs a recorded frame in the fixtures of the gateway.
+- **`hexapod_voxel`** — `voxel_core`, from a Gaussian splat (`.ply`) to a collision mesh (`.glb`), and
+  the program `hexapod_voxelise` around it. No ROS, no Godot, no GPU, only the standard library, and
+  it must stay buildable with plain CMake, without ament, for the workstation. One file per
+  step: `density`, `cleanup`, `exterior`, `carve`, `mesh`, `glb`; `full_pass` runs them. The sums are
+  whole numbers so that the order of the Gaussians does not matter. **Faces the carve invented stay
+  apart from faces the splat shows** (`CollisionMesh`): an invented one is not a floor. Only the
+  full pass exists, and no real splat was tried. See [doc/voxel.md](doc/voxel.md).
 - **`hexapod_description`** — URDF + Blender/DAE meshes + the RViz configuration, all installed to
   the package share directory because the URDF refers to its meshes through `package://` URIs and
   `display.launch.py` resolves the RViz file the same way. Its joint names are

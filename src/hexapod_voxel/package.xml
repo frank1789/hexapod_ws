@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>hexapod_voxel</name>
+  <version>0.1.0</version>
+  <description>
+    Turns a map made of Gaussian splats into a mesh for collisions and paths:
+    density, solid voxels, the space the robot fits in, and its shell as binary
+    glTF. A library and a command-line program, without ROS.
+  </description>
+  <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
+
+  <author email="francesco.argentieri89@gmail.com">Francesco Argentieri</author>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <!--
+    nlohmann-json, which only the tests use, comes from vcpkg (see vcpkg.json at
+    the root of the workspace) or, on a native build, from apt. It is
+    deliberately not listed here: hexapod_convert does the same.
+  -->
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

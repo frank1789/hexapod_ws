@@ -14,6 +14,7 @@
 | [The dashboard](dashboard.md) | The viewer in a browser, on Linux and on Windows, what the robot publishes for it, the light pictures, the obstacles, the lines of text, and what is not measured |
 | [The gateway and its protocol](gateway-protocol.md) | `hexapod_gateway`: the port the viewer connects to, every frame it sends, what a client may command and who may, what a slow client gets, and its settings |
 | [Converting the description of the robot](convert.md) | `hexapod_convert`: deriving mass and inertia from the meshes, checking a model, writing it as USD, and the plan for FBX |
+| [From a Gaussian splat to a collision mesh](voxel.md) | `hexapod_voxel`: the steps from a splat to a mesh, every option and where its default comes from, the two parts of the `.glb`, what it costs, and its limits |
 | [The servos](servos.md) | What is known about the HXT12K, how to tune the update speed, and the bench procedure |
 | [The PCA9685 servo board](pca9685.md) | How the hardware generates PWM, its registers and timing, the wiring, and what the driver validates |
 | [Configuring the robot](configuration.md) | Every node parameter, the two Lua scripts, how to tune the pulse limits, and how to read the logs |

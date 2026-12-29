@@ -388,6 +388,7 @@ unpowered instead of holding their last command.
 | `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures and the obstacles for the dashboard, and a watchdog for a camera that stops |
 | `hexapod_dashboard` | Publishes what a viewer needs: joints under the names of the URDF and as commanded, a status, the way walked and the feet, lines of text for the camera picture |
 | `hexapod_gateway` | Serves the dashboard on one port: the web viewer over HTTP, the topics and a closed list of commands over a WebSocket |
+| `hexapod_voxel` | Command-line tool: turns a map of Gaussian splats into a mesh for collisions and paths. Tried on made-up splats only |
 | `hexapod_viewer` | The viewer, a Godot project without ROS: a web page, a Linux and a Windows program. Not a ROS package |
 
 Subscribing to the remapped topics:
@@ -414,6 +415,7 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [Running in a container](doc/docker.md) | The multistage image, the four services and their profiles, two machines, what each container is given |
 | [The dashboard](doc/dashboard.md) | The viewer in a browser, on Linux and on Windows, what the robot publishes for it, the previews, the obstacles |
 | [The gateway](doc/gateway-protocol.md) | The port the viewer connects to: its protocol, who may command the robot and how, and its settings |
+| [From a splat to a mesh](doc/voxel.md) | `hexapod_voxelise`: its steps, options and files, what it costs, and its limits |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |
 | [How the robot walks](doc/gait.md) | The gaits, the controls, what the walk guarantees, its settings |

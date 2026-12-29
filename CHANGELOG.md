@@ -18,6 +18,11 @@ subjects.
 
 ### Added
 
+- **`hexapod_voxelise`, from a Gaussian splat to a mesh for collisions and paths**, in the new package
+  `hexapod_voxel`, without ROS, Godot or a GPU. It adds up the density in voxels, cleans it up,
+  finds the space a capsule of the size of the robot gets to from a seed, and writes the shell of that space as
+  `.glb`. Faces that close a gap the robot does not fit into are a mesh of their own, `invented`. A seed in
+  something solid is an error. Tried on made-up splats only, see `doc/voxel.md`
 - **The robot in 3D in the viewer**, moved by the angles commanded to the servos and labelled so. Without a pose it
   rests, dimmed, with `NO DATA`; an old one says `NOT LIVE`. Drag, wheel and two fingers turn and zoom it. The
   model is the owner's export from Maya, `src/hexapod_viewer/model/Hexy.fbx`, reduced from 300 066 triangles to 128 268

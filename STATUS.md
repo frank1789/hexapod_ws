@@ -61,7 +61,7 @@ flowchart LR
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves: a producer for that was researched on 29 December 2026, nothing run. The one found ready for ROS 2 closes no loops and holds 60,000 Gaussians; proposed are poses from RTAB-Map and a small mapper of our own, each route with a one-day trial in `TODO.md` |
 | Splats in the viewer | 🔴 | researched, nothing run: GDGS on the desktop to be tried on Godot 4.8; in the browser still open |
-| Voxels and mesh from the splat | 🔴 | decided and designed on 28 December 2026, nothing built: a separate program beside the viewer, incremental; a throwaway prototype gave the same reachable space incrementally as in a full pass; `splat-transform` itself not run |
+| Voxels and mesh from the splat | 🟡 | `hexapod_voxelise` turns a splat into a collision mesh, in one full pass, since 29 December 2026: tried on made-up splats only, on Linux only. In a made-up room most of a rough floor came out as invented, which has to be settled before a navmesh, see [doc/voxel.md](doc/voxel.md). The incremental version is designed, not built; `splat-transform` itself was not run |
 | Paths and goals from the client | 🔴 | decided, nothing built: click a goal, set the step; the LattePanda is the fallback. The gait cannot follow a path yet |
 | Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait and its speed and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya for one |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
@@ -92,6 +92,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_viewer`, outside `colcon test` | 151 |
 | `hexapod_msgs` | 12 |
 | `hexapod_perception` | 82 |
+| `hexapod_voxel` | 83 |
 
 `hexapod_convert`, `hexapod_gait` and `hexapod_description` ran on 26 December 2026 in the dev
 container, `hexapod_convert` against its system libraries. The USD file it writes for this
@@ -190,6 +191,11 @@ that the arguments of the depth reach the nodes. **Not started: the launch file 
 On 29 December 2026, with one list of camera profiles, the check of the declared rate and the comparison of the two CPU weights:
 `hexapod_perception` and `hexapod_bridge`, **198 test cases, 0 failures**, 111 and 87, and no finding from clang-tidy 18.1.3. With the real
 MediaMTX and ffmpeg and a made-up camera at 15 a second, the stream node warned when told 30 and was silent when told 15.
+
+The same day `hexapod_voxel` was added. `colcon test` for it, in a container of the robot image: **84 tests, 0 errors, 0
+failures**, 83 of them gtest cases, and no finding from clang-tidy 18.1.3. 26 faults put into the C++ on purpose were
+each found, one of them only after its test was made stricter. A made-up room of a million Gaussians took 15.5 s at 2 cm
+on the busy LattePanda, 5.1 s with a box around the room. No real splat, no Windows, no Godot yet.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

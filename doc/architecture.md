@@ -19,7 +19,8 @@ never built, has been removed.
 
 This table lists the four packages of the joypad and servo chain, which this page
 describes. The others — `hexapod_bridge`, `hexapod_gait`, `hexapod_model`,
-`hexapod_convert`, `hexapod_perception`, `hexapod_dashboard` and `hexapod_gateway` — are in the
+`hexapod_convert`, `hexapod_perception`, `hexapod_dashboard`, `hexapod_gateway` and
+`hexapod_voxel` — are in the
 [top-level README](../README.md#packages).
 
 ## The joypad chain

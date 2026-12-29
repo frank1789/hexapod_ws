@@ -469,12 +469,20 @@ the D455, to get a mesh for collisions and paths. See
 - [ ] Score the splat grid against a depth grid of the same room. Drop the splat for planning
       if over 0.5% of the occupied cells at body height read empty, or a 5 cm box cannot be
       told from the floor
-- [ ] Write `voxel_core` in C++20, without ROS or Godot: density, threshold, carve, mesh, with
-      tests on known grids
+- [x] Write `voxel_core` in C++20, without ROS or Godot: density, threshold, carve, mesh, with
+      tests on known grids. The full pass, see [doc/voxel.md](doc/voxel.md)
+- [ ] Run `hexapod_voxelise` on a real splat of known scale, beside `splat-transform` with the same
+      voxels, capsule and seed, and compare the solid voxels and the free space
+- [ ] Build it on Windows with MSVC, and time it at 2 cm on the workstation
+- [ ] **Settle what a rough floor is.** The carve rests on the highest voxel under the robot, so in a
+      made-up room with a rough floor 90% of the floor at 2 cm came out invented, and would be missing
+      from the navmesh. To try: count a face as seen if something seen is at most a step, 2 cm,
+      behind it
 - [ ] Treat cells never observed as blocked: ask the producer for poses, intrinsics, reduced
       depth and a revision
-- [ ] Mark the faces the carve invents and keep them out of the navmesh: it closes every hole
-      narrower than the robot
+- [x] Mark the faces the carve invents: it closes every hole narrower than the robot. They are the
+      mesh `invented` of the `.glb`
+- [ ] Keep them out of the navmesh, once the rough floor above is settled
 - [ ] The incremental version, needed because the splat grows: tiles with exact subtraction,
       labels and portals, each update tested against a full pass
 - [ ] Add a GPU backend only if a measured tile takes over 100 ms on the workstation
