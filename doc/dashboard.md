@@ -611,18 +611,18 @@ camera, so what they cost the colour picture is not known either.
 
 ### The alignment, measured
 
-On the LattePanda on 29 December 2026, in a container without a network: four recorded depth pictures replayed at 30 a
-second with the real calibration, a gateway, and one client with `Depth` on. The preview node, in percent of one core,
-three rounds of 30 s:
+On the LattePanda on 29 December 2026, in a container without a network and of the lowest priority: four recorded depth
+pictures replayed at 30 a second with the real calibration, a gateway, and one client with `Depth` on, connected for 40 s. The
+preview node, in percent of one core, over 30 s of these; the arrivals over all 40 s, a second. Three rounds, load average 2 to 5:
 
-| Node | Round 1 | Round 2 | Round 3 | `depth` arrives | `obstacles` arrive |
-|---|---|---|---|---|---|
-| of the image, before | 2.8 | 3.1 | 2.9 | 4.4 to 4.5 a second | 4.5 to 4.6 a second |
-| new, alignment off | 3.7 | 3.5 | 3.2 | 4.4 to 4.5 a second | 4.5 to 4.6 a second |
-| new, alignment on | 6.7 | 6.1 | 8.1 | 4.6 to 4.7 a second | 4.6 to 4.7 a second |
+| Node | CPU | `depth` arrives | `obstacles` arrive |
+|---|---|---|---|
+| of the image, before | 3.7, 3.9, 3.2 | 4.4, 4.4, 4.4 | 4.4, 4.4, 4.4 |
+| new, alignment off | 3.7, 3.7, 3.2 | 4.4, 4.1, 4.5 | 4.4, 4.1, 4.5 |
+| new, alignment on | 7.9, 7.3, 6.3 | 4.3, 4.3, 4.5 | 4.4, 4.3, 4.5 |
 
-The alignment of one picture, 424×240 to 320×240, took 8.5 ms in the median and 11.9 ms with a distance in every pixel.
-**It was not measured in the running service with the live camera.**
+The alignment of one picture, 424×240 to 320×240, took 8.5 ms in the median and 11.9 ms with a distance in every pixel, timed
+before the last tidying of the code. **Figures of this code in the running service, with the live camera, are still to be taken.**
 
 ### The viewer, measured
 
