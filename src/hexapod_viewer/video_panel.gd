@@ -56,6 +56,8 @@ var _obstacles := AgedValue.new()
 var _available := {}
 var _is_infrared := false
 var _is_depth_live := false
+## Whether the depth, and the obstacles found in it, lie over the colour picture.
+var _is_aligned := false
 # Layer -> whether the panel it is drawn in is not shown.
 var _left_out := {}
 var _legend := HFlowContainer.new()
@@ -200,8 +202,11 @@ func _say_note() -> void:
 	var where := Labels.NOTE_OVER_COLOUR
 	var short := Labels.NOTE_SHORT
 	if is_shown(Labels.LAYER_INFRARED):
-		where = Labels.NOTE_INFRARED
-		short = Labels.NOTE_SHORT_INFRARED
+		where = Labels.NOTE_INFRARED_ALIGNED if _is_aligned else Labels.NOTE_INFRARED
+		short = Labels.NOTE_SHORT_INFRARED_ALIGNED if _is_aligned else Labels.NOTE_SHORT_INFRARED
+	elif _is_aligned:
+		where = Labels.NOTE_ALIGNED
+		short = Labels.NOTE_SHORT_ALIGNED
 	elif is_shown(Labels.LAYER_DEPTH):
 		where = Labels.NOTE_DEPTH_OVER_COLOUR
 		short = Labels.NOTE_SHORT_DEPTH
@@ -286,12 +291,17 @@ static func _updated(texture: ImageTexture, image: Image) -> ImageTexture:
 	return texture
 
 
-## `state` of PictureState, `age_ms` NAN when unknown, `ends` {near_m, far_m} of the colours as
-## the gateway says them. Before refresh(), which knows whether the picture below is live.
-func refresh_depth(state: int, age_ms: float, ends: Dictionary) -> void:
+## `state` of PictureState, `age_ms` NAN when unknown, `about` what the gateway says of the depth,
+## see GatewayFrame.optional_pictures_of(). Before refresh(), which knows whether the picture below
+## is live.
+func refresh_depth(state: int, age_ms: float, about: Dictionary) -> void:
 	_is_depth_live = state == PictureState.LIVE
-	_near_label.text = _distance(JsonValues.number(ends, "near_m"))
-	_far_label.text = _distance(JsonValues.number(ends, "far_m"))
+	_near_label.text = _distance(JsonValues.number(about, "near_m"))
+	_far_label.text = _distance(JsonValues.number(about, "far_m"))
+	var is_aligned := JsonValues.text(about, "aligned_to") == "colour"
+	if is_aligned != _is_aligned:
+		_is_aligned = is_aligned
+		_say_note()
 	_depth_state_label.text = "" if _is_depth_live else state_text(state, _age_text(state, age_ms))
 
 

@@ -900,6 +900,20 @@ TEST_F(GatewayNodeTest, TellsTheEndsOfTheColoursOfTheDepth) {
   EXPECT_NE(hello->bytes.find(R"("optional":true,"near_m":0.5,"far_m":2.5)"), std::string::npos) << hello->bytes;
 }
 
+// Without the field a viewer says that the two do not lie on each other, which is what it said before there was one.
+TEST_F(GatewayNodeTest, TellsWhetherTheDepthLiesOverTheColourPicture) {
+  for (const bool is_aligned : {true, false}) {
+    gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("depth_alignment", is_aligned));
+    LoopbackClient viewer(gateway_->port());
+    viewer.Upgrade();
+    const auto hello = viewer.ReadFrame();
+    ASSERT_TRUE(hello);
+    EXPECT_EQ(hello->bytes.find(R"("far_m":4.0,"aligned_to":"colour"})") != std::string::npos, is_aligned)
+        << hello->bytes;
+    EXPECT_EQ(hello->bytes.find("aligned_to") != std::string::npos, is_aligned) << hello->bytes;
+  }
+}
+
 TEST_F(GatewayNodeTest, RefusesParametersOutOfRange) {
   // Behind the default far end, below zero, and no number.
   for (const double near_m : {4.0, -0.1, std::numeric_limits<double>::quiet_NaN()}) {

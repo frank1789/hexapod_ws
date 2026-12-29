@@ -52,7 +52,7 @@ The first frame of every connection, as text:
   {"name":"accel","kind":"text","source":"/d455/accel/sample"},
   {"name":"arm_ticket","kind":"text","source":"/hexapod_bridge/arm_ticket"},
   {"name":"depth","kind":"picture","source":"/dashboard/depth/compressed","channel":2,
-   "optional":true,"near_m":0.3,"far_m":4.0},
+   "optional":true,"near_m":0.3,"far_m":4.0,"aligned_to":"colour"},
   {"name":"infrared","kind":"picture","source":"/dashboard/infrared/compressed","channel":3,
    "optional":true}],
  "commands":{"allowed":true,"types":[
@@ -70,6 +70,8 @@ a `channel` that is no whole number from 0 to 255 for a broken hello, and says s
 
 A topic with `optional` is sent only to a client that [asked for it](#asking-for-a-picture).
 `near_m` and `far_m` are the distances at the two ends of the colours of `depth`, for a legend.
+`aligned_to` names the picture this one, and the `obstacles` found in it, are laid over exactly. Without the field, from an
+older gateway or with the alignment off, a viewer must take their place on `colour` for approximate.
 
 `commands` is what **this** client may ask for, with the bounds of the package that walks. A
 client that may not is told `{"allowed":false,"reason":"commands_off"}` or
@@ -138,11 +140,12 @@ A picture that does not begin like a JPEG is not sent, and the log says so.
 | Name | The picture |
 |---|---|
 | `colour` | the colour picture, 640×480, as often as the camera gives one |
-| `depth` | the depth in [false colour](dashboard.md#the-previews), 424×240, at most five a second. **Black is no data**, and no distance is drawn black |
+| `depth` | the depth in [false colour](dashboard.md#the-previews), 320×240, or 424×240 when it is not aligned, at most five a second. **Black is no data**, and no distance is drawn black |
 | `infrared` | the left infrared picture in grey, 424×240, at most ten a second; nothing unless the camera publishes it |
 
-`depth` and `infrared` come from the same lens and lie pixel on pixel. Neither is aligned with
-`colour`.
+`depth` lies over `colour` when the hello says `"aligned_to":"colour"`: scaled to the same size, a point of one is
+the same point of the other. Without it `depth` lies pixel on pixel over `infrared`, whose lens it is computed in.
+`infrared` is never aligned with `colour`.
 
 ### Asking for a picture
 
@@ -398,6 +401,7 @@ environment variables, which `compose.yaml` passes on.
 | `feed_rate_hz` | 15 | the most a client gets of `joints`, `gait`, `gyro` and `accel` each, a second; 0.1 to 100 |
 | `track_rate_hz` | 2 | the same for `track`, whose every message holds up to 500 points |
 | `depth_near_m`, `depth_far_m` | 0.3, 4.0 | the ends of the colours of `depth`, which the hello tells. **They must be those `hexapod_depth_preview_node` draws with**: arguments of `hexapod.launch.py` of the same names set both |
+| `depth_alignment` | true | whether the hello says that `depth` is aligned to `colour`. **It must be that of `hexapod_depth_preview_node`**, which does it: the argument of `hexapod.launch.py` sets both |
 | `color_topic` and, for every other name in the hello, `<name>_topic` | the `source` above | the topic it is read from |
 | `web_root` | `/opt/hexapod-viewer/web` | read once, at the start |
 

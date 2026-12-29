@@ -38,6 +38,9 @@ std::string EncodeHello(const std::span<const Feed> t_feeds, const Json& t_comma
       entry["near_m"] = feed.range->near_m;
       entry["far_m"] = feed.range->far_m;
     }
+    if (!feed.aligned_to.empty()) {
+      entry["aligned_to"] = feed.aligned_to;
+    }
     topics.push_back(std::move(entry));
   }
   return Dump(

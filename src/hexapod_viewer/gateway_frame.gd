@@ -31,7 +31,8 @@ static func channels_of(hello: Dictionary) -> Dictionary:
 
 
 ## The pictures of a hello that come only when they are asked for, as name -> how far the ends
-## of its colours are, {near_m, far_m}. NAN where the gateway does not say.
+## of its colours are and which picture it lies over exactly, {near_m, far_m, aligned_to}. NAN,
+## and an empty text, where the gateway does not say.
 static func optional_pictures_of(hello: Dictionary) -> Dictionary:
 	var pictures := {}
 	for topic: Variant in hello["topics"] if is_hello(hello) else []:
@@ -40,6 +41,7 @@ static func optional_pictures_of(hello: Dictionary) -> Dictionary:
 		if typeof(topic.get("optional")) == TYPE_BOOL and topic["optional"]:
 			pictures[topic["name"]] = {
 				"near_m": JsonValues.number(topic, "near_m"), "far_m": JsonValues.number(topic, "far_m"),
+				"aligned_to": JsonValues.text(topic, "aligned_to"),
 			}
 	return pictures
 

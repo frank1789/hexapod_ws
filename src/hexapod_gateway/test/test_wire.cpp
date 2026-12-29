@@ -42,7 +42,8 @@ TEST(Wire, HelloIsTheRecordedOne) {
            .source = "/dashboard/depth/compressed",
            .channel = 2,
            .optional = true,
-           .range = DepthRange{.near_m = 0.3, .far_m = 4.0}},
+           .range = DepthRange{.near_m = 0.3, .far_m = 4.0},
+           .aligned_to = "colour"},
       Feed{.name = "infrared", .source = "/dashboard/infrared/compressed", .channel = 3, .optional = true}};
   EXPECT_EQ(EncodeHello(feeds, CommandsOffered()), Fixture("hello.json"));
   EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kCommandsOff)), Fixture("hello_commands_off.json"));
@@ -137,11 +138,11 @@ TEST(Wire, TrackIsTheRecordedOne) {
 
 TEST(Wire, ObstaclesAreTheRecordedOnes) {
   hexapod_msgs::msg::DashboardObstacles message;
-  message.image_width = 424;
+  message.image_width = 320;
   message.image_height = 240;
-  message.x = {318, 371};
+  message.x = {240, 280};
   message.y = {120, 160};
-  message.width = {53, 53};
+  message.width = {40, 40};
   message.height = {40, 40};
   message.distance_m = {0.53F, 0.521F};
   EXPECT_EQ(EncodeMessage("obstacles", kStamp, ToJson(message)), Fixture("obstacles.json"));

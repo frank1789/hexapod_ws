@@ -39,15 +39,17 @@ func test_recorded_optional_pictures() -> void:
 	var hello := GatewayFrame.parse_text(Fixtures.text("hello.json"))
 	var optional := GatewayFrame.optional_pictures_of(hello)
 	check_equal(optional.keys(), ["depth", "infrared"], "not the colour one")
-	check_equal(optional["depth"], {"near_m": 0.3, "far_m": 4.0}, "the ends of the colours")
+	check_equal(optional["depth"], {"near_m": 0.3, "far_m": 4.0, "aligned_to": "colour"}, "the ends of the colours, and where it lies")
 	check(is_nan(optional["infrared"]["near_m"]), "which grey does not have")
+	check_equal(optional["infrared"]["aligned_to"], "", "nor does it lie over the colour picture")
 	hello["topics"] = [
 		{"name": "a", "channel": 2.0}, {"name": "b", "channel": 3.0, "optional": "yes"}, 7.0,
 		{"name": "c", "channel": 4.0, "optional": false}, {"name": "hud", "optional": true},
-		{"name": "d", "channel": 5.0, "optional": true, "near_m": "0.3"},
+		{"name": "d", "channel": 5.0, "optional": true, "near_m": "0.3", "aligned_to": 1.0},
 	]
 	check_equal(GatewayFrame.optional_pictures_of(hello).keys(), ["d"], "only what says so, and is a picture")
 	check(is_nan(GatewayFrame.optional_pictures_of(hello)["d"]["near_m"]), "a distance that is none")
+	check_equal(GatewayFrame.optional_pictures_of(hello)["d"]["aligned_to"], "", "a name that is none")
 	var before_layers := GatewayFrame.parse_text(Fixtures.text("hello_without_commands.json"))
 	check_equal(GatewayFrame.optional_pictures_of(before_layers), {}, "an older gateway")
 

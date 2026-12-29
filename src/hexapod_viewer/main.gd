@@ -187,7 +187,7 @@ func _refresh(now_ms: int) -> void:
 	_video.set_available(Labels.LAYER_PATH, _robot.has_path(now_ms))
 	_video.set_available(Labels.LAYER_FOOTHOLDS, _robot.has_feet(now_ms))
 	_video.refresh_depth(_pictures["depth"].state(now_ms, _link.clock), _pictures["depth"].age_ms(now_ms, _link.clock),
-			_link.range_of("depth"))
+			_link.about("depth"))
 	_video.refresh(now_ms, _link.source_of(base), _pictures[base].state(now_ms, _link.clock),
 			_pictures[base].age_ms(now_ms, _link.clock), _pictures[base].rate_hz, tilt)
 	_commands.refresh(now_ms, _link.state == GatewayLink.State.CONNECTED, _link.commands)

@@ -36,6 +36,7 @@ struct Feed {
   std::optional<std::uint8_t> channel; /**< of a picture; a feed without one is text */
   bool optional{};                     /**< sent only to a client that asked with `watch` */
   std::optional<DepthRange> range{};   /**< of a depth picture, for the legend of a viewer */
+  std::string aligned_to{};            /**< the picture this one lies over exactly; empty for none */
 };
 
 /**

@@ -75,8 +75,8 @@ func offers(feed: String) -> bool:
 	return _optional.has(feed)
 
 
-## The ends of the colours of a picture, see GatewayFrame.optional_pictures_of().
-func range_of(feed: String) -> Dictionary:
+## What the hello says of an optional picture, see GatewayFrame.optional_pictures_of().
+func about(feed: String) -> Dictionary:
 	return _optional.get(feed, {})
 
 

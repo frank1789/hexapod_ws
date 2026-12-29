@@ -149,8 +149,8 @@ func test_obstacles_lie_on_the_shown_picture() -> void:
 	var boxes := PictureOverlay.boxes(_data("obstacles"), on)
 	check_equal(boxes.size(), 2, "cells")
 	var first: Rect2 = boxes[0][0]
-	check(first.position.is_equal_approx(Vector2(100 + 318 * 640 / 424.0, 240)), "corner %s" % first.position)
-	check(first.size.is_equal_approx(Vector2(53 * 640 / 424.0, 80)), "size %s" % first.size)
+	check(first.position.is_equal_approx(Vector2(100 + 240 * 640 / 320.0, 240)), "corner %s" % first.position)
+	check(first.size.is_equal_approx(Vector2(40 * 640 / 320.0, 80)), "size %s" % first.size)
 	check_equal(boxes[0][1], 0.53, "distance")
 
 
@@ -254,6 +254,30 @@ func test_the_depth_lies_over_the_picture_with_its_legend() -> void:
 	said = _refreshed(video, HEARD_MS)
 	check_equal([said["depth"], said["legend"]], [false, []], "off")
 	check(video.depth_texture == null, "nothing is kept to be shown later")
+	video.free()
+
+
+# The note is about the obstacles as well, so it does not wait for the layer.
+func test_the_note_says_whether_the_depth_is_aligned() -> void:
+	var aligned := ENDS.merged({"aligned_to": "colour"})
+	var video := VideoPanel.new()
+	video.refresh_depth(PictureState.NO_DATA, NAN, ENDS)
+	check(video._note.text.contains(Labels.NOTE_OVER_COLOUR), "an older gateway, or with the alignment off")
+	video.refresh_depth(PictureState.NO_DATA, NAN, aligned)
+	check(video._note.text.contains(Labels.NOTE_ALIGNED), "the obstacles alone")
+	video.free()
+	video = _with_depth()
+	video.refresh_depth(PictureState.LIVE, 40.0, aligned)
+	check(video._note.text.contains(Labels.NOTE_ALIGNED), "with the depth over the colour picture")
+	check(video._note.text.contains(Labels.NOTE_HORIZON), "the horizon is as rough as before")
+	video.arrange(false, false, true, 1400.0)
+	check_equal(video._note.text, Labels.NOTE_SHORT_ALIGNED, "in one line")
+	video._buttons[Labels.LAYER_INFRARED].button_pressed = true
+	check_equal(video._note.text, Labels.NOTE_SHORT_INFRARED_ALIGNED, "over the infrared, in one line")
+	check(video._note.tooltip_text.contains(Labels.NOTE_INFRARED_ALIGNED), "and whole")
+	check(not video._note.tooltip_text.contains("pixel on pixel"), "that was so without the alignment")
+	video.refresh_depth(PictureState.LIVE, 40.0, {"aligned_to": "infrared"})
+	check_equal(video._note.text, Labels.NOTE_SHORT_INFRARED, "aligned to something else is not to the colour")
 	video.free()
 
 

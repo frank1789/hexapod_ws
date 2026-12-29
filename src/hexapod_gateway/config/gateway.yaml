@@ -55,8 +55,9 @@ hexapod_gateway:
     # it with `watch`. Infrared is absent unless the camera runs with it.
     depth_topic: "/dashboard/depth/compressed"
     infrared_topic: "/dashboard/infrared/compressed"
-    # depth_near_m and depth_far_m, for the legend of a viewer, are arguments of
-    # the launch file: they have to be those the preview draws with.
+    # depth_near_m and depth_far_m, for the legend of a viewer, and depth_alignment,
+    # for its note, are arguments of the launch file: they have to be those the
+    # preview works with.
 
     # The web viewer, where docker/Dockerfile puts it. Without it the gateway
     # still serves the WebSocket, and says so to a browser.

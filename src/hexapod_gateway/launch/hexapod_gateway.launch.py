@@ -57,9 +57,13 @@ def generate_launch_description():
     parameters = os.path.join(
         get_package_share_directory("hexapod_gateway"), "config", "gateway.yaml"
     )
-    depth_range = {
-        name: ParameterValue(LaunchConfiguration(name), value_type=float)
-        for name in ("depth_near_m", "depth_far_m")
+    of_the_preview = {
+        name: ParameterValue(LaunchConfiguration(name), value_type=kind)
+        for name, kind in (
+            ("depth_near_m", float),
+            ("depth_far_m", float),
+            ("depth_alignment", bool),
+        )
     }
     return LaunchDescription(
         [
@@ -74,6 +78,11 @@ def generate_launch_description():
                 default_value="4.0",
                 description="the far end of the colours of the depth layer, metres",
             ),
+            DeclareLaunchArgument(
+                "depth_alignment",
+                default_value="true",
+                description="whether the preview lays the depth over the colour picture",
+            ),
             Node(
                 package="hexapod_gateway",
                 executable="hexapod_gateway_node",
@@ -81,7 +90,7 @@ def generate_launch_description():
                 output="screen",
                 respawn=True,
                 respawn_delay=2.0,
-                parameters=[parameters, depth_range, environment_overrides()],
+                parameters=[parameters, of_the_preview, environment_overrides()],
             ),
         ]
     )

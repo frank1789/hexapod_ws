@@ -222,7 +222,7 @@ func test_asks_for_a_layer_once_and_for_no_other() -> void:
 	# Commands are off there: a layer is no command.
 	gateway.say(Fixtures.text("hello_commands_off.json"))
 	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
-	check_equal(link.range_of("depth"), {"near_m": 0.3, "far_m": 4.0}, "the ends of its colours")
+	check_equal(link.about("depth"), {"near_m": 0.3, "far_m": 4.0, "aligned_to": "colour"}, "what is said of it")
 	link.watch("depth", false)
 	link.watch("colour", true)
 	link.watch("smell", true)
@@ -247,7 +247,7 @@ func test_a_lost_connection_watches_nothing() -> void:
 	_until(gateway, link, 0, func() -> bool: return link.state == GatewayLink.State.CONNECTED)
 	link.watch("depth", true)
 	link.poll(LIMIT_MS)
-	check_equal([link.is_watching("depth"), link.offers("depth"), link.range_of("depth")], [false, false, {}], "after it")
+	check_equal([link.is_watching("depth"), link.offers("depth"), link.about("depth")], [false, false, {}], "after it")
 
 
 # Such a gateway throws a command away without a word: a stop would only seem to be sent.
