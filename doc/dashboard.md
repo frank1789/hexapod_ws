@@ -181,10 +181,13 @@ turns by its angle in `dashboard/joint_degrees`, forward kinematics and nothing 
 | It says | When | The model |
 |---|---|---|
 | nothing | `joint_command` was heard in the last five seconds | in the commanded pose |
-| `NOT LIVE` | there was a pose, and it is older than that, or the connection fell silent | in the last pose, dimmed |
-| `NO DATA` | no pose was ever commanded, or nobody said how old it is | at rest, dimmed |
+| `NOT LIVE` | there was a pose, and it is older than that, or the connection fell silent | in the last pose, in full light |
+| `NO DATA` | no pose was ever commanded, or nobody said how old it is | at rest, in full light |
 | `no model: ...` | the file of the model cannot be moved as the robot is, and why | none |
 
+- **A pose that is not live is told by the words alone.** Until 29 December 2026 the model was also dimmed, to 30 %. A pose is live only while something
+  commands the servos, so it was nearly always dim, and new lights changed little: the owner found it dark on an iPhone and on a workstation.
+  [How that was found](#why-the-robot-was-dark). An old picture of the camera is still dimmed.
 - **The body stands still** at its height at rest over a grid of 0.10 m. Nothing measures its height or its tilt, so
   a foot can hang in the air or go through the ground.
 - **The directions of the joints are those of the URDF, and are as unconfirmed as they are there**: `joint_signs`
@@ -268,6 +271,22 @@ priority (`nice -n 19`) beside the other work of the machine, whose load was not
 
 The rest was measured as the figures above, on 29 December 2026; *blown* is a pixel with all three colours above 250. The web page was Firefox on the
 LattePanda, **drawing on the processor**: a phone, or a browser with a graphics card, was not tried.
+
+#### Why the robot was dark
+
+The first suspect was the renderer: a studio that does not arrive on a real graphics card. It was tested on 29 December 2026 with the web page, 1440×900,
+against a gateway of its own that played recorded messages. The brightness is the mean of the pixels of the robot, 0 to 255, over the same pixels each time:
+
+| Web page of 367da19 | A pose every 0.1 s | No pose |
+|---|---|---|
+| Chrome 159 without a window, on the Intel UHD graphics of the LattePanda | 91.9 | 47.2 |
+| Firefox, drawing on the processor | 92.0 | 47.1 |
+
+So the graphics card draws what the processor draws, and the missing pose makes the robot dark. All pictures of the studio had been taken with a pose.
+Without one the robot is now lit like with one: 77 over those pixels, where it stands a little differently.
+
+**Not confirmed by the owner yet**: that his page said `NO DATA` or `NOT LIVE` is concluded from his station, not seen. No iPhone and no Windows
+machine was tried here.
 
 #### A new export of the model
 

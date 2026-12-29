@@ -209,13 +209,13 @@ func _hang(mesh: MeshInstance3D, bone: int) -> void:
 
 
 ## `state` of CommandedPose, `degrees` joint -> commanded angle, empty for none.
+## A pose that is not live is told in words and not by dimming: nobody commands the robot most of
+## the time, and then it would hardly ever be seen in its own light.
 func show_pose(state: int, degrees: Dictionary) -> void:
-	var is_live := state == CommandedPose.LIVE
-	_picture.modulate = Color.WHITE if is_live else Palette.STALE
 	var words := ""
 	if not _problem.is_empty():
 		words = _problem
-	elif not is_live:
+	elif state != CommandedPose.LIVE:
 		words = Labels.NO_DATA if state == CommandedPose.NO_DATA else Labels.NOT_LIVE
 	_state_label.text = words
 	_state_panel.visible = not words.is_empty()
