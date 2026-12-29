@@ -303,12 +303,34 @@ void GaitEngine::SwingFoot(const std::size_t t_leg, const Flow& t_flow, const do
   foot.z = (step.lifted_from * (1.0 - settled)) + (step.height * arch * arch);
 }
 
+bool GaitEngine::TakeChange() {
+  current_ = selected_;
+  fresh_ = true;
+  if (!asked_length_) {
+    return false;
+  }
+  settings_.step_length = *asked_length_;
+  asked_length_.reset();
+  easing_ = 1.0;
+  return true;
+}
+
+void GaitEngine::EaseIn(const double t_share, const double t_cycles, const double t_seconds) {
+  if (!Moving()) {
+    return;
+  }
+  easing_ -= t_cycles;
+  // A wait for a foot that the old steps left behind must not end with a jump.
+  const double more = t_share + (t_seconds * pace_ / settings_.swing_time);
+  eased_ = more < 1.0 && (easing_ > 0.0 || eased_ < 1.0) ? more : 1.0;
+}
+
 double GaitEngine::AdvanceStretch(const double t_left) {
-  if (Changing() && !AnyInTheAir()) {
-    current_ = selected_;
-    settings_.step_length = asked_length_.value_or(settings_.step_length);
-    asked_length_.reset();
-    fresh_ = true;
+  // For a new length the base stops first, stepping on as when the stick is let go: a base that
+  // is still moving would run into the end of the reach of its feet, and stop dead.
+  const bool stopping = asked_length_ && Moving();
+  if (Changing() && !stopping && !AnyInTheAir() && TakeChange()) {
+    return t_left;  // the next call starts again, if anybody still wants to walk
   }
   const Gait& gait = kGaits.at(current_);
   const Flow flow = FlowFor(gait);
@@ -326,7 +348,7 @@ double GaitEngine::AdvanceStretch(const double t_left) {
     const double moment = Wrap(phase_ - t_lift);
     return moment > 1.0 - kNow ? 0.0 : moment;
   });
-  if (!Changing()) {
+  if (!Changing() || stopping) {
     LiftFeet(since, flow);
   }
   if (!Moving() && !AnyInTheAir()) {  // every foot is down at rest
@@ -339,7 +361,7 @@ double GaitEngine::AdvanceStretch(const double t_left) {
   if (Moving()) {  // keep up with the feet on the ground, or make the base wait for them
     const double needed = NeededRate(since, flow);
     rate = std::min(std::max(needed, flow.usual), flow.quickest);
-    slowed = needed > rate ? rate / needed : 1.0;
+    slowed = std::min(needed > rate ? rate / needed : 1.0, eased_);
   }
 
   double seconds = t_left;
@@ -361,6 +383,7 @@ double GaitEngine::AdvanceStretch(const double t_left) {
       MoveFoot(leg, moved);
     }
   }
+  EaseIn(slowed, rate * seconds, seconds);
   phase_ = Wrap(phase_ + (rate * seconds));
   return seconds;
 }
@@ -375,6 +398,8 @@ void GaitEngine::Advance(const Drive& t_wanted, const double t_seconds) {
     current_ = selected_;
     fresh_ = true;
     drive_ = {};
+    eased_ = 1.0;
+    easing_ = 0.0;
   }
   if (Changing()) {
     wanted = {};

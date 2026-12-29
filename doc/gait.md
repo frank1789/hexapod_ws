@@ -42,16 +42,36 @@ The tests in `src/hexapod_gait/test` check each of these, for every gait:
 - **A foot on the ground does not slide.**
 - **A foot does not drag as it lands or lifts.** It meets the ground at the speed of the
   ground: under 4 mm of drag for each step, below 3 mm of height.
-- **Speed changes gradually**, over the time of a step.
+- **What is asked of the base changes gradually**, from nothing to full speed over the time of a
+  step. The base itself can still [change speed faster](#where-the-base-is-less-smooth) when it waits for a foot.
 - **A foot never jumps**, not even when the stick does.
 - **A new gait begins with all feet down**, and only then lifts one.
 - **Letting go puts every foot down at rest.** So does a joypad that is silent for 0.5 s. The
   base stops within 0.4 s. The feet then come down in turn: up to 1.1 s after letting go in the
   tripod, 1.5 s in the ripple and 2.5 s in the wave.
 
-- **A new length or height never moves a foot that is in the air**, nor the base, by a jump.
+- **A new length or height never moves a foot that is in the air**, nor the base, by a jump. A new length
+  [changes the speed gradually](#another-step-while-it-runs), too.
 
 If a foot would reach the end of its step before the cycle lifts it, the base waits.
+
+### Where the base is less smooth
+
+A wait begins and ends at once. The place of the base never jumps, but its speed does. Measured at
+the settings from the factory, in the 0.02 s from one `gait/state` to the next, straight, turning and both together:
+
+| What | Speeds up by at most | Slows down by at most |
+|---|---|---|
+| walking on, straight | 0 | 0 |
+| turning on the spot | 0.005 m/s | 0.001 m/s |
+| starting from rest | 0.09 m/s | 0.001 m/s |
+| letting go | 0 | 0.017 m/s |
+| stick thrown the other way | 0.20 m/s | 0.052 m/s |
+| **a new gait while walking** | **0.20 m/s** | **0.20 m/s** |
+| a new length while walking | 0.017 m/s | 0.017 m/s |
+
+A turn counts at the foot furthest out. Only the last row has a test for every gait at these settings; the others
+were measured once, on 29 December 2026. The Maya rig follows this walk, and a robot that follows the rig does as well.
 
 ## Another step while it runs
 
@@ -62,11 +82,21 @@ Maya panel. **A foot in the air finishes the step it began:**
 | Change | Counts from | Until then |
 |---|---|---|
 | height | the next foot that lifts | the walk goes on without a pause |
-| length | the moment every foot is down, as a new gait does | no foot lifts and the base slows down, for the rest of the steps in the air |
+| length | the moment the base stands and every foot is down | the base stops as when the stick is let go, stepping on with the old length |
 | either, with the robot at rest | at once | nothing moves |
 
-The length waits because it is also how fast the base goes and when a foot has to lift: under it,
-the feet have to stand where the new steps can take over from them. The length in
+The length waits because it is also how fast the base goes and when a foot has to lift. Changed under
+a moving base, it would stop the base dead or make it leap. So the walk stops, takes the new length and starts again.
+At speed 1 the new length counts after 0.7 s at most, and the base is back at full speed 1.3 s after the
+change in the tripod, 1.8 s in the ripple and 2.7 s in the wave; at a lower speed it takes longer.
+
+**From one tick to the next the speed of the base changes by no more than twice what a steady rise from nothing to full
+speed over the time of a step would give**, two and a half times with a turn in it, for full speed with the longest step.
+From the factory that is 0.024 m/s in the tripod, 0.018 in the ripple and 0.007 in the wave, and a quarter more with a turn. The tests hold it, at speed 1, for every
+gait, to longer and to shorter steps, straight, sideways and turning, and with steps three times as slow as well.
+At rest a new length moves nothing, and the next start is the ordinary one of that length.
+
+The length in
 use changes nothing when it is asked for again, so a sender may repeat itself. **A sender that keeps asking
 for other lengths keeps the robot nearly standing.** The last one counts.
 

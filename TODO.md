@@ -597,6 +597,9 @@ with them off.
 - [ ] Make the gait follow a path: it takes orders from `joypad/state` alone, and
       `GaitSettings` has no direction
 - [x] Add step length and step height to the changes the gait accepts
+- [ ] Make the base change its speed gradually when the gait changes, the stick is thrown the other way and the walk starts:
+      up to 0.20 m/s from one tick to the next today, see "Where the base is less smooth" in `doc/gait.md`. A new
+      length already stops first and eases in, in `GaitEngine::AdvanceStretch`
 - [ ] Measure the step the legs can reach on the robot, body supported, and set `step_length_min` to
       `step_height_max` in `gait.yaml` by it: today's range is worked out from the lengths of the leg
 - [ ] Try the step in the Maya panel: its two fields were never opened in Maya

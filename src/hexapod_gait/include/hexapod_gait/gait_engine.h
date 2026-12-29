@@ -98,8 +98,9 @@ class GaitEngine {
   /**
    * @brief How far the base goes while a foot stands, from now on.
    *
-   * Like a new gait it begins once the feet in the air are down, and none lifts before:
-   * the walk slows down for up to a step. The length already in use changes nothing.
+   * The base first stops as when nothing is wanted any more, then the feet in the air come
+   * down, and it starts again with the new length: gradually, both times. The length already
+   * in use changes nothing.
    *
    * @throws std::invalid_argument outside the limits; the step stays as it was
    */
@@ -114,7 +115,7 @@ class GaitEngine {
    */
   void SetStepHeight(double t_height);
 
-  /** @brief The length being walked with: the old one until the feet are down. */
+  /** @brief The length being walked with: the old one until the base stands and the feet are down. */
   [[nodiscard]] double step_length() const noexcept { return settings_.step_length; }
   /** @brief The height the next foot is lifted to. */
   [[nodiscard]] double step_height() const noexcept { return settings_.step_height; }
@@ -173,8 +174,12 @@ class GaitEngine {
   [[nodiscard]] bool AnyInTheAir() const noexcept;
   [[nodiscard]] bool AtRest(std::size_t t_leg) const;
   [[nodiscard]] bool Moving() const noexcept;
-  /** @brief Whether a new gait or length waits for the feet in the air: until then none lifts. */
+  /** @brief Whether a new gait or length waits for the feet in the air. */
   [[nodiscard]] bool Changing() const noexcept { return current_ != selected_ || asked_length_; }
+  /** @brief Walk with the gait and the length asked for, from standing feet; whether the length is new. */
+  bool TakeChange();
+  /** @brief After a new length: let the base have more of its speed again, of which it had `t_share`. */
+  void EaseIn(double t_share, double t_cycles, double t_seconds);
   /** @brief One stretch of the walk with no foot lifting or landing inside it; returns its length. */
   double AdvanceStretch(double t_left);
 
@@ -189,7 +194,9 @@ class GaitEngine {
   double pace_{1.0};
   std::size_t current_{0};
   std::size_t selected_{0};
-  std::optional<double> asked_length_; /**< Only while the feet in the air come down. */
+  std::optional<double> asked_length_; /**< Until the base stands and the feet are down. */
+  double eased_{1.0};                  /**< The share of its speed the base may have; below 1 after a wait. */
+  double easing_{0.0}; /**< Cycles until every foot has stepped with a new length: so long waits end gently. */
   bool walking_{false};
   bool fresh_{true}; /**< A gait that has not lifted a foot yet. */
 };

@@ -81,7 +81,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | Package | Cases |
 | --- | --- |
 | `hexapod_bridge` | 97 |
-| `hexapod_gait` | 48 |
+| `hexapod_gait` | 50 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 21 |
 | `hexapod_servomotor` | 44 |
@@ -206,6 +206,10 @@ allowed there. `tools/servo_bench/bench.py` passed on the
 second run; the first ended with "the bridge did not start" on the loaded machine, and why was not found. clang-tidy 18.1.3 has no finding
 left in the new code, and four in older lines of `hexapod_gateway` (`message_json.cc`, `test_wire.cpp`).
 **Not tried: the robot, Maya, a browser and the Windows program**, and nobody saw the two sliders on a screen.
+
+A review of that change found that a new length made the base leap: by up to 0.13 m/s faster or 0.17 m/s slower from one tick to
+the next. It stops first and eases in now, and stays within 0.017 m/s. `colcon test` for `hexapod_gait` after it: **52 tests, 0 errors, 0 failures**, 50 of them cases. A new
+gait and a stick thrown the other way still change the speed by up to 0.20 m/s at once, as before: see `TODO.md`.
 
 A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

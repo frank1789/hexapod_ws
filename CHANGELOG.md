@@ -25,7 +25,7 @@ subjects.
   something solid is an error. Tried on made-up splats only, see `doc/voxel.md`
 - **The step can be set while the robot walks**, its length and its height, from the viewer, from ZeroMQ port
   5559 and from the Maya panel, where it was not tried. A foot in the air finishes the step it began: a height counts from
-  the next foot that lifts, a length once all feet are down. Outside the range it is refused, not cut to fit. The range,
+  the next foot that lifts, a length once the robot has stopped for it, by itself and gradually, and all feet are down. Outside the range it is refused, not cut to fit. The range,
   2 to 10 cm long and 2 to 5 cm high, is worked out from the leg and **not measured on the robot**: new parameters
   `step_length_min`, `step_length_max`, `step_height_min` and `step_height_max` in `gait.yaml`, without which `hexapod_gait` does not
   start. `gait/state`, port 5558 and the feed `gait` say the step in use and the range. `GaitState` and `GaitSettings` grew,
