@@ -219,7 +219,13 @@ stricter. Against the aligned depth of the camera node, on four recorded picture
 of the lens is left out as there; why it is kept is in `doc/vision.md`. **Not tried: the live camera, the running services and an image built of this branch**, which
 needs one more package.
 
-A lesson of that day: `pre-commit run --all-files` sees tracked files only. Six new files of
+On 30 December 2026 the infrared picture was laid over the colour picture too, by the places of the depth. `colcon test` for
+`hexapod_perception`, `hexapod_gateway` and `hexapod_bridge` in a container of the robot image: **364 tests, 0 errors, 0 failures**, 357 of
+them cases. The viewer: 198 tests, 0 failed. `scripts/check-viewer.sh` failed on a wrong
+expectation in the check itself; corrected, the check passed in the same image, which was not built again. On three recorded pictures about 60 % of it is filled; the
+rest is a hole, drawn in violet. **Not tried: the live camera and the running services.**
+
+A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
 Stage new files first. The LattePanda has no git hook installed at all.
 
