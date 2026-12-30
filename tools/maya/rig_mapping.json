@@ -1,19 +1,23 @@
 {
   "_comment": "servo = servo_reference + sign * (rig - rig_reference), rig being the angle of the FS joint about its hinge. sign, rig_reference and servo_reference are measured on the robot: null until then, and the link refuses to send.",
   "L_coxaA": {
-    "attribute": "L_Back_Leg_coxa_FS_jnt.rotateY",
+    "attribute": "L_Front_Leg_coxa_FS_jnt.rotateY",
     "sign": null,
     "rig_reference": null,
-    "servo_reference": null
+    "servo_reference": null,
+    "place": [
+      8.76,
+      -5.06
+    ]
   },
   "L_femurA": {
-    "attribute": "L_Back_Leg_femur_FS_jnt.rotateZ",
+    "attribute": "L_Front_Leg_femur_FS_jnt.rotateZ",
     "sign": null,
     "rig_reference": null,
     "servo_reference": null
   },
   "L_tibiaA": {
-    "attribute": "L_Back_Leg_tibia_FS_jnt.rotateZ",
+    "attribute": "L_Front_Leg_tibia_FS_jnt.rotateZ",
     "sign": null,
     "rig_reference": null,
     "servo_reference": null
@@ -22,7 +26,11 @@
     "attribute": "L_Mid_Leg_coxa_FS_jnt.rotateY",
     "sign": null,
     "rig_reference": null,
-    "servo_reference": null
+    "servo_reference": null,
+    "place": [
+      0.0,
+      -6.99
+    ]
   },
   "L_femurB": {
     "attribute": "L_Mid_Leg_femur_FS_jnt.rotateZ",
@@ -37,19 +45,23 @@
     "servo_reference": null
   },
   "L_coxaC": {
-    "attribute": "L_Front_Leg_coxa_FS_jnt.rotateY",
+    "attribute": "L_Back_Leg_coxa_FS_jnt.rotateY",
     "sign": null,
     "rig_reference": null,
-    "servo_reference": null
+    "servo_reference": null,
+    "place": [
+      -8.76,
+      -5.06
+    ]
   },
   "L_femurC": {
-    "attribute": "L_Front_Leg_femur_FS_jnt.rotateZ",
+    "attribute": "L_Back_Leg_femur_FS_jnt.rotateZ",
     "sign": null,
     "rig_reference": null,
     "servo_reference": null
   },
   "L_tibiaC": {
-    "attribute": "L_Front_Leg_tibia_FS_jnt.rotateZ",
+    "attribute": "L_Back_Leg_tibia_FS_jnt.rotateZ",
     "sign": null,
     "rig_reference": null,
     "servo_reference": null
@@ -58,7 +70,11 @@
     "attribute": "R_Front_Leg_coxa_FS_jnt.rotateY",
     "sign": null,
     "rig_reference": null,
-    "servo_reference": null
+    "servo_reference": null,
+    "place": [
+      8.76,
+      5.06
+    ]
   },
   "R_femurA": {
     "attribute": "R_Front_Leg_femur_FS_jnt.rotateZ",
@@ -76,7 +92,11 @@
     "attribute": "R_Mid_Leg_coxa_FS_jnt.rotateY",
     "sign": null,
     "rig_reference": null,
-    "servo_reference": null
+    "servo_reference": null,
+    "place": [
+      0.0,
+      6.98
+    ]
   },
   "R_femurB": {
     "attribute": "R_Mid_Leg_femur_FS_jnt.rotateZ",
@@ -94,7 +114,11 @@
     "attribute": "R_Back_Leg_coxa_FS_jnt.rotateY",
     "sign": null,
     "rig_reference": null,
-    "servo_reference": null
+    "servo_reference": null,
+    "place": [
+      -8.76,
+      5.06
+    ]
   },
   "R_femurC": {
     "attribute": "R_Back_Leg_femur_FS_jnt.rotateZ",

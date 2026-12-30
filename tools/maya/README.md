@@ -91,8 +91,7 @@ poses by itself as well, once it has found the node: [until then they go through
 > **It proves nothing about the real robot.** Its signs come from the table that also draws the 3D
 > robot, so a sign that is wrong there cancels out and looks right.
 
-The legs are found by where they stand on the body, x ahead, so the names they have in the scene do not
-matter here. They do for `rig_mapping.json` and for the walk: see [the table](#how-it-uses-the-rig).
+The legs are found by where they stand on the body, as [everywhere in the panel](#which-leg-is-which).
 
 `make_worked_out_mapping.py` writes the file. It lists at its top the four files it reads: the
 exported model, the URDF, `joint_map.cc` and `joints.yaml`. Run it again after a change to one of them; a
@@ -136,8 +135,8 @@ answers.
 
 ## The first time with the servos on
 
-- [ ] Settle which end of the robot is the front, and whether [the table](#how-it-uses-the-rig) fits the scene
-      in use: [the tasks](../../TODO.md#maya-link)
+- [ ] Settle which end of the robot is the front, and so whether the motors of [the table](#which-leg-is-which)
+      are at the end it takes: [the tasks](../../TODO.md#maya-link)
 - [ ] The body on a support, every leg clear of the ground and of the others, the power within reach
 - [ ] The joypad in hand and tried: `playstation` [stops](../../doc/zeromq-bridge.md#arming-and-stopping),
       and a stopped robot holds its last angles. Losing the joypad does not stop it
@@ -187,7 +186,8 @@ are in [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml): a change to the l
 
 The Raspberry Pi decides how the robot walks, in [`hexapod_gait`](../../doc/gait.md), and the
 rig follows. It moves `Base_main_secondary_ctrl`, which carries the whole robot through the
-world, and the six `<leg>_ik_tip_ctrl`, so that a foot on the ground does not slide. The
+world, and the six `<leg>_ik_tip_ctrl`, so that a foot on the ground does not slide. Each foot goes to
+[the leg that stands in its place](#which-leg-is-which). The
 directions are those of the robot: after a turn, forward is where it now faces.
 
 - **Gait**, in box 2, is tripod, ripple or wave. **L3 pressed in goes to the next one**, and
@@ -270,21 +270,29 @@ This is the speed of the **rig**. The robot follows the rig within
 - **Writes controls only** (`_ctrl`), never joints. The settings are in `link_config.json`.
 - **Shows the names of the rig.** Messages to the robot keep the motor names.
 
-The rig faces -X and its left legs have front and back swapped. A, B and C are the
-front, middle and back legs according to the owner of the robot (20 December 2026):
+### Which leg is which
 
-| Motors | Leg in the rig | Position on the robot |
-| --- | --- | --- |
-| `L_…A` | `L_Back_Leg` | front left |
-| `L_…B` | `L_Mid_Leg` | middle left |
-| `L_…C` | `L_Front_Leg` | back left |
-| `R_…A` | `R_Front_Leg` | front right |
-| `R_…B` | `R_Mid_Leg` | middle right |
-| `R_…C` | `R_Back_Leg` | back right |
+**A leg is found by where its coxa stands on the body, not by its name**, for the walk and for every mapping alike.
+Ahead is +X, as in the walk and in the 3D robot, and the left is -Z. The rig in use since 29 December 2026 names each leg by that place:
 
-**The exported model of 29 December 2026 names its legs otherwise**, each by where it stands with +X
-ahead: its `L_Front_Leg` is the `R_Back_Leg` of this table. If the scene in use has those names, this table,
-`rig_mapping.json` and the walk of the rig no longer fit it.
+| Motors | Place, +X ahead | Leg in the rig | The same leg in the scene before |
+| --- | --- | --- | --- |
+| `L_…A` | front left | `L_Front_Leg` | `R_Back_Leg` |
+| `L_…B` | middle left | `L_Mid_Leg` | `R_Mid_Leg` |
+| `L_…C` | back left | `L_Back_Leg` | `R_Front_Leg` |
+| `R_…A` | front right | `R_Front_Leg` | `L_Front_Leg` |
+| `R_…B` | middle right | `R_Mid_Leg` | `L_Mid_Leg` |
+| `R_…C` | back right | `R_Back_Leg` | `L_Back_Leg` |
+
+- **Both scenes work.** Any other pairing of names and places is refused, by both directions, and the panel lists what it found. The
+  six places look the same after half a turn and in a mirror, so the names are what gives a turned rig away.
+- **A mapping file has to say where its legs stand** (`place`). One from before this is refused, by the panel and by
+  `calibrate_mapping.py`: take the files that come with the panel.
+- **Which motors the real robot has at the end it walks to is not settled.** A, B and C are the front, middle and back legs by the word of
+  the owner (20 December 2026), and nobody has checked it on the robot. The table takes that front to be +X; until 30 December 2026 it
+  took the opposite end. [Settle it](../../TODO.md#maya-link) before measuring.
+
+*Not tried in Maya yet.*
 
 The table of angles follows the rig from the moment the panel opens. Above it, the panel
 says which angles they are: those of the joints in the rig, or, while it is sending, those
@@ -312,7 +320,7 @@ The unit tests need Python 3.11 or later and `pyzmq`, but not Maya:
 ```sh
 cd tools/maya
 python3 -m unittest test_hexapod_link_core test_hexapod_link_status test_calibrate_mapping test_hexapod_link_gait \
-    test_make_worked_out_mapping test_hexapod_link_session
+    test_make_worked_out_mapping test_hexapod_link_session test_hexapod_rig
 ```
 
 `integration_test.py` presses the buttons of the real panel in Maya without a window,

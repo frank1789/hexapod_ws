@@ -30,6 +30,10 @@ subjects.
   `servos` of the walk on port 5558, and refuses by itself poses marked `"mapping": "worked_out"` while one may exist. New
   parameter `without_servos`, set by `hexapod.launch.py`. A measured mapping always wins, and goes to the robot as before. **The
   robot needs a new image, and the panel its new files.** The worked-out signs prove nothing about the real robot. **Not tried in Maya**
+- **The Maya panel fits the rig that names its legs by where they stand**, exported on 29 December 2026. The walk and all mappings find each leg by the
+  place of its coxa, so the scene before works too; a turned, mirrored or misnamed one is refused, and so is a mapping file without places.
+  `rig_mapping.json`, still not measured, now gives the motors A the legs at +X, where the walk goes, no longer those at the opposite end. **Which
+  motors the real robot has there is still open. The panel needs its new files. Not tried in Maya**
 - **`calibrate_mapping.py --from-worked-out`** proposes the angle and the direction of each joint, to be confirmed one by one
   on the robot. Nothing is saved without that. **With or without it, the tool now records only from a robot that says it has a
   servo node**, so it needs the new image and `hexapod_gait` running. `tools/maya/README.md` has a checklist for the first time with the servos on

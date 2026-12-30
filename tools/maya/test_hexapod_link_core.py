@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Unit tests for hexapod_link_core. Run: python -m unittest -v test_hexapod_link_core"""
 
+import itertools
 import json
 import math
 import os
@@ -9,7 +10,6 @@ import unittest
 
 import fake_joypad
 import hexapod_link_core as core
-import hexapod_link_gait as gait
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -324,25 +324,37 @@ class Reach(unittest.TestCase):
 
 
 class Mapping(unittest.TestCase):
-    def test_legs_a_are_at_the_front_of_the_robot(self):
-        # In the rig L_Front and R_Front are diagonal; the robot faces -X.
-        mapping = core.load_json(os.path.join(HERE, "rig_mapping.json"))
-        leg = {
-            motor: mapping[motor]["attribute"].split("_coxa")[0]
-            for motor in core.MOTORS
-            if "coxa" in motor
-        }
-        self.assertEqual(
-            leg,
-            {
-                "L_coxaA": "L_Back_Leg",
-                "L_coxaB": "L_Mid_Leg",
-                "L_coxaC": "L_Front_Leg",
-                "R_coxaA": "R_Front_Leg",
-                "R_coxaB": "R_Mid_Leg",
-                "R_coxaC": "R_Back_Leg",
-            },
+    def test_every_file_gives_a_motor_the_same_leg(self):
+        # A, B, C are front, middle and back, and ahead is +X as in the walk. That the real
+        # motors A are at that end is open: see TODO.md.
+        for name in (core.MEASURED_FILE, core.TEST_FILE, core.WORKED_OUT_FILE):
+            mapping = core.load_json(os.path.join(HERE, name))
+            for motor in core.MOTORS:
+                position = motor[0] + {"A": "_front", "B": "_mid", "C": "_back"}[motor[-1]]
+                entry = mapping[motor]
+                self.assertEqual(
+                    entry["attribute"].split("_%s_FS" % motor[2:-1])[0],
+                    core.LEG_NAMES[position],
+                    (name, motor),
+                )
+                if "_coxa" in motor:
+                    self.assertEqual(tuple(entry["place"]), core.LEG_PLACES[position], name)
+
+    def test_nothing_is_measured_yet(self):
+        mapping = core.load_json(os.path.join(HERE, core.MEASURED_FILE))
+        for motor in core.MOTORS:
+            for field in ("sign", "rig_reference", "servo_reference"):
+                self.assertIsNone(mapping[motor][field], motor)
+
+    def test_the_rest_the_calibration_uses_is_that_of_the_export(self):
+        test, worked_out = (
+            core.load_json(os.path.join(HERE, name))
+            for name in (core.TEST_FILE, core.WORKED_OUT_FILE)
         )
+        for motor in core.MOTORS:
+            self.assertEqual(
+                test[motor]["rig_reference"], worked_out[motor]["rig_reference"], motor
+            )
 
     def rig(self, mapping, value=0.0):
         return {entry["attribute"]: value for entry in mapping.values()}
@@ -354,16 +366,16 @@ class Mapping(unittest.TestCase):
 
     def test_people_see_the_names_of_the_rig(self):
         mapping = core.load_json(os.path.join(HERE, "rig_mapping.test.json"))
-        self.assertEqual(core.rig_name(mapping, "L_tibiaA"), "L_Back_Leg_tibia_FS_jnt")
+        self.assertEqual(core.rig_name(mapping, "L_tibiaA"), "L_Front_Leg_tibia_FS_jnt")
         self.assertEqual(len({core.rig_name(mapping, motor) for motor in core.MOTORS}), 18)
         rig = {
             mapping[motor]["attribute"]: mapping[motor]["rig_reference"] for motor in core.MOTORS
         }
         self.assertEqual(set(core.build_pose(mapping, rig).values()), {90.0})
-        rig["L_Back_Leg_tibia_FS_jnt.rotateZ"] = 0.0  # 93.68 from its rest
+        rig["L_Front_Leg_tibia_FS_jnt.rotateZ"] = 0.0  # 93.68 from its rest
         with self.assertRaises(core.LinkError) as caught:
             core.build_pose(mapping, rig)
-        self.assertIn("L_Back_Leg_tibia_FS_jnt", str(caught.exception))
+        self.assertIn("L_Front_Leg_tibia_FS_jnt", str(caught.exception))
         self.assertNotIn("L_tibiaA", str(caught.exception))
 
     def test_a_motor_without_a_joint_keeps_its_own_name(self):
@@ -371,7 +383,7 @@ class Mapping(unittest.TestCase):
             self.assertEqual(core.rig_name(mapping, "L_coxaA"), "L_coxaA")
 
     def test_only_fs_joints_are_read(self):
-        for attribute in ("L_Back_Leg_tibia_jnt.rotateZ", "L_Back_Leg_tibia_FS_jnt.rotateX"):
+        for attribute in ("L_Front_Leg_tibia_jnt.rotateZ", "L_Front_Leg_tibia_FS_jnt.rotateX"):
             mapping = complete_mapping()
             mapping["L_tibiaA"]["attribute"] = attribute
             self.assertEqual([motor for motor, _ in core.validate_mapping(mapping)], ["L_tibiaA"])
@@ -587,25 +599,79 @@ class WorkedOutMapping(unittest.TestCase):
             self.assertEqual(core.same_machine(first, second), same, (first, second))
 
     def test_each_motor_gets_the_leg_in_its_place_whatever_its_name(self):
-        places = {
-            entry["attribute"].split("_coxa")[0]: entry["place"]
-            for motor, entry in self.worked_out.items()
-            if "_coxa" in motor
-        }
-        self.assertEqual(core.fit_legs(self.worked_out, places), self.worked_out)
-        # The scene from before 29 December 2026, by the table of the walk.
-        old = {
-            leg: places["%s_%s_Leg" % (robot[0], robot[2:].capitalize())]
-            for leg, robot in gait.ROBOT_LEGS.items()
-        }
-        fitted = core.fit_legs(self.worked_out, old)
+        self.assertEqual(core.fit_legs(self.worked_out, scene()), self.worked_out)
+        fitted = core.fit_legs(self.worked_out, scene(core.OLD_LEG_NAMES))
         self.assertEqual(core.validate_mapping(fitted), [])
         self.assertEqual(fitted["L_tibiaA"]["attribute"], "R_Back_Leg_tibia_FS_jnt.rotateZ")
         self.assertEqual(fitted["R_coxaC"]["attribute"], "L_Back_Leg_coxa_FS_jnt.rotateY")
         self.assertEqual(fitted["L_tibiaA"]["sign"], self.worked_out["L_tibiaA"]["sign"])
-        with self.assertRaises(core.LinkError) as caught:
-            core.fit_legs(self.worked_out, dict(places, L_Mid_Leg=(0.0, 0.0)))
-        self.assertEqual(caught.exception.joint, "L_coxaB")
+
+    def test_a_mapping_that_does_not_say_where_its_legs_are_is_refused(self):
+        for change, reason in (
+            ({"place": None}, "from before the rig was built anew"),
+            ({"place": [8.76]}, "from before the rig was built anew"),
+            ({"place": [0.0, 0.0]}, "no leg or that of another motor"),
+            ({"place": [8.76, 5.06]}, "no leg or that of another motor"),
+            ({"place": ["ahead", 0.0]}, "not a number"),
+        ):
+            mapping = dict(self.worked_out)
+            mapping["R_coxaB"] = dict(mapping["R_coxaB"], **change)
+            with self.assertRaisesRegex(core.LinkError, reason):
+                core.fit_legs(mapping, scene())
+
+
+def scene(names=None, along=1.0, across=1.0):
+    """Where the coxae are, as Rig.read_leg_places() gives them, turned or mirrored if asked."""
+    return {
+        leg: (along * core.LEG_PLACES[position][0], across * core.LEG_PLACES[position][1])
+        for position, leg in (names or core.LEG_NAMES).items()
+    }
+
+
+class LegsByPlace(unittest.TestCase):
+    def test_both_scenes_known_are_paired_by_place(self):
+        for names in (core.LEG_NAMES, core.OLD_LEG_NAMES):
+            self.assertEqual(core.legs_by_place(scene(names)), names)
+
+    def test_the_names_are_those_of_the_place(self):
+        self.assertEqual(core.LEG_NAMES["L_front"], "L_Front_Leg")
+        self.assertEqual(core.LEG_NAMES["R_back"], "R_Back_Leg")
+        self.assertGreater(core.LEG_PLACES["L_front"][0], 0.0)  # ahead is +X
+        self.assertLess(core.LEG_PLACES["L_front"][1], 0.0)  # and the left -Z
+
+    def test_a_turned_or_mirrored_scene_is_refused_and_says_what_it_found(self):
+        for names in (core.LEG_NAMES, core.OLD_LEG_NAMES):
+            for along, across in ((-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0)):
+                with self.assertRaisesRegex(
+                    core.LinkError, "turned, mirrored or misnamed"
+                ) as caught:
+                    core.legs_by_place(scene(names, along, across))
+                for leg in names.values():
+                    self.assertIn(leg + " at the ", str(caught.exception))
+                self.assertIn("L_Front_Leg at the front left, or open", str(caught.exception))
+
+    def test_a_quarter_turn_and_another_size_are_refused(self):
+        turned = {leg: (z, -x) for leg, (x, z) in scene().items()}
+        larger = {leg: (2 * x, 2 * z) for leg, (x, z) in scene().items()}
+        for places in (turned, larger, {}):
+            with self.assertRaisesRegex(core.LinkError, "no leg where the front left one"):
+                core.legs_by_place(places)
+
+    def test_any_two_legs_swapped_are_refused(self):
+        for names in (core.LEG_NAMES, core.OLD_LEG_NAMES):
+            for one, other in itertools.combinations(names, 2):
+                swapped = dict(names)
+                swapped[one], swapped[other] = names[other], names[one]
+                with self.assertRaises(core.LinkError, msg=(one, other)):
+                    core.legs_by_place(scene(swapped))
+
+    def test_two_legs_in_one_place_are_refused(self):
+        places = dict(scene(), L_Mid_Leg=core.LEG_PLACES["R_front"])
+        with self.assertRaisesRegex(core.LinkError, "no leg where the middle left"):
+            core.legs_by_place(places)
+        places = dict(scene(), another=core.LEG_PLACES["R_front"])
+        with self.assertRaisesRegex(core.LinkError, "2 legs where the front right"):
+            core.legs_by_place(places)
 
 
 class LocalAddresses(unittest.TestCase):

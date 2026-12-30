@@ -92,7 +92,12 @@ class Rig:
         places = {}
         for leg in LEGS:
             coxa = leg + "_coxa_FS_jnt"
-            self._require(coxa)
+            if not cmds.objExists(coxa):
+                found = cmds.ls("*_coxa_FS_jnt", recursive=True) or ["none"]
+                raise core.LinkError(
+                    "%s is not in this scene. Coxae found: %s. Open the scene of the robot, not "
+                    "referenced under another name" % (coxa, ", ".join(sorted(found)))
+                )
             matrix = om.MMatrix(cmds.getAttr(coxa + ".worldMatrix[0]")) * to_body
             places[leg] = matrix.getElement(3, 0), matrix.getElement(3, 2)
         return places
@@ -147,12 +152,14 @@ class Rig:
     def follow(self, follower, walk, elapsed):
         """Walk as the robot does. The rig stays as it is if a leg cannot reach that far.
 
+        Each foot of the walk moves the leg that stands in its place, whatever its name.
         Returns the legs that blocked it.
         """
         import maya.api.OpenMaya as om
         import maya.cmds as cmds
 
         self.require_units()
+        walk = gait.on_rig(walk, self.read_leg_places())
         place = [WALK_CONTROL + channel for channel in (".translateX", ".translateZ", ".rotateY")]
         self._require(WALK_CONTROL)
         to_base = om.MMatrix(cmds.getAttr(WALK_CONTROL + ".worldInverseMatrix[0]"))

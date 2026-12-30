@@ -105,6 +105,41 @@ class Recording(unittest.TestCase):
                 self.assertEqual(json.load(handle), {"old": 1})
 
 
+class OtherLegs(unittest.TestCase):
+    """A file from before the rig was built anew would get the values of other legs."""
+
+    def refused(self, mapping):
+        with self.assertRaisesRegex(core.LinkError, "to another leg of the rig"):
+            calibration.Calibration(
+                mapping,
+                core.load_json(os.path.join(HERE, core.TEST_FILE)),
+                {motor: 90.0 for motor in core.MOTORS},
+                doubt=with_servos,
+            )
+
+    def test_the_old_names_and_a_file_without_places_are_refused(self):
+        def mapping():
+            return core.load_json(os.path.join(HERE, core.MEASURED_FILE))
+
+        old = mapping()
+        for motor in ("L_coxaA", "L_femurA", "L_tibiaA"):
+            old[motor]["attribute"] = old[motor]["attribute"].replace("L_Front", "L_Back")
+        self.refused(old)
+        without = mapping()
+        del without["R_coxaB"]["place"]
+        self.refused(without)
+        elsewhere = mapping()
+        elsewhere["R_coxaB"]["place"] = elsewhere["L_coxaB"]["place"]
+        self.refused(elsewhere)
+
+    def test_the_worked_out_file_has_the_same_legs(self):
+        measured, worked_out = (
+            core.load_json(os.path.join(HERE, name))
+            for name in (core.MEASURED_FILE, core.WORKED_OUT_FILE)
+        )
+        self.assertIsNone(core.other_legs(measured, worked_out))
+
+
 class FromWorkedOut(unittest.TestCase):
     """The worked-out values are proposals. What is saved is what a person saw."""
 

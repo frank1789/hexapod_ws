@@ -9,14 +9,14 @@ import fake_gait
 import hexapod_link_core as core
 import hexapod_link_gait as gait
 
-#: Where the feet of the rig rest around Base_main_secondary_ctrl, in cm.
+#: Where the feet of the rig rest around Base_main_secondary_ctrl, in cm, by place.
 RESTS = {
-    "L_Front_Leg": (13.858, 13.887),
-    "L_Mid_Leg": (0.0, 17.181),
-    "L_Back_Leg": (-13.858, 13.887),
-    "R_Front_Leg": (-13.860, -13.886),
-    "R_Mid_Leg": (0.0, -17.181),
-    "R_Back_Leg": (13.856, -13.888),
+    "L_front": (13.856, -13.888),
+    "L_mid": (0.0, -17.181),
+    "L_back": (-13.860, -13.886),
+    "R_front": (13.858, 13.887),
+    "R_mid": (0.0, 17.181),
+    "R_back": (-13.858, 13.887),
 }
 STANDING = {leg: (x, 0.0, z) for leg, (x, z) in RESTS.items()}
 
@@ -34,14 +34,14 @@ class Decoding(unittest.TestCase):
         walk = gait.decode_gait(
             json.dumps(message(feet=feet, base=[0.1, 0.2, math.pi / 2], walking=True))
         )
-        # Ahead is +X and the left is -Z, where the rig keeps R_Back_Leg.
-        for value, expected in zip(walk.feet["R_Back_Leg"], (14.0, 2.0, -13.0)):
+        # Ahead is +X and the left is -Z.
+        for value, expected in zip(walk.feet["L_front"], (14.0, 2.0, -13.0)):
             self.assertAlmostEqual(value, expected)
         for value, expected in zip(walk.base, (10.0, -20.0, 90.0)):
             self.assertAlmostEqual(value, expected)
         self.assertTrue(walk.walking)
 
-    def test_each_foot_goes_to_the_leg_that_rests_there(self):
+    def test_each_foot_goes_where_the_rig_rests_it(self):
         walk = gait.decode_gait(json.dumps(message()))
         self.assertEqual(sorted(walk.feet), sorted(RESTS))
         for leg, (x, height, z) in walk.feet.items():
@@ -87,6 +87,23 @@ class Decoding(unittest.TestCase):
         ):
             with self.assertRaises(core.LinkError, msg=payload):
                 gait.decode_gait(payload)
+
+
+class OnTheRig(unittest.TestCase):
+    def test_each_foot_goes_to_the_leg_that_stands_in_its_place(self):
+        walk = gait.decode_gait(json.dumps(message()))
+        for names, front_left in (
+            (core.LEG_NAMES, "L_Front_Leg"),
+            (core.OLD_LEG_NAMES, "R_Back_Leg"),
+        ):
+            places = {leg: core.LEG_PLACES[position] for position, leg in names.items()}
+            feet = gait.on_rig(walk, places).feet
+            self.assertEqual(feet[front_left], walk.feet["L_front"])
+            self.assertEqual(len(feet), 6)
+            for leg, (x, _, z) in feet.items():  # further out than its coxa, on the same side
+                self.assertGreaterEqual(x * places[leg][0], 0.0, leg)
+                self.assertGreater(z * places[leg][1], 0.0, leg)
+                self.assertLess(math.dist((x, z), places[leg]), 11.0, leg)
 
 
 class Asking(unittest.TestCase):
@@ -169,10 +186,10 @@ class Follower:
 class Following(unittest.TestCase):
     def test_a_robot_that_stands_moves_nothing(self):
         rig = Follower()
-        rig.feet["L_Mid_Leg"] = (1.0, 2.0, 19.0)  # placed by hand
+        rig.feet["R_mid"] = (1.0, 2.0, 19.0)  # placed by hand
         for _ in range(20):
             self.assertIsNone(rig.tick())
-        self.assertEqual(rig.feet["L_Mid_Leg"], (1.0, 2.0, 19.0))
+        self.assertEqual(rig.feet["R_mid"], (1.0, 2.0, 19.0))
 
     def test_the_rig_goes_where_the_robot_goes(self):
         for way, expected in (
@@ -204,7 +221,7 @@ class Following(unittest.TestCase):
     def test_feet_on_the_ground_stay_put_even_when_messages_are_lost(self):
         for way in ({"ahead": 1.0}, {"turn": 1.0}, {"ahead": 0.5, "left": 0.5, "turn": -0.5}):
             rig = Follower()
-            rig.feet["R_Mid_Leg"] = (0.5, 0.0, -16.5)  # not quite where the robot rests
+            rig.feet["L_mid"] = (0.5, 0.0, -16.5)  # not quite where the robot rests
             rig.tick()
             for number in range(300):
                 for _ in range(number % 4):  # these never arrive
@@ -214,20 +231,19 @@ class Following(unittest.TestCase):
                 rig.tick(**way)
                 if number % 4 == 0:
                     for leg in RESTS:
-                        name = gait.ROBOT_LEGS[leg]
-                        if name not in was and name not in rig.robot.in_the_air:
+                        if leg not in was and leg not in rig.robot.in_the_air:
                             self.assertLess(math.dist(before[leg], rig.world(leg)), 1e-6)
 
     def test_a_foot_placed_by_hand_is_walked_back_without_a_jump(self):
         rig = Follower()
         rig.tick()
-        rig.feet["L_Mid_Leg"] = (1.0, 2.0, 19.0)
+        rig.feet["R_mid"] = (1.0, 2.0, 19.0)
         for _ in range(300):
             before = dict(rig.feet)
             rig.tick(ahead=1.0)
             self.assertLess(max(math.dist(before[k], rig.feet[k]) for k in RESTS), 0.8)
         rig.run(4.0)
-        self.assertLess(math.dist(rig.feet["L_Mid_Leg"], STANDING["L_Mid_Leg"]), 0.05)
+        self.assertLess(math.dist(rig.feet["R_mid"], STANDING["R_mid"]), 0.05)
 
     def test_a_walk_that_has_already_begun_is_not_joined(self):
         rig = Follower()

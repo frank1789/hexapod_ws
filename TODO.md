@@ -294,13 +294,11 @@ the motion gate must be deployed together.
 - [ ] Choose the controller by name. With a second one plugged in, the joypad node reads
       whichever is number 0 and the other does nothing, without a warning
 - [x] Try **Joypad → rig** of the Maya panel in the Maya window
-- [ ] Confirm which end of the rig is the front. L3 was the wrong way round on both axes,
-      and the table that pairs motors with legs assumes the end of `R_Front_Leg`. Settle it
-      before measuring the mapping. `make_worked_out_mapping.py` takes +X as ahead, as the walk and the
-      3D robot do, which is the other end than the table's
-- [ ] Look which leg names the scene in use has. The model exported on 29 December 2026 calls the leg at the front
-      left `L_Front_Leg`, the scene before it `R_Back_Leg`. With the new names `make_mappings.py`,
-      `rig_mapping.json` and `ROBOT_LEGS` in `hexapod_link_gait.py` have to change, **before measuring**
+- [ ] Confirm on the real robot which motors are at the end it walks to, **before measuring the mapping**. Every table
+      takes +X as ahead and the motors A to be there; nobody has checked it
+- [ ] Try the panel in Maya with the rig of 29 December 2026: its legs are now found by their place on the body, tests only so
+      far. Look that the front left leg of the rig steps with the front left leg of the 3D robot, that ticking either box is not refused, and
+      run `integration_test.py`, changed for it and not run. The old scene should work too, and a turned one be refused
 - [x] A worked-out mapping, for the 3D robot alone: only while the robot says it has no servo node
 - [ ] Try the worked-out mapping in Maya, against the robot with the new image and its servos off
 - [ ] **When there is a battery or a power supply**: measure the sign and the references of the 18 joints for

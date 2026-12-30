@@ -139,6 +139,17 @@ def main(scene):
         robot = spawn("fake_robot.py", "--changes", log=robot_log)
         panel = new_panel()
         session = panel.session
+        by_place = link.core.legs_by_place(session.rig.read_leg_places())  # refuses another scene
+
+        def motor_of(leg, segment):
+            """The motor that the mapping in use gives to a joint of this scene."""
+            attribute = "%s_%s_FS_jnt." % (leg, segment)
+            return next(
+                motor
+                for motor in link.core.MOTORS
+                if session.mapping[motor]["attribute"].startswith(attribute)
+            )
+
         pump(0.1)
         check(
             "starts disconnected, and says so",
@@ -365,7 +376,7 @@ def main(scene):
         worst = max(session.rig.reach_errors().values())
         check(
             "a combined movement out of reach is held and names the leg",
-            blocked == ["R_Back_Leg"] and worst <= link.core.REACH_TOLERANCE,
+            blocked == [by_place["L_front"]] and worst <= link.core.REACH_TOLERANCE,
             "%s, %.4f cm" % (blocked, worst),
         )
         pump(0.6)
@@ -375,7 +386,7 @@ def main(scene):
         pump(1.2)
         check(
             "the panel names the leg that holds the rig, and the top line agrees",
-            "R_Back_Leg" in panel.joypad_box.text()
+            by_place["L_front"] in panel.joypad_box.text()
             and "leg out of reach" in panel.overall_box.text(),
             panel.joypad_box.text(),
         )
@@ -402,6 +413,7 @@ def main(scene):
 
         # --- walking: the secondary control of the base goes over feet that stay put
         legs = link.LEGS
+        stands_at = {leg: at for at, leg in by_place.items()}
         base = ["Base_main_secondary_ctrl." + c for c in ("translateX", "translateZ", "rotateY")]
         feet = [leg + "_ik_tip_ctrl.translate" + c for leg in legs for c in "XYZ"]
 
@@ -431,7 +443,7 @@ def main(scene):
                 after = {leg: in_world(leg) for leg in legs}
                 raised = max(raised, sum(after[leg][1] > ground + 0.01 for leg in legs))
                 for leg in legs:
-                    name = gait.ROBOT_LEGS[leg]
+                    name = stands_at[leg]
                     if name not in was and name not in robot.in_the_air:
                         slide = max(slide, math.dist(before[leg], after[leg]))
             return slide, raised, spent / ticks * 1000.0
@@ -497,7 +509,7 @@ def main(scene):
             refused = str(error)
         check(
             "a robot whose feet rest elsewhere is refused, naming the leg",
-            "R_Mid_Leg rests at" in refused,
+            by_place["L_mid"] + " rests at" in refused,
             refused,
         )
 
@@ -672,7 +684,7 @@ def main(scene):
         shown = panel.angle_table.item(rows.index("L_Front_Leg"), 1).text()  # femur
         check(
             "the table shows the angle that is sent",
-            shown == "%.1f" % session.pose["L_femurC"]
+            shown == "%.1f" % session.pose[motor_of("L_Front_Leg", "femur")]
             and "sent" in panel.angle_label.text()
             and "not sent" not in panel.angle_label.text(),
             shown,
@@ -682,7 +694,9 @@ def main(scene):
         new = robot_lines()[len(first) :]
         changed = sorted(m for m in link.core.MOTORS if any('"%s"' % m in line for line in new))
         check(
-            "moving one leg changes only its motors", changed == ["L_femurC", "L_tibiaC"], changed
+            "moving one leg changes only its motors",
+            changed == [motor_of("L_Front_Leg", segment) for segment in ("femur", "tibia")],
+            changed,
         )
         check(
             "the largest step is measured and named",
@@ -848,7 +862,7 @@ def main(scene):
             "the real, unmeasured mapping is refused",
             not session.robot_enabled
             and "18 joint(s)" in panel.robot_box.text()
-            and "L_Back_Leg_coxa_FS_jnt" in panel.robot_box.text(),
+            and "L_Front_Leg_coxa_FS_jnt" in panel.robot_box.text(),
             panel.robot_box.text()[:90],
         )
 

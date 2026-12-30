@@ -306,6 +306,11 @@ class LinkSession(QtCore.QObject):
     def set_joypad(self, on, error=None):
         """Let the joypad move the rig, or stop it, optionally because of an error."""
         on = bool(on and self.connected)
+        if on and not self.joypad_enabled:
+            try:  # before anything moves: a rig whose legs cannot be told moves not at all
+                core.legs_by_place(self.rig.read_leg_places())
+            except Exception as problem:  # noqa: BLE001 - shown in the panel
+                on, error = False, str(problem)
         if on != self.joypad_enabled or error:
             self.message.emit(
                 "error" if error else "info",
@@ -343,7 +348,7 @@ class LinkSession(QtCore.QObject):
                 if worked_out:
                     if core.validate_mapping(self.mapping):
                         raise core.LinkError("the worked-out mapping is not complete")
-                    self.mapping = core.fit_legs(self.mapping, self.rig.read_leg_places())
+                self.mapping = core.fit_legs(self.mapping, self.rig.read_leg_places())
                 self.pose = self.rig.read_pose(self.mapping)  # fails now, not on the first tick
             except Exception as problem:  # noqa: BLE001
                 on, error = False, str(problem)

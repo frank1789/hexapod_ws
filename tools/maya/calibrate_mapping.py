@@ -145,6 +145,14 @@ class Calibration:
             raise core.LinkError("measured values do not go into the worked-out mapping")
         if proposals is not None and core.validate_mapping(proposals):
             raise core.LinkError("the worked-out mapping is not complete")
+        for other in (rest_mapping, proposals):
+            motor = core.other_legs(mapping, other) if other is not None else None
+            if motor:
+                raise core.LinkError(
+                    "the mapping to fill in gives %s to another leg of the rig than the files that "
+                    "come with this program. It is from before the rig was built anew: take the "
+                    "rig_mapping.json that comes with them" % motor
+                )
         self.mapping = mapping
         self._proposals = proposals
         self._doubt = doubt
@@ -294,17 +302,21 @@ def main():
 
 
 def calibrate(arguments, homing, watch, pose_sender):
-    session = Calibration(
-        core.load_json(arguments.mapping),
-        core.load_json(os.path.join(HERE, "rig_mapping.test.json")),
-        homing,
-        (
-            core.load_json(os.path.join(HERE, core.WORKED_OUT_FILE))
-            if arguments.from_worked_out
-            else None
-        ),
-        doubt=watch.doubt,
-    )
+    try:
+        session = Calibration(
+            core.load_json(arguments.mapping),
+            core.load_json(os.path.join(HERE, "rig_mapping.test.json")),
+            homing,
+            (
+                core.load_json(os.path.join(HERE, core.WORKED_OUT_FILE))
+                if arguments.from_worked_out
+                else None
+            ),
+            doubt=watch.doubt,
+        )
+    except core.LinkError as error:
+        print("Nothing sent, nothing measured: %s." % error)
+        return 1
     motors = [arguments.motor] if arguments.motor else session.remaining()
     if not motors:
         print("All 18 joints are measured. Use --motor to measure one again.")

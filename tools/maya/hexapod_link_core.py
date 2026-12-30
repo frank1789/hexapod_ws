@@ -64,7 +64,31 @@ MIN_SERVO, MAX_SERVO = 0.0, 180.0
 MEASURED_FILE = "rig_mapping.json"
 TEST_FILE = "rig_mapping.test.json"
 WORKED_OUT_FILE = "rig_mapping.worked_out.json"
-#: How far apart, in cm, a coxa may be in the scene and in the worked-out mapping.
+#: Where the coxa of each leg is on the body, as ``(x, z)`` in cm: ahead is +X, the left is -Z.
+#: From the export of the rig of 29 December 2026. The positions are the names of the walk.
+#: They say nothing about the motors.
+LEG_PLACES = {
+    "L_front": (8.76, -5.06),
+    "L_mid": (0.0, -6.99),
+    "L_back": (-8.76, -5.06),
+    "R_front": (8.76, 5.06),
+    "R_mid": (0.0, 6.98),
+    "R_back": (-8.76, 5.06),
+}
+#: What the rig calls the leg at each place: by where it stands. Assumed without a scene.
+LEG_NAMES = {
+    position: "%s_%s_Leg" % (position[0], position[2:].capitalize()) for position in LEG_PLACES
+}
+#: The same in the scene from before 29 December 2026.
+OLD_LEG_NAMES = {
+    "L_front": "R_Back_Leg",
+    "L_mid": "R_Mid_Leg",
+    "L_back": "R_Front_Leg",
+    "R_front": "L_Front_Leg",
+    "R_mid": "L_Mid_Leg",
+    "R_back": "L_Back_Leg",
+}
+#: How far, in cm, a coxa may be from its place.
 SAME_PLACE = 1.0
 MAPPING_FIELDS = ("attribute", "sign", "rig_reference", "servo_reference")
 
@@ -440,35 +464,105 @@ def load_mapping(path):
     return chosen, missing
 
 
-def fit_legs(mapping, places):
-    """The worked-out mapping with the names the legs have in this scene.
+def legs_by_place(places):
+    """Which leg of the scene stands where: ``{"L_front": "L_Front_Leg", ..}``. The one rule for
+    the walk and for the mappings.
 
-    An export of the rig from 29 December 2026 on calls the legs otherwise than the one before,
+    The place decides, never the name alone. But the six places are the same after half a turn
+    and in a mirror, so they cannot tell a rig that is turned under its body: the names have
+    to be those of one of the two scenes known, all six.
+
+    :param places: ``{leg: (x, z)}`` of the coxae, in cm, seen from the body
+    """
+    found = {}
+    for position, place in LEG_PLACES.items():
+        there = [leg for leg, seen in places.items() if math.dist(seen, place) <= SAME_PLACE]
+        if len(there) != 1:
+            raise LinkError(
+                "the rig of this scene has %s where the %s one belongs, at x %.1f and z %.1f cm on "
+                "the body. Found: %s. Open the scene of the robot, with nothing turned or moved "
+                "between Body_01_FS_jnt and the legs"
+                % (
+                    "no leg" if not there else "%d legs" % len(there),
+                    _position_name(position),
+                    place[0],
+                    place[1],
+                    ", ".join(
+                        "%s at (%.1f, %.1f)" % (leg, *seen) for leg, seen in sorted(places.items())
+                    ),
+                )
+            )
+        found[position] = there[0]
+    if found not in (LEG_NAMES, OLD_LEG_NAMES):
+        raise LinkError(
+            "the legs of this scene are turned, mirrored or misnamed. Found: %s. Name each leg by "
+            "where it stands with +X ahead, L_Front_Leg at the front left, or open the scene "
+            "that has it so"
+            % ", ".join(
+                "%s at the %s" % (leg, _position_name(position)) for position, leg in found.items()
+            )
+        )
+    return found
+
+
+def _position_name(position):
+    side, along = position.split("_")
+    return "%s %s" % (
+        {"front": "front", "mid": "middle", "back": "back"}[along],
+        {"L": "left", "R": "right"}[side],
+    )
+
+
+def fit_legs(mapping, places):
+    """A mapping with the names the legs have in this scene.
+
+    The rig was built anew by 29 December 2026 and calls its legs otherwise than the one before,
     and a leg taken for another would look valid. So each motor gets the leg that stands in its
     place on the body.
 
     :param places: ``{leg: (x, z)}`` of the coxae, in cm, seen from the body
     """
-    fitted = dict(mapping)
+    legs = legs_by_place(places)
+    fitted, taken = dict(mapping), set()
     for motor in MOTORS:
         if "_coxa" not in motor:
             continue
         place = mapping[motor].get("place")
         if not isinstance(place, list) or len(place) != 2:
-            raise LinkError("the worked-out mapping does not say where %s is" % motor, joint=motor)
-        there = [leg for leg, seen in places.items() if math.dist(seen, place) <= SAME_PLACE]
-        if len(there) != 1:
             raise LinkError(
-                "the rig of this scene has no leg where the worked-out mapping has %s"
-                % rig_name(mapping, motor),
+                "the mapping does not say where the leg of %s stands: it is from before the rig "
+                "was built anew, and its names may mean other legs. Take the mapping files that "
+                "come with this panel" % motor,
                 joint=motor,
             )
+        place = [number(value, "place of %s" % motor) for value in place]
+        there = [leg for p, leg in legs.items() if math.dist(LEG_PLACES[p], place) <= SAME_PLACE]
+        if len(there) != 1 or there[0] in taken:
+            raise LinkError(
+                "the mapping puts %s at (%.1f, %.1f) cm, where there is no leg or that of another "
+                "motor" % (motor, *place),
+                joint=motor,
+            )
+        taken.add(there[0])
         for segment in ("coxa", "femur", "tibia"):
             name = motor.replace("coxa", segment)
             axis = mapping[name]["attribute"].split(".")[1]
             attribute = "%s_%s_FS_jnt.%s" % (there[0], segment, axis)
             fitted[name] = dict(mapping[name], attribute=attribute)
     return fitted
+
+
+def other_legs(mapping, reference):
+    """The first motor that two mappings give to different legs, ``None`` when they agree."""
+    for motor in MOTORS:
+        one, other = ((each.get(motor) or {}) for each in (mapping, reference))
+        if one.get("attribute") != other.get("attribute"):
+            return motor
+        if "_coxa" in motor and (
+            "place" not in one or math.dist(one["place"], other["place"]) > SAME_PLACE
+        ):
+            return motor
+    return None
 
 
 def same_machine(first, second):

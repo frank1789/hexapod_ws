@@ -22,20 +22,11 @@ import hexapod_link_core as core
 GAIT_SCHEMA = 1
 #: In the order in which L3 pressed in goes through them.
 GAITS = ("tripod", "ripple", "wave")
-#: Which leg of the walk each leg of the rig follows: the one that stands in its place when
-#: ahead is +X and the left is -Z. It says nothing about the motors.
-ROBOT_LEGS = {
-    "R_Back_Leg": "L_front",
-    "R_Mid_Leg": "L_mid",
-    "R_Front_Leg": "L_back",
-    "L_Front_Leg": "R_front",
-    "L_Mid_Leg": "R_mid",
-    "L_Back_Leg": "R_back",
-}
 #: How fast a foot in the air gives up the place where a person had put it, in cm/s.
 RETURN_SPEED = 10.0
 
-#: One decoded message. ``feet`` go by the names of the rig. ``step`` is how long and how high a
+#: One decoded message. ``feet`` go by the names of the walk, as ``L_front``, until
+#: :func:`on_rig` gives them to the legs of a scene. ``step`` is how long and how high a
 #: step is, and ``step_range`` the least and the most of each. ``servos`` is what the robot
 #: says of its servo node: ``absent``, ``present`` or ``unknown``. All three are ``None`` from a
 #: robot whose software is from before them.
@@ -141,9 +132,9 @@ def decode_gait(payload):
         raise core.LinkError("walking must be true or false, and feet a JSON object")
     ahead, left, yaw = _numbers(message.get("base"), 3, "base")
     placed = {}
-    for leg, name in ROBOT_LEGS.items():
+    for name in core.LEG_PLACES:
         x, y, z = _numbers(feet.get(name), 3, "foot " + name)
-        placed[leg] = (100.0 * x, 100.0 * z, -100.0 * y)
+        placed[name] = (100.0 * x, 100.0 * z, -100.0 * y)
     base = (100.0 * ahead, -100.0 * left, math.degrees(yaw))
     servos = message.get("servos")
     return Walk(
@@ -157,6 +148,16 @@ def decode_gait(payload):
         *_step(message),
         servos if isinstance(servos, str) else None,
     )
+
+
+def on_rig(walk, places):
+    """The same walk with each foot under the name of the leg of the rig that stands there.
+
+    :param places: ``{leg: (x, z)}`` of the coxae in the scene, seen from the body
+    :raises LinkError: for a rig whose legs cannot be told
+    """
+    legs = core.legs_by_place(places)
+    return walk._replace(feet={leg: walk.feet[position] for position, leg in legs.items()})
 
 
 class Follower:

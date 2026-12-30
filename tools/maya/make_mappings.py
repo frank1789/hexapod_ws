@@ -4,20 +4,21 @@
 import json
 import os
 
+import hexapod_link_core as core
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-# A, B, C are the robot's front, middle and back legs (confirmed by the user, 20 Dec
-# 2026). The R side of the rig is the L side turned by 180 degrees, not mirrored, so
-# L_Front and R_Front are diagonal. With L on the robot's left the front is at -X:
-# the R names are right and the L ones are swapped.
-LEGS = {"L": {"A": "Back", "B": "Mid", "C": "Front"}, "R": {"A": "Front", "B": "Mid", "C": "Back"}}
-#: What each FS joint reads at rest, in degrees (measured in the scene, 23 Dec 2026).
+# A, B, C are the robot's front, middle and back legs (the word of the owner, 20 Dec 2026). The
+# front is taken to be +X, as in the walk, in the 3D robot and in the names of the rig since
+# 29 Dec 2026. Nobody has checked on the robot that the motors A are at the end it walks to.
+LEGS = {"A": "front", "B": "mid", "C": "back"}
+#: What each FS joint reads at rest, in degrees, in the export of 29 Dec 2026.
 COXA_REST = {
-    "L_Front": -60.0,
-    "L_Mid": -90.0,
-    "L_Back": 240.0,
-    "R_Front": 120.013,
-    "R_Mid": 90.0,
-    "R_Back": 60.013,
+    "L_front": 60.013,
+    "L_mid": 90.0,
+    "L_back": 120.013,
+    "R_front": -60.0,
+    "R_mid": -90.0,
+    "R_back": -120.0,
 }
 REST = {"femur": 0.004, "tibia": -93.68}
 AXIS = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}
@@ -26,14 +27,16 @@ AXIS = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}
 def entries(fill):
     out = {}
     for side in ("L", "R"):
-        for leg, position in LEGS[side].items():
+        for leg, along in LEGS.items():
+            position = "%s_%s" % (side, along)
             for segment, axis in AXIS.items():
-                entry = {"attribute": "%s_%s_Leg_%s_FS_jnt.%s" % (side, position, segment, axis)}
+                name = core.LEG_NAMES[position]
+                entry = {"attribute": "%s_%s_FS_jnt.%s" % (name, segment, axis)}
                 entry.update(fill)
                 if fill["sign"] is not None:  # the test mapping: rest pose = 90 degrees
-                    entry["rig_reference"] = REST.get(
-                        segment, COXA_REST["%s_%s" % (side, position)]
-                    )
+                    entry["rig_reference"] = REST.get(segment, COXA_REST[position])
+                if segment == "coxa":  # the panel finds the leg by it, whatever its name
+                    entry["place"] = list(core.LEG_PLACES[position])
                 out["%s_%s%s" % (side, segment, leg)] = entry
     return out
 

@@ -76,17 +76,29 @@ class Rig:
             for motor, entry in mapping.items()
             if motor in core.MOTORS
         }
-        self.places = {
-            entry["attribute"].split("_coxa")[0]: tuple(entry["place"])
-            for motor, entry in mapping.items()
-            if "_coxa" in motor
-        }
+        self.places = {leg: core.LEG_PLACES[at] for at, leg in core.LEG_NAMES.items()}
+        self.followed = []
 
     def read_leg_places(self):
         return self.places
 
     def read_pose(self, mapping):
         return core.build_pose(mapping, self.angles)
+
+    def rename(self, names):
+        """The same rig, with its legs called as in ``names``."""
+        new = {core.LEG_NAMES[at]: leg for at, leg in names.items()}
+        self.places = {new[leg]: place for leg, place in self.places.items()}
+        self.angles = {
+            attribute.replace(attribute[: attribute.index("_Leg") + 4], new[leg]): angle
+            for attribute, angle in self.angles.items()
+            for leg in new
+            if attribute.startswith(leg)
+        }
+
+    def follow(self, _, walk, __):
+        self.followed.append(walk)
+        return []
 
 
 def bind(kind):
@@ -276,8 +288,53 @@ class Sending(unittest.TestCase):
         self.connect()
         self.hear()
         self.switch_on()
-        self.refused("not measured yet for 18 joint(s)", "L_Back_Leg_coxa_FS_jnt")
+        self.refused("not measured yet for 18 joint(s)", "L_Front_Leg_coxa_FS_jnt")
         self.assertNotIn("worked-out", self.session.robot_error)
+
+    def test_a_measured_mapping_finds_the_legs_of_the_old_scene(self):
+        self.measure()
+        self.session.rig.rename(core.OLD_LEG_NAMES)
+        self.session.rig.angles["R_Back_Leg_femur_FS_jnt.rotateZ"] += 7.0  # the front left one
+        self.connect(ELSEWHERE % 5556)
+        self.assertTrue(self.switch_on(), self.session.robot_error)
+        moved = {motor: angle for motor, angle in self.session.pose.items() if angle != 70.0}
+        self.assertEqual(list(moved), ["L_femurA"])
+        self.assertAlmostEqual(moved["L_femurA"], 77.0)
+
+    def test_a_turned_scene_is_refused_with_every_mapping_and_by_the_joypad(self):
+        rig = self.session.rig
+        rig.places = {leg: (-x, -z) for leg, (x, z) in rig.places.items()}
+        self.measure()
+        self.connect()
+        for name in (core.MEASURED_FILE, core.TEST_FILE):
+            self.assertFalse(self.switch_on(name))
+            self.assertIn("turned, mirrored or misnamed", self.session.robot_error)
+        self.session.set_joypad(True)
+        self.assertFalse(self.session.joypad_enabled)
+        self.assertIn("L_Front_Leg at the back right", self.session.joypad_error)
+        self.hear()
+        self.assertEqual(rig.followed, [])
+        self.assertEqual(self.received(), [])
+
+    def test_the_joypad_moves_a_rig_with_the_names_of_either_scene(self):
+        self.connect()
+        for names in (core.LEG_NAMES, core.OLD_LEG_NAMES):
+            self.session.rig = Rig()
+            self.session.rig.rename(names)
+            self.session.set_joypad(True)
+            self.assertTrue(self.session.joypad_enabled, self.session.joypad_error)
+            self.session.set_joypad(False)
+
+    def test_a_mapping_from_before_the_new_rig_is_refused(self):
+        path = os.path.join(self.folder, core.TEST_FILE)
+        mapping = core.load_json(path)
+        for motor in core.MOTORS:
+            mapping[motor].pop("place", None)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(mapping, handle)
+        self.connect()
+        self.assertFalse(self.switch_on(core.TEST_FILE))
+        self.assertIn("from before the rig was built anew", self.session.robot_error)
 
     def test_a_scene_with_other_legs_is_refused(self):
         self.session.rig.places["L_Mid_Leg"] = (0.0, 0.0)
