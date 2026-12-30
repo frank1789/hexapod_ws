@@ -68,6 +68,17 @@ class Robot(unittest.TestCase):
         self.assertIn("L_femurB", got.detail)
 
 
+class WorkedOut(unittest.TestCase):
+    def test_a_robot_without_servos_is_not_called_the_physical_one(self):
+        joypad = status.joypad_status(True, True, 0.1)
+        robot = status.robot_status(True, True, False, 20.0, worked_out=True)
+        top = status.overall_status(joypad, robot, False, True)
+        for text in (robot.headline, robot.detail, top.detail):
+            self.assertNotIn("PHYSICAL", text)
+        self.assertIn("not measured", robot.detail)
+        self.assertIn("no servos", top.detail)
+
+
 class Overall(unittest.TestCase):
     def test_every_combination_tells_the_truth_about_sending(self):
         joypads = [

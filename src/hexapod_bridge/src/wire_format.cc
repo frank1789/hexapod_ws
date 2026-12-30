@@ -53,6 +53,10 @@ constexpr std::string_view kFieldSequence{"seq"};
 constexpr std::string_view kFieldUnits{"units"};
 constexpr std::string_view kFieldJoints{"joints"};
 constexpr std::string_view kFieldWriteInterval{"write_interval_ms"};
+constexpr std::string_view kFieldMapping{"mapping"};
+
+/** @brief The one mapping a sender may name. */
+constexpr std::string_view kWorkedOut{"worked_out"};
 
 /** @brief Read the optional write interval, refusing one that cannot be used. */
 std::optional<std::uint32_t> ReadWriteInterval(const nlohmann::json& t_document) {
@@ -68,6 +72,18 @@ std::optional<std::uint32_t> ReadWriteInterval(const nlohmann::json& t_document)
                                             WireFormat::kMaxWriteIntervalMs));
   }
   return static_cast<std::uint32_t>(value);
+}
+
+/** @brief Whether the sender says its mapping is worked out; a word nobody knows is refused, not passed over. */
+bool ReadWorkedOut(const nlohmann::json& t_document) {
+  const auto mapping = t_document.find(kFieldMapping);
+  if (mapping == t_document.end()) {
+    return false;
+  }
+  if (*mapping != kWorkedOut) {
+    throw std::invalid_argument(fmt::format(R"(field "mapping" is not "{}")", kWorkedOut));
+  }
+  return true;
 }
 
 }  // namespace
@@ -115,6 +131,7 @@ JointPose WireFormat::Decode(const std::string_view t_payload) {
   }
 
   pose.write_interval_ms = ReadWriteInterval(document);
+  pose.worked_out = ReadWorkedOut(document);
 
   const auto joints = document.find(kFieldJoints);
   if (joints == document.end() || !joints->is_object()) {
@@ -168,6 +185,10 @@ std::string WireFormat::Encode(const JointPose& t_pose) {
 
   if (t_pose.write_interval_ms.has_value()) {
     document[std::string{kFieldWriteInterval}] = *t_pose.write_interval_ms;
+  }
+
+  if (t_pose.worked_out) {
+    document[std::string{kFieldMapping}] = std::string{kWorkedOut};
   }
 
   return document.dump();

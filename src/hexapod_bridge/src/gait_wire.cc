@@ -59,6 +59,7 @@ std::string GaitWire::Encode(const GaitSnapshot& t_snapshot) {
   document["step_height_min"] = t_snapshot.step_height_min;
   document["step_height_max"] = t_snapshot.step_height_max;
   document["walking"] = t_snapshot.walking;
+  document["servos"] = NameOf(t_snapshot.servos);
   document["base"] = t_snapshot.base;
   for (std::size_t leg = 0; leg < kLegNames.size(); ++leg) {
     RequireFinite(t_snapshot.feet.at(leg));

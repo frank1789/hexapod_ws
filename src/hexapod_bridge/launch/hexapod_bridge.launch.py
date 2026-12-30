@@ -6,7 +6,8 @@ over the matching entry in bridge.yaml. Nothing else is configurable from the
 environment, so an unknown variable is a typo rather than a silent default.
 
 `walk_from_gait` is an argument, not a variable, because it takes a second node: hexapod.launch.py
-starts that one with it.
+starts that one with it. `without_servos` is one because only the launch file that starts the servo
+node, or leaves it out, knows it.
 """
 
 import os
@@ -75,6 +76,12 @@ def generate_launch_description():
                 default_value="false",
                 description="let the walk move the robot when Maya sends no poses",
             ),
+            DeclareLaunchArgument(
+                "without_servos",
+                default_value="false",
+                description="this robot is started without a servo node on purpose, so poses made "
+                "with a worked-out mapping may be taken",
+            ),
             Node(
                 package="hexapod_bridge",
                 executable="hexapod_bridge_node",
@@ -86,7 +93,10 @@ def generate_launch_description():
                     {
                         "walk_from_gait": ParameterValue(
                             LaunchConfiguration("walk_from_gait"), value_type=bool
-                        )
+                        ),
+                        "without_servos": ParameterValue(
+                            LaunchConfiguration("without_servos"), value_type=bool
+                        ),
                     },
                 ],
             ),

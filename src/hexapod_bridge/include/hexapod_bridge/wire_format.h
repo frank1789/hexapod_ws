@@ -56,6 +56,9 @@ struct JointPose {
 
   /** @brief Time between two motor writes the sender asks for; absent leaves it to the robot. */
   std::optional<std::uint32_t> write_interval_ms{};
+
+  /** @brief Made with signs that were worked out, not measured: unfit for a robot with servos. */
+  bool worked_out{false};
 };
 
 /**
@@ -71,6 +74,9 @@ struct JointPose {
  * `write_interval_ms` may be added: the time, in whole milliseconds, the servo
  * node should leave between two motors. It is a request. The servo node has a
  * floor of its own, and a pose without the field leaves the choice to the robot.
+ *
+ * `"mapping": "worked_out"` may be added too, by a sender whose signs and references were never
+ * measured on the robot. The bridge refuses such a pose unless the robot has no servo node.
  *
  * JSON was chosen over a packed binary layout because it is self-describing:
  * the joint names travel with the values, so the two ends cannot silently
@@ -106,8 +112,8 @@ class WireFormat {
    * @throws std::invalid_argument if the payload is not JSON, is not an object,
    * carries an unknown schema version or unit, has no joints, names a joint
    * with an empty string, asks for a write interval that is not a whole number
-   * from 1 to `kMaxWriteIntervalMs`, or gives an angle that is not a finite number inside
-   * the accepted range. The message says which field was wrong.
+   * from 1 to `kMaxWriteIntervalMs`, names a mapping other than `worked_out`, or gives an angle that is not a finite
+   * number inside the accepted range. The message says which field was wrong.
    */
   [[nodiscard]] static JointPose Decode(std::string_view t_payload);
 

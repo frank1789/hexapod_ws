@@ -41,6 +41,9 @@ that runs `streaming` and `dashboard`; one machine may be both. See
 [running in a container](doc/docker.md#services-and-profiles).
 
 - **No authentication or encryption** on any of them.
+- **That a pose was made with unmeasured signs is the word of its sender.** The bridge refuses such a pose while the robot may
+  have servos, which guards against a mistake. A program that leaves the mark out is believed, as
+  before. In the other direction the panel believes what port 5558 says of the servos.
 - **The services use the network of their host** (`network_mode: host`). Nothing is
   published or mapped by Docker any more: a port a service listens on is open on every
   interface of the machine, and a firewall on the host is the only thing in front of it.

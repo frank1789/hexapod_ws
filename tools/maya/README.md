@@ -12,9 +12,9 @@ its box again. The message formats are in
 [The ZeroMQ bridge](../../doc/zeromq-bridge.md).
 
 > **The mapping of the real robot is not measured yet.** `rig_mapping.json` holds no
-> values, so the panel refuses to send to the robot until
-> [the 18 joints are measured](#measure-the-mapping). `rig_mapping.test.json` holds
-> invented values and works with this machine only.
+> values, so the panel refuses to send to a robot with servos until
+> [the 18 joints are measured](#measure-the-mapping). While a robot says that it has none, a
+> [worked-out mapping](#the-worked-out-mapping) moves the 3D robot of its dashboard.
 
 ## Install
 
@@ -65,9 +65,39 @@ The panel picks the mapping from the robot address, and changes it with the addr
 | --- | --- | --- |
 | this machine | `rig_mapping.test.json` | invented, for the simulator |
 | any other | `rig_mapping.json` | measured on the robot |
+| any other, `rig_mapping.json` not complete, **the robot says it has no servos** | `rig_mapping.worked_out.json` | worked out, not measured |
 
 A file chosen by hand is left alone, and the test mapping is still refused for another
 machine. Choosing it there would turn invented signs and offsets into real movements.
+**A complete `rig_mapping.json` always wins over the worked-out one**, also if that one is chosen by
+hand. The two are never mixed: one joint without a measure, and the whole file waits.
+
+### The worked-out mapping
+
+It makes a pose of the rig look the same on the 3D robot of the dashboard, before anything is
+measured. The panel uses it only while the robot says, in the messages of
+[the walk](../../doc/zeromq-bridge.md#whether-the-robot-has-servos), that it was started without a servo node,
+`HEXAPOD_WITH_SERVOS=false`. It refuses, and says why, when:
+
+- the robot has a servo node, or had one since its bridge started, ready or not;
+- the robot is not sure, as in its first five seconds, or is from before this and does not say;
+- the last word is older than half a second, or none came. `hexapod_gait` has to run;
+- the joypad address and the robot address do not name the same machine in the same way.
+
+**If a servo node appears while the panel is sending, it stops at once.** The bridge refuses these
+poses by itself as well.
+
+> **It proves nothing about the real robot.** Its signs come from the table that also draws the 3D
+> robot, so a sign that is wrong there cancels out and looks right.
+
+The legs are found by where they stand on the body, x ahead, so the names they have in the scene do not
+matter here. They do for `rig_mapping.json` and for the walk: see [the table](#how-it-uses-the-rig).
+
+`make_worked_out_mapping.py` writes the file. It lists at its top the four files it reads: the
+exported model, the URDF, `joint_map.cc` and `joints.yaml`. Run it again after a change to one of them; a
+test fails until then.
+
+*Not tried in Maya yet.*
 
 ## Measure the mapping
 
@@ -88,6 +118,28 @@ from a copy of the repository, put that file next to the script or give its path
 
 The values are saved after every joint, and the previous file is kept as `.bak`. Use
 `--motor L_femurA` to measure one again. Then copy `rig_mapping.json` next to the panel.
+
+**`--from-worked-out` makes it shorter.** It shows for each joint the angle and the direction of the
+worked-out mapping, as proposals. `to` moves one step of at most 5° towards that angle, and any
+number still works. Accept with `ok` the angle you see to be right, not the proposed one, and say which way
+the joint went: if that is not the proposed way it asks once more, and then what you saw counts. Nothing is saved without both
+answers.
+
+## The first time with the servos on
+
+- [ ] Settle which end of the robot is the front, and whether [the table](#how-it-uses-the-rig) fits the scene
+      in use: [the tasks](../../TODO.md#maya-link)
+- [ ] The body on a support, every leg clear of the ground and of the others, the power within reach
+- [ ] The joypad in hand and tried: `playstation` [stops](../../doc/zeromq-bridge.md#arming-and-stopping),
+      and a stopped robot holds its last angles. Losing the joypad does not stop it
+- [ ] Start with `HEXAPOD_WITH_SERVOS=true`. The panel now refuses the worked-out mapping: that is right
+- [ ] Look at the corner coxae first. `homing.lua` rests `coxaA` and `coxaC` at 45°, the worked-out mapping
+      proposes 90°, and [nobody knows yet which is the shape of the rig at rest](../../TODO.md#walking). Go there in small steps and trust your eyes
+- [ ] Measure all 18 with `calibrate_mapping.py --from-worked-out`, then copy `rig_mapping.json` next to the panel
+- [ ] Bring the rig near the pose of the robot before arming: it goes to the pose of that moment
+- [ ] Move the rig slowly. The servo node turns no joint faster than 30°/s, unless
+      [its limit](../../doc/servos.md#the-update-speed) was changed, so the robot lags behind a quick rig
+- [ ] Only then lower it to the ground. It [cannot follow the walk yet](#the-robot-cannot-follow-this-walk-yet)
 
 ## Change the update speed of the robot
 
@@ -221,6 +273,10 @@ front, middle and back legs according to the owner of the robot (20 December 202
 | `R_…B` | `R_Mid_Leg` | middle right |
 | `R_…C` | `R_Back_Leg` | back right |
 
+**The exported model of 29 December 2026 names its legs otherwise**, each by where it stands with +X
+ahead: its `L_Front_Leg` is the `R_Back_Leg` of this table. If the scene in use has those names, this table,
+`rig_mapping.json` and the walk of the rig no longer fit it.
+
 The table of angles follows the rig from the moment the panel opens. Above it, the panel
 says which angles they are: those of the joints in the rig, or, while it is sending, those
 of the servos. The two have different zeros.
@@ -237,15 +293,17 @@ of the servos. The two have different zeros.
 | `hexapod_link_gait.py` | follows the walk of the robot, without Maya |
 | `fake_joypad.py`, `fake_gait.py`, `fake_robot.py` | the simulators, on this machine only |
 | `calibrate_mapping.py` | measures `rig_mapping.json` on the robot |
-| `make_mappings.py` | writes both mapping files. **It overwrites measured values** |
+| `make_worked_out_mapping.py` | writes `rig_mapping.worked_out.json`, from the repository only |
+| `make_mappings.py` | writes the other two mapping files. **It overwrites measured values** |
 
 ## Tests
 
-The unit tests need only Python 3.11 or later:
+The unit tests need Python 3.11 or later, and those of the session `pyzmq`; without it they are skipped:
 
 ```sh
 cd tools/maya
-python3 -m unittest test_hexapod_link_core test_hexapod_link_status test_calibrate_mapping test_hexapod_link_gait
+python3 -m unittest test_hexapod_link_core test_hexapod_link_status test_calibrate_mapping test_hexapod_link_gait \
+    test_make_worked_out_mapping test_hexapod_link_session
 ```
 
 `integration_test.py` presses the buttons of the real panel in Maya without a window,

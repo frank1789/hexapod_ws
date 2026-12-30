@@ -42,6 +42,11 @@
     # hexapod_model as well.
     walk_from_gait: false
 
+    # Whether this robot was started without a servo node on purpose. hexapod.launch.py sets it, from
+    # with_servos. Only then, and with none seen on the graph since, are poses made with a
+    # worked-out mapping taken. FALSE refuses them: a servo node that is not there yet may come.
+    without_servos: false
+
     # Silence of the poses, in milliseconds, after which the robot stops
     # and has to be armed again. With walk_from_gait, of both sources; it is then also how long Maya
     # has to stream before it takes over from the walk. A sender must therefore keep sending even when

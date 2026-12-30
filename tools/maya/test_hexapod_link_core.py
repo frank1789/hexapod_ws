@@ -9,6 +9,7 @@ import unittest
 
 import fake_joypad
 import hexapod_link_core as core
+import hexapod_link_gait as gait
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -509,6 +510,102 @@ class MappingByDestination(unittest.TestCase):
         for endpoint in ("tcp://127.0.0.1:5556", "tcp://192.0.2.7:5556"):
             mapping = core.load_json(os.path.join(HERE, core.mapping_file(endpoint)))
             core.check_destination(mapping, endpoint)
+
+
+class WorkedOutMapping(unittest.TestCase):
+    """Made without the robot, so only for one that says it has no servos."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        self.worked_out = core.load_json(os.path.join(HERE, core.WORKED_OUT_FILE))
+        self.unmeasured = core.load_json(os.path.join(HERE, core.MEASURED_FILE))
+
+    def write(self, name, mapping):
+        path = os.path.join(self.folder, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(mapping, handle)
+        return path
+
+    def test_it_stands_in_for_a_mapping_that_is_not_measured(self):
+        path = self.write(core.MEASURED_FILE, self.unmeasured)
+        self.assertEqual(core.load_mapping(path)[0], self.unmeasured)
+        self.write(core.WORKED_OUT_FILE, self.worked_out)
+        mapping, missing = core.load_mapping(path)
+        self.assertEqual((mapping, len(missing)), (self.worked_out, 18))
+
+    def test_a_partly_measured_mapping_is_not_mixed_with_it(self):
+        self.write(core.WORKED_OUT_FILE, self.worked_out)
+        partly = complete_mapping()
+        partly["R_femurB"]["sign"] = None
+        path = self.write(core.MEASURED_FILE, partly)
+        self.assertEqual(core.load_mapping(path), (self.worked_out, ["R_femurB_FS_jnt"]))
+
+    def test_a_measured_mapping_wins_whichever_is_chosen(self):
+        measured = self.write(core.MEASURED_FILE, complete_mapping())
+        worked_out = self.write(core.WORKED_OUT_FILE, self.worked_out)
+        for path in (measured, worked_out):
+            self.assertEqual(core.load_mapping(path), (complete_mapping(), []))
+
+    def test_another_file_is_never_replaced(self):
+        self.write(core.WORKED_OUT_FILE, self.worked_out)
+        path = self.write("my_own.json", self.unmeasured)
+        self.assertEqual(core.load_mapping(path)[0], self.unmeasured)
+
+    def test_it_is_refused_with_any_doubt_wherever_it_goes(self):
+        for endpoint in ("tcp://127.0.0.1:5556", "tcp://192.0.2.1:5556"):
+            core.check_destination(self.worked_out, endpoint, None)
+            with self.assertRaises(core.LinkError):
+                core.check_destination(self.worked_out, endpoint, "the reason")
+            with self.assertRaises(core.LinkError, msg="nobody asked"):
+                core.check_destination(self.worked_out, endpoint)
+
+    def test_only_a_fresh_absent_of_the_same_robot_is_no_doubt(self):
+        self.assertIsNone(core.servos_doubt("absent", 0.1, 0.5, True))
+        for given in (
+            ("absent", 0.1, 0.5, False),
+            ("absent", 0.6, 0.5, True),
+            ("absent", None, 0.5, True),
+            (None, None, 0.5, True),
+            (None, 0.1, 0.5, True),
+            ("present", 0.1, 0.5, True),
+            ("unknown", 0.1, 0.5, True),
+            ("Absent", 0.1, 0.5, True),
+            ("", 0.1, 0.5, True),
+        ):
+            self.assertTrue(core.servos_doubt(*given), given)
+
+    def test_which_addresses_are_one_machine(self):
+        for first, second, same in (
+            ("tcp://192.0.2.1:5557", "tcp://192.0.2.1:5556", True),
+            ("tcp://Robot.example:5557", "tcp://robot.example:5556", True),
+            ("tcp://localhost:5557", "tcp://127.0.0.1:5556", True),
+            ("tcp://192.0.2.1:5557", "tcp://192.0.2.2:5556", False),
+            ("tcp://127.0.0.1:5557", "tcp://192.0.2.1:5556", False),
+        ):
+            self.assertEqual(core.same_machine(first, second), same, (first, second))
+
+    def test_each_motor_gets_the_leg_in_its_place_whatever_its_name(self):
+        places = {
+            entry["attribute"].split("_coxa")[0]: entry["place"]
+            for motor, entry in self.worked_out.items()
+            if "_coxa" in motor
+        }
+        self.assertEqual(core.fit_legs(self.worked_out, places), self.worked_out)
+        # The scene from before 29 December 2026, by the table of the walk.
+        old = {
+            leg: places["%s_%s_Leg" % (robot[0], robot[2:].capitalize())]
+            for leg, robot in gait.ROBOT_LEGS.items()
+        }
+        fitted = core.fit_legs(self.worked_out, old)
+        self.assertEqual(core.validate_mapping(fitted), [])
+        self.assertEqual(fitted["L_tibiaA"]["attribute"], "R_Back_Leg_tibia_FS_jnt.rotateZ")
+        self.assertEqual(fitted["R_coxaC"]["attribute"], "L_Back_Leg_coxa_FS_jnt.rotateY")
+        self.assertEqual(fitted["L_tibiaA"]["sign"], self.worked_out["L_tibiaA"]["sign"])
+        with self.assertRaises(core.LinkError) as caught:
+            core.fit_legs(self.worked_out, dict(places, L_Mid_Leg=(0.0, 0.0)))
+        self.assertEqual(caught.exception.joint, "L_coxaB")
 
 
 class LocalAddresses(unittest.TestCase):

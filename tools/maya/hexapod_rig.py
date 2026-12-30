@@ -19,6 +19,8 @@ LEGS = tuple(
 HINGE_AXES = {"coxa": "rotateY", "femur": "rotateZ", "tibia": "rotateZ"}
 #: Carries the whole robot, feet included. The walk moves it.
 WALK_CONTROL = "Base_main_secondary_ctrl"
+#: What the coxae hang on.
+BODY_JOINT = "Body_01_FS_jnt"
 #: Follows it: where the robot is in the world.
 BASE_JOINT = "Base_main_FS_jnt"
 #: How far apart, in cm, the rig and the robot may rest the same foot.
@@ -78,6 +80,22 @@ class Rig:
             except core.LinkError as error:
                 raise core.LinkError(str(error), joint=motor)
         return core.build_pose(mapping, values)
+
+    def read_leg_places(self):
+        """Where each coxa is on the body, as ``{leg: (x, z)}`` in cm. No pose changes it."""
+        import maya.api.OpenMaya as om
+        import maya.cmds as cmds
+
+        self.require_units()
+        self._require(BODY_JOINT)
+        to_body = om.MMatrix(cmds.getAttr(BODY_JOINT + ".worldInverseMatrix[0]"))
+        places = {}
+        for leg in LEGS:
+            coxa = leg + "_coxa_FS_jnt"
+            self._require(coxa)
+            matrix = om.MMatrix(cmds.getAttr(coxa + ".worldMatrix[0]")) * to_body
+            places[leg] = matrix.getElement(3, 0), matrix.getElement(3, 2)
+        return places
 
     def read_place(self):
         """Where the base is in the world, as ``(x, z, heading)`` in cm and degrees."""

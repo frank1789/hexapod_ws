@@ -294,13 +294,23 @@ the motion gate must be deployed together.
 - [x] Try **Joypad → rig** of the Maya panel in the Maya window
 - [ ] Confirm which end of the rig is the front. L3 was the wrong way round on both axes,
       and the table that pairs motors with legs assumes the end of `R_Front_Leg`. Settle it
-      before measuring the mapping
-- [ ] Measure the sign and the references of the 18 joints for
-      `tools/maya/rig_mapping.json`, with `tools/maya/calibrate_mapping.py`. Until then
-      the panel refuses to send to the robot
+      before measuring the mapping. `make_worked_out_mapping.py` takes +X as ahead, as the walk and the
+      3D robot do, which is the other end than the table's
+- [ ] Look which leg names the scene in use has. The model exported on 29 December 2026 calls the leg at the front
+      left `L_Front_Leg`, the scene before it `R_Back_Leg`. With the new names `make_mappings.py`,
+      `rig_mapping.json` and `ROBOT_LEGS` in `hexapod_link_gait.py` have to change, **before measuring**
+- [x] A worked-out mapping, for the 3D robot alone: only while the robot says it has no servo node
+- [ ] Try the worked-out mapping in Maya, against the robot with the new image and its servos off
+- [ ] **When there is a battery or a power supply**: measure the sign and the references of the 18 joints for
+      `tools/maya/rig_mapping.json`, with `tools/maya/calibrate_mapping.py --from-worked-out` and
+      [the checklist](tools/maya/README.md#the-first-time-with-the-servos-on). Until then
+      the panel refuses to send to a robot with servos
 - [ ] Make `make_mappings.py` refuse to overwrite measured values
 - [ ] Find out why Maya once paused sending for 453 ms: the design disarms the robot
       after 500 ms
+- [ ] Find out why the bridge stands still for about 300 ms, once, some seconds after a servo node was killed. Seen in
+      2 of 17 runs of `bench.py` with the bridge from before the worked-out mapping and in 2 of 17 with the one after. An armed robot stops, which is safe,
+      and `bench.py` then fails "the robot is moving before freezing the bridge"
 - [ ] Bench test, with the body supported and the power within reach
 
 ## Moving one leg at a time

@@ -190,6 +190,8 @@ void BridgeNode::DeclareParameters() {
 
   declare_parameter<bool>("walk_from_gait", false);
 
+  servos_.emplace(declare_parameter<bool>("without_servos", false), ServoPresence::Clock::now());
+
   const auto poll_period_ms = declare_parameter<int>("poll_period_ms", kDefaultPollPeriodMs);
   if (poll_period_ms <= 0) {
     throw std::invalid_argument("poll_period_ms must be greater than zero");
@@ -298,6 +300,17 @@ void BridgeNode::HandlePayload(const std::string_view t_payload) {
     return;
   }
 
+  if (pose.worked_out) {
+    if (const auto servos = LookForServos(); servos != Servos::kAbsent) {
+      ++rejected_;
+      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
+                            "refused a pose (%lu so far): its mapping is worked out, not measured, and the servo node "
+                            "is %s, not known to be absent",
+                            static_cast<unsigned long>(rejected_), std::string{NameOf(servos)}.c_str());
+      return;
+    }
+  }
+
   if (seen_sequence_ && pose.sequence > last_sequence_ + 1) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
                          "sequence jumped from %lu to %lu, %lu pose(s) were dropped in flight",
@@ -316,6 +329,14 @@ void BridgeNode::HandlePayload(const std::string_view t_payload) {
     radians.push_back(WireFormat::DegreesToRadians(degrees));
   }
   PublishPose(std::move(pose.names), std::move(radians), pose.write_interval_ms);
+}
+
+Servos BridgeNode::LookForServos() {
+  // Only the servo node offers the first and reads the second. Two, because they are found one by one.
+  if (count_publishers(kTopicServoReady) > 0 || count_subscribers(kTopicWriteInterval) > 0) {
+    servos_->NoteSeen();
+  }
+  return servos_->Now(ServoPresence::Clock::now());
 }
 
 void BridgeNode::OnWalkAngles(const sensor_msgs::msg::JointState& t_message) {
@@ -431,6 +452,7 @@ void BridgeNode::SendGaitState(const hexapod_msgs::msg::GaitState& t_message) {
   snapshot.step_height_min = t_message.step_height_min;
   snapshot.step_height_max = t_message.step_height_max;
   snapshot.walking = t_message.walking;
+  snapshot.servos = LookForServos();
   snapshot.base = {t_message.base_x, t_message.base_y, t_message.base_yaw};
   for (std::size_t leg = 0; leg < GaitSnapshot::kLegCount; ++leg) {
     snapshot.feet.at(leg) = {t_message.foot_x.at(leg), t_message.foot_y.at(leg), t_message.foot_z.at(leg)};
@@ -464,6 +486,7 @@ void BridgeNode::DrainGaitSettings() {
 }
 
 void BridgeNode::OnServoReady(const std_msgs::msg::Bool& t_message) {
+  servos_->NoteSeen();
   ReportStop(gate_->NoteServo(t_message.data, MotionGate::Clock::now()));
 }
 

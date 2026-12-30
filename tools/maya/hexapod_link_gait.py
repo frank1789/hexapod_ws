@@ -36,10 +36,13 @@ ROBOT_LEGS = {
 RETURN_SPEED = 10.0
 
 #: One decoded message. ``feet`` go by the names of the rig. ``step`` is how long and how high a
-#: step is, and ``step_range`` the least and the most of each; both are ``None`` from a robot
-#: whose software is from before them.
+#: step is, and ``step_range`` the least and the most of each. ``servos`` is what the robot
+#: says of its servo node: ``absent``, ``present`` or ``unknown``. All three are ``None`` from a
+#: robot whose software is from before them.
 Walk = namedtuple(
-    "Walk", "seq gait selected speed walking base feet step step_range", defaults=(None, None)
+    "Walk",
+    "seq gait selected speed walking base feet step step_range servos",
+    defaults=(None, None, None),
 )
 #: What to do to the rig: how far the base goes, and where the feet are after it.
 Step = namedtuple("Step", "moved feet")
@@ -142,8 +145,17 @@ def decode_gait(payload):
         x, y, z = _numbers(feet.get(name), 3, "foot " + name)
         placed[leg] = (100.0 * x, 100.0 * z, -100.0 * y)
     base = (100.0 * ahead, -100.0 * left, math.degrees(yaw))
+    servos = message.get("servos")
     return Walk(
-        seq, message["gait"], message["selected"], speed, walking, base, placed, *_step(message)
+        seq,
+        message["gait"],
+        message["selected"],
+        speed,
+        walking,
+        base,
+        placed,
+        *_step(message),
+        servos if isinstance(servos, str) else None,
     )
 
 

@@ -174,4 +174,19 @@ TEST(WireFormat, RejectsAWriteIntervalThatIsNotAWholeNumberInRange) {
   }
 }
 
+TEST(WireFormat, APoseSaysWhenItsMappingIsWorkedOut) {
+  EXPECT_FALSE(WireFormat::Decode(ValidPayload()).worked_out) << "as every sender from before the field";
+  const auto pose =
+      WireFormat::Decode(R"({"schema":1,"units":"deg","mapping":"worked_out","joints":{"L_coxaA":90.0}})");
+  EXPECT_TRUE(pose.worked_out);
+  EXPECT_TRUE(WireFormat::Decode(WireFormat::Encode(pose)).worked_out);
+}
+
+TEST(WireFormat, RejectsAMappingItDoesNotKnow) {
+  for (const auto* value : {"\"guessed\"", "\"\"", "true", "null", "1"}) {
+    const auto payload = std::string{R"({"schema":1,"units":"deg","joints":{"L_coxaA":90.0},"mapping":)"} + value + "}";
+    EXPECT_THROW(static_cast<void>(WireFormat::Decode(payload)), std::invalid_argument) << value;
+  }
+}
+
 }  // namespace

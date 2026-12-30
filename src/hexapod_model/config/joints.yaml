@@ -7,6 +7,9 @@
 # The viewer reads dashboard/joint_degrees, from before the signs, and counts each as +1.0: a
 # -1.0 here needs the same in axis_of() of robot_model.gd. A test fails until somebody looks.
 #
+# After a change run tools/maya/make_worked_out_mapping.py, which reads it. A pose of Maya made with
+# that mapping shows a wrong sign no better than the walk does; one with a measured mapping does.
+#
 # The robot and the station each have a copy, in their image: correct it on both.
 #
 # Order: left front, middle, back, then right front, middle, back, and for each leg coxa, femur,

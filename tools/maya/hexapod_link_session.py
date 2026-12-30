@@ -25,6 +25,7 @@ from hexapod_pose_sender import PoseSender
 
 TICK_MS = 20  # joypad polling and rig motion
 SEND_PERIOD = 0.05  # rig to robot at 20 Hz
+SERVOS_FRESH = 0.5  # seconds the word of the robot that it has no servos counts
 ASK_PERIOD = 0.1  # between two requests for a gait or a speed, until the robot has it
 ASK_SECONDS = 2.0  # after which a gait that was not taken is given up
 ORIGIN = (0.0, 0.0, 0.0)
@@ -77,6 +78,11 @@ class LinkSession(QtCore.QObject):
         return core.is_local(self.robot_endpoint)
 
     @property
+    def worked_out(self):
+        """Whether it sends with the mapping nobody measured."""
+        return self.robot_enabled and core.is_worked_out(self.mapping)
+
+    @property
     def silence(self):
         return float(self.config.get("silence_timeout_s", 0.5))
 
@@ -100,6 +106,16 @@ class LinkSession(QtCore.QObject):
             self.robot_is_local,
             self.robot_stats.mean_rate,
             self.robot_error,
+            self.worked_out,
+        )
+
+    def servos_doubt(self):
+        """Why the robot may have servos, None when it says now that it has none."""
+        return core.servos_doubt(
+            self.walk.servos if self.walk else None,
+            self.walk_age(),
+            min(self.silence, SERVOS_FRESH),  # a patient configuration does not loosen this one
+            core.same_machine(self.joypad_endpoint, self.robot_endpoint),
         )
 
     def largest_step_joint(self):
@@ -305,16 +321,29 @@ class LinkSession(QtCore.QObject):
         was_on = self.robot_enabled
         if on and self.connected and not was_on:
             try:
-                self.mapping = core.load_json(mapping_path)
-                problems = core.validate_mapping(self.mapping)
-                if problems:
-                    names = sorted({core.rig_name(self.mapping, motor) for motor, _ in problems})
+                self.mapping, missing = core.load_mapping(mapping_path)
+                worked_out = core.is_worked_out(self.mapping)
+                doubt = self.servos_doubt()
+                if missing and (doubt or not worked_out):
                     raise core.LinkError(
                         "the mapping is not measured yet for %d joint(s). Measure them on the "
-                        "robot with calibrate_mapping.py. Missing: %s"
-                        % (len(names), ", ".join(names))
+                        "robot with calibrate_mapping.py. %sMissing: %s"
+                        % (
+                            len(missing),
+                            (
+                                "The worked-out one is only for a robot without servos: %s. "
+                                % doubt
+                                if worked_out
+                                else ""
+                            ),
+                            ", ".join(missing),
+                        )
                     )
-                core.check_destination(self.mapping, self.robot_endpoint)
+                core.check_destination(self.mapping, self.robot_endpoint, doubt)
+                if worked_out:
+                    if core.validate_mapping(self.mapping):
+                        raise core.LinkError("the worked-out mapping is not complete")
+                    self.mapping = core.fit_legs(self.mapping, self.rig.read_leg_places())
                 self.pose = self.rig.read_pose(self.mapping)  # fails now, not on the first tick
             except Exception as problem:  # noqa: BLE001
                 on, error = False, str(problem)
@@ -324,7 +353,15 @@ class LinkSession(QtCore.QObject):
         if self.robot_enabled and not was_on:
             self.message.emit(
                 "info",
-                "Rig \u2192 robot on: sending to the %s" % status.robot_name(self.robot_is_local),
+                "Rig \u2192 robot on: sending to the %s%s"
+                % (
+                    status.robot_name(self.robot_is_local, self.worked_out),
+                    (
+                        ", with the worked-out mapping. Nothing of it is measured"
+                        if self.worked_out
+                        else ""
+                    ),
+                ),
             )
         elif was_on and not self.robot_enabled:
             self.message.emit(
@@ -387,11 +424,20 @@ class LinkSession(QtCore.QObject):
                 self.blocked = sorted(set(self._body_blocked + self._walk_blocked))
             except Exception as error:  # noqa: BLE001
                 self.set_joypad(False, error=str(error))
+        if self.worked_out:  # at every tick, not only when a pose is due
+            doubt = self.servos_doubt()
+            if doubt:
+                self.set_robot(
+                    False,
+                    error="%s. The worked-out mapping is only for a robot without servos: measure "
+                    "the joints with calibrate_mapping.py for one that has them" % doubt,
+                )
         if self.robot_enabled and self._pacer.due(now):
             try:
                 self.pose = self.rig.read_pose(self.mapping)
                 # All 18, validated again by PoseSender.
-                self._sender.send(self.pose, write_interval_ms=self.write_interval_ms)
+                flag = {"worked_out": True} if self.worked_out else {}  # the robot checks it too
+                self._sender.send(self.pose, write_interval_ms=self.write_interval_ms, **flag)
                 self.robot_stats.add(now, self.pose)
             except Exception as error:  # noqa: BLE001 - refuse, do not clamp
                 self.set_robot(False, error=str(error))

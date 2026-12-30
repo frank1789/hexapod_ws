@@ -109,6 +109,25 @@ def test_the_walk_is_no_source_of_poses_unless_asked():
     assert "hexapod_model_node" in [name for name, _ in nodes]
 
 
+@pytest.mark.parametrize("with_servos", ["true", "false", None])
+def test_the_bridge_is_told_when_no_servo_node_is_started(with_servos):
+    """Poses with worked-out signs hang on it, so a robot with servos must never say so."""
+    given = {**ALL_OFF, "with_bridge": "true", "with_servos": with_servos}
+    if with_servos is None:
+        del given["with_servos"]
+    nodes = started(**given)
+    without = parameters_of("hexapod_bridge_node", nodes)["without_servos"]
+    assert without is (with_servos == "false")
+    assert without is ("hexapod_servomotor_node" not in [name for name, _ in nodes])
+
+
+def test_a_bridge_started_alone_does_not_claim_to_be_without_servos():
+    config = yaml.safe_load((SOURCES / "hexapod_bridge" / "config" / "bridge.yaml").read_text())
+    assert config["/**"]["ros__parameters"]["without_servos"] is False
+    launch = (SOURCES / "hexapod_bridge" / "launch" / "hexapod_bridge.launch.py").read_text()
+    assert re.search(r'"without_servos",\s+default_value="false"', launch)
+
+
 def test_who_commands_the_walk_and_who_shows_it_read_the_same_signs():
     nodes = started(**{**ALL_OFF, "walk_from_gait": "true", "with_dashboard": "true"})
     signs = [

@@ -14,7 +14,10 @@ Status = namedtuple("Status", "tone headline detail")
 OFF, WAITING, ACTIVE, HELD, ERROR = "off", "waiting", "active", "held", "error"
 
 
-def robot_name(local):
+def robot_name(local, worked_out=False):
+    """:param worked_out: the poses are for a robot that says it has no servos"""
+    if worked_out:
+        return "3D robot of the dashboard (no servos)"
     return "simulated robot (this machine)" if local else "PHYSICAL ROBOT"
 
 
@@ -83,7 +86,8 @@ def walk_text(connected, walk, age, waiting, silence=0.5):
     return "%s. Its steps are %.1f cm long and %.1f cm high" % ((doing,) + walk.step)
 
 
-def robot_status(connected, sending, local, rate=0.0, stopped=None):
+def robot_status(connected, sending, local, rate=0.0, stopped=None, worked_out=False):
+    """:param worked_out: whether it sends with the mapping nobody measured"""
     if not connected:
         return Status(OFF, "Not connected", "Press Connect to reach the robot.")
     if stopped:
@@ -100,17 +104,27 @@ def robot_status(connected, sending, local, rate=0.0, stopped=None):
         )
     return Status(
         ACTIVE,
-        "Sending to the %s" % robot_name(local),
-        "%.0f poses per second. Nothing confirms that they arrive." % rate,
+        "Sending to the %s" % robot_name(local, worked_out),
+        "%.0f poses per second. Nothing confirms that they arrive.%s"
+        % (
+            rate,
+            (
+                " The mapping is worked out, not measured: sending stops if the robot gets a "
+                "servo node."
+                if worked_out
+                else ""
+            ),
+        ),
     )
 
 
-def overall_status(joypad, robot, local):
+def overall_status(joypad, robot, local, worked_out=False):
     """One sentence for the top of the panel: who is moving what, right now."""
+    name = robot_name(local, worked_out)
     if joypad.tone == OFF and robot.tone == OFF:
         return Status(OFF, "Disconnected", "Nothing is being received or sent.")
     still = (
-        "The rig is still being sent to the %s." % robot_name(local)
+        "The rig is still being sent to the %s." % name
         if robot.tone == ACTIVE
         else "Nothing is being sent to the robot."
     )
@@ -127,13 +141,9 @@ def overall_status(joypad, robot, local):
         "Joypad \u2192 rig \u2192 robot" if joypad.tone == ACTIVE and robot.tone == ACTIVE else None
     )
     if chain:
-        return Status(
-            ACTIVE, chain, "The joypad moves the rig, and the rig moves the %s." % robot_name(local)
-        )
+        return Status(ACTIVE, chain, "The joypad moves the rig, and the rig moves the %s." % name)
     if robot.tone == ACTIVE:
-        return Status(
-            ACTIVE, "Rig \u2192 robot", "Whatever moves the rig moves the %s." % robot_name(local)
-        )
+        return Status(ACTIVE, "Rig \u2192 robot", "Whatever moves the rig moves the %s." % name)
     if joypad.tone == ACTIVE:
         return Status(
             ACTIVE, "Joypad \u2192 rig", "Only the rig moves. Nothing is being sent to the robot."

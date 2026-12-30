@@ -170,7 +170,7 @@ class PoseSender:
                     f"[{MIN_ANGLE_DEGREE}, {MAX_ANGLE_DEGREE}]"
                 )
 
-    def encode(self, joints, write_interval_ms=None):
+    def encode(self, joints, write_interval_ms=None, worked_out=False):
         """Build the payload for a pose, without sending it.
 
         Exposed so the format can be inspected, logged or tested on its own.
@@ -179,6 +179,9 @@ class PoseSender:
         :param write_interval_ms: update speed to ask for, as the whole number of
             milliseconds the robot should leave between two motors. The robot has
             a floor of its own; None leaves the choice to it.
+        :param worked_out: whether the angles were made with signs and references that
+            nobody measured on the robot. The bridge refuses them unless the robot has no
+            servo node.
         :return: the JSON payload as a string
         """
         self.validate(joints)
@@ -199,17 +202,20 @@ class PoseSender:
                     f"from 1 to {MAX_WRITE_INTERVAL_MS}"
                 )
             message["write_interval_ms"] = write_interval_ms
+        if worked_out:
+            message["mapping"] = "worked_out"
         return json.dumps(message)
 
-    def send(self, joints, write_interval_ms=None):
+    def send(self, joints, write_interval_ms=None, worked_out=False):
         """Send one pose.
 
         :param joints: mapping of motor name to angle in degrees
         :param write_interval_ms: see :meth:`encode`
+        :param worked_out: see :meth:`encode`
         :return: the sequence number the pose was sent with
         :raises ValueError: if the pose does not pass :meth:`validate`
         """
-        payload = self.encode(joints, write_interval_ms)
+        payload = self.encode(joints, write_interval_ms, worked_out)
         self._socket.send_string(payload)
         self._sequence += 1
         return self._sequence - 1

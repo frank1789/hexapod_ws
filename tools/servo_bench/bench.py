@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from hexapod_pose_sender import PoseSender  # noqa: E402
+import zmq  # noqa: E402
 
 PORT = 15556
 DOMAIN = "87"
@@ -49,6 +50,7 @@ class Stream:
 
     def __init__(self):
         self.pose, self.interval, self.on = dict(REST), None, True
+        self.worked_out = False
         self._sender = PoseSender(endpoint=f"tcp://127.0.0.1:{PORT}")
         self._running = True
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -57,7 +59,9 @@ class Stream:
     def _run(self):
         while self._running:
             if self.on:
-                self._sender.send(self.pose, write_interval_ms=self.interval)
+                self._sender.send(
+                    self.pose, write_interval_ms=self.interval, worked_out=self.worked_out
+                )
             time.sleep(0.05)
 
     def close(self):
@@ -92,15 +96,7 @@ class Robot:
             "hexapod_servomotor", i2c_bus=bus, min_write_interval_ms=floor_ms
         )
         self.output = open(os.path.join(folder, "nodes.log"), "w", encoding="utf-8")
-        self.bridge = self._start(
-            self._command(
-                "hexapod_bridge",
-                endpoint=f"tcp://127.0.0.1:{PORT}",
-                joypad_endpoint="''",
-                walk_from_gait="true",
-            ),
-            self.environment,
-        )
+        self.bridge = self._start_bridge(walk_from_gait="true")
         self.servos = self._start(self.servo_command, self.servo_environment)
         self.walk = []
 
@@ -116,6 +112,26 @@ class Robot:
         return subprocess.Popen(
             command, env=environment, stdout=self.output, stderr=subprocess.STDOUT
         )
+
+    def _start_bridge(self, **parameters):
+        return self._start(
+            self._command(
+                "hexapod_bridge",
+                endpoint=f"tcp://127.0.0.1:{PORT}",
+                joypad_endpoint="''",
+                gait_endpoint=f"tcp://127.0.0.1:{PORT + 2}",
+                gait_settings_endpoint=f"tcp://127.0.0.1:{PORT + 3}",
+                **parameters,
+            ),
+            self.environment,
+        )
+
+    def without_servos(self):
+        """Start the bridge again, told that this robot has no servo node, and end that node."""
+        for process in (self.servos, self.bridge):
+            process.kill()
+            process.wait()
+        self.bridge = self._start_bridge(without_servos="true")
 
     def restart_servos(self):
         self.servos.kill()
@@ -371,6 +387,71 @@ def handover(robot, stream, control):
     control.listen(0.5)
 
 
+def worked_out(robot, stream, control):
+    """Poses with signs nobody measured: for a robot without a servo node, and for no other."""
+    walk = zmq.Context.instance().socket(zmq.SUB)
+    walk.setsockopt(zmq.CONFLATE, 1)
+    walk.setsockopt(zmq.SUBSCRIBE, b"")
+    walk.connect(f"tcp://127.0.0.1:{PORT + 2}")
+
+    def servos():
+        """What the bridge says of them to the panel now; None when it says nothing."""
+        return json.loads(walk.recv())["servos"] if walk.poll(1000) else None
+
+    def commands(seconds):
+        start = time.monotonic()
+        control.listen(seconds)
+        return len([heard for heard in control.commands if heard[0] >= start])
+
+    robot.start_walk()  # for its messages, which carry the word on the servos
+    stream.pose, stream.on, stream.worked_out = dict(REST), True, True
+    control.listen_until(lambda: servos() is not None)
+    word = servos()
+    check("with a servo node the bridge says so", word == "present", str(word))
+    control.listen(0.8)  # until the measured poses from before are too old to count
+    check("worked-out poses do not count as a stream", control.source != "maya")
+    stream.worked_out = False
+    control.listen_until(lambda: control.source == "maya")
+    armed = control.arm().success
+    control.listen(1.0)
+    check("measured ones do, and arm", armed and control.source == "maya" and control.armed)
+    stream.worked_out = True
+    control.listen(0.8)
+    check("and changing to worked-out ones ends that stream", control.source != "maya")
+    control.call("stop")
+
+    robot.without_servos()
+    control.source = None  # what the bridge before said last
+    # A last message of the bridge before may still be in the socket.
+    control.listen_until(lambda: servos() not in (None, "present"))
+    word = servos()
+    check("a bridge that has just started is not sure", word == "unknown", str(word))
+    control.listen_until(lambda: control.source is not None)
+    control.listen(1.0)
+    check("and takes no worked-out pose", control.source == "none", str(control.source))
+    control.listen_until(lambda: servos() == "absent")
+    word = servos()
+    check("then it says that the servos are absent", word == "absent", str(word))
+    control.listen_until(lambda: control.source == "maya")
+    armed = control.arm().success
+    count = commands(1.0)
+    check("worked-out poses then arm and reach joint_command", armed and count > 10, str(count))
+
+    quiet = time.monotonic()
+    robot.servos = robot._start(robot.servo_command, robot.servo_environment)
+    control.listen_until(lambda: servos() == "present")
+    word = servos()
+    check("a servo node that comes up is seen", word == "present", str(word))
+    control.listen(0.8)
+    count = commands(1.0)
+    check("the worked-out poses end", control.source == "none" and count == 0, str(count))
+    check("the robot is disarmed", control.armed is False)
+    check("arming again is refused", not control.arm(patience=1.0).success)
+    check("and no servo was written", not robot.writes(quiet))
+    robot.end_walk()
+    walk.close(0)
+
+
 def timing(robot, stream, control, interval, seconds):
     """Move all 18 joints and read the pace off the simulated boards."""
     stream.interval, stream.pose = interval, dict(REST)
@@ -435,6 +516,8 @@ def main():
             for interval in arguments.intervals:
                 # Three passes at least, and never past the end of the travel.
                 timing(robot, stream, control, interval, max(1.2, interval * 18 * 3.5 / 1000))
+            if not arguments.skip_behaviour:
+                worked_out(robot, stream, control)  # last: it starts another bridge
         finally:
             stream.close()
             if control is not None:

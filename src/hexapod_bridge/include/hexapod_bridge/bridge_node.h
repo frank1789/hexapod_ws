@@ -48,6 +48,7 @@
 
 #include "hexapod_bridge/motion_gate.h"
 #include "hexapod_bridge/pose_sources.h"
+#include "hexapod_bridge/servo_presence.h"
 #include "hexapod_msgs/msg/arm_ticket.hpp"
 #include "hexapod_msgs/msg/gait_settings.hpp"
 #include "hexapod_msgs/msg/gait_state.hpp"
@@ -74,6 +75,9 @@ namespace hexapod::bridge {
  * With `walk_from_gait` the walk is a second source of poses: @ref PoseSources
  * chooses, Maya first. A change of source does not stop an armed robot. The one
  * followed is on `pose_source`.
+ *
+ * A pose made with a worked-out mapping is dropped unless @ref ServoPresence is sure that the robot
+ * has no servo node: it is for the 3D robot alone. The walk on its socket says what that knows.
  *
  * `~/arm` is for a person beside the robot. Whatever arms it over a network calls
  * `~/arm_with_ticket`, with the newest ticket of `~/arm_ticket`, so that a request
@@ -146,6 +150,9 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Decode one payload and publish it, or count it as rejected. */
   void HandlePayload(std::string_view t_payload);
 
+  /** @brief Look for a servo node on the graph, and say what is known of it. */
+  [[nodiscard]] Servos LookForServos();
+
   /** @brief Take in a pose of the walk, or say why it is none. */
   void OnWalkAngles(const sensor_msgs::msg::JointState& t_message);
 
@@ -204,8 +211,9 @@ class BridgeNode : public rclcpp::Node {
   zmq::socket_t gait_socket_;          /**< Publisher carrying the walk; closed when disabled. */
   zmq::socket_t gait_settings_socket_; /**< Subscriber for changes to the walk; closed when disabled. */
 
-  std::optional<MotionGate> gate_;     /**< Built once the timeout is known. */
-  std::optional<PoseSources> sources_; /**< The same. */
+  std::optional<MotionGate> gate_;      /**< Built once the timeout is known. */
+  std::optional<PoseSources> sources_;  /**< The same. */
+  std::optional<ServoPresence> servos_; /**< Built once it is known how the robot was started. */
 
   rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_publisher_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr enabled_publisher_;

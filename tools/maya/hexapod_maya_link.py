@@ -393,7 +393,9 @@ class HexapodLinkPanel(QtWidgets.QWidget):
     def refresh(self):
         s = self.session
         joypad, robot = s.joypad_status(), s.robot_status()
-        self.overall_box.show_status(status.overall_status(joypad, robot, s.robot_is_local))
+        self.overall_box.show_status(
+            status.overall_status(joypad, robot, s.robot_is_local, s.worked_out)
+        )
         self.joypad_box.show_status(joypad)
         self.robot_box.show_status(robot)
         self.connect_button.setText("Disconnect" if s.connected else "Connect")

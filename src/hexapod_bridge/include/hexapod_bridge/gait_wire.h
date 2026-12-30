@@ -14,6 +14,8 @@
 #include <string>
 #include <string_view>
 
+#include "hexapod_bridge/servo_presence.h"
+
 namespace hexapod::bridge {
 
 /** @brief The walk at one moment. Metres and radians, as in `GaitState.msg`. */
@@ -31,6 +33,7 @@ struct GaitSnapshot {
   double step_height_min{};
   double step_height_max{};
   bool walking{false};
+  Servos servos{Servos::kUnknown};                     /**< Of the robot, not of the walk: it goes along. */
   std::array<double, 3> base{};                        /**< x, y, yaw. */
   std::array<std::array<double, 3>, kLegCount> feet{}; /**< x, y, z of each leg. */
 };
@@ -52,7 +55,7 @@ struct GaitRequest {
  * {"schema": 1, "type": "gait", "seq": 42, "gait": "tripod", "selected": "wave",
  *  "speed": 1.0, "step_length": 0.1, "step_height": 0.03,
  *  "step_length_min": 0.02, "step_length_max": 0.1, "step_height_min": 0.02,
- *  "step_height_max": 0.05, "walking": true,
+ *  "step_height_max": 0.05, "walking": true, "servos": "absent",
  *  "base": [0.12, 0.0, 0.0], "feet": {"L_front": [0.14, 0.139, 0.0], ...}}
  * ```
  *

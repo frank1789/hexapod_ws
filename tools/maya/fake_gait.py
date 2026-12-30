@@ -3,6 +3,7 @@
 
     python fake_gait.py --ahead 1            # walks until Ctrl+C
     python fake_gait.py --turn 1 --walk 3    # walks for 3 s, then puts the feet down
+    python fake_gait.py --servos absent      # says so, as a robot started without them
 
 It is a plain tripod, enough to try the panel. The real cycle, with its gaits, is
 src/hexapod_gait.
@@ -37,6 +38,7 @@ class FakeGait:
         self.step = dict(STEP)
         self.base = (0.0, 0.0, 0.0)
         self.feet = {leg: (x, y, 0.0) for leg, (x, y) in RESTS.items()}
+        self.servos = None  # what it says of its servo node; None is a robot from before that
         self.in_the_air, self._tripod, self._done, self._left = (), 0, 0.0, {}
 
     def advance(self, ahead, left, turn, elapsed):
@@ -110,6 +112,7 @@ class FakeGait:
             "walking": walking,
             "base": list(self.base),
             "feet": {leg: list(foot) for leg, foot in self.feet.items()},
+            **({"servos": self.servos} if self.servos else {}),
         }
 
 
@@ -121,6 +124,7 @@ def main():
     parser.add_argument("--walk", type=float, default=0.0, help="seconds, 0 walks until Ctrl+C")
     parser.add_argument("--rate", type=float, default=50.0, help="messages per second")
     parser.add_argument("--port", type=int, default=5558, help="settings arrive on the next one")
+    parser.add_argument("--servos", choices=("absent", "present", "unknown"), help="what it says")
     arguments = parser.parse_args()
 
     import zmq  # here, so that the tests of the format need no pyzmq
@@ -131,6 +135,7 @@ def main():
     out.bind("%s:%d" % (HOST, arguments.port))
     settings.bind("%s:%d" % (HOST, arguments.port + 1))
     robot, begun, last = FakeGait(), time.monotonic(), time.monotonic()
+    robot.servos = arguments.servos
     print("walking on %s:%d" % (HOST, arguments.port), flush=True)
     try:
         while True:

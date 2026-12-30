@@ -31,6 +31,7 @@ GaitSnapshot Walking() {
                         .step_height_min = 0.01,
                         .step_height_max = 0.05,
                         .walking = true,
+                        .servos = hexapod::bridge::Servos::kAbsent,
                         .base = {0.1, -0.2, 0.3}};
   for (std::size_t leg = 0; leg < GaitSnapshot::kLegCount; ++leg) {
     snapshot.feet.at(leg) = {0.25 * static_cast<double>(leg), 0.5, 0.125};
@@ -43,11 +44,16 @@ TEST(GaitWire, WritesTheAgreedMessage) {
     "schema": 1, "type": "gait", "seq": 42, "gait": "tripod", "selected": "wave",
     "speed": 0.5, "step_length": 0.06, "step_height": 0.04,
     "step_length_min": 0.02, "step_length_max": 0.1, "step_height_min": 0.01, "step_height_max": 0.05,
-    "walking": true, "base": [0.1, -0.2, 0.3],
+    "walking": true, "servos": "absent", "base": [0.1, -0.2, 0.3],
     "feet": {"L_front": [0.0, 0.5, 0.125], "L_mid": [0.25, 0.5, 0.125], "L_back": [0.5, 0.5, 0.125],
              "R_front": [0.75, 0.5, 0.125], "R_mid": [1.0, 0.5, 0.125], "R_back": [1.25, 0.5, 0.125]}
   })");
   EXPECT_EQ(nlohmann::json::parse(GaitWire::Encode(Walking())), expected);
+}
+
+TEST(GaitWire, SaysThatTheServosAreUnknownUnlessTold) {
+  const auto document = nlohmann::json::parse(GaitWire::Encode(GaitSnapshot{}));
+  EXPECT_EQ(document.at("servos"), "unknown");
 }
 
 TEST(GaitWire, RefusesToSendANumberThatIsNotFinite) {

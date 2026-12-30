@@ -134,6 +134,7 @@ One JSON object per message:
 | `seq` | Sender's counter. Optional; used only to report poses lost in flight. |
 | `units` | Must be `deg`. Its whole purpose is to make a sender working in radians fail loudly. |
 | `write_interval_ms` | Optional. The [update speed](servos.md#the-update-speed) to use: milliseconds between two motors, a whole number from 1 to 1000. The robot raises it to its own floor. Without the field the robot uses its own value. |
+| `mapping` | Optional. `worked_out` says that the signs and references behind the angles were never measured on the robot. The bridge [takes such a pose only without a servo node](#whether-the-robot-has-servos). Any other value is refused. |
 | `joints` | Motor name to angle, in degrees, `0`–`180`. Names are those in `motors.lua`. |
 
 JSON rather than a packed binary layout, on purpose: the names travel with the
@@ -192,6 +193,7 @@ port 5558, fifty times a second, and every message is complete:
   "step_length_min": 0.02, "step_length_max": 0.1,
   "step_height_min": 0.02, "step_height_max": 0.05,
   "walking": true,
+  "servos": "absent",
   "base": [0.12, 0.0, 0.0],
   "feet": {"L_front": [0.14, 0.139, 0.0], "L_mid": [0.0, 0.172, 0.03], "L_back": [-0.13, 0.139, 0.0],
            "R_front": [0.13, -0.139, 0.02], "R_mid": [0.01, -0.172, 0.0], "R_back": [-0.14, -0.139, 0.03]}
@@ -203,6 +205,27 @@ started. `feet` are seen from the base. `gait` differs from `selected` until the
 air are down. `step_length` and `step_height` are the step in use, not the one asked for, and the
 four numbers after them [the range the walk accepts](gait.md#which-steps-it-takes). A receiver must
 not count on the six: a robot from before 29 December 2026 does not send them.
+
+### Whether the robot has servos
+
+`servos` goes along with the walk because the panel already reads it. A receiver must take a missing
+field, an old message or a word it does not know as "it may have servos".
+
+| `servos` | Meaning |
+|---|---|
+| `absent` | The robot was started with `with_servos:=false`, the bridge has watched the graph for 5 s, and no servo node was ever seen |
+| `present` | A servo node was seen since the bridge started: it offers `servo_ready` or listens to `write_interval`. It stays so until the bridge restarts, also if that node dies or is not ready |
+| `unknown` | Anything else. A servo node without its boards ends and is started again until they answer, so silence alone is no proof |
+
+**While it is not `absent`, the bridge refuses every pose with `"mapping": "worked_out"`**, logs it, and does not
+count it as a live stream. So a servo node that comes up closes the gate, and such poses cannot open it again.
+
+What this cannot know: ROS takes a moment to find a new node, up to a second or so. The servo node
+covers that time itself, since [it does not move until the gate was seen closed](#arming-and-stopping) and a person arms again. A servo
+node of another ROS domain is not seen, and does not hear the bridge either. The flag is the word of the sender: it keeps
+an honest panel from a mistake, not an attacker out.
+
+A bridge from before this ignores `mapping`. The panel therefore sends no such pose unless it was told `absent`.
 
 A change arrives on port 5559. Any of the four fields can be left out, but not all:
 
@@ -235,6 +258,7 @@ parameter YAML, so `ros2 param` and launch-time overrides work on it as usual.
 | `output_topic` | string | `joint_command` | Topic the decoded poses are published on |
 | `poll_period_ms` | int | 5 | How often the socket is drained |
 | `walk_from_gait` | bool | `false` | Whether the walk moves the robot when Maya sends no poses. Set it with the launch argument, which also starts `hexapod_model` |
+| `without_servos` | bool | `false` | Whether the robot was started without a servo node on purpose. `hexapod.launch.py` sets it from `with_servos`; leave it alone |
 | `stream_timeout_ms` | int | 500 | Silence of the poses that stops the robot, and the time of [a change of source](#two-sources-of-poses) |
 | `arm_ticket_ms` | int | 1000 | The longest a held-up `~/arm_with_ticket` may still arm the robot, 400 to 5000. It has at least half of that to arrive |
 
@@ -309,7 +333,7 @@ This payload crosses a network from a program that has no idea a robot is on the
 other end, so nothing about it is taken on trust. Rejected are: anything that is
 not a JSON object, an unknown `schema`, `units` other than `deg`, a missing or
 empty `joints`, a joint named with an empty string, a value that is not a number,
-a non-finite angle, and any angle outside `0`–`180`.
+a non-finite angle, a `mapping` other than `worked_out`, and any angle outside `0`–`180`.
 
 A rejected payload is **logged and dropped, not thrown**. A node that died on a
 bad packet would be a node any unrelated program could switch the robot off

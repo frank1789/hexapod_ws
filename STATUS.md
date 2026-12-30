@@ -50,7 +50,7 @@ flowchart LR
 | Joypad remapping | 🟡 | every button is mapped, in the order of the driver; not all pressed yet to check |
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
-| Maya panel | 🟡 | sends to the simulated robot; the mapping to the real one is not measured |
+| Maya panel | 🟡 | sends to the simulated robot, and with a worked-out mapping to the 3D robot of a robot without servos (not tried in Maya); the mapping to the real one is not measured |
 | Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines were joined into one graph over a cable on 27 December 2026: `gait/state` of the Pi reached the dashboard on the station at 50 Hz. Since 29 December the raw pictures of the camera on the Pi do too, once ROS was kept off Tailscale. The servos were off |
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request. The depth preset can be set by name, `HEXAPOD_DEPTH_PRESET`; on 29 December 2026 the camera of the LattePanda read 4 back after a start with `high_density`. Size and rate can be set, `HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`; 15 Hz for the depth ran for twenty minutes |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. With the IMU on it watches the gyroscope since 30 December 2026, after the IMU had stopped alone on the Pi, cause unknown; tried on made-up messages only. The stalls come beside a compilation, seven in ten minutes, and did not in fifteen with the priority the camera has since 28 December 2026; one came with it on 29 December, during an image build, so it is no cure; the incomplete frames are unexplained |
@@ -256,6 +256,11 @@ boards, passed on 24 December, and since then as told above.
 On 30 December 2026 Triangle was made to bring the walk back to rest. `colcon test` for `hexapod_gait`, in a container of
 the robot image: **61 tests, 0 errors, 0 failures**, 59 of them gtest cases, and no finding from clang-tidy 18.1.3. The unit
 tests of the Maya panel: 105, none failing; its test inside Maya was not run.
+
+For the worked-out mapping, the same day: `colcon test` for `hexapod_bridge` with **136 tests, 0 errors, 0 failures**, and the
+unit tests of the panel, 142, none failing. `bench.py` now also starts a bridge without a servo node, lets it follow worked-out poses, and
+then starts one: they no longer reach `joint_command`, and no servo is written. Two of the last three runs passed all 54 checks. The third
+missed "the robot is moving before freezing the bridge", from a [stall that was there before](TODO.md#maya-link). Nothing of it was tried in Maya, on the robot or with its dashboard.
 
 ## Camera
 

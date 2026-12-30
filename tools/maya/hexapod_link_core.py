@@ -60,6 +60,12 @@ MOTORS = tuple(
     for segment in ("coxa", "femur", "tibia")
 )
 MIN_SERVO, MAX_SERVO = 0.0, 180.0
+#: Measured on the robot, invented for the simulator, and worked out for a robot without servos.
+MEASURED_FILE = "rig_mapping.json"
+TEST_FILE = "rig_mapping.test.json"
+WORKED_OUT_FILE = "rig_mapping.worked_out.json"
+#: How far apart, in cm, a coxa may be in the scene and in the worked-out mapping.
+SAME_PLACE = 1.0
 MAPPING_FIELDS = ("attribute", "sign", "rig_reference", "servo_reference")
 
 #: Longest step the joypad integration accepts. A stalled Maya must not turn
@@ -402,7 +408,101 @@ def mapping_file(endpoint):
     Invented values for the fake robot on this machine, measured ones for any
     other: offering the first to a real robot could only end in a refusal.
     """
-    return "rig_mapping.test.json" if is_local(endpoint) else "rig_mapping.json"
+    return TEST_FILE if is_local(endpoint) else MEASURED_FILE
+
+
+def is_worked_out(mapping):
+    """Whether nobody measured it, and it is for a robot without servos alone."""
+    return isinstance(mapping, dict) and bool(mapping.get("_worked_out"))
+
+
+def load_mapping(path):
+    """Read the chosen file, or the one that takes its place: ``(mapping, not measured yet)``.
+
+    The worked-out mapping stands in for a ``rig_mapping.json`` that is not complete, and a
+    complete one beside it always wins over the worked-out. Only whole files, never a mixture.
+    The names are those of the joints that ``rig_mapping.json`` lacks, for the message.
+    """
+    chosen = load_json(path)
+    folder = os.path.dirname(path)
+    if is_worked_out(chosen):
+        measured = os.path.join(folder, MEASURED_FILE)
+        if os.path.exists(measured):
+            found = load_json(measured)
+            if not is_worked_out(found) and not validate_mapping(found):
+                return found, []
+        return chosen, []
+    problems = validate_mapping(chosen)
+    missing = sorted({rig_name(chosen, motor) for motor, _ in problems})
+    worked_out = os.path.join(folder, WORKED_OUT_FILE)
+    if missing and os.path.basename(path) == MEASURED_FILE and os.path.exists(worked_out):
+        return load_json(worked_out), missing
+    return chosen, missing
+
+
+def fit_legs(mapping, places):
+    """The worked-out mapping with the names the legs have in this scene.
+
+    An export of the rig from 29 December 2026 on calls the legs otherwise than the one before,
+    and a leg taken for another would look valid. So each motor gets the leg that stands in its
+    place on the body.
+
+    :param places: ``{leg: (x, z)}`` of the coxae, in cm, seen from the body
+    """
+    fitted = dict(mapping)
+    for motor in MOTORS:
+        if "_coxa" not in motor:
+            continue
+        place = mapping[motor].get("place")
+        if not isinstance(place, list) or len(place) != 2:
+            raise LinkError("the worked-out mapping does not say where %s is" % motor, joint=motor)
+        there = [leg for leg, seen in places.items() if math.dist(seen, place) <= SAME_PLACE]
+        if len(there) != 1:
+            raise LinkError(
+                "the rig of this scene has no leg where the worked-out mapping has %s"
+                % rig_name(mapping, motor),
+                joint=motor,
+            )
+        for segment in ("coxa", "femur", "tibia"):
+            name = motor.replace("coxa", segment)
+            axis = mapping[name]["attribute"].split(".")[1]
+            attribute = "%s_%s_FS_jnt.%s" % (there[0], segment, axis)
+            fitted[name] = dict(mapping[name], attribute=attribute)
+    return fitted
+
+
+def same_machine(first, second):
+    """Whether two tcp:// addresses name one machine, by the same name."""
+    hosts = {e.split("://", 1)[-1].rsplit(":", 1)[0].strip().lower() for e in (first, second)}
+    return len(hosts) == 1 or (is_local(first) and is_local(second))
+
+
+def servos_doubt(servos, age, silence, same_robot):
+    """Why the robot may have servos, or ``None`` when it says now that it has none.
+
+    :param servos: the word in its last message, ``None`` when that holds none
+    :param age: seconds since that message, ``None`` if there was none
+    :param same_robot: whether it comes from the machine the poses go to
+    """
+    if not same_robot:
+        return (
+            "the joypad address and the robot address name two machines, and only the first says "
+            "whether it has servos. Write the same name in both"
+        )
+    if age is None:
+        return "no message of the robot has said yet whether it has servos"
+    if age > silence:
+        return "the last word of the robot about its servos is %.1f s old" % age
+    if servos is None:
+        return "this robot does not say whether it has servos. Update its software"
+    if servos == "present":
+        return "the robot has a servo node"
+    if servos != "absent":
+        return (
+            "the robot is not sure that it has no servo node. It says so some seconds after it "
+            "was started with its servos switched off"
+        )
+    return None
 
 
 def load_addresses(path):
@@ -431,8 +531,19 @@ def load_addresses(path):
     return addresses["joypad"], addresses["robot"]
 
 
-def check_destination(mapping, endpoint):
-    """Refuse to send a mapping made for local tests to another machine."""
+def check_destination(mapping, endpoint, doubt="nobody asked the robot about its servos"):
+    """Refuse to send a mapping made for local tests to another machine, and one that was
+    worked out to any robot that may have servos.
+
+    :param doubt: from :func:`servos_doubt`
+    """
+    if is_worked_out(mapping):
+        if doubt:
+            raise LinkError(
+                "the mapping is worked out, not measured, and only for a robot without servos: %s. "
+                "For one with servos, measure the joints with calibrate_mapping.py" % doubt
+            )
+        return
     if mapping.get("_local_only") and not is_local(endpoint):
         raise LinkError(
             "this mapping holds invented test values and may only be used "
