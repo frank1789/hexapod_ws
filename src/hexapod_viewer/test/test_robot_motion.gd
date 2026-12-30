@@ -279,3 +279,119 @@ func test_the_ground_goes_past() -> void:
 	view.take_studio_light(0.0)
 	check(view._viewport.get_node("Walls").position == view._place, "the dark walls are around the camera, wherever it went")
 	view.free()
+
+
+## The legs hold their last angles, so whatever the joypad does with the body of the walk is not theirs.
+func test_the_body_of_a_stopped_robot_does_not_follow_the_joypad() -> void:
+	for move: Dictionary in [{"body_z": 0.006}, {"body_roll": 0.05}, {"body_pitch": 0.05}, {"body_yaw": 0.05}]:
+		var motion := _motion("walk", true)
+		# Feet where those of the angles at rest are, so that they fit.
+		var feet := {"foot_x": [], "foot_y": [], "foot_z": [], "walking": false}
+		for leg in ServoActivation.LEGS:
+			var foot := RobotModel.foot_of(leg, _rest())
+			feet["foot_x"].append(foot.x)
+			feet["foot_y"].append(-foot.z)
+			feet["foot_z"].append(0.0)
+		motion.take_gait(_gait(feet), NOW_MS)
+		motion.step(_rest(), NOW_MS)
+		for i in range(1, 11):
+			var at_ms := NOW_MS + 66 * i
+			motion.take_motion({"enabled": false}, at_ms)
+			motion.take_source({"text": "walk"}, at_ms)
+			var moved := feet.duplicate()
+			for field: String in move:
+				moved[field] = move[field] * i / 10.0
+			motion.take_gait(_gait(moved), at_ms)
+			motion.step(_rest(), at_ms)
+		var body := WalkPlace.body(motion.frame(NOW_MS + 2000)["place"])
+		check(body.is_equal_approx(Transform3D.IDENTITY), "%s: %s" % [move, body])
+
+
+func test_a_stall_of_the_link_does_not_move_a_stopped_robot() -> void:
+	var panel := RobotPanel.new()
+	panel.take_motion({"enabled": false}, NOW_MS)
+	panel.take_gait(_gait({"base_x": 0.013, "walking": true}), NOW_MS)
+	var late_ms := NOW_MS + 700
+	panel.take_motion({"enabled": false}, late_ms)
+	panel.take_gait(_gait({"base_x": 0.153, "walking": true}), late_ms)
+	panel.refresh(late_ms)
+	panel.move(late_ms + 200, 1.0)
+	check(is_equal_approx(panel._view._place.x, 0.013), "it stays: %s" % panel._view._place)
+	check_equal(panel.shown()["place"]["said"], Labels.PLACE_APART, "and the line is true")
+	# A count that began again stands still at first.
+	panel.take_gait(_gait({"base_x": 0.0, "walking": false}), late_ms + 266)
+	panel.refresh(late_ms + 266)
+	panel.move(late_ms + 500, 1.0)
+	check_equal([panel._view._place.x, panel.shown()["place"]["said"]], [0.0, Labels.PLACE_COUNTED], "then it goes there")
+	panel.free()
+
+
+func test_the_panel_says_that_feet_can_slide_with_poses_of_maya() -> void:
+	var panel := RobotPanel.new()
+	panel.take_motion({"enabled": true}, NOW_MS)
+	panel.take_gait(_gait(), NOW_MS)
+	for source: Array in [["maya", Labels.PLACE_WITH_MAYA], ["walk", Labels.PLACE_COUNTED]]:
+		panel.take_source({"text": source[0]}, NOW_MS)
+		panel.refresh(NOW_MS)
+		check_equal(panel.shown()["place"]["said"], source[1], source[0])
+		check(panel._view._note.text.contains(source[1]), "in the picture, without a pointer")
+	panel.free()
+
+
+func test_a_layer_that_is_switched_is_drawn_at_once() -> void:
+	var panel := RobotPanel.new()
+	var window := _window_with(panel)
+	panel._view.size = Vector2(300, 300)
+	for layer: String in [Labels.LAYER_PATH, Labels.LAYER_FOOTHOLDS]:
+		for is_on: bool in [false, true]:
+			_rest_drawing(panel._view)
+			panel.toggle(layer, is_on)
+			check_equal(_is_drawing(panel._view), true, "%s %s" % [layer, is_on])
+			check_equal([panel._view.ground.shows_track, panel._view.ground.shows_feet],
+					[is_on or layer != Labels.LAYER_PATH, is_on or layer != Labels.LAYER_FOOTHOLDS], "only this one")
+	window.free()
+
+
+func test_out_of_sight_nothing_is_drawn() -> void:
+	var page := Control.new()
+	page.clip_contents = true
+	page.size = Vector2(300, 300)
+	var row := Control.new()
+	page.add_child(row)
+	var view := RobotView.new()
+	row.add_child(view)
+	var window := _window_with(page)
+	view.size = Vector2(200, 200)
+	var place := WalkPlace.HOME.duplicate()
+	for y: float in [0.0, 299.0, -199.0, 300.0, -200.0]:
+		var is_seen := y != 300.0 and y != -200.0
+		row.position.y = y
+		_rest_drawing(view)
+		place["base"] += Vector2(0.01, 0)
+		view.show_place(place, 0, 0.016)
+		check_equal(_is_drawing(view), is_seen, "scrolled to %s" % y)
+	view._process(0.0)
+	check(not _is_drawing(view), "still out of sight")
+	row.position.y = 0.0
+	view._process(0.0)
+	check(_is_drawing(view), "scrolled back, it draws what it missed")
+	_rest_drawing(view)
+	view._process(0.0)
+	check(not _is_drawing(view), "once")
+	window.free()
+
+
+static func _window_with(control: Control) -> SubViewport:
+	var window := SubViewport.new()
+	window.size = Vector2i(400, 400)
+	window.add_child(control)
+	(Engine.get_main_loop() as SceneTree).root.add_child(window)
+	return window
+
+
+static func _rest_drawing(view: RobotView) -> void:
+	view._viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+static func _is_drawing(view: RobotView) -> bool:
+	return view._viewport.render_target_update_mode == SubViewport.UPDATE_ONCE

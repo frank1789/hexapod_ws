@@ -113,7 +113,7 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 | Walk from above, beside it | the way walked (`Path`) and the feet (`Footholds`), blue in the air and white on the ground, ahead is up | `track`, `gait` |
 | Gyroscope | roll, pitch, the speed of turning around z, and ten seconds of all three axes | `accel`, `gyro` |
 | Servo activation | [how far each servo is asked to go](#servo-activation) | `joints`, `status` |
-| `?`, at the top left | [the guide of the joypad](#the-guide-of-the-joypad): what each control does, whether the robot hears its joypad, and what is pressed just now | `joypad`, `status` |
+| `?`, at the top left | [the guide of the joypad](#the-guide-of-the-joypad): what each control does, whether the robot hears its joypad, and what is pressed just now | `joypad`, `pose_source`, `status` |
 | Telemetry | `armed` or `stopped`, gone after one second; the poses sent to the servos a second; the pictures of the camera a second | `motion`, `status` |
 
 - **A picture older than one second is dimmed and says `NOT LIVE` with its age**, because an old
@@ -198,7 +198,8 @@ With the servos off that is a simulation of the robot.
   [the moves of the body](gait.md#the-body) lift, turn and tilt it over its feet, about the same point and in the same order as
   `hexapod_model` does. A foot that slips on the real floor does not slip here.
 - **The moves of the body are shown only while the walk moves the robot**, by `pose_source`. Poses of Maya are drawn with the body
-  level, because what Maya does with it is told to nobody: there a foot can hang in the air or go through the ground.
+  level, because what Maya does with it is told to nobody: there a foot can hang in the air, go through the ground or slide, since the way is still
+  that of the walk. The line below the model says so while the poses come from Maya.
 - **A robot that is stopped stays where it is** although the walk may go on without it. The line then says `where the robot stopped;
   the walk goes on without it`, and `Footholds` marks the feet of the walk. Once the walk stands still, or the robot is armed again, it is put there at once.
 - **What is drawn is 0.15 s behind.** The angles and the walk come as two topics, up to a tenth of a second apart. A foot of one
@@ -215,7 +216,7 @@ With the servos off that is a simulation of the robot.
   that turns out to need `-1.0` there needs the same in `axis_of()` of `robot_model.gd`.
 - Drag to turn it, the wheel or two fingers to zoom, `reset view` to go back. It opens from behind, so that ahead
   is up, as in the walk from above. Over the model neither the wheel nor a finger scrolls the page.
-- It is drawn when the robot or the view moves, not with every picture of the camera.
+- It is drawn when the robot or the view moves, not with every picture of the camera, and not while it is scrolled out of sight.
 
 #### The model and its pictures
 
@@ -394,6 +395,8 @@ guide open too. The symbols are drawn by the viewer; no picture is copied from a
   name of the device is not shown, because nothing on the robot publishes it.
 - **A symbol is lit while its button is held**, a stick leans and a trigger fills as far as it is moved, from the topic `joypad`. After a second
   of silence all are plain. The gateway passes on 15 states a second at most, so **a very short press can be missed here, though not by the robot**.
+- **`poses:` says whether walking and moving the body move anything now**, from `pose_source`: `from the walk`, `from Maya`, or `from nobody`, as
+  on a robot without Maya and without `HEXAPOD_WALK_FROM_GAIT=true`. `NO DATA` when the bridge says nothing.
 - What the guide says is what `hexapod_gait` and `hexapod_bridge` do. The arrows, Cross and R3 pressed in do nothing on the robot, and it says so.
 - A control added to `JoypadState` needs a row: its field in `joypad_controls.gd` and its words in `labels.gd`. The tests fail until it has both.
 

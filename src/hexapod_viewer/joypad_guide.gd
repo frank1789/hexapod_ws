@@ -2,11 +2,14 @@ extends PanelContainer
 ## What each control of the joypad does, with its picture, and what is pressed just now. It lies over
 ## the panels and below the strip of the commands, so that STOP stays in sight and in reach.
 
+const AgedValue := preload("res://aged_value.gd")
 const Controls := preload("res://joypad_controls.gd")
 const JoypadIcon := preload("res://joypad_icon.gd")
 const JoypadState := preload("res://joypad_state.gd")
+const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
+const RobotMotion := preload("res://robot_motion.gd")
 
 const WIDTH := 480.0
 ## For a finger.
@@ -16,6 +19,8 @@ const BUTTON_FONT_SIZE := 22
 var _joypad := JoypadState.new()
 var _heard := Label.new()
 var _live := Label.new()
+var _poses := Label.new()
+var _source := AgedValue.new()
 var _icons := {}
 # Control -> [name, what it does].
 var _words := {}
@@ -34,7 +39,7 @@ func _init() -> void:
 	heading.add_child(button(Labels.CLOSE, Labels.CLOSE_TOOLTIP, hide))
 	heading.add_child(title)
 	column.add_child(heading)
-	for label: Label in [_heard, _live]:
+	for label: Label in [_heard, _live, _poses]:
 		label.theme_type_variation = &"Small"
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(label)
@@ -42,6 +47,7 @@ func _init() -> void:
 	rows.size_flags_horizontal = SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 10)
 	rows.add_child(_note(Labels.JOYPAD_NOTE))
+	rows.add_child(_note(Labels.JOYPAD_POSES_NOTE))
 	for control: String in Controls.CONTROLS:
 		rows.add_child(_row(control))
 	rows.add_child(_note(Labels.JOYPAD_BODY_NOTE))
@@ -113,9 +119,17 @@ func take_status(data: Dictionary, now_ms: int) -> void:
 	_joypad.take_status(data, now_ms)
 
 
+func take_source(data: Dictionary, now_ms: int) -> void:
+	_source.take(JsonValues.text(data, "text"), now_ms)
+
+
 func refresh(now_ms: int) -> void:
 	_say(_heard, Labels.JOYPAD_OF_ROBOT, _joypad.is_heard(now_ms), Labels.JOYPAD_HEARD)
 	_say(_live, Labels.JOYPAD_BUTTONS, _joypad.is_live(now_ms), Labels.JOYPAD_LIVE)
+	var source: Variant = _source.fresh(now_ms, RobotMotion.BRIDGE_LIMIT_MS)
+	_say(_poses, Labels.JOYPAD_POSES, source == RobotMotion.FROM_THE_WALK, Labels.JOYPAD_SOURCES[RobotMotion.FROM_THE_WALK])
+	if source != RobotMotion.FROM_THE_WALK and Labels.JOYPAD_SOURCES.has(source):
+		_poses.text = Labels.JOYPAD_POSES % Labels.JOYPAD_SOURCES[source]
 	_show_buttons(now_ms)
 
 
@@ -135,4 +149,4 @@ func shown() -> Dictionary:
 	var lit := []
 	for icon: JoypadIcon in _icons.values():
 		lit.append_array(icon.lit())
-	return {"open": visible, "joypad": _heard.text, "buttons": _live.text, "lit": lit, "rows": _icons.keys()}
+	return {"open": visible, "joypad": _heard.text, "buttons": _live.text, "poses": _poses.text, "lit": lit, "rows": _icons.keys()}

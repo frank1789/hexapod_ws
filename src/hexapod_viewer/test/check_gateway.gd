@@ -42,6 +42,7 @@ const EXPECTED := {
 	},
 	"guide": {
 		"open": true, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.JOYPAD_HEARD, "buttons": Labels.JOYPAD_BUTTONS % Labels.JOYPAD_LIVE,
+		"poses": Labels.JOYPAD_POSES % Labels.JOYPAD_SOURCES["walk"],
 		"lit": ["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "r3"],
 	},
 	"gyro": {"roll": "+10.0°", "pitch": "+5.0°", "gyro_z": "+20.1 °/s", "no_data": false},
@@ -78,7 +79,8 @@ const EXPECTED_SILENT := {
 		"place": {"at": Vector3(0.25, 0.0, 0.1), "said": Labels.NO_DATA},
 	},
 	"guide": {
-		"open": false, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.NO_DATA, "buttons": Labels.JOYPAD_BUTTONS % Labels.NO_DATA, "lit": [],
+		"open": false, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.NO_DATA, "buttons": Labels.JOYPAD_BUTTONS % Labels.NO_DATA,
+		"poses": Labels.JOYPAD_POSES % Labels.NO_DATA, "lit": [],
 	},
 	"gyro": {"roll": NOTHING, "pitch": NOTHING, "gyro_z": NOTHING, "no_data": true},
 	"servo": {"L_front": {"coxa": NOTHING, "femur": NOTHING, "tibia": NOTHING}},

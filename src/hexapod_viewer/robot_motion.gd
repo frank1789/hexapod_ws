@@ -15,6 +15,7 @@ const WalkView := preload("res://walk_view.gd")
 
 ## As the bridge says it on pose_source.
 const FROM_THE_WALK := "walk"
+const FROM_MAYA := "maya"
 ## How far behind the drawing is. More than two messages apart, so that there is nearly always a next one.
 const DELAY_MS := 150
 ## How far back the walk is searched for the moment of some angles.
@@ -41,7 +42,6 @@ var _history: Array[Dictionary] = []
 # What is drawn, the newest last: {at_ms, degrees, place, jumps}.
 var _frames: Array[Dictionary] = []
 var _has_place := false
-var _has_restarted := false
 var _jumps := 0
 var _is_apart := false
 
@@ -61,7 +61,6 @@ func take_gait(data: Dictionary, now_ms: int) -> void:
 	place["at_ms"] = now_ms
 	if not _history.is_empty() and WalkPlace.is_far(_history.back(), place, JUMP_M, JUMP_RAD):
 		_history.clear()
-		_has_restarted = true
 	_history.append(place)
 	while now_ms - _history[0]["at_ms"] > HISTORY_MS:
 		_history.pop_front()
@@ -97,19 +96,19 @@ func _place_for(degrees: Dictionary, held: Dictionary, now_ms: int) -> Dictionar
 	var is_armed: bool = _armed.fresh(now_ms, BRIDGE_LIMIT_MS) == true
 	var is_from_walk: bool = _source.fresh(now_ms, BRIDGE_LIMIT_MS) == FROM_THE_WALK
 	var is_new_pose: bool = _frames.is_empty() or _frames.back()["degrees"] != degrees
-	var has_restarted := _has_restarted
-	_has_restarted = false
 	var had_place := _has_place
 	_has_place = true
-	# A robot that is stopped keeps its legs still however the walk goes on, and then a foot of the
-	# walk comes by the place of a still one now and then, which means nothing.
-	if is_from_walk and (is_armed or is_new_pose or not newest["walking"]):
+	# A robot that is stopped keeps its legs still, however the walk goes on or the joypad moves the body
+	# of the walk. Feet that then come near the still ones mean nothing.
+	if is_from_walk and (is_armed or is_new_pose):
 		var found := _moment_of(degrees)
 		if not found.is_empty():
 			return found
 	if is_armed:
 		return newest if is_from_walk else WalkPlace.with_body_of(newest, WalkPlace.HOME)
-	if not had_place or has_restarted or not newest["walking"]:
+	# A leap of the count is no reason: after a stall of the link the walk has gone as far. One that was
+	# started again stands still at first.
+	if not had_place or not newest["walking"]:
 		return WalkPlace.with_body_of(newest, held)
 	_is_apart = WalkPlace.is_far(held, newest, APART_M, TAU)
 	return held
@@ -159,6 +158,11 @@ static func _off(feet: PackedVector3Array, place: Dictionary) -> PackedVector3Ar
 ## Whether the robot is stopped and the walk goes on without it.
 func is_apart() -> bool:
 	return _is_apart
+
+
+## Whether the angles are those of Maya, which has steps of its own.
+func is_from_maya(now_ms: int) -> bool:
+	return _source.fresh(now_ms, BRIDGE_LIMIT_MS) == FROM_MAYA
 
 
 ## The newest place of the walk, or empty when it is silent.

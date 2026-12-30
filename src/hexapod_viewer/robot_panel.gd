@@ -99,10 +99,9 @@ func toggle(layer: String, is_on: bool) -> void:
 	match layer:
 		Labels.LAYER_PATH:
 			_plot.shows_path = is_on
-			_view.ground.shows_track = is_on
 		Labels.LAYER_FOOTHOLDS:
 			_plot.shows_feet = is_on
-			_view.ground.shows_feet = is_on
+	_view.show_layers(_plot.shows_path, _plot.shows_feet)
 	_plot.visible = _plot.shows_path or _plot.shows_feet
 	_plot.queue_redraw()
 
@@ -122,7 +121,9 @@ func refresh(now_ms: int) -> void:
 func _place_text(now_ms: int) -> String:
 	if not _plot.has_feet(now_ms):
 		return Labels.NO_DATA
-	return Labels.PLACE_APART if _motion.is_apart() else Labels.PLACE_COUNTED
+	if _motion.is_apart():
+		return Labels.PLACE_APART
+	return Labels.PLACE_WITH_MAYA if _motion.is_from_maya(now_ms) else Labels.PLACE_COUNTED
 
 
 ## Once for every picture on the screen: `seconds` have passed since the last.

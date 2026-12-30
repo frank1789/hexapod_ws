@@ -104,3 +104,22 @@ func test_nothing_in_it_takes_the_keyboard() -> void:
 	buttons[0].pressed.emit()
 	check(not guide.visible, "closed")
 	guide.free()
+
+
+## Without a source of poses the sticks move nothing, and the rows below would promise too much.
+func test_it_says_whose_poses_move_the_robot() -> void:
+	var guide := JoypadGuide.new()
+	guide.refresh(HEARD_MS)
+	check_equal(guide.shown()["poses"], Labels.JOYPAD_POSES % Labels.NO_DATA, "nobody said")
+	for source: String in ["walk", "maya", "none"]:
+		guide.take_source({"text": source}, HEARD_MS)
+		guide.refresh(HEARD_MS)
+		check_equal(guide.shown()["poses"], Labels.JOYPAD_POSES % Labels.JOYPAD_SOURCES[source], source)
+	for data: Dictionary in [{"text": "blender"}, {"text": 1}, {}]:
+		guide.take_source(data, HEARD_MS)
+		guide.refresh(HEARD_MS)
+		check_equal(guide.shown()["poses"], Labels.JOYPAD_POSES % Labels.NO_DATA, "%s" % data)
+	guide.take_source({"text": "walk"}, HEARD_MS)
+	guide.refresh(OLD_MS)
+	check_equal(guide.shown()["poses"], Labels.JOYPAD_POSES % Labels.NO_DATA, "the bridge fell silent")
+	guide.free()

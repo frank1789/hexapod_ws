@@ -134,6 +134,7 @@ func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 			_commands.take_gait(data, _now_ms)
 		"pose_source":
 			_robot.take_source(data, _now_ms)
+			_guide.take_source(data, _now_ms)
 		"joypad":
 			_guide.take_joypad(data, _now_ms)
 		"track":

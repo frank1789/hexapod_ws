@@ -48,10 +48,18 @@ const JOYPAD_OF_ROBOT := "joypad of the robot: %s"
 const JOYPAD_HEARD := "heard"
 const JOYPAD_BUTTONS := "what is pressed: %s"
 const JOYPAD_LIVE := "live"
+const JOYPAD_POSES := "poses: %s"
+## What the bridge says on pose_source -> what that means for the joypad.
+const JOYPAD_SOURCES := {
+	"walk": "from the walk, which the joypad steers",
+	"maya": "from Maya. The joypad moves the robot only as far as the Maya panel follows it",
+	"none": "from nobody. What walks or moves the body below moves nothing now",
+}
+const JOYPAD_POSES_NOTE := "Walking and moving the body need somebody who sends poses: Maya, or the walk itself on a robot started with HEXAPOD_WALK_FROM_GAIT=true, which is off unless somebody set it."
 ## Control of joypad_controls.gd -> its name, and what the robot does with it: as MotionGate of
 ## hexapod_bridge, JoypadDrive and BodyMoves of hexapod_gait have it.
 const JOYPAD_CONTROLS := {
-	"start": ["Start", "Arms the robot: from now on the poses move it. It needs a pose that arrives, and PlayStation let go."],
+	"start": ["Start", "Arms the robot: from now on the poses move it. Refused while no poses arrive, while PlayStation is held, and when the servo node fell silent or is not ready."],
 	"playstation": ["PlayStation", "Stops the robot. It holds its last angles until somebody arms it again."],
 	"left_stick": ["Left stick", "Up and down walk ahead and back, left and right turn. The further it leans, the faster."],
 	"l3": ["L3, the left stick pressed in", "The next gait: ripple, wave, tripod, and round again."],
@@ -115,6 +123,7 @@ const ROBOT_TOOLTIP := "The pose asked of the servos, which report none. Where t
 ## Below the robot, where it is on the ground.
 const PLACE := "place: %s"
 const PLACE_COUNTED := "counted from the steps, neither a plan nor a measurement"
+const PLACE_WITH_MAYA := "counted from the steps of the walk, but the legs are posed by Maya: the feet can slide"
 const PLACE_APART := "where the robot stopped; the walk goes on without it"
 const ROBOT_LIGHT := "%s · studio %.2f · %s"
 const STUDIO_THERE := "reflected"

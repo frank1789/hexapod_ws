@@ -61,6 +61,8 @@ var _jumps := 0
 var _place_words := ""
 # Finger -> where it is.
 var _fingers := {}
+# Something changed that was not drawn yet.
+var _is_due := false
 var _is_studio_measured := false
 # Negative until it is measured.
 var _studio_light := -1.0
@@ -267,6 +269,13 @@ func show_place(place: Dictionary, jumps: int, seconds: float) -> void:
 		_draw_again()
 
 
+## Which of the way walked and the feet are drawn on the ground.
+func show_layers(shows_track: bool, shows_feet: bool) -> void:
+	ground.shows_track = shows_track
+	ground.shows_feet = shows_feet
+	_draw_again()
+
+
 func show_track(track: PackedVector2Array) -> void:
 	if track != _shown_track:
 		_shown_track = track
@@ -308,12 +317,38 @@ func _look() -> void:
 	_draw_again()
 
 
+func _process(_delta: float) -> void:
+	if _is_due:
+		_draw_if_seen()
+
+
 func _draw_again() -> void:
-	if is_visible_in_tree():
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		if _can_measure_studio():
-			_is_studio_measured = true
-			RenderingServer.frame_post_draw.connect(_measure_studio, CONNECT_ONE_SHOT)
+	_is_due = true
+	_draw_if_seen()
+
+
+## Out of sight nothing is drawn, and what is due waits until the page is scrolled back.
+func _draw_if_seen() -> void:
+	if not _is_seen():
+		return
+	_is_due = false
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if _can_measure_studio():
+		_is_studio_measured = true
+		RenderingServer.frame_post_draw.connect(_measure_studio, CONNECT_ONE_SHOT)
+
+
+## Whether any of it is inside the window and inside whatever scrolls it.
+func _is_seen() -> bool:
+	if not is_visible_in_tree():
+		return false
+	var seen := get_global_rect().intersection(get_viewport_rect())
+	var around := get_parent_control()
+	while around != null and seen.has_area():
+		if around.clip_contents:
+			seen = seen.intersection(around.get_global_rect())
+		around = around.get_parent_control()
+	return seen.has_area()
 
 
 func _can_measure_studio() -> bool:

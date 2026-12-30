@@ -28,6 +28,8 @@ var _failed := 0
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
+	# Only then is there a window to put something into.
+	await process_frame
 	for file in DirAccess.get_files_at(DIRECTORY):
 		if file.begins_with("test_") and file.ends_with(".gd"):
 			_run_file(file)
