@@ -102,6 +102,10 @@ TEST(GaitState, DefaultsToARobotStandingAtItsStart) {
   EXPECT_EQ(message.foot_x.size(), 6U);
   EXPECT_EQ(message.foot_y.size(), 6U);
   EXPECT_EQ(message.foot_z.size(), 6U);
+  EXPECT_DOUBLE_EQ(message.body_z, 0.0);
+  EXPECT_DOUBLE_EQ(message.body_roll, 0.0);
+  EXPECT_DOUBLE_EQ(message.body_pitch, 0.0);
+  EXPECT_DOUBLE_EQ(message.body_yaw, 0.0);
 }
 
 TEST(GaitSettings, DefaultsToChangingNothing) {

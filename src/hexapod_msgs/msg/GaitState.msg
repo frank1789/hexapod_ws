@@ -25,7 +25,18 @@ float64 base_x
 float64 base_y
 float64 base_yaw
 
-# Seen from the base. z is the height above the ground.
+# Seen from the base. z is the height above the ground. The moves of the body below leave the
+# feet where they are.
 float64[6] foot_x
 float64[6] foot_y
 float64[6] foot_z
+
+# How far the joypad has moved the body from its rest over the base, all 0 there. The body
+# turns about the point the Maya rig turns it about, first by body_roll about x, then by
+# body_yaw about z, then by body_pitch about y: the axes are those of the base throughout.
+# As right-handed turns go, a positive roll lifts the left side and a positive pitch lowers
+# the front.
+float64 body_z
+float64 body_roll
+float64 body_pitch
+float64 body_yaw

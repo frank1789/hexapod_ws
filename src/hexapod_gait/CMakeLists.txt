@@ -32,19 +32,28 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(hexapod_model REQUIRED)
 find_package(hexapod_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 
 # The walk is plain geometry with no ROS in it, so the tests walk it in numbers.
-add_library(gait_core STATIC src/gait_engine.cc src/gait_table.cc
-                             src/joypad_drive.cc src/planar.cc)
+add_library(
+  gait_core STATIC src/body_moves.cc src/gait_engine.cc src/gait_table.cc
+                   src/joypad_drive.cc src/planar.cc)
 target_include_directories(
   gait_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                    $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 
+# Apart from gait_core, which hexapod_gateway links for the names and the bounds:
+# this needs the kinematics.
+add_library(walk_reach STATIC src/walk_reach.cc)
+target_link_libraries(walk_reach PUBLIC gait_core hexapod_model::walk_pose)
+
 add_library(gait_node STATIC src/gait_node.cc)
-target_link_libraries(gait_node PUBLIC gait_core rclcpp::rclcpp
-                                       ${hexapod_msgs_TARGETS})
+target_link_libraries(
+  gait_node
+  PUBLIC gait_core rclcpp::rclcpp ${hexapod_msgs_TARGETS}
+  PRIVATE walk_reach hexapod_model::hexapod_model_config)
 
 add_executable(${PROJECT_NAME}_node src/main.cc)
 target_link_libraries(${PROJECT_NAME}_node PRIVATE gait_node)
@@ -55,7 +64,8 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 # The names of the gaits and the bounds of the pace and the step, for whoever checks a request
 # before it gets here: hexapod_gateway. A copy of them could drift.
 install(
-  FILES include/hexapod_gait/gait_engine.h
+  FILES include/hexapod_gait/body_moves.h
+        include/hexapod_gait/gait_engine.h
         include/hexapod_gait/gait_table.h
         include/hexapod_gait/joypad_drive.h
         include/hexapod_gait/planar.h
@@ -69,11 +79,31 @@ ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  ament_add_gtest(test_gait test/test_gait_engine.cpp
+  ament_add_gtest(test_gait test/test_body_moves.cpp test/test_gait_engine.cpp
                   test/test_joypad_drive.cpp)
   if(TARGET test_gait)
     target_link_libraries(test_gait gait_core)
   endif()
+
+  # From the walk and the body through the angles of the servos and back to the
+  # feet, by the URDF and not by legs.lua.
+  find_package(hexapod_description REQUIRED)
+  find_package(urdf REQUIRED)
+  ament_add_gtest(test_walk_loop test/test_walk_loop.cpp
+                  test/test_walk_reach.cpp)
+  if(TARGET test_walk_loop)
+    target_link_libraries(
+      test_walk_loop walk_reach hexapod_model::hexapod_model_config
+      rclcpp::rclcpp urdf::urdf)
+    target_compile_definitions(
+      test_walk_loop
+      PRIVATE CONFIGURATION="${CMAKE_CURRENT_SOURCE_DIR}/config/gait.yaml")
+  endif()
+
+  # The Maya panel has its own copy of the numbers of the body.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_panel_agrees test/test_panel_agrees.py
+                        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   # The node with the configuration that is shipped, on a graph nobody else is
   # on.

@@ -7,10 +7,17 @@
 
 #include "hexapod_gait/gait_node.h"
 
+#include <array>
 #include <cstdint>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "configuration_loader.h"
+#include "hexapod_gait/walk_reach.h"
+#include "hexapod_model/joint_map.h"
+#include "hexapod_model/walk_pose.h"
 
 namespace hexapod::gait {
 
@@ -32,12 +39,19 @@ constexpr int kLogThrottleMs{5000};
 constexpr std::int64_t kDefaultJoypadTimeoutMs{500};
 constexpr double kDefaultRateHz{50.0};
 constexpr double kFastestRateHz{1000.0};
+constexpr double kRadiansPerDegree{std::numbers::pi / 180.0};
+
+bool AsksForAWalk(const Drive& t_drive) noexcept {
+  return t_drive.ahead != 0.0 || t_drive.left != 0.0 || t_drive.turn != 0.0;
+}
 
 }  // namespace
 
 GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
     : rclcpp::Node("hexapod_gait", t_options),
-      engine_{ReadWalkSettings()},
+      walk_{ReadWalkSettings()},
+      engine_{walk_},
+      body_{ReadBodyMoves()},
       joypad_{declare_parameter<double>("dead_zone"), declare_parameter<double>("stick_curve")} {
   const auto name = declare_parameter<std::string>("gait", std::string{kDefaultGait});
   const auto gait = FindGait(name);
@@ -68,6 +82,7 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
 
   RCLCPP_INFO(get_logger(),
               "gait %s: L3 walks and turns, Square and Circle go sideways, L3 pressed in changes gait, "
+              "R2 and L2 raise and lower the body, L1 and R1 twist it, R3 tilts it, Select recentres it, "
               "Triangle comes to rest",
               name.c_str());
 }
@@ -91,10 +106,40 @@ WalkSettings GaitNode::ReadWalkSettings() {
   return settings;
 }
 
+BodyMoves GaitNode::ReadBodyMoves() {
+  const auto radians = [this](const std::string& t_name) {
+    return declare_parameter<double>(t_name) * kRadiansPerDegree;
+  };
+  const BodySettings settings{.up_rate = declare_parameter<double>("body_height_rate"),
+                              .up = {.least = declare_parameter<double>("body_height_min"),
+                                     .most = declare_parameter<double>("body_height_max")},
+                              .yaw_rate = radians("body_yaw_rate_deg_s"),
+                              .yaw_most = radians("body_yaw_max_deg"),
+                              .tilt_rate = radians("body_tilt_rate_deg_s"),
+                              .tilt_most = radians("body_tilt_max_deg")};
+
+  const auto legs = model::ConfigurationPath(declare_parameter<std::string>("legs_script", "legs.lua"));
+  // Which way a servo turns changes nothing here: its range is the same both ways from the rest.
+  std::array<double, model::kJointCount> signs{};
+  signs.fill(1.0);
+  return BodyMoves{settings,
+                   WalkReach{walk_.rests, walk_.limits,
+                             model::WalkPoseSolver{model::HexapodModel{model::LoadRobotConfiguration(legs)},
+                                                   model::JointConvention{signs}, model::LoadBodyPivot(legs)}}};
+}
+
 void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
   last_joypad_ = Clock::now();
   wanted_ = joypad_.Read(
       {.left_x = t_message.left_x, .left_y = t_message.left_y, .square = t_message.square, .circle = t_message.circle});
+  body_wanted_ = joypad_.ReadBody({.right_x = t_message.right_x,
+                                   .right_y = t_message.right_y,
+                                   .l2 = t_message.l2,
+                                   .r2 = t_message.r2,
+                                   .l1 = t_message.l1,
+                                   .r1 = t_message.r1,
+                                   .select = t_message.select,
+                                   .triangle = t_message.triangle});
   rest_.Update(t_message.triangle);
   if (next_gait_.Update(t_message.l3)) {
     Select(FollowingGait(engine_.selected()));
@@ -148,12 +193,24 @@ void GaitNode::Tick() {
   if (last_joypad_ && now - *last_joypad_ > joypad_timeout_) {
     last_joypad_.reset();
     wanted_ = {};
+    body_wanted_ = {};
     next_gait_.Forget();
     rest_.Forget();
     RCLCPP_WARN(get_logger(), "the joypad is silent, the feet go down");
   }
-  const Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), engine_.walking());
-  engine_.Advance(wanted, std::chrono::duration<double>{now - last_tick_}.count());
+  Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), engine_.walking());
+  if (!engine_.walking() && AsksForAWalk(wanted) && !body_.LetsWalk()) {
+    wanted = {};
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
+                         "the walk waits: the legs do not reach every step with the body there. Bring it back, "
+                         "Select recentres it");
+  }
+  const double seconds = std::chrono::duration<double>{now - last_tick_}.count();
+  engine_.Advance(wanted, seconds);
+  body_.Advance(body_wanted_, engine_.pace(), seconds, engine_.walking());
+  if (body_.held()) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the body stops here: a leg would not reach");
+  }
   last_tick_ = now;
   Publish();
 }
@@ -179,6 +236,10 @@ void GaitNode::Publish() {
     message.foot_y.at(leg) = foot.y;
     message.foot_z.at(leg) = foot.z;
   }
+  message.body_z = body_.move().up;
+  message.body_roll = body_.move().roll;
+  message.body_pitch = body_.move().pitch;
+  message.body_yaw = body_.move().yaw;
   state_publisher_->publish(message);
 }
 

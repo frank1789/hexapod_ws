@@ -7,6 +7,7 @@
 
 #include "hexapod_model/walk_pose.h"
 
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <numbers>
@@ -45,10 +46,28 @@ BodyPose Standing(const HexapodModel& t_model) {
 
 }  // namespace
 
-WalkPoseSolver::WalkPoseSolver(const HexapodModel& t_model, const JointConvention& t_convention)
-    : model_{t_model}, convention_{t_convention}, body_{Standing(t_model)} {}
+WalkPoseSolver::WalkPoseSolver(const HexapodModel& t_model, const JointConvention& t_convention, const double t_pivot)
+    : model_{t_model}, convention_{t_convention}, body_{Standing(t_model)}, pivot_{t_pivot} {
+  if (!std::isfinite(t_pivot)) {
+    throw std::invalid_argument("the point the body turns about is no number");
+  }
+}
 
-WalkPose WalkPoseSolver::Solve(const FootArray& t_feet) const {
+BodyPose WalkPoseSolver::Moved(const BodyMove& t_move) const {
+  // The order of the rig: Maya turns by rotateX, rotateY and rotateZ, each about an axis that stays put.
+  const Eigen::Quaterniond turned = Eigen::AngleAxisd{t_move.pitch, Eigen::Vector3d::UnitY()} *
+                                    Eigen::AngleAxisd{t_move.yaw, Eigen::Vector3d::UnitZ()} *
+                                    Eigen::AngleAxisd{t_move.roll, Eigen::Vector3d::UnitX()};
+  const Eigen::Vector3d pivot{0.0, 0.0, pivot_};
+  const Eigen::Vector3d raised{0.0, 0.0, t_move.up};
+  return BodyPose{body_.position() + raised + pivot - (turned * pivot), turned};
+}
+
+WalkPose WalkPoseSolver::Solve(const FootArray& t_feet, const BodyMove& t_move) const {
+  if (!std::isfinite(t_move.up) || !std::isfinite(t_move.roll) || !std::isfinite(t_move.pitch) ||
+      !std::isfinite(t_move.yaw)) {
+    return {.radians = std::nullopt, .problem = "the place of the body is no number"};
+  }
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {
     if (!t_feet.at(leg).allFinite()) {
       return {.radians = std::nullopt, .problem = std::format("the place of the foot {} is no number", LegName(leg))};
@@ -57,7 +76,7 @@ WalkPose WalkPoseSolver::Solve(const FootArray& t_feet) const {
 
   JointArray joints;
   StatusArray status{};
-  model_.SolveJoints(body_, t_feet, &joints, &status);
+  model_.SolveJoints(Moved(t_move), t_feet, &joints, &status);
 
   std::array<double, kJointCount> radians{};
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {

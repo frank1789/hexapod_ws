@@ -5,7 +5,8 @@
   <version>0.1.0</version>
   <description>
     The walking cycle of the hexapod: tripod, ripple and wave. It turns the
-    joypad into the place of six feet and of the base, and moves no joint.
+    joypad into the place of six feet, of the base and of the body over them, and
+    moves no joint.
   </description>
   <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
 
@@ -14,6 +15,7 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>hexapod_model</depend>
   <depend>hexapod_msgs</depend>
   <depend>rclcpp</depend>
 
@@ -21,6 +23,10 @@
   <exec_depend>launch_ros</exec_depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>hexapod_description</test_depend>
+  <test_depend>python3-yaml</test_depend>
+  <test_depend>urdf</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

@@ -104,6 +104,54 @@ TEST_F(WalkNodeTest, SaysNothingForAStepWithoutASolution) {
   EXPECT_EQ(heard_.size(), 1U) << "and it goes on with the next one it can solve";
 }
 
+TEST_F(WalkNodeTest, TakesTheMoveOfTheBody) {
+  const auto angles = [this](const GaitState& t_step) {
+    heard_.clear();
+    steps_->publish(t_step);
+    Spin(10s, 1);
+    return heard_.empty() ? std::vector<double>{} : heard_.front().position;
+  };
+  const auto level = angles(Standing());
+  ASSERT_EQ(level.size(), kJointCount);
+  constexpr std::size_t kLeftMiddleFemur{4};
+  constexpr std::size_t kRightMiddleFemur{13};
+  auto step = Standing();
+  step.body_yaw = 0.1;
+  const auto twisted = angles(step);
+  step = Standing();
+  step.body_z = -0.03;
+  const auto low = angles(step);
+  step = Standing();
+  step.body_roll = 0.1;
+  const auto rolled = angles(step);
+  step = Standing();
+  step.body_pitch = 0.1;
+  const auto pitched = angles(step);
+  for (const auto& moved : {twisted, low, rolled, pitched}) {
+    ASSERT_EQ(moved.size(), kJointCount);
+  }
+  // The body turns to the left, so every leg turns back to the right under it: with coxae mirrored
+  // between the sides, one way on the left and the other on the right.
+  EXPECT_GT(std::abs(twisted.at(3) - level.at(3)), 0.1);
+  EXPECT_LT((twisted.at(3) - level.at(3)) * (twisted.at(12) - level.at(12)), 0.0);
+  // Lower, both sides bend alike; rolled, one stretches and the other bends.
+  const auto change = [&level](const std::vector<double>& t_moved, const std::size_t t_joint) {
+    return t_moved.at(t_joint) - level.at(t_joint);
+  };
+  EXPECT_GT(change(low, kLeftMiddleFemur) * change(low, kRightMiddleFemur), 0.0);
+  EXPECT_LT(change(rolled, kLeftMiddleFemur) * change(rolled, kRightMiddleFemur), 0.0);
+  EXPECT_GT(change(rolled, kRightMiddleFemur) * change(low, kRightMiddleFemur), 0.0) << "the right side goes down";
+  // Pitched, the front and the back differ instead.
+  EXPECT_LT(change(pitched, 1) * change(pitched, 7), 0.0);
+
+  step = Standing();
+  step.body_z = 0.3;
+  heard_.clear();
+  steps_->publish(step);
+  Spin(300ms, 1);
+  EXPECT_TRUE(heard_.empty()) << "a body out of reach gives no pose either";
+}
+
 TEST_F(WalkNodeTest, DoesNotStartWithoutTheSigns) {
   walk_.reset();
   EXPECT_ANY_THROW(WalkNode{});

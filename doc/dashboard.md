@@ -193,7 +193,8 @@ With the servos off that is a simulation of the robot.
   commands the servos, so it was nearly always dim, and new lights changed little: the owner found it dark on an iPhone and on a workstation.
   [How that was found](#why-the-robot-was-dark). An old picture of the camera is still dimmed.
 - **The body stands still** at its height at rest over a grid of 0.10 m. Nothing measures its height or its tilt, so
-  a foot can hang in the air or go through the ground.
+  a foot can hang in the air or go through the ground. When [the joypad moves the body](gait.md#the-body) the legs move under it
+  instead: raised, the feet go below the grid.
 - **The directions of the joints are those of the URDF, and are as unconfirmed as they are there**: `joint_signs`
   in `config/joints.yaml` of `hexapod_model` has not been measured. A walk is commanded with the same signs, but the model
   leaves them out, so it does show a `-1.0` that `axis_of()` does not have. The angles arrive from before those signs, so a joint

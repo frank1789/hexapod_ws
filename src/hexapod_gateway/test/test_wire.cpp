@@ -126,6 +126,10 @@ TEST(Wire, GaitIsTheRecordedOne) {
   message.foot_x = {0.1386, 0.0, -0.1386, 0.1386, 0.0, -0.1386};
   message.foot_y = {0.1389, 0.1718, 0.1389, -0.1389, -0.1718, -0.1389};
   message.foot_z = {0.03, 0.0, 0.0, 0.0, 0.0, 0.0};
+  message.body_z = -0.0204;
+  message.body_roll = 0.05;
+  message.body_pitch = -0.1;
+  message.body_yaw = 0.2;
   EXPECT_EQ(EncodeMessage("gait", kStamp, ToJson(message)), Fixture("gait.json"));
 }
 

@@ -44,6 +44,16 @@ namespace hexapod::model {
  */
 [[nodiscard]] RobotConfiguration LoadRobotConfiguration(const std::string& script_path);
 
+/**
+ * @brief The height of the point the body turns about, `Body.pivot_z` of the same script.
+ *
+ * @param script_path absolute path of the Lua script
+ * @return metres above the hips, in the body frame; negative below them
+ * @throws std::runtime_error if the script cannot be loaded or executed, or
+ *         does not say it as a finite number
+ */
+[[nodiscard]] double LoadBodyPivot(const std::string& script_path);
+
 }  // namespace hexapod::model
 
 #endif  // HEXAPOD_MODEL_CONFIGURATION_LOADER_H_

@@ -601,8 +601,16 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [ ] Give the viewer the pose with `joint_signs` applied, `joint_states` in place of `dashboard/joint_degrees`, so that a measured
       sign is corrected in one place: today `axis_of()` in `robot_model.gd` counts each as +1
 - [ ] Look at the walk on the 3D robot in the running services, with `HEXAPOD_WALK_FROM_GAIT=true` and the servos off
-- [ ] Carry the body moves of the joypad, arrows, R2 and L2, into the walk: only the Maya rig knows them.
-      Triangle then has to recentre that body too
+- [x] Carry the body moves of the joypad into the walk: R2 and L2, L1 and R1, R3, Select and Triangle
+- [ ] **Look at each move of the body on the 3D robot**, and beside Maya: which way R3 tilts it was worked out from the axes of the
+      rig, and nobody has seen it. Read the rotate order and the pivot of `Body_01_ctrl` in the scene, too
+- [ ] Carry the arrows into the walk as well, which push the body to a side in the Maya panel alone
+- [ ] Make the panel follow the body of the robot, `body_z` to `body_yaw` of `gait/state`, instead of working out its own. It needs
+      the four on port 5558. Until then a change of source is a jump when the two differ
+- [ ] Move the body of the 3D robot by the same four fields: today it stands still and the legs move under it
+- [ ] **Keep the feet in place when the steps get slower in the middle of a walk.** `GaitEngine::SetPace` under a foot in the air throws it
+      out: 7 cm from its rest going from speed 1 to 0.5, 20 cm from 2 to 0.5 and metres to 0.05. The walk then has no pose, and the robot stops after
+      `stream_timeout_ms`. Found on 30 December 2026 beside the moves of the body; it was so before
 - [x] Triangle brings the walk back to its rest pose
 - [ ] Try Triangle with the real joypad, in the Maya window too: tests only so far
 - [ ] Decide whether a robot that is armed, stands and has lost its joypad should disarm by itself after a while: with the walk as

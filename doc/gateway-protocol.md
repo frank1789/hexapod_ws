@@ -94,7 +94,7 @@ that the hello did not offer.**
 | `status` | the fields of `hexapod_msgs/msg/DashboardStatus` [under their own names](dashboard.md#the-status) |
 | `motion` | `enabled`: whether the bridge lets the servos move |
 | `joints` | `name` and `position`, two lists of equal length: the names of the URDF, and degrees as they were commanded, 90 at rest |
-| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians. `step_length` and `step_height` are the step in use, and `step_length_min` to `step_height_max` [the range the robot accepts](gait.md#which-steps-it-takes) |
+| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians. `step_length` and `step_height` are the step in use, and `step_length_min` to `step_height_max` [the range the robot accepts](gait.md#which-steps-it-takes). `body_z`, `body_roll`, `body_pitch` and `body_yaw` are [how far the body is from its rest](gait.md#the-body) |
 | `track` | `x` and `y`, two lists of equal length: the way walked, in metres |
 | `obstacles` | the fields of `hexapod_msgs/msg/DashboardObstacles` [under their own names](dashboard.md#obstacles), without its `stamp` |
 | `gyro` | `x`, `y`, `z`: the angular velocity in rad/s, in the axes of the camera: x to its right, y down, z ahead |
@@ -369,9 +369,11 @@ in the hello.
 | from before the step | this one | it ignores the new fields and never sends one; gait and speed work as before |
 | this one | from before the step | that gateway would refuse a step as `malformed`. The hello has no `fields`, so the viewer never sends one: its two sliders are off and say why, and the rest works |
 
+**The body kept it too**: four new fields of the feed `gait`, which a viewer that does not know them ignores.
+
 **Between the programs of the robot there is no such freedom**: `GaitState` and `GaitSettings` are ROS
 messages and grew, so whatever reads or writes them has to be built from the same version: `hexapod_gait`,
-`hexapod_bridge`, `hexapod_dashboard` and `hexapod_gateway`, on both machines. What an older one makes of a newer
+`hexapod_model`, `hexapod_bridge`, `hexapod_dashboard` and `hexapod_gateway`, on both machines. What an older one makes of a newer
 message was not tried.
 
 **Bridge and gateway belong together**, though they may run on two machines:

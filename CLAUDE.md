@@ -282,16 +282,19 @@ simulated boards; run it after any change to either.
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
+  `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3; Select and Triangle recentre it), and
+  `WalkReach` asks the kinematics of `hexapod_model` so that it stops before a leg cannot take the largest step: a walk waits for a body
+  that is further out. `test_panel_agrees` holds `gait.yaml` and `tools/maya/link_config.json` together.
   The step changes while it walks: a foot in the air finishes the one it began. Its range is in
   `gait.yaml` **alone**, not measured on the robot, and travels in `GaitState`: copy it nowhere.
   By itself it reaches no servo: `hexapod_model` works out its angles. The Maya panel follows it and must not grow a cycle of its own. "Ahead"
   is where the robot walks to; which motors that end has is still unsettled, see `TODO.md`.
 - **`hexapod_model`** — the kinematics of the legs, lengths in `config/legs.lua`, and `WalkNode`, which turns each
   `gait/state` into eighteen angles on `gait/joint_angles`. Feet without a solution give **no message**, never a clamped
-  one; the silence closes the gate. The body is level at the height of the zero pose; the body moves of the joypad are ignored.
+  one; the silence closes the gate. At rest the body is level at the height of the zero pose; `body_z` to `body_yaw` move it over the feet. The arrows are ignored.
   **The one table of motors and URDF joints is `kModelJoints` in `joint_map.cc`, the one list of signs
   `config/joints.yaml`**: who commands and who shows a pose link and read the same. So a wrong sign, or a wrong A, B, C, cancels out
-  on the 3D robot of a walk: only Maya's poses or the real robot show it. `test_walk_loop` goes from `GaitEngine` through the
+  on the 3D robot of a walk: only Maya's poses or the real robot show it. `test_walk_loop`, in `hexapod_gait`, goes from `GaitEngine` through the
   angles to the feet of the URDF.
 - **`hexapod_servomotor`** — `ServoController` is an `rclcpp::Node` owning two
   `adafruit::PCA9685`: the `left_driver_address` board (default `0x40`) drives every motor whose name

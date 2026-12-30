@@ -23,7 +23,20 @@
     rest_x: [0.1386, 0.0, -0.1386, 0.1386, 0.0, -0.1386]
     rest_y: [0.1389, 0.1718, 0.1389, -0.1389, -0.1718, -0.1389]
 
-    dead_zone: 0.25       # how far L3 leans before it counts
+    # How the joypad moves the body over the feet: R2 and L2 its height, L1 and R1 its yaw, R3
+    # its two tilts. The rates are those of a control held all the way, at speed 1. The Maya panel
+    # has the same numbers in tools/maya/link_config.json, in cm: a test fails when they differ.
+    # They are the ends of each move alone. The node stops the body before a leg cannot reach
+    # any more, see "The body" in doc/gait.md. NOT MEASURED ON THE ROBOT.
+    body_height_rate: 0.09
+    body_height_min: -0.06
+    body_height_max: 0.05
+    body_yaw_rate_deg_s: 60.0
+    body_yaw_max_deg: 15.0
+    body_tilt_rate_deg_s: 45.0
+    body_tilt_max_deg: 10.0
+
+    dead_zone: 0.25       # how far L3 and R3 lean before they count
     stick_curve: 2.0      # from 1 (even) to 5 (slowest near the centre)
     joypad_timeout_ms: 500  # without joypad messages the feet go down
 

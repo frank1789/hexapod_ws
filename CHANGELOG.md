@@ -18,6 +18,12 @@ subjects.
 
 ### Added
 
+- **The joypad moves the body without Maya too**, where the robot follows the walk: R2 and L2 its height, L1 and R1 its yaw, R3 its
+  two tilts, Select and Triangle back to its rest, with the speeds and limits of the Maya panel. **With the servos on it moves the real
+  body.** It stops before a leg cannot reach, and a walk waits for a body that is too far out for its steps, so the limits are not
+  always reached. New parameters `body_*` in `gait.yaml`, without which `hexapod_gait` does not start. `GaitState` and the feed `gait` say
+  `body_z`, `body_roll`, `body_pitch` and `body_yaw`: **update the robot and the station together**. The arrows still move only the rig. **Not
+  tried on the robot, and nobody has checked the directions by eye**
 - **Triangle brings the walk back to its rest pose**: the feet in the air finish their step, all six step home,
   and a stick still pushed commands again only once it was released with the feet at rest. The way walked is kept;
   it neither arms nor stops. In the Maya panel it also recentres the body, as Select does, and can no longer be

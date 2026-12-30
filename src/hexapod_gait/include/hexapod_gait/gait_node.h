@@ -13,6 +13,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 
+#include "hexapod_gait/body_moves.h"
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/joypad_drive.h"
 #include "hexapod_msgs/msg/gait_settings.hpp"
@@ -28,13 +29,18 @@ namespace hexapod::gait {
  * joypad/state, gait/settings -> gait/state
  * ```
  *
- * It says where the feet go and moves no joint: nothing here reaches the
- * servos. L3 pressed in goes to the next gait, Triangle brings the walk to rest.
+ * It says where the feet and the body go and moves no joint: nothing here reaches the
+ * servos. L3 pressed in goes to the next gait, Triangle brings the walk and the body to rest.
+ *
+ * The body never goes where a leg could not take its step, so that a move of it cannot leave
+ * `hexapod_model` without a pose: standing it may go further than walking, and a walk does not
+ * begin before the body is back where every step reaches.
  */
 class GaitNode : public rclcpp::Node {
  public:
   /**
    * @throws std::invalid_argument if a parameter is out of range
+   * @throws std::runtime_error if the lengths of the legs cannot be read
    */
   explicit GaitNode(const rclcpp::NodeOptions& t_options = rclcpp::NodeOptions());
 
@@ -42,17 +48,21 @@ class GaitNode : public rclcpp::Node {
   using Clock = std::chrono::steady_clock;
 
   [[nodiscard]] WalkSettings ReadWalkSettings();
+  [[nodiscard]] BodyMoves ReadBodyMoves();
   void OnJoypad(const hexapod_msgs::msg::JoypadState& t_message);
   void OnSettings(const hexapod_msgs::msg::GaitSettings& t_message);
   void Select(std::size_t t_gait);
   void Tick();
   void Publish();
 
+  WalkSettings walk_;
   GaitEngine engine_;
+  BodyMoves body_;
   JoypadDrive joypad_;
   PressDetector next_gait_;
   RestReturn rest_;
   Drive wanted_{};
+  BodyDrive body_wanted_{};
   std::optional<Clock::time_point> last_joypad_;
   Clock::time_point last_tick_{Clock::now()};
   std::chrono::milliseconds joypad_timeout_{};

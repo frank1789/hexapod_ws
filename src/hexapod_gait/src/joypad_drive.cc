@@ -17,6 +17,14 @@ namespace {
 
 constexpr double kSteepestCurve{5.0};
 
+/** @brief How far a trigger is pressed, 0 for one that says no number. */
+double Pressed(const double t_trigger) noexcept {
+  return std::isfinite(t_trigger) ? std::clamp(t_trigger, 0.0, 1.0) : 0.0;
+}
+
+/** @brief Two buttons that pull against each other. */
+double Between(const bool t_more, const bool t_less) noexcept { return (t_more ? 1.0 : 0.0) - (t_less ? 1.0 : 0.0); }
+
 }  // namespace
 
 JoypadDrive::JoypadDrive(const double t_dead_zone, const double t_curve) : dead_zone_{t_dead_zone}, curve_{t_curve} {
@@ -28,15 +36,30 @@ JoypadDrive::JoypadDrive(const double t_dead_zone, const double t_curve) : dead_
   }
 }
 
+Vector2 JoypadDrive::Shape(const double t_x, const double t_y) const noexcept {
+  const double lean = std::hypot(t_x, t_y);
+  if (!std::isfinite(lean) || lean <= dead_zone_) {
+    return {};
+  }
+  const double strength = std::pow(std::min(1.0, (lean - dead_zone_) / (1.0 - dead_zone_)), curve_);
+  return {.x = t_x * strength / lean, .y = t_y * strength / lean};
+}
+
+BodyDrive JoypadDrive::ReadBody(const BodyControls& t_controls) const noexcept {
+  const Vector2 stick = Shape(t_controls.right_x, t_controls.right_y);
+  return {.up = Pressed(t_controls.r2) - Pressed(t_controls.l2),
+          .roll = -stick.x,   // -rotateX of the rig
+          .pitch = -stick.y,  // +rotateZ of the rig, which turns about the right side and not the left
+          .yaw = Between(t_controls.l1, t_controls.r1),
+          .recentre = t_controls.select || t_controls.triangle};
+}
+
 Drive JoypadDrive::Read(const WalkControls& t_controls) const noexcept {
   Drive drive;
-  const double lean = std::hypot(t_controls.left_x, t_controls.left_y);
-  if (std::isfinite(lean) && lean > dead_zone_) {
-    const double strength = std::pow(std::min(1.0, (lean - dead_zone_) / (1.0 - dead_zone_)), curve_);
-    drive.ahead = t_controls.left_y * strength / lean;
-    drive.turn = -t_controls.left_x * strength / lean;  // to the right is a negative turn
-  }
-  drive.left = (t_controls.square ? 1.0 : 0.0) - (t_controls.circle ? 1.0 : 0.0);
+  const Vector2 stick = Shape(t_controls.left_x, t_controls.left_y);
+  drive.ahead = stick.y;
+  drive.turn = -stick.x;  // to the right is a negative turn
+  drive.left = Between(t_controls.square, t_controls.circle);
   return drive;
 }
 

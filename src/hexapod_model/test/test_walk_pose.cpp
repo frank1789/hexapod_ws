@@ -7,7 +7,10 @@
 
 #include <gtest/gtest.h>
 
+#include <Eigen/Geometry>
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <numbers>
@@ -19,6 +22,7 @@
 
 namespace {
 
+using hexapod::model::BodyMove;
 using hexapod::model::BodyPose;
 using hexapod::model::ConfigurationPath;
 using hexapod::model::FootArray;
@@ -30,6 +34,7 @@ using hexapod::model::kJointCount;
 using hexapod::model::kLegCount;
 using hexapod::model::kModelJoints;
 using hexapod::model::kRestRadians;
+using hexapod::model::LoadBodyPivot;
 using hexapod::model::LoadRobotConfiguration;
 using hexapod::model::StatusArray;
 using hexapod::model::WalkPose;
@@ -48,7 +53,11 @@ const HexapodModel& Shipped() {
   return kModel;
 }
 
-WalkPoseSolver Solver(const Signs& t_signs = Same()) { return WalkPoseSolver{Shipped(), JointConvention{t_signs}}; }
+double Pivot() { return LoadBodyPivot(ConfigurationPath("legs.lua")); }
+
+WalkPoseSolver Solver(const Signs& t_signs = Same()) {
+  return WalkPoseSolver{Shipped(), JointConvention{t_signs}, Pivot()};
+}
 
 /** @brief The feet a set of URDF angles gives, as the walk would say them. */
 FootArray FeetOf(const JointArray& t_joints) {
@@ -130,7 +139,8 @@ TEST(WalkPose, ALimitNarrowerThanTheServoCountsToo) {
   configuration.at(3).geometry.joint_max = 0.1;
   auto joints = Rest();
   joints.at(3).y() = 0.2;
-  const WalkPose pose = WalkPoseSolver{HexapodModel{configuration}, JointConvention{Same()}}.Solve(FeetOf(joints));
+  const WalkPose pose =
+      WalkPoseSolver{HexapodModel{configuration}, JointConvention{Same()}, Pivot()}.Solve(FeetOf(joints));
   EXPECT_FALSE(pose.radians);
   EXPECT_NE(pose.problem.find("R_front"), std::string::npos) << pose.problem;
 }
@@ -150,7 +160,87 @@ TEST(WalkPose, AFootThatIsNoNumberGivesNoPose) {
 }
 
 TEST(WalkPose, RefusesAModelWithoutLengths) {
-  EXPECT_THROW((WalkPoseSolver{HexapodModel{{}}, JointConvention{Same()}}), std::invalid_argument);
+  EXPECT_THROW((WalkPoseSolver{HexapodModel{{}}, JointConvention{Same()}, Pivot()}), std::invalid_argument);
+}
+
+TEST(WalkPose, RefusesAPivotThatIsNoNumber) {
+  EXPECT_THROW((WalkPoseSolver{Shipped(), JointConvention{Same()}, std::numeric_limits<double>::quiet_NaN()}),
+               std::invalid_argument);
+}
+
+/** @brief A place of the rig, whose X is ahead, whose Y is up and whose Z is to the right, in the axes of the walk. */
+Eigen::Vector3d FromRig(const Eigen::Vector3d& t_place) { return {t_place.x(), -t_place.z(), t_place.y()}; }
+
+/** @brief What `rotateX`, `rotateY` and `rotateZ` of a Maya control do to a point: in this order, about fixed axes. */
+Eigen::Vector3d TurnedByMaya(const Eigen::Vector3d& t_rotate, const Eigen::Vector3d& t_point) {
+  Eigen::Vector3d point = t_point;
+  for (const Eigen::Index axis : {0, 1, 2}) {
+    point = Eigen::AngleAxisd{t_rotate(axis), Eigen::Vector3d::Unit(axis)} * point;
+  }
+  return point;
+}
+
+TEST(WalkPose, TheBodyTurnsAsTheRigTurnsIt) {
+  const Eigen::Vector3d rotate{0.17, 0.26, -0.13};
+  const BodyMove move{.roll = rotate.x(), .pitch = -rotate.z(), .yaw = rotate.y()};
+  const BodyPose body = Solver().Moved(move);
+  const Eigen::Vector3d pivot{0.0, 0.0, Pivot()};
+  const Eigen::Vector3d at_rest{0.0, 0.0, Solver().hip_height()};
+  for (const Eigen::Vector3d& on_the_rig :
+       {Eigen::Vector3d{0.0876, 0.0, 0.0}, Eigen::Vector3d{0.0, 0.03, 0.0}, Eigen::Vector3d{0.0, 0.0, 0.0699}}) {
+    // The point as the control carries it, seen from what it turns about.
+    const Eigen::Vector3d expected = at_rest + pivot + FromRig(TurnedByMaya(rotate, on_the_rig));
+    const Eigen::Vector3d reached = body.position() + body.orientation() * (pivot + FromRig(on_the_rig));
+    EXPECT_LT((reached - expected).norm(), 1e-9) << on_the_rig.transpose();
+  }
+}
+
+TEST(WalkPose, EachMoveOfTheBodyGoesTheWayItSays) {
+  const auto solver = Solver();
+  const Eigen::Vector3d ahead{0.1, 0.0, 0.0};
+  const Eigen::Vector3d left{0.0, 0.1, 0.0};
+  const auto place = [&solver](const BodyMove& t_move, const Eigen::Vector3d& t_point) -> Eigen::Vector3d {
+    const BodyPose body = solver.Moved(t_move);
+    return body.position() + body.orientation() * t_point;
+  };
+  EXPECT_NEAR(place({.up = 0.02}, ahead).z(), solver.hip_height() + 0.02, 1e-9);
+  EXPECT_GT(place({.roll = 0.1}, left).z(), solver.hip_height() + 0.009) << "the left side up";
+  EXPECT_LT(place({.pitch = 0.1}, ahead).z(), solver.hip_height() - 0.009) << "the front down";
+  EXPECT_GT(place({.yaw = 0.1}, ahead).y(), 0.009) << "to the left";
+}
+
+TEST(WalkPose, TheFeetStayWhereTheyAreWhateverTheBodyDoes) {
+  const FootArray feet = FeetOf(Rest());
+  for (const BodyMove& move :
+       {BodyMove{.up = 0.03}, BodyMove{.up = -0.05}, BodyMove{.roll = 0.15}, BodyMove{.pitch = -0.15},
+        BodyMove{.yaw = 0.26}, BodyMove{.up = 0.01, .roll = -0.1, .pitch = 0.1, .yaw = -0.2}}) {
+    const WalkPose pose = Solver().Solve(feet, move);
+    ASSERT_TRUE(pose.radians) << pose.problem;
+    JointArray joints;
+    double most = 0.0;
+    for (std::size_t joint = 0; joint < kJointCount; ++joint) {
+      const double angle = pose.radians->at(joint) - kRestRadians;
+      joints.at(joint / 3)(static_cast<Eigen::Index>(joint % 3)) = angle;
+      most = std::max(most, std::abs(angle));
+    }
+    EXPECT_GT(most, 0.1) << "the legs have to move for it";
+    FootArray reached;
+    Shipped().FeetFromJoints(Solver().Moved(move), joints, &reached);
+    for (std::size_t leg = 0; leg < kLegCount; ++leg) {
+      EXPECT_LT((reached.at(leg) - feet.at(leg)).norm(), 1e-9) << leg;
+    }
+  }
+}
+
+TEST(WalkPose, ABodyThatIsNowhereGivesNoPose) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  for (const BodyMove& move : {BodyMove{.up = nan}, BodyMove{.roll = nan}, BodyMove{.pitch = nan}, BodyMove{.yaw = nan},
+                               BodyMove{.up = std::numeric_limits<double>::infinity()}}) {
+    const WalkPose pose = Solver().Solve(FeetOf(Rest()), move);
+    EXPECT_FALSE(pose.radians);
+    EXPECT_NE(pose.problem.find("body"), std::string::npos) << pose.problem;
+  }
+  EXPECT_FALSE(Solver().Solve(FeetOf(Rest()), {.up = 0.2}).radians) << "nor one out of reach, clamped";
 }
 
 }  // namespace

@@ -1,7 +1,7 @@
 # How the robot walks
 
-`hexapod_gait` turns the joypad into steps: where the base goes, and where each of the six
-feet is. The Maya rig follows it, and the robot follows the rig. With one switch, off by default, the
+`hexapod_gait` turns the joypad into steps: where the base goes, where each of the six
+feet is, and how far the body is moved over them. The Maya rig follows the steps, and the robot follows the rig. With one switch, off by default, the
 robot [follows the walk without Maya](#without-maya).
 
 ```mermaid
@@ -24,7 +24,56 @@ flowchart LR
 | L3 left, right | turns. Together with forward it walks along a curve |
 | Square, Circle | walks sideways, to the left, to the right |
 | L3 pressed in | goes to the next gait: ripple, wave, tripod, ripple. It starts with ripple |
-| Triangle | [brings the walk back to its rest pose](#back-to-the-rest-pose) |
+| R2, L2 | raise, lower [the body](#the-body), its feet staying where they are |
+| L1, R1 | twist the body to the left, to the right |
+| R3 | tilts the body |
+| Select | recentres the body |
+| Triangle | [brings the walk back to its rest pose](#back-to-the-rest-pose), and recentres the body |
+
+## The body
+
+R2, L2, L1, R1 and R3 move the body over its feet, standing and walking, as they do in the Maya panel. A move goes on for as
+long as the control is held, is kept when it is let go, and Select or Triangle takes it back at once.
+
+| Move | Control | Speed, all the way | From its rest | Field of `gait/state` |
+|---|---|---|---|---|
+| height | R2 up, L2 down | 9 cm/s | 6 cm down to 5 cm up | `body_z` |
+| yaw | L1 to the left, R1 to the right | 60°/s | 15° each way | `body_yaw`, positive to the left |
+| tilt, front and back | R3 `y`: positive lifts the front | 45°/s | 10° each way | `body_pitch`, positive with the front **down** |
+| tilt, side to side | R3 `x`: positive lifts the right side | 45°/s | 10° each way | `body_roll`, positive with the left side up |
+
+- **The numbers are in `gait.yaml`.** The panel has a copy in `link_config.json`, since it runs without this workspace;
+  `test_panel_agrees` fails when the two differ. R3 has the dead zone and the curve of L3, the triggers
+  count evenly, and the speed of the steps multiplies that of the body, as **Rig speed** does in the panel.
+- **How the axes of the rig became those of the walk.** The walk goes along +X of the rig with its left on -Z, so rotateX is the
+  roll, rotateY the yaw, and rotateZ the pitch the other way round. The body turns as Maya turns
+  `Body_01_ctrl`: first rotateX, then rotateY, then rotateZ, about a point 0.8 cm below the hips,
+  `Body.pivot_z` in `legs.lua`. That point is where the exported rig has the joint of the body; the order is
+  Maya's own unless the control was given another. **Neither was read from the control itself, and nobody has checked any
+  direction by eye or on the robot.**
+- **The arrows do not move it.** They push the body to a side in the panel alone.
+
+### Where the body stops
+
+Before a leg cannot reach. A move that a leg could not follow is left out whole, with the others of that moment, and the
+log says so: the angles are never clamped. **The limits above are wider than what the legs reach**, by the lengths in
+`legs.lua`:
+
+| | Standing | Walking |
+|---|---|---|
+| height alone | all of it | about 3 cm down to 3 cm up |
+| one tilt alone, at the height of the rest | all of it | all of it |
+| 15° of yaw alone | all of it | all of it, from about 2.7 cm down to 1 cm up |
+| both tilts all the way | 5.7 cm down to 3.2 cm up | never both |
+| both tilts and the yaw all the way | up to about 2.2 cm up | never all |
+
+- **Walking counts the longest and highest step of [the range](#which-steps-it-takes)**, not the one in use, so that no change of the step,
+  the gait or the direction can take a leg out of reach. A foot in the air swings up to a quarter wider than it lands; that is
+  counted too.
+- **A walk does not begin with the body further out than that.** The robot stands, the log says why, and it walks once the
+  body is back: R2 or L2, or Select. In Maya the rig stops and names the leg in that case. The
+  panel looks only at the step it is taking, so there the body gets a little further.
+- `test_walk_reach` goes through every combination of the controls and through the walk of every gait.
 
 ## Back to the rest pose
 
@@ -38,9 +87,8 @@ air finishes its step, and the other feet step home in turn until all six stand 
 - At rest, with nothing pushed, it does nothing.
 - **The way walked is kept**: `base_x`, `base_y`, `base_yaw`, and the track and footholds of the dashboard.
 - It neither arms nor stops. Not armed, the walk still comes to rest.
-- **The body.** `hexapod_gait` moves no body, so it has none to put back. In the Maya panel, the only place
-  with body moves, Triangle also recentres the body as Select does, and the rig's feet come to rest by
-  following the walk.
+- **The body goes back to its rest at once**, as with Select, while the feet are still stepping home. The Maya panel
+  does the same with its own body.
 - It is not the rest pose of `homing.lua`, that of the servos.
 
 ## The gaits
@@ -151,7 +199,7 @@ lengths the hips stand 11.7 cm above the feet at rest.
   little way, and a lower foot may catch on the floor.
 - Not in the sum: how far a real joint turns before it hits something, a leg that touches its
   neighbour (the resting places are 14 cm apart, so two feet with the longest step stay 4 cm
-  apart), and a body that leans or is moved to a side.
+  apart). A body that is moved is [stopped before these steps are out of reach](#where-the-body-stops).
 
 ## Without Maya
 
@@ -167,9 +215,16 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
 - **A foot that a leg cannot reach, an angle outside 0 to 180° or a number that is none gives no pose**, never a
   clamped one. The log names the leg or the motor, once in two seconds. The robot holds the last good pose; if it goes on for
   `stream_timeout_ms`, 0.5 s, the robot stops and has to be armed again. No step within
-  [the range](#which-steps-it-takes) does that: the tests walk every gait with the largest.
-- **The body is level, its hips 11.7 cm above the ground**, as with every joint of the model at rest. **The body moves of the
-  joypad are ignored**: the arrows, R2 and L2, L1 and R1, R3 and Select. Only the Maya rig knows them.
+  [the range](#which-steps-it-takes) does that, nor any move of the body: the tests walk every gait with the largest. **One thing does:
+  making the steps much slower in the middle of a walk**, an older defect, see [the tasks](../TODO.md#walking).
+- **At rest the body is level, its hips 11.7 cm above the ground**, as with every joint of the model at rest, and
+  [the joypad moves it from there](#the-body). **With the servos on that moves the real body**, over legs that carry it: the first
+  time, support it. The arrows are ignored.
+- **At rest the coxae stand at 89.4 to 89.5°, not at 90°.** The resting places of `gait.yaml` were measured on the rig, whose legs
+  point straight out; those of the URDF are 0.9 mm to the side of the hip, `lateral_offset` in `legs.lua`, half a degree at 10 cm.
+- **There are two bodies while Maya is alive, and they know nothing of each other.** The panel moves the body of the rig, this
+  node its own, by the same joypad. Maya is followed, so the body of the walk is not shown. They are apart once the rig was
+  moved by hand, a box was unticked, or a leg stopped one of them; the robot then jumps from one to the other when the source changes.
 - **The robot stays armed for as long as the walk is alive, and it is alive while standing**: a joypad that is gone puts the
   feet down and does not disarm.
 
@@ -187,7 +242,10 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
 ## Settings
 
 `src/hexapod_gait/config/gait.yaml` holds the length, height and time of a step, the range of the
-first two, the resting places of the feet and the response of the stick. The node refuses to start on a wrong value.
+first two, the resting places of the feet, the speeds and limits of the body and the response of the sticks. The node refuses to start on a wrong value.
+
+`legs_script`, `legs.lua` unless it is given, is the file with the lengths of the legs, by which the body
+is stopped. `hexapod_model` has the same parameter: give both the same.
 
 The place in `gait/state` is counted from the steps, not measured: a robot that slips is
 somewhere else.

@@ -89,17 +89,11 @@ constexpr std::array<const char*, kLegCount> kLegKeys{"L_front", "L_mid", "L_bac
   return HipMount{position, rotation};
 }
 
-}  // namespace
+/// Execute the script in a state of its own, or say why it cannot be.
+void Execute(const std::string& script_path, sol::state* lua) {
+  lua->open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
 
-std::string ConfigurationPath(const std::string& filename) {
-  return ament_index_cpp::get_package_share_directory("hexapod_model") + "/config/" + filename;
-}
-
-RobotConfiguration LoadRobotConfiguration(const std::string& script_path) {
-  sol::state lua;
-  lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
-
-  auto script = lua.load_file(script_path);
+  auto script = lua->load_file(script_path);
   if (!script.valid()) {
     const sol::error err = script;
     throw std::runtime_error("cannot load Lua script \"" + script_path + "\": " + err.what());
@@ -110,6 +104,17 @@ RobotConfiguration LoadRobotConfiguration(const std::string& script_path) {
     const sol::error err = executed;
     throw std::runtime_error("cannot execute Lua script \"" + script_path + "\": " + err.what());
   }
+}
+
+}  // namespace
+
+std::string ConfigurationPath(const std::string& filename) {
+  return ament_index_cpp::get_package_share_directory("hexapod_model") + "/config/" + filename;
+}
+
+RobotConfiguration LoadRobotConfiguration(const std::string& script_path) {
+  sol::state lua;
+  Execute(script_path, &lua);
 
   const sol::optional<sol::table> legs = lua["Legs"];
   if (!legs) {
@@ -130,6 +135,18 @@ RobotConfiguration LoadRobotConfiguration(const std::string& script_path) {
   }
 
   return configuration;
+}
+
+double LoadBodyPivot(const std::string& script_path) {
+  sol::state lua;
+  Execute(script_path, &lua);
+
+  const sol::optional<sol::table> body = lua["Body"];
+  const sol::optional<double> pivot = body ? (*body)["pivot_z"] : sol::optional<double>{};
+  if (!pivot || !std::isfinite(*pivot)) {
+    throw std::runtime_error("\"" + script_path + "\" does not say \"pivot_z\" of \"Body\" as a finite number");
+  }
+  return *pivot;
 }
 
 }  // namespace hexapod::model

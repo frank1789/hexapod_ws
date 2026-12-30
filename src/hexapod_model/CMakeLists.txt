@@ -60,6 +60,7 @@ option(HEXAPOD_ENABLE_LUAJIT "Use LuaJIT when it is available" ON)
 
 set(HEXAPOD_LUA_INCLUDE_DIRS "")
 set(HEXAPOD_LUA_LIBRARIES "")
+set(HEXAPOD_LUA_FILES "")
 set(HEXAPOD_LUA_FLAVOUR "")
 
 if(HEXAPOD_ENABLE_LUAJIT)
@@ -69,6 +70,7 @@ if(HEXAPOD_ENABLE_LUAJIT)
   endif()
   if(LUAJIT_FOUND)
     set(HEXAPOD_LUA_LIBRARIES PkgConfig::LUAJIT)
+    set(HEXAPOD_LUA_FILES ${LUAJIT_LINK_LIBRARIES})
     set(HEXAPOD_LUA_FLAVOUR "LuaJIT ${LUAJIT_VERSION}")
   endif()
 endif()
@@ -79,6 +81,7 @@ if(NOT HEXAPOD_LUA_FLAVOUR)
   find_package(Lua 5.3 REQUIRED)
   set(HEXAPOD_LUA_INCLUDE_DIRS ${LUA_INCLUDE_DIR})
   set(HEXAPOD_LUA_LIBRARIES ${LUA_LIBRARIES})
+  set(HEXAPOD_LUA_FILES ${LUA_LIBRARIES})
   set(HEXAPOD_LUA_FLAVOUR "Lua ${LUA_VERSION_STRING}")
 endif()
 
@@ -144,7 +147,9 @@ target_include_directories(
 add_library(walk_pose STATIC src/walk_pose.cc)
 target_link_libraries(walk_pose PUBLIC joint_map ${LIBRARY_TARGET_NAME})
 
-# The only part of the package that reads a file.
+# The only part of the package that reads a file. hexapod_gait links it too, to
+# keep the body where the legs reach, so what it needs of Lua is exported by the
+# path of the library: the targets below exist in this build alone.
 set(CONFIG_TARGET_NAME ${LIBRARY_TARGET_NAME}_config)
 add_library(${CONFIG_TARGET_NAME} STATIC)
 target_sources(${CONFIG_TARGET_NAME}
@@ -160,8 +165,11 @@ target_include_directories(${CONFIG_TARGET_NAME}
 target_link_libraries(
   ${CONFIG_TARGET_NAME} PUBLIC ${LIBRARY_TARGET_NAME}
                                ament_index_cpp::ament_index_cpp)
-target_link_libraries(${CONFIG_TARGET_NAME}
-                      PRIVATE ${HEXAPOD_LUA_LIBRARIES} ${HEXAPOD_SOL2_TARGET})
+target_link_libraries(
+  ${CONFIG_TARGET_NAME}
+  PRIVATE "$<BUILD_INTERFACE:${HEXAPOD_LUA_LIBRARIES}>"
+          "$<INSTALL_INTERFACE:${HEXAPOD_LUA_FILES}>"
+          "$<BUILD_INTERFACE:${HEXAPOD_SOL2_TARGET}>")
 
 # sol2 keys its LuaJIT support off this macro. Its own detection reads
 # LUAJIT_VERSION, which is only defined once <luajit.h> has been included — and
@@ -195,18 +203,16 @@ set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/configuration_loader
 
 install(TARGETS ${EXECUTABLE_TARGET_NAME} DESTINATION lib/${PROJECT_NAME})
 install(
-  TARGETS ${LIBRARY_TARGET_NAME} ${CONFIG_TARGET_NAME}
-  EXPORT ${PROJECT_NAME}Targets
+  TARGETS ${LIBRARY_TARGET_NAME} ${CONFIG_TARGET_NAME} joint_map walk_pose
+  EXPORT export_${PROJECT_NAME}
   ARCHIVE DESTINATION lib
   FILE_SET HEADERS
   DESTINATION include/${PROJECT_NAME})
 install(FILES include/hexapod_model/joint_map.h
               include/hexapod_model/model_pose.h
+              include/hexapod_model/walk_pose.h
         DESTINATION include/${PROJECT_NAME}/hexapod_model)
-install(
-  TARGETS joint_map
-  EXPORT export_${PROJECT_NAME}
-  ARCHIVE DESTINATION lib)
+ament_export_dependencies(Eigen3 ament_index_cpp)
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 # legs.lua and joints.yaml are read from the share directory at run time.
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
@@ -222,17 +228,12 @@ if(BUILD_TESTING)
     target_link_libraries(${TEST_TARGET_NAME} ${CONFIG_TARGET_NAME})
   endif()
 
-  # From the feet of the real walk through the angles of the servos and back to
-  # the feet, by the URDF and not by legs.lua.
-  find_package(hexapod_description REQUIRED)
-  find_package(hexapod_gait REQUIRED)
-  find_package(urdf REQUIRED)
+  # The way from the real walk through these angles to the feet of the URDF is
+  # test_walk_loop of hexapod_gait, which knows both.
   ament_add_gtest(test_walk_pose test/test_model_pose.cpp
-                  test/test_walk_loop.cpp test/test_walk_pose.cpp)
+                  test/test_walk_pose.cpp)
   if(TARGET test_walk_pose)
-    target_link_libraries(
-      test_walk_pose walk_pose ${CONFIG_TARGET_NAME} hexapod_gait::gait_core
-      rclcpp::rclcpp urdf::urdf)
+    target_link_libraries(test_walk_pose walk_pose ${CONFIG_TARGET_NAME})
   endif()
 
   # On a graph nobody else is on.

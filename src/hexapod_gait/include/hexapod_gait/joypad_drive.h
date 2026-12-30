@@ -8,6 +8,7 @@
 #ifndef HEXAPOD_GAIT_JOYPAD_DRIVE_H_
 #define HEXAPOD_GAIT_JOYPAD_DRIVE_H_
 
+#include "hexapod_gait/body_moves.h"
 #include "hexapod_gait/gait_engine.h"
 
 namespace hexapod::gait {
@@ -20,16 +21,33 @@ struct WalkControls {
   bool circle{false};
 };
 
+/** @brief The controls that move the body over the feet. */
+struct BodyControls {
+  double right_x{0.0}; /**< R3 as `joypad/state` says it, positive to the right. */
+  double right_y{0.0};
+  double l2{0.0}; /**< The triggers, from 0 to 1. */
+  double r2{0.0};
+  bool l1{false};
+  bool r1{false};
+  bool select{false};
+  bool triangle{false};
+};
+
 /**
- * @brief Turns the joypad into a direction.
+ * @brief Turns the joypad into a direction of the walk, and into moves of the body.
  *
  * L3 forward and back walks, L3 to the side turns, Square walks to the left
  * and Circle to the right.
+ *
+ * R2 raises the body and L2 lowers it, L1 twists it to the left and R1 to the right, R3 tilts
+ * it, Select and Triangle recentre it. These are the lines of `Body_01_ctrl` in
+ * `tools/maya/link_config.json`, in the axes of the walk: its x is the X of the rig, its y is -Z
+ * and its z is Y. So rotateX is the roll, rotateY the yaw and rotateZ **the pitch the other way round**.
  */
 class JoypadDrive {
  public:
   /**
-   * @param t_dead_zone how far L3 may lean and still count as centred
+   * @param t_dead_zone how far a stick may lean and still count as centred
    * @param t_curve 1 grows evenly past the dead zone; higher values stay close
    * to zero for longer, for fine movements
    * @throws std::invalid_argument if the dead zone is not in [0, 1) or the
@@ -38,8 +56,12 @@ class JoypadDrive {
   JoypadDrive(double t_dead_zone, double t_curve);
 
   [[nodiscard]] Drive Read(const WalkControls& t_controls) const noexcept;
+  [[nodiscard]] BodyDrive ReadBody(const BodyControls& t_controls) const noexcept;
 
  private:
+  /** @brief A stick past its dead zone and along its curve, or nothing. */
+  [[nodiscard]] Vector2 Shape(double t_x, double t_y) const noexcept;
+
   double dead_zone_;
   double curve_;
 };

@@ -445,4 +445,16 @@ TEST(ConfigurationLoader, RejectsAMissingMount) {
                                "    sigma_coxa = -1.0, joint_min = -1.5, joint_max = 1.5 },\n}\n"));
 }
 
+TEST(ConfigurationLoader, ReadsThePointTheBodyTurnsAbout) {
+  EXPECT_NEAR(hexapod::model::LoadBodyPivot(WriteScript("hexapod_pivot.lua", "Body = { pivot_z = -0.02 }\n")), -0.02,
+              kTolerance);
+  for (const std::string script : {"Other = {}\n", "Body = 3\n", "Body = {}\n", "Body = { pivot_z = \"low\" }\n",
+                                   "Body = { pivot_z = 0 / 0 }\n"}) {
+    const std::string path = WriteScript("hexapod_bad_pivot.lua", script);
+    EXPECT_THROW(
+        { [[maybe_unused]] const double unused = hexapod::model::LoadBodyPivot(path); }, std::runtime_error)
+        << script;
+  }
+}
+
 }  // namespace

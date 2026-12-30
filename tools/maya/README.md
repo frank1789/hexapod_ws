@@ -114,8 +114,13 @@ Playstation (stop), Start (arming), Triangle and everything that walks belong to
 rest can be changed in `link_config.json`. Cross and R3 pressed in are free.
 
 Triangle does two things in two places: the Raspberry Pi brings the feet of the walk to rest, which the rig
-follows, and the panel recentres the body, whose moves exist only here, only with **Joypad → rig** ticked.
+follows, and the panel recentres the body of the rig, only with **Joypad → rig** ticked.
 *Not tried in Maya yet.*
+
+**The Raspberry Pi moves a body of its own by the same controls**, but for the arrows, for the
+[robot that walks without Maya](../../doc/gait.md#the-body). The panel neither reads nor sets it. Its speeds and limits
+are in [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml): a change to the last four lines of `Body_01_ctrl` in `link_config.json`, to
+`dead_zone` or to `stick_curve` belongs there too, and a test of `hexapod_gait` fails until it is made.
 
 ## Walk
 
@@ -167,7 +172,8 @@ leave the ground in time. Before the first walk, see [the tasks](../../TODO.md#w
 With `HEXAPOD_WALK_FROM_GAIT=true` on the Raspberry Pi the armed robot
 [follows the walk itself](../../doc/zeromq-bridge.md#two-sources-of-poses) while the panel sends nothing. Tick **Rig → robot** and
 it follows the rig after half a second, **without a new arm**; untick it and it goes on with the walk instead of stopping. Both
-changes are a jump in the pose, so bring the rig near the pose of the robot first.
+changes are a jump in the pose, so bring the rig near the pose of the robot first. That goes for the body as well: press Select,
+which recentres both.
 
 ## How the sticks set the speed
 

@@ -27,17 +27,18 @@ constexpr int kDepth{1};
 constexpr int kLogThrottleMs{2000};
 
 /** @brief The file is a parameter: another chassis is another script, not another build. */
-HexapodModel ReadModel(rclcpp::Node& t_node) {
+WalkPoseSolver ReadSolver(rclcpp::Node& t_node) {
   const auto path = ConfigurationPath(t_node.declare_parameter<std::string>("legs_script", "legs.lua"));
   RCLCPP_INFO(t_node.get_logger(), "the lengths of the legs are in %s", path.c_str());
-  return HexapodModel{LoadRobotConfiguration(path)};
+  return WalkPoseSolver{HexapodModel{LoadRobotConfiguration(path)},
+                        JointConvention{t_node.declare_parameter<std::vector<double>>("joint_signs")},
+                        LoadBodyPivot(path)};
 }
 
 }  // namespace
 
 WalkNode::WalkNode(const rclcpp::NodeOptions& t_options)
-    : rclcpp::Node("hexapod_model", t_options),
-      solver_{ReadModel(*this), JointConvention{declare_parameter<std::vector<double>>("joint_signs")}} {
+    : rclcpp::Node("hexapod_model", t_options), solver_{ReadSolver(*this)} {
   angles_publisher_ = create_publisher<sensor_msgs::msg::JointState>(kTopicAngles, rclcpp::QoS(kDepth));
   gait_subscriber_ = create_subscription<hexapod_msgs::msg::GaitState>(
       kTopicState, rclcpp::QoS(kDepth),
@@ -51,7 +52,9 @@ void WalkNode::OnGaitState(const hexapod_msgs::msg::GaitState& t_message) {
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {
     feet.at(leg) = {t_message.foot_x.at(leg), t_message.foot_y.at(leg), t_message.foot_z.at(leg)};
   }
-  const WalkPose pose = solver_.Solve(feet);
+  const WalkPose pose = solver_.Solve(
+      feet,
+      {.up = t_message.body_z, .roll = t_message.body_roll, .pitch = t_message.body_pitch, .yaw = t_message.body_yaw});
   if (!pose.radians) {
     RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "no pose for this step: %s",
                           pose.problem.c_str());

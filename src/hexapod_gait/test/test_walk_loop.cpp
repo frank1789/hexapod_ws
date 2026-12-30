@@ -8,7 +8,8 @@
  * ```
  *
  * The way back goes by the URDF, not by legs.lua and the kinematics that made the angles,
- * so that one mistake in them cannot cancel out.
+ * so that one mistake in them cannot cancel out. The body is put back over the feet as the
+ * Maya rig moves it, not by the code that made the angles.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -19,34 +20,41 @@
 #include <Eigen/Geometry>
 #include <algorithm>
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include <array>
 #include <cstddef>
 #include <map>
-#include <rclcpp/parameter_map.hpp>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "configuration_loader.h"
+#include "hexapod_gait/body_moves.h"
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_model/model_pose.h"
 #include "hexapod_model/walk_pose.h"
+#include "shipped_walk.h"
 
 namespace {
 
+using hexapod::gait::BodyDrive;
+using hexapod::gait::BodyMove;
+using hexapod::gait::BodyMoves;
 using hexapod::gait::Drive;
 using hexapod::gait::GaitEngine;
 using hexapod::gait::kGaits;
 using hexapod::gait::kLegCount;
 using hexapod::gait::kLegNames;
-using hexapod::gait::WalkSettings;
-using hexapod::model::ConfigurationPath;
+using hexapod::gait::test::Feet;
+using hexapod::gait::test::ForEveryCombination;
+using hexapod::gait::test::ForTheModel;
+using hexapod::gait::test::LargestStep;
+using hexapod::gait::test::Reach;
+using hexapod::gait::test::Same;
+using hexapod::gait::test::ShippedBody;
+using hexapod::gait::test::Signs;
+using hexapod::gait::test::Solver;
 using hexapod::model::FootArray;
-using hexapod::model::HexapodModel;
 using hexapod::model::JointConvention;
 using hexapod::model::kJointCount;
 using hexapod::model::kModelJoints;
-using hexapod::model::LoadRobotConfiguration;
 using hexapod::model::ModelPose;
 using hexapod::model::WalkPose;
 using hexapod::model::WalkPoseSolver;
@@ -56,31 +64,7 @@ constexpr double kToleranceM{1e-4};
 constexpr double kTickS{0.02};
 constexpr int kTicks{300};
 
-using Signs = std::array<double, kJointCount>;
-
 std::string Share(const std::string& t_package) { return ament_index_cpp::get_package_share_directory(t_package); }
-
-/** @brief The walk that is shipped, with the longest and the highest step it may be told to take. */
-WalkSettings LargestStep() {
-  const auto file = rclcpp::parameter_map_from_yaml_file(Share("hexapod_gait") + "/config/gait.yaml");
-  std::map<std::string, rclcpp::Parameter> given;
-  for (const auto& [node, parameters] : file) {
-    for (const auto& parameter : parameters) {
-      given[parameter.get_name()] = parameter;
-    }
-  }
-  const auto number = [&given](const std::string& t_name) { return given.at(t_name).as_double(); };
-  WalkSettings settings{.step_length = number("step_length_max"),
-                        .step_height = number("step_height_max"),
-                        .limits = {.length = {.least = number("step_length_min"), .most = number("step_length_max")},
-                                   .height = {.least = number("step_height_min"), .most = number("step_height_max")}},
-                        .swing_time = number("swing_time")};
-  for (std::size_t leg = 0; leg < kLegCount; ++leg) {
-    settings.rests.at(leg) = {.x = given.at("rest_x").as_double_array().at(leg),
-                              .y = given.at("rest_y").as_double_array().at(leg)};
-  }
-  return settings;
-}
 
 /** @brief The robot of the URDF: where its feet are for the angles of its joints. */
 class UrdfRobot {
@@ -139,12 +123,29 @@ struct Shown {
   std::string problem; /**< The first step without a pose. */
 };
 
-Shown Walk(const std::size_t t_gait, const Drive& t_drive, const Signs& t_signs) {
+/**
+ * @brief The body over the base as `Body_01_ctrl` of the rig puts it.
+ *
+ * rotateX, rotateY and rotateZ in this order about the X (ahead), the Y (up) and the Z (to the right) of
+ * the rig, about a point 0.8005 cm below the hips.
+ */
+Eigen::Isometry3d OnTheRig(const BodyMove& t_move, const double t_hip_height) {
+  const double pivot = t_hip_height - 0.008005;
+  const Eigen::Matrix3d turned = Eigen::AngleAxisd{-t_move.pitch, -Eigen::Vector3d::UnitY()}.toRotationMatrix() *
+                                 Eigen::AngleAxisd{t_move.yaw, Eigen::Vector3d::UnitZ()}.toRotationMatrix() *
+                                 Eigen::AngleAxisd{t_move.roll, Eigen::Vector3d::UnitX()}.toRotationMatrix();
+  Eigen::Isometry3d body = Eigen::Isometry3d::Identity();
+  body.linear() = turned;
+  body.translation() =
+      Eigen::Vector3d{0.0, 0.0, pivot + t_move.up} + turned * Eigen::Vector3d{0.0, 0.0, t_hip_height - pivot};
+  return body;
+}
+
+Shown Walk(const std::size_t t_gait, const Drive& t_drive, const Signs& t_signs, const BodyMove& t_move = {}) {
   static const UrdfRobot kRobot;
-  static const HexapodModel kModel{LoadRobotConfiguration(ConfigurationPath("legs.lua"))};
-  const JointConvention convention{t_signs};
-  const WalkPoseSolver solver{kModel, convention};
-  ModelPose viewer{convention};
+  const WalkPoseSolver solver = Solver(t_signs);
+  ModelPose viewer{JointConvention{t_signs}};
+  const Eigen::Isometry3d body = OnTheRig(t_move, solver.hip_height());
   GaitEngine engine{LargestStep()};
   engine.Select(t_gait);
 
@@ -157,12 +158,8 @@ Shown Walk(const std::size_t t_gait, const Drive& t_drive, const Signs& t_signs)
   Shown shown;
   for (int tick = 0; tick < kTicks; ++tick) {
     engine.Advance(t_drive, kTickS);
-    FootArray feet;
-    for (std::size_t leg = 0; leg < kLegCount; ++leg) {
-      const auto foot = engine.FootInBase(leg);
-      feet.at(leg) = {foot.x, foot.y, foot.z};
-    }
-    const WalkPose pose = solver.Solve(feet);
+    const FootArray feet = Feet(engine);
+    const WalkPose pose = solver.Solve(feet, ForTheModel(t_move));
     if (!pose.radians) {
       shown.problem = pose.problem;
       return shown;
@@ -176,18 +173,12 @@ Shown Walk(const std::size_t t_gait, const Drive& t_drive, const Signs& t_signs)
     }
     for (std::size_t leg = 0; leg < kLegCount; ++leg) {
       const std::string name{kLegNames.at(leg)};
-      const Eigen::Vector3d foot = kRobot.Foot(name, angles) + Eigen::Vector3d{0.0, 0.0, solver.hip_height()};
+      const Eigen::Vector3d foot = body * kRobot.Foot(name, angles);
       shown.furthest_off = std::max(shown.furthest_off, (foot - feet.at(leg)).norm());
       shown.feet[name].extend(foot);
     }
   }
   return shown;
-}
-
-Signs Same() {
-  Signs signs{};
-  signs.fill(1.0);
-  return signs;
 }
 
 const std::map<std::string, Drive>& Ways() {
@@ -230,6 +221,43 @@ TEST(WalkLoop, EachFootStaysOnItsSideAndInItsPlace) {
       EXPECT_GT(side == "L" ? feet.min().y() : -feet.max().y(), 0.1) << side << place;
     }
   }
+}
+
+TEST(WalkLoop, AMoveOfTheBodyLeavesTheFeetOnTheGroundWhereTheyWere) {
+  // Standing: each move alone, as far as the legs let it, seen on the robot of the URDF.
+  for (const auto& [name, drive] :
+       std::map<std::string, BodyDrive>{{"up", {.up = 1.0}},
+                                        {"down", {.up = -1.0}},
+                                        {"twisted to the left", {.yaw = 1.0}},
+                                        {"twisted to the right", {.yaw = -1.0}},
+                                        {"left side up", {.roll = 1.0}},
+                                        {"right side up", {.roll = -1.0}},
+                                        {"front down", {.pitch = 1.0}},
+                                        {"front up", {.pitch = -1.0}},
+                                        {"all at once", {.up = -1.0, .roll = 1.0, .pitch = -1.0, .yaw = 1.0}}}) {
+    BodyMoves body{ShippedBody(), Reach()};
+    for (int tick = 0; tick < 100; ++tick) {
+      body.Advance(drive, 1.0, kTickS, false);
+    }
+    const BodyMove& move = body.move();
+    ASSERT_GT(std::abs(move.up) + std::abs(move.roll) + std::abs(move.pitch) + std::abs(move.yaw), 0.04) << name;
+    const Shown shown = Walk(0, {}, Same(), move);
+    EXPECT_EQ(shown.poses, kTicks) << name << ": " << shown.problem;
+    EXPECT_LT(shown.furthest_off, kToleranceM) << name;
+    EXPECT_NEAR(shown.feet.at("L_mid").min().z(), 0.0, kToleranceM) << name;
+  }
+}
+
+TEST(WalkLoop, TheRobotWalksUnderABodyThatIsMoved) {
+  ForEveryCombination([](const BodyDrive& t_drive) {
+    BodyMoves body{ShippedBody(), Reach()};
+    for (int tick = 0; tick < 100; ++tick) {
+      body.Advance(t_drive, 1.0, kTickS, true);
+    }
+    const Shown shown = Walk(1, {.ahead = 1.0, .turn = 0.5}, Same(), body.move());
+    EXPECT_EQ(shown.poses, kTicks) << shown.problem;
+    EXPECT_LT(shown.furthest_off, kToleranceM);
+  });
 }
 
 TEST(WalkLoop, HoldsWhicheverWayTheServosTurn) {

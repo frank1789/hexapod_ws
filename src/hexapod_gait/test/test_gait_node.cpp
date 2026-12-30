@@ -211,6 +211,109 @@ TEST_F(GaitNodeTest, TriangleBringsTheWalkToRestAndKeepsTheWayWalked) {
   EXPECT_GT(state_.base_x, walked);
 }
 
+TEST_F(GaitNodeTest, SaysWhereTheJoypadPutTheBody) {
+  Hold(JoypadState{}, 5);
+  EXPECT_EQ(state_.body_z, 0.0);
+  JoypadState held;
+  held.l2 = 1.0;
+  held.r1 = true;
+  Hold(held, 20);
+  EXPECT_LT(state_.body_z, -0.01);
+  EXPECT_LT(state_.body_yaw, -0.05);
+  EXPECT_EQ(state_.body_roll, 0.0);
+  EXPECT_EQ(state_.body_pitch, 0.0);
+  EXPECT_FALSE(state_.walking) << "the body moves without a step";
+
+  JoypadState stick;
+  stick.right_x = 0.8;
+  stick.right_y = 0.6;
+  Hold(stick, 10);
+  EXPECT_LT(state_.body_roll, -0.01);
+  EXPECT_LT(state_.body_pitch, -0.01);
+
+  Hold(JoypadState{}, 5);
+  const GaitState kept = state_;
+  Hold(JoypadState{}, 20);
+  EXPECT_EQ(state_.body_z, kept.body_z);
+  EXPECT_EQ(state_.body_roll, kept.body_roll);
+  EXPECT_EQ(state_.body_pitch, kept.body_pitch);
+  EXPECT_EQ(state_.body_yaw, kept.body_yaw);
+
+  JoypadState select;
+  select.select = true;
+  Hold(select, 5);
+  EXPECT_EQ(state_.body_z, 0.0);
+  EXPECT_EQ(state_.body_roll, 0.0);
+  EXPECT_EQ(state_.body_pitch, 0.0);
+  EXPECT_EQ(state_.body_yaw, 0.0);
+}
+
+TEST_F(GaitNodeTest, TheBodyStopsWhenTheJoypadFallsSilent) {
+  JoypadState held;
+  held.l2 = 0.1;
+  Hold(held, 5);
+  Spin(40);  // 0.8 s without a message, the node waits 0.5
+  const double silent = state_.body_z;
+  EXPECT_LT(silent, 0.0);
+  EXPECT_GT(silent, -0.05);
+  Spin(20);
+  EXPECT_EQ(state_.body_z, silent);
+}
+
+TEST_F(GaitNodeTest, TriangleBringsTheBodyToRestWithTheWalk) {
+  JoypadState both;
+  both.left_y = 1.0;
+  both.l1 = true;
+  Hold(JoypadState{}, 5);
+  Hold(both, 40);
+  ASSERT_TRUE(state_.walking);
+  ASSERT_GT(state_.body_yaw, 0.0);
+  JoypadState triangle;
+  triangle.triangle = true;
+  Hold(triangle, 5);
+  EXPECT_EQ(state_.body_yaw, 0.0);
+  for (int states = 0; state_.walking && states < 500; ++states) {
+    Hold(JoypadState{}, 1);
+  }
+  EXPECT_FALSE(state_.walking);
+}
+
+TEST_F(GaitNodeTest, AWalkWaitsForABodyThatIsTooFarForItsSteps) {
+  JoypadState low;
+  low.l2 = 1.0;
+  Hold(JoypadState{}, 5);
+  Hold(low, 60);
+  ASSERT_LT(state_.body_z, -0.05) << "standing it goes all the way down";
+  JoypadState ahead;
+  ahead.left_y = 1.0;
+  Hold(ahead, 25);
+  EXPECT_FALSE(state_.walking);
+  EXPECT_EQ(state_.base_x, 0.0);
+  ahead.select = true;
+  Hold(ahead, 25);
+  EXPECT_TRUE(state_.walking) << "with the body back it walks";
+  ahead.select = false;
+  ahead.l2 = 1.0;
+  Hold(ahead, 60);
+  EXPECT_TRUE(state_.walking);
+  EXPECT_LT(state_.body_z, -0.02);
+  EXPECT_GT(state_.body_z, -0.05) << "walking it goes only as far as every step reaches";
+}
+
+TEST_F(GaitNodeTest, DoesNotStartWithABodyThatMakesNoSense) {
+  gait_.reset();
+  for (const auto& [name, value] : std::vector<std::pair<std::string, double>>{{"body_height_rate", 0.0},
+                                                                               {"body_height_min", 0.01},
+                                                                               {"body_height_max", -0.01},
+                                                                               {"body_yaw_rate_deg_s", -60.0},
+                                                                               {"body_yaw_max_deg", -1.0},
+                                                                               {"body_tilt_rate_deg_s", 0.0},
+                                                                               {"body_tilt_max_deg", -1.0}}) {
+    EXPECT_THROW(GaitNode{Shipped().append_parameter_override(name, value)}, std::invalid_argument) << name;
+  }
+  EXPECT_ANY_THROW(GaitNode{Shipped().append_parameter_override("legs_script", "none.lua")});
+}
+
 TEST_F(GaitNodeTest, DoesNotStartWithARangeThatMakesNoSense) {
   gait_.reset();  // two nodes of one name would warn about it
   EXPECT_NO_THROW(GaitNode{Shipped()});

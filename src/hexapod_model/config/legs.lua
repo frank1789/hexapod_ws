@@ -30,6 +30,11 @@
 --                  mounts differ in yaw only, so roll and pitch are not part of
 --                  the schema.
 --
+-- Body.pivot_z is no measurement of the robot: it is how far above the hips, in
+-- the body frame, lies the point that the moves of the body turn about. The Maya
+-- rig turns its body about Body_01_FS_jnt, 0.8005 cm below the coxa joints, and
+-- the walk without Maya has to move as the rig does.
+--
 -- Lua 5.1 only: LuaJIT tracks 5.1, so no integer division, no goto, no bitwise
 -- operators. See CLAUDE.md.
 
@@ -53,6 +58,8 @@ local function leg(sigma_coxa, tibia_length, tibia_offset, lateral_offset, mount
     mount = { x = mount_x, y = mount_y, z = 0.0, yaw = mount_yaw },
   }
 end
+
+Body = { pivot_z = -0.008005 }
 
 -- Keyed by the URDF leg names. The C++ loader requires all six. Which motors
 -- turn each one is in joint_map.cc.
