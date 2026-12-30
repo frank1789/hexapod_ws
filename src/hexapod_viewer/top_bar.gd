@@ -4,6 +4,7 @@ extends HFlowContainer
 signal address_typed(typed: String)
 signal layout_chosen(preset: String)
 signal help_asked
+signal log_asked
 
 const Chip := preload("res://chip.gd")
 const JoypadGuide := preload("res://joypad_guide.gd")
@@ -35,6 +36,8 @@ func _init() -> void:
 	add_theme_constant_override("h_separation", 10)
 	add_theme_constant_override("v_separation", 8)
 	var help := JoypadGuide.button(Labels.HELP, Labels.HELP_TOOLTIP, help_asked.emit)
+	var log_button := JoypadGuide.button(Labels.LOG, Labels.LOG_TOOLTIP, log_asked.emit)
+	log_button.remove_theme_font_size_override("font_size")
 	var title := Label.new()
 	title.theme_type_variation = &"Title"
 	title.text = Labels.NAME
@@ -61,7 +64,7 @@ func _init() -> void:
 	layout_name.text = Labels.LAYOUT
 	layout_row.add_child(layout_name)
 	layout_row.add_child(_layouts)
-	for child: Control in [help, title, _clock, layout_row, _address_row, _link, _camera, _infrared, _imu, _servo]:
+	for child: Control in [help, log_button, title, _clock, layout_row, _address_row, _link, _camera, _infrared, _imu, _servo]:
 		add_child(child)
 	_servo.say(Labels.SERVO_NO_FEEDBACK, Palette.WARNING, true)
 	_servo.tooltip_text = Labels.SERVO_TOOLTIP

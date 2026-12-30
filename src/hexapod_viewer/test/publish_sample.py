@@ -15,9 +15,11 @@ import sys
 import time
 
 import rclpy
+from builtin_interfaces.msg import Time
 from geometry_msgs.msg import PoseStamped, Vector3
 from hexapod_msgs.msg import (
     ArmTicket,
+    DashboardLog,
     DashboardObstacles,
     DashboardStatus,
     GaitSettings,
@@ -42,6 +44,25 @@ def track_message(data):
     return track
 
 
+LEVELS = {"debug": 10, "info": 20, "warn": 30, "error": 40, "fatal": 50}
+
+
+def log_message(data):
+    lines = data["lines"]
+    return DashboardLog(
+        run=data["run"],
+        first=data["first"],
+        file=data["file"],
+        problem=data["problem"],
+        stamp=[
+            Time(sec=line["t_ms"] // 1000, nanosec=line["t_ms"] % 1000 * 1000000) for line in lines
+        ],
+        level=[LEVELS[line["level"]] for line in lines],
+        source=[line["source"] for line in lines],
+        text=[line["text"] for line in lines],
+    )
+
+
 PICTURES = [
     ("/dashboard/color/compressed", "sample.jpg"),
     ("/dashboard/depth/compressed", "sample_depth.jpg"),
@@ -62,6 +83,7 @@ SAMPLES = {
     "gait_defaults": ("/gait/defaults", lambda data: GaitSettings(**data)),
     "joypad": ("/joypad/state", lambda data: JoypadState(**data)),
     "pose_source": ("/pose_source", lambda data: String(data=data["text"])),
+    "log": ("/dashboard/log", log_message),
     "track": ("/dashboard/track", track_message),
     "obstacles": ("/dashboard/obstacles", lambda data: DashboardObstacles(**data)),
     "gyro": ("/d455/gyro/sample", lambda data: Imu(angular_velocity=Vector3(**data))),

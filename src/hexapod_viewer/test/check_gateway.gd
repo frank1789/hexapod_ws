@@ -4,7 +4,7 @@ extends SceneTree
 ##   2. shown in every panel what came through it, the depth over the picture included, and then
 ##      the infrared picture in the place of the colour one,
 ##   3. put its panels where each layout has them, the right ones hidden, with STOP on top, and the
-##      guide of the joypad open below STOP in all of them,
+##      guide of the joypad and the log open below STOP in all of them,
 ##   4. taken all of it back after the topics stopped,
 ##   5. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
 ##      gateway is not.
@@ -45,6 +45,11 @@ const EXPECTED := {
 		"poses": Labels.JOYPAD_POSES % Labels.JOYPAD_SOURCES["walk"],
 		"lit": ["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "r3"],
 	},
+	"log": {
+		"open": true, "count": 2, "pause": Labels.LOG_PAUSE, "sources": [Labels.LOG_ANY_SOURCE, "joypad", "motion"],
+		"state": Labels.LOG_WRITTEN % "hexapod-20261227T212000000Z.jsonl",
+		"lines": "21:21:53  motion  WARN  the robot stopped: STOP (playstation) was pressed\n21:21:52  joypad  info  playstation pressed",
+	},
 	"gyro": {"roll": "+10.0°", "pitch": "+5.0°", "gyro_z": "+20.1 °/s", "no_data": false},
 	"servo": {
 		"L_front": {"coxa": "10 %", "femur": "90 %", "tibia": "50 %"},
@@ -82,6 +87,7 @@ const EXPECTED_SILENT := {
 		"open": false, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.NO_DATA, "buttons": Labels.JOYPAD_BUTTONS % Labels.NO_DATA,
 		"poses": Labels.JOYPAD_POSES % Labels.NO_DATA, "lit": [],
 	},
+	"log": {"open": true, "count": 2, "state": Labels.LOG_NO_DATA},
 	"gyro": {"roll": NOTHING, "pitch": NOTHING, "gyro_z": NOTHING, "no_data": true},
 	"servo": {"L_front": {"coxa": NOTHING, "femur": NOTHING, "tibia": NOTHING}},
 	"telemetry": {"state": NOTHING, "servo_cycle": NOTHING, "camera": NOTHING},
@@ -110,7 +116,8 @@ func _process(_delta: float) -> bool:
 		# _initialize(): the window has no buttons before it is ready.
 		_has_pressed = true
 		_press(Labels.LAYER_DEPTH)
-		_press_help()
+		_press_in_bar(Labels.HELP)
+		_press_in_bar(Labels.LOG)
 	var said: Dictionary = _main.shown()
 	var link: String = said["bar"]["link"]
 	var late := Time.get_ticks_msec() > _deadline_ms
@@ -122,10 +129,12 @@ func _process(_delta: float) -> bool:
 			_deadline_ms = Time.get_ticks_msec() + SILENCE_LIMIT_MS
 			_check_picture()
 			_check_walk(said["robot"])
-			_check_guide()
+			_check_place("guide", _main._guide)
+			if _main != null:
+				_check_place("log", _main._log)
 			_check_layouts()
 			if _main != null:
-				_press_help()
+				_press_in_bar(Labels.HELP)
 			if not _retried and _main != null:
 				_finish("the gateway was there from the start, so no second attempt was seen")
 			print("check_gateway: every panel shows what was sent; %s" % said["video"]["caption"])
@@ -158,19 +167,19 @@ func _press(layer: String) -> void:
 	_main._video._buttons[layer].button_pressed = true
 
 
-func _press_help() -> void:
+func _press_in_bar(words: String) -> void:
 	for button: Button in _main._top_bar.find_children("*", "Button", true, false):
-		if button.text == Labels.HELP:
+		if button.text == words:
 			button.pressed.emit()
 
 
 ## Over the panels, inside the window, and clear of the strip with STOP.
-func _check_guide() -> void:
-	var guide: Rect2 = _main._guide.get_global_rect()
-	if not guide.has_area() or not Rect2(Vector2.ZERO, _main.size).encloses(guide):
-		_finish("the guide is at %s" % guide)
-	elif guide.intersects(_main._commands.get_global_rect()):
-		_finish("the guide lies over the commands")
+func _check_place(what: String, panel: Control) -> void:
+	var place := panel.get_global_rect()
+	if not place.has_area() or not Rect2(Vector2.ZERO, _main.size).encloses(place):
+		_finish("the %s is at %s" % [what, place])
+	elif place.intersects(_main._commands.get_global_rect()):
+		_finish("the %s lies over the commands" % what)
 
 
 ## The first thing a panel says that is not as expected; empty when all is.

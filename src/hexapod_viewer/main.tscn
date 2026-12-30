@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="Script" path="res://top_bar.gd" id="2_top"]
@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://telemetry_panel.gd" id="7_telemetry"]
 [ext_resource type="Script" path="res://command_panel.gd" id="8_command"]
 [ext_resource type="Script" path="res://joypad_guide.gd" id="9_guide"]
+[ext_resource type="Script" path="res://log_panel.gd" id="10_log"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -118,3 +119,9 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 script = ExtResource("9_guide")
+
+[node name="Log" type="PanelContainer" parent="Page/Stage"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+script = ExtResource("10_log")

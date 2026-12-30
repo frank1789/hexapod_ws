@@ -6,7 +6,7 @@ const Labels := preload("res://labels.gd")
 
 # What src/hexapod_gateway/test/test_wire.cpp writes into the recorded frames.
 const STAMP_NS := 1798406513123456789
-const TEXT_FEEDS := ["hud", "status", "motion", "joints", "gait", "track", "obstacles", "gyro", "accel", "arm_ticket", "joypad", "pose_source", "gait_defaults"]
+const TEXT_FEEDS := ["hud", "status", "motion", "joints", "gait", "track", "obstacles", "gyro", "accel", "arm_ticket", "joypad", "pose_source", "gait_defaults", "log"]
 
 
 func test_recorded_hello() -> void:

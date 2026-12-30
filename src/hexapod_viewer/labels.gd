@@ -78,6 +78,28 @@ const JOYPAD_CONTROLS := {
 }
 const JOYPAD_BODY_NOTE := "The body moves over the feet, which stay where they stand, and stays as it was put until it is moved back. When the joypad falls silent the walk ends, and the robot stays armed."
 
+const LOG := "Log"
+const LOG_TOOLTIP := "What the robot said and did: warnings, arms and stops, buttons, topics that fell silent"
+const LOG_CLOSE_TOOLTIP := "Close the log"
+const LOG_PAUSE := "Pause"
+const LOG_PAUSE_TOOLTIP := "Hold the lines still to read them. The robot goes on writing."
+const LOG_RESUME := "Go on (%d held)"
+const LOG_LEVEL_TOOLTIP := "Leave out what is less serious"
+const LOG_LEVELS := {"debug": "every line", "warn": "warnings and errors", "error": "errors only"}
+const LOG_LEVEL_NAMES := {"debug": "debug", "info": "info", "warn": "WARN", "error": "ERROR", "fatal": "FATAL"}
+const LOG_SOURCE_TOOLTIP := "Only what one part of the robot said or did"
+const LOG_ANY_SOURCE := "every source"
+## The time of day, UTC like the clock of the bar and the files, and who said it.
+const LOG_TIME := "%s  %s  "
+const LOG_LINE := "%s  %s"
+const LOG_MISSING := "... %d lines went by unseen; the file has them"
+const LOG_EMPTY := "The log is empty: no line has arrived."
+const LOG_NONE_CHOSEN := "None of the %d lines here is of this kind."
+const LOG_NO_DATA := "NO DATA: no log arrives. What stands below is old, if anything does."
+const LOG_WRITTEN := "times in UTC · written to %s"
+const LOG_NOT_WRITTEN := "NOT WRITTEN TO ANY FILE: %s"
+const LOG_NO_FILE := "the logger names no file"
+
 const VIDEO := "Video"
 const VIDEO_CAPTION := "%s · %s · %s · age %s"
 const NOTE_OVER_COLOUR := "Obstacles come from the depth lens beside the colour one: their place on this picture is approximate."
