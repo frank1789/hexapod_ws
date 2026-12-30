@@ -603,13 +603,19 @@ for the host that hands to the group `video`, which the container's user is in:
 The group can write and nobody else gains anything; Intel's own rules file sets all of
 this to mode 0777.
 
+The same file keeps the camera out of USB autosuspend: it writes `on` to `power/control`
+of the USB device, which Linux leaves on `auto`. That is a trial, installed on the Pi on
+30 December 2026 after the IMU stopped twice while the pictures went on. Autosuspend is a
+suspect and nothing proved it; `TODO.md` says how the trial is judged.
+
 ```sh
 sudo install -m 0644 docker/99-hexapod-realsense-imu.rules /etc/udev/rules.d/
 sudo udevadm control --reload
 sudo udevadm trigger --action=add --subsystem-match=iio --subsystem-match=hidraw --subsystem-match=usb
 ```
 
-`ls -l /dev/iio:device*` then shows the group `video`.
+`ls -l /dev/iio:device*` then shows the group `video`, and
+`cat /sys/bus/usb/devices/*/power/control` says `on` for the camera.
 
 The state of the LattePanda on 27 December 2026, with no RealSense rule installed:
 `/dev/video*` belong to the group `video`, so colour and depth work for an ordinary user;

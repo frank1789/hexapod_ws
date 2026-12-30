@@ -395,10 +395,14 @@ Make the camera dependable first:
       kernel log shows no disconnect or reset of the camera, so it was not a replug
 - [ ] Try the stall and the watchdog on the Pi
 - [x] Watch the gyroscope too, while the IMU is on
-- [ ] Measure the watchdog on the Pi with the IMU on: every sample wakes it, 200 a second, 5.1 % of a core on the LattePanda
+- [x] Measure the watchdog on the Pi with the IMU on: every sample wakes it, 200 a second, 5.1 % of a core on the LattePanda.
+      On the Pi, 30 December 2026, one sample of 15 seconds: 11.3 % of a core
 - [ ] **Find why the IMU stopped** on the Pi on 30 December 2026, 4 h 43 min after the start, with the pictures going on, no USB
-      event and the HID modules loaded. The watchdog restarts the camera for it now and does not explain it: count how
-      often it does
+      event and the HID modules loaded, and again 16 minutes after a restart. The watchdog restarts the camera for it now
+      and does not explain it: count how often it does
+- [ ] **Judge the trial of USB power management**: since 30 December 2026 the udev rule keeps the camera out of autosuspend
+      (`power/control` `on`), a suspect, not a proven cause. Count the restarts of the watchdog over some days; if the IMU
+      still stops, the rule did not help and the cause is elsewhere
 - [ ] **Test the watchdog on both streams live**: stop the colour stream alone and check
       that the `camera` service is restarted. On the new image it logs that it watches both
       and that each is delivering; no stall has met it yet

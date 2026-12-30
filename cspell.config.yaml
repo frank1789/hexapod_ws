@@ -51,6 +51,7 @@ words:
   - msgs
   - distro
   - autorepeat
+  - autosuspend
   - launchfile
   - joyfeedback
   # hardware and drivers

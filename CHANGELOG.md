@@ -258,6 +258,9 @@ subjects.
 
 ### Changed
 
+- The udev rule of the camera, `docker/99-hexapod-realsense-imu.rules`, also keeps it out of USB autosuspend
+  (`power/control` `on`). **A trial**: the IMU stopped twice on the Pi and autosuspend is a suspect, not a proven
+  cause. Install the file again on a host that has the old one
 - `joint_signs` moved from `config/dashboard.yaml` of `hexapod_dashboard` to `config/joints.yaml` of `hexapod_model`, with the table of motors and
   joints: a walk is commanded and shown by the same. `hexapod_dashboard` needs `hexapod_model` to build
 - The image compiles one package and two files at a time, so that a build no longer starves the
