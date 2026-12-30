@@ -1,6 +1,6 @@
 # Status
 
-Last updated: **29 December 2026**.
+Last updated: **30 December 2026**.
 
 Every bar counts finished items out of the total beside it; none is an estimate.
 Update the date and the counts in the change that alters them.
@@ -39,8 +39,8 @@ flowchart LR
   REMAP --> GAIT[hexapod_gait]
   GAIT --> BRIDGE
   BRIDGE -->|walk, 5558| MAYA
-  GAIT -.->|not connected| MODEL[hexapod_model]
-  MODEL -.->|not connected| SERVO
+  GAIT --> MODEL[hexapod_model]
+  MODEL -.->|off by default| BRIDGE
 ```
 
 ## Components
@@ -63,12 +63,12 @@ flowchart LR
 | Splats in the viewer | 🔴 | researched, nothing run: GDGS on the desktop to be tried on Godot 4.8; in the browser still open |
 | Voxels and mesh from the splat | 🟡 | `hexapod_voxelise` turns a splat into a collision mesh, in one full pass, since 29 December 2026: tried on made-up splats only, on Linux only. In a made-up room most of a rough floor came out as invented, which has to be settled before a navmesh, see [doc/voxel.md](doc/voxel.md). The incremental version is designed, not built; `splat-transform` itself was not run |
 | Paths and goals from the client | 🔴 | decided, nothing built but the step, which can be set: click a goal; the LattePanda is the fallback. The gait cannot follow a path yet |
-| Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait, its speed and the step and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya for one |
+| Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait, its speed and the step and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya or, where switched on, from the walk |
 | Arming, stop and speed limit | 🟡 | checked against simulated boards; not on the robot |
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on. The camera is on it since 29 December 2026 |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
-| Inverse kinematics | 🟡 | `hexapod_model` solves the legs, but nothing uses it yet |
-| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, within a range worked out and not measured; the real robot cannot follow yet |
+| Inverse kinematics | 🟡 | `hexapod_model` solves the legs for every step of the walk, and gives the bridge the angles when `HEXAPOD_WALK_FROM_GAIT` is on; the mapping to the servos is unverified on the robot |
+| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
@@ -80,14 +80,14 @@ style checks and CTest entries in its totals. No test touches the hardware.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 97 |
+| `hexapod_bridge` | 123 |
 | `hexapod_gait` | 50 |
 | `hexapod_joypad` | 33 |
-| `hexapod_model` | 21 |
+| `hexapod_model` | 46 |
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
-| `hexapod_dashboard` | 45 |
+| `hexapod_dashboard` | 37 |
 | `hexapod_gateway` | 113 |
 | `hexapod_viewer`, outside `colcon test` | 197 |
 | `hexapod_msgs` | 12 |
@@ -225,6 +225,13 @@ them cases. The viewer: 198 tests, 0 failed. `scripts/check-viewer.sh` failed on
 expectation in the check itself; corrected, the check passed in the same image, which was not built again. On three recorded pictures about 60 % of it is filled; the
 rest is a hole, drawn in violet. **Not tried: the live camera and the running services.**
 
+Also that day the robot learnt to walk without Maya, behind a switch that is off. `colcon test` for `hexapod_model`,
+`hexapod_dashboard` and `hexapod_bridge` in a container of the robot image: **212 tests, 0 errors, 0 failures**, 206 of them cases, and
+no finding from clang-tidy 18.1.3. In every gait and eight ways to walk, the feet of the
+URDF turned by the angles of the walk come within 0.1 mm of where the walk puts them. The faults put in on purpose were each found. The real nodes walked by a made-up joypad with no
+servos, and `tools/servo_bench/bench.py`, which now hands the robot from Maya to the walk and back, passed, both in containers without a network.
+**Not tried: the robot, a real joypad, Maya, the running services, and nobody has seen the 3D robot walk this way.**
+
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
 Stage new files first. The LattePanda has no git hook installed at all.
@@ -240,7 +247,7 @@ The Maya panel has its own tests, outside `colcon test`: on 25 December 2026 its
 tests and its 96 checks in standalone Maya 2025 and 2026 passed. The three gaits of the real
 engine were also played on the rig, in six directions: no leg was out of reach and no standing foot
 slid by more than 0.0003 cm. `tools/servo_bench/bench.py`, which runs both nodes against simulated
-boards, passed on 24 December.
+boards, passed on 24 December, and since then as told above.
 
 ## Camera
 

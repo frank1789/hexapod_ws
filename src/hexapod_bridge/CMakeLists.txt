@@ -84,11 +84,12 @@ else()
 endif()
 
 # --- Libraries --------------------------------------------------------------
-# The message formats and the motion gate are free of ROS and of ZeroMQ, so the
+# The message formats, the choice of the source and the motion gate are free of ROS and of ZeroMQ, so the
 # tests exercise exactly the code the robot runs without opening a socket.
 add_library(
-  bridge_core STATIC src/arm_tickets.cc src/gait_wire.cc src/joypad_wire.cc
-                     src/motion_gate.cc src/wire_format.cc)
+  bridge_core STATIC
+  src/arm_tickets.cc src/gait_wire.cc src/joypad_wire.cc src/motion_gate.cc
+  src/pose_sources.cc src/walk_angles.cc src/wire_format.cc)
 target_include_directories(bridge_core PUBLIC include)
 target_link_libraries(bridge_core PUBLIC fmt::fmt nlohmann_json::nlohmann_json)
 
@@ -111,7 +112,8 @@ if(BUILD_TESTING)
   ament_add_gtest(
     test_bridge
     test/test_arm_tickets.cpp test/test_wire_format.cpp test/test_gait_wire.cpp
-    test/test_joypad_wire.cpp test/test_motion_gate.cpp)
+    test/test_joypad_wire.cpp test/test_motion_gate.cpp
+    test/test_pose_sources.cpp test/test_walk_angles.cpp)
   if(TARGET test_bridge)
     target_link_libraries(test_bridge bridge_core)
   endif()

@@ -170,7 +170,7 @@ std::string_view MotionGate::Describe(const StopCause t_cause) noexcept {
     case StopCause::kStopButton:
       return "STOP (playstation) was pressed";
     case StopCause::kStreamSilent:
-      return "the pose stream went silent";
+      return "no valid pose arrived any more";
     case StopCause::kServoNotReady:
       return "the servo node is not ready";
     case StopCause::kServoSilent:

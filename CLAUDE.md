@@ -223,21 +223,26 @@ joy_node (/joy, sensor_msgs/msg/Joy)
     → hexapod_bridge/hexapod_bridge    start arms, playstation stops; armed, it forwards;
                                        joypad/state goes out on ZeroMQ PUB (JSON) to Maya
     → hexapod_gait/hexapod_gait       steps and gaits: gait/state, which the bridge sends to Maya
+    → hexapod_model/hexapod_model     feet to angles: gait/joint_angles, to the bridge
+                                       (only with walk_from_gait, OFF by default)
     ↑
 Maya/Blender → ZeroMQ (JSON, degrees) → hexapod_bridge
     → sensor_msgs/msg/JointState on joint_command (radians), with motion_enabled
     → hexapod_servomotor/servomotors_node   → PCA9685 ×2 over /dev/i2c-1
 ```
 
-**The chain is connected, but only from the ZeroMQ side.** `ServoController` subscribes to
-`joint_command` and approaches whatever pose arrives, while `motion_enabled` allows it. The
-joypad, and a client of `hexapod_gateway` through the services of the bridge, can only *arm* and
-*stop* — they command no angles of their own. `hexapod_gait` says where the
-feet go, but nothing connects it to the inverse kinematics of `hexapod_model`, nor those to the
-servos: the robot walks only by following the Maya rig. A node that turns `gait/state` into
-eighteen joint angles is unimplemented work, not a regression; when it exists it publishes onto `joint_command` and has to pass the same gate.
+**There are two sources of poses and one publisher of `joint_command`, the bridge.**
+`ServoController` approaches whatever pose arrives there, while `motion_enabled` allows it, and the
+3D robot of the dashboard shows it, servos or not. The poses come from Maya over ZeroMQ and, with
+**`walk_from_gait` (`HEXAPOD_WALK_FROM_GAIT`), off by default**, from the walk of the joypad.
+`PoseSources` in the bridge chooses: **Maya wins while its stream is alive** (owner, 30 December 2026).
+A client of `hexapod_gateway` can only *arm* and *stop*, and change the walk; it sends no pose and no direction. A further
+source goes through `PoseSources` and the same gate, never onto `joint_command` itself. The real robot
+cannot follow the walk yet (30°/s against about 500°/s), and its servos were never on with it.
 
-**Nothing moves unless a person armed the robot, and nothing resumes by itself.** `MotionGate`
+**Nothing moves unless a person armed the robot, and nothing resumes by itself.** The one thing that
+goes on without a new arm is a **change of source while armed** (the owner's
+decision, 30 December 2026); with no source alive the gate closes, and that, like every stop, needs a person. `MotionGate`
 (bridge) and `MotionHold` (servo node) enforce that from both ends, so the servo node does not
 move without the bridge: `hexapod_joypad.launch.py` alone starts the servos and leaves them off.
 Deploy the two packages together.
@@ -272,14 +277,22 @@ simulated boards; run it after any change to either.
   degrees, `JointState` is radians — the conversion happens here. Going the other way, it
   publishes every `joypad/state` as JSON on a `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
   The walk goes out on `gait_endpoint` (5558) and changes to it arrive on `gait_settings_endpoint` (5559).
-  `WireFormat`, `JoypadWire`, `ArmTickets` and `MotionGate` are free of ROS and of ZeroMQ so the tests
+  With `walk_from_gait` it also takes `gait/joint_angles`; it says whom it follows on `pose_source`.
+  `WireFormat`, `JoypadWire`, `ArmTickets`, `PoseSources`, `CheckWalkAngles` and `MotionGate` are free of ROS and of ZeroMQ so the tests
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
   The step changes while it walks: a foot in the air finishes the one it began. Its range is in
   `gait.yaml` **alone**, not measured on the robot, and travels in `GaitState`: copy it nowhere.
-  It reaches no servo. The Maya panel follows it and must not grow a cycle of its own. "Ahead"
+  By itself it reaches no servo: `hexapod_model` works out its angles. The Maya panel follows it and must not grow a cycle of its own. "Ahead"
   is where the robot walks to; which motors that end has is still unsettled, see `TODO.md`.
+- **`hexapod_model`** — the kinematics of the legs, lengths in `config/legs.lua`, and `WalkNode`, which turns each
+  `gait/state` into eighteen angles on `gait/joint_angles`. Feet without a solution give **no message**, never a clamped
+  one; the silence closes the gate. The body is level at the height of the zero pose; the body moves of the joypad are ignored.
+  **The one table of motors and URDF joints is `kModelJoints` in `joint_map.cc`, the one list of signs
+  `config/joints.yaml`**: who commands and who shows a pose link and read the same. So a wrong sign, or a wrong A, B, C, cancels out
+  on the 3D robot of a walk: only Maya's poses or the real robot show it. `test_walk_loop` goes from `GaitEngine` through the
+  angles to the feet of the URDF.
 - **`hexapod_servomotor`** — `ServoController` is an `rclcpp::Node` owning two
   `adafruit::PCA9685`: the `left_driver_address` board (default `0x40`) drives every motor whose name
   starts with `L`, `right_driver_address` (default `0x41`) drives the rest — `WriteOnMotor` dispatches
@@ -303,7 +316,7 @@ simulated boards; run it after any change to either.
   `ObstacleGrid` and `StallDetector` are free of ROS, and `test_stream` exercises them without a camera.
   clang-tidy ran on it once, with LLVM 18 outside the dev container; see `STATUS.md`.
 - **`hexapod_dashboard`** — publishes what a viewer of the robot needs: `joint_states` under
-  the names of the URDF (`kModelJoints` in `model_pose.cc`), the same joints as commanded
+  the names of the URDF (`ModelPose` of `hexapod_model`), the same joints as commanded
   (`dashboard/joint_degrees`), the lines of text `dashboard/hud` (`std_msgs/msg/String`),
   `dashboard/status` (how long ago each topic was heard: staleness, not network latency), and
   the way walked from `gait/state` (`gait_odom` → `gait_base`, `dashboard/track`,
@@ -347,11 +360,10 @@ simulated boards; run it after any change to either.
   `<L|R>_<front|mid|back>_<coxa|femur|tibia>_jnt` and **do not match the motor names in
   `motors.lua`** (`<L|R>_<coxa|femur|tibia><A|B|C>`), nor the angle convention: the URDF centres
   each joint on 0 rad within ±1.5708, the wire format runs 0–180° with 90° as the rest pose.
-  Only `hexapod_dashboard` bridges the two, for display. `robot_state_publisher` sends no
+  `joint_map.cc` in `hexapod_model` bridges the two, for the walk and for display. `robot_state_publisher` sends no
   transform for the seven `floating` joints, so `root_jnt` and the foot links are not in TF:
-  the fixed frame of a viewer is `body_jnt`. Which of `A`, `B`,
-  `C` is the front, middle and back leg is **not recorded anywhere in this repository** — do not
-  guess it.
+  the fixed frame of a viewer is `body_jnt`. `A`, `B`, `C` are the
+  front, middle and back legs by the word of the owner (20 December 2026), **not checked on the robot**.
 - **`src/adafruit` is gone.** It was a divergent duplicate of the I²C/PCA9685 drivers and was
   removed; the drivers live in `hexapod_servomotor/{include,src}`, under the `adafruit`
   namespace.

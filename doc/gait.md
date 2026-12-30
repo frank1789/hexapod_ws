@@ -1,7 +1,8 @@
 # How the robot walks
 
 `hexapod_gait` turns the joypad into steps: where the base goes, and where each of the six
-feet is. **It moves no servo yet.** The Maya rig follows it, and the robot follows the rig.
+feet is. The Maya rig follows it, and the robot follows the rig. With one switch, off by default, the
+robot [follows the walk without Maya](#without-maya).
 
 ```mermaid
 flowchart LR
@@ -9,7 +10,10 @@ flowchart LR
   S["gait/settings"] --> G
   G -->|"gait/state"| B["hexapod_bridge"]
   B -->|"port 5558"| M["Maya rig"]
-  G -.->|"not written yet"| K["inverse kinematics, joint_command"]
+  G -->|"gait/state"| K["hexapod_model<br/>inverse kinematics"]
+  K -->|"gait/joint_angles,<br/>only with walk_from_gait"| B
+  M -->|"poses, port 5556"| B
+  B -->|"joint_command, once armed"| R["servos, and the 3D robot<br/>of the dashboard"]
 ```
 
 ## Controls
@@ -131,6 +135,37 @@ lengths the hips stand 11.7 cm above the feet at rest.
   neighbour (the resting places are 14 cm apart, so two feet with the longest step stay 4 cm
   apart), and a body that leans or is moved to a side.
 
+## Without Maya
+
+**Off by default**, because with the servos on it changes what the robot physically does. Turn it on with
+`HEXAPOD_WALK_FROM_GAIT=true` in `.env`, or `walk_from_gait:=true` for `hexapod.launch.py`.
+`scripts/configure-machine.sh` does not turn it on. **With the servos off it is a simulation**: arm the
+robot, walk with L3, and the [3D robot of the dashboard](dashboard.md#the-robot-in-3d) walks.
+
+`hexapod_model` solves the six legs for every `gait/state` and gives the angles to the bridge, which alone
+publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#arming-and-stopping).
+
+- **Maya wins while its stream is alive**; [who is followed when](zeromq-bridge.md#two-sources-of-poses).
+- **A foot that a leg cannot reach, an angle outside 0 to 180° or a number that is none gives no pose**, never a
+  clamped one. The log names the leg or the motor, once in two seconds. The robot holds the last good pose; if it goes on for
+  `stream_timeout_ms`, 0.5 s, the robot stops and has to be armed again. No step within
+  [the range](#which-steps-it-takes) does that: the tests walk every gait with the largest.
+- **The body is level, its hips 11.7 cm above the ground**, as with every joint of the model at rest. **The body moves of the
+  joypad are ignored**: the arrows, R2 and L2, L1 and R1, R3 and Select. Only the Maya rig knows them.
+- **The robot stays armed for as long as the walk is alive, and it is alive while standing**: a joypad that is gone puts the
+  feet down and does not disarm.
+
+### What is not checked on the robot
+
+- **The table of motors and joints, `joint_map.cc`, and the signs, `config/joints.yaml`**, both in
+  `hexapod_model`, are the only ones, and unverified. The 3D robot reads the same two, so **it walks right even if one of
+  them is wrong**: a wrong sign or two legs exchanged cancel out. A pose from Maya, whose
+  mapping is measured on its own, or the real robot shows it. A sign that is corrected there has to be corrected
+  in `axis_of()` of `robot_model.gd` as well, which counts each as +1. What the 3D robot does
+  show is a mistake in the lengths, in the kinematics, or in which way the walk goes.
+- **The rest of the walk is 90° at every servo; `homing.lua` rests the four corner coxae at 45°.** Both cannot be the
+  same stance. Settle on the bench which is right before the servos follow the walk.
+
 ## Settings
 
 `src/hexapod_gait/config/gait.yaml` holds the length, height and time of a step, the range of the
@@ -147,7 +182,8 @@ somewhere else.
 - **The 10 cm step has not been played on the rig.** By the lengths of the leg it reaches in
   every direction with the body centred, and no longer sideways with the body fully raised and
   pushed 2 cm or more to that side. The panel stops and names the leg when one cannot reach.
-- Nothing connects `gait/state` to the inverse kinematics of `hexapod_model`, and the angles
+  The 3D robot shows the pose that is commanded, so it walks at full speed where the real one would lag behind.
+- `gait/state` [reaches the servos without Maya](#without-maya), but the angles
   of the real joints are not measured. See [the tasks](../TODO.md#walking).
 
 ## Sources

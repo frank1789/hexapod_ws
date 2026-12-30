@@ -9,6 +9,7 @@ The reasoning behind choosing ZeroMQ over gRPC is recorded separately, in
 
 - [The chain](#the-chain)
 - [Arming and stopping](#arming-and-stopping)
+- [Two sources of poses](#two-sources-of-poses)
 - [The message format](#the-message-format)
 - [Parameters](#parameters)
 - [The Python sender](#the-python-sender)
@@ -26,6 +27,8 @@ flowchart LR
   R -->|"joypad/state"| B
   R -->|"joypad/state"| G["hexapod_gait"]
   G -->|"gait/state"| B
+  G -->|"gait/state"| K["hexapod_model"]
+  K -.->|"gait/joint_angles<br/>only with walk_from_gait"| B
   B["hexapod_bridge"] -->|"joint_command<br/>sensor_msgs/JointState, radians"| S
   B -->|"motion_enabled<br/>write_interval"| S
   S -->|"servo_ready"| B
@@ -63,8 +66,8 @@ robot, and a call of `~/arm` that is held up still counts when it arrives.
 
 The robot also stops by itself when:
 
-- **the poses go silent** for `stream_timeout_ms`. A sender must keep sending even when
-  nothing moves;
+- **the poses go silent** for `stream_timeout_ms`, those of [both sources](#two-sources-of-poses) if the walk
+  is one. A sender must keep sending even when nothing moves;
 - **the servo node restarts or goes silent** for 300 ms;
 - **the bridge dies.** It repeats `motion_enabled` every 100 ms, and the servo node holds
   after 300 ms without it.
@@ -73,12 +76,41 @@ A stopped robot holds its last angles with the servos powered. Cutting them woul
 
 **Losing the joypad does not stop the robot**, and it takes the STOP button with it. The
 bridge logs a warning. Until the joypad is back, stop the sender, call `~/stop` or cut the
-power.
+power. With `walk_from_gait` stopping the sender does not stop the robot: it goes on with the walk, which then stands.
 
 The first time the servo node is armed its outputs are still off, so the joints go to their
 rest angles first, one every `settle_time_ms`. That move runs at full servo speed, because
 nobody knows where the joints are. Only then do they approach the pose, never faster than
 `max_joint_speed_deg_s`.
+
+## Two sources of poses
+
+With `walk_from_gait`, **off by default**, the [walk of the joypad](gait.md#without-maya) is a second source beside
+the ZeroMQ stream, called Maya here whoever sends it. The rules are the owner's, of 30 December 2026:
+
+| | Then |
+|---|---|
+| Maya's stream is alive | Maya is followed, whatever the walk says |
+| Maya is silent for longer than `stream_timeout_ms`, the walk is alive | the walk is followed. **An armed robot stays armed** |
+| Maya comes back while the walk is followed | Maya is followed once it has streamed for `stream_timeout_ms` without such a gap. **An armed robot stays armed** |
+| neither is alive | the robot stops, and **a person has to arm it again** |
+
+**Only the change of source is automatic, never the end of a stop.** After `playstation`, `~/stop`, a stop of a
+client, a servo node that is not ready or the silence of both sources, no source sets the robot moving again.
+Arming works with either source alive, by `start` and by a client with its ticket alike.
+
+A source is alive while its last **valid** pose is not older than `stream_timeout_ms`. The wait before Maya takes over keeps a stream
+that comes and goes from swinging the robot between two poses: two changes are at least `stream_timeout_ms` apart.
+
+**A change of source is a jump in the pose that is asked for**, since the two know nothing of each other. The servos
+go there no faster than `max_joint_speed_deg_s`, one at a time, and not along a planned path: a foot may
+drag. The 3D robot of the dashboard jumps. Every change is logged, `pose_source` (`std_msgs/msg/String`:
+`maya`, `walk` or `none`, ten times a second) says who is followed, and so does `dashboard/hud`.
+
+A pose of Maya
+that names fewer than eighteen motors leaves the others where the walk put them.
+
+**An update speed Maya asked for ends with Maya**: the walk asks for none.
 
 ## The message format
 
@@ -182,7 +214,8 @@ the rest of the message counts. A bridge from before the step ignores the two ne
 There is no reply: the change is in the next messages of the walk. A sender should repeat it
 until then, because ZeroMQ may lose a single message.
 
-**Neither port moves a servo.** Only a pose on port 5556 does, once the robot is armed.
+**Neither port moves a servo by itself.** A pose on port 5556 does, once the robot is armed, and with `walk_from_gait` the walk,
+whose gait, speed and step port 5559 changes. Only the joypad gives it a direction.
 
 ## Parameters
 
@@ -198,7 +231,8 @@ parameter YAML, so `ros2 param` and launch-time overrides work on it as usual.
 | `bind` | bool | `true` | Bind the endpoint; the robot binds, the workstation connects |
 | `output_topic` | string | `joint_command` | Topic the decoded poses are published on |
 | `poll_period_ms` | int | 5 | How often the socket is drained |
-| `stream_timeout_ms` | int | 500 | Silence of the poses that stops the robot |
+| `walk_from_gait` | bool | `false` | Whether the walk moves the robot when Maya sends no poses. Set it with the launch argument, which also starts `hexapod_model` |
+| `stream_timeout_ms` | int | 500 | Silence of the poses that stops the robot, and the time of [a change of source](#two-sources-of-poses) |
 | `arm_ticket_ms` | int | 1000 | The longest a held-up `~/arm_with_ticket` may still arm the robot, 400 to 5000. It has at least half of that to arrive |
 
 How the servo node moves the joints towards a pose, and the parameters for it, is in
@@ -299,7 +333,7 @@ radians is what lets the same topic drive RViz and the real joints.
 ## What this does not do
 
 - **No gait, no inverse kinematics.** The bridge carries poses and the walk; it does not
-  invent them.
+  invent them. `hexapod_gait` and `hexapod_model` do.
 - **No authentication or encryption.** The link is unicast TCP on a trusted LAN.
   Anyone who can reach the port can move the robot — do not forward it.
 - **No parking.** When the poses stop, the joints stay where they are; the robot does not

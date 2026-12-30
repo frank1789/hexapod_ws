@@ -16,7 +16,7 @@ exported from `src/hexapod_viewer`. It is one node and one TCP port, 8090.
 Watch, [choose which pictures](#asking-for-a-picture) to be sent, and ask for the four
 [commands](#commands) below: `stop`, `arm`, `gait_settings`, `servo_speed`. The rule of the package has two halves, and `test_gateway_node` holds both:
 
-- **Nothing a client sends can reach `joint_command`.** Poses come from the rig alone, and the
+- **Nothing a client sends can reach `joint_command`.** Poses come from the rig or from the walk of the joypad, and the
   bridge decides whether they reach the servos, for a client as for the joypad.
 - **The gateway offers the ROS graph nothing beyond the endpoints of its commands**: it calls
   `/hexapod_bridge/stop` and `/hexapod_bridge/arm_with_ticket`, and publishes `/gait/settings` and

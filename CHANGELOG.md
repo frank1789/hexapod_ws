@@ -18,6 +18,12 @@ subjects.
 
 ### Added
 
+- **The robot can walk from the joypad without Maya**, with `HEXAPOD_WALK_FROM_GAIT=true` or `walk_from_gait:=true`. **Off by
+  default**: with the servos on it moves the real legs. `hexapod_model` works out the eighteen angles of every step, on
+  `gait/joint_angles`, and the bridge, still the only publisher of `joint_command`, passes them on while the robot is armed and Maya is silent. With
+  the servos off that is a simulation, shown by the robot in 3D. **A change between Maya and the walk does not stop an armed robot**, by
+  the owner's decision; a stop still needs a new arm. The bridge says whom it follows on `pose_source`, and `dashboard/hud` has a line for it.
+  Feet without a solution give no pose, and stop the robot after `stream_timeout_ms`
 - **The depth and the obstacles lie over the colour picture**, exactly and not only scaled to its size.
   `hexapod_depth_preview_node` lays the depth over it on the station, after the decimation, with the
   calibration the camera publishes. **Until that has come there is no depth and there are no obstacles**, and
@@ -248,6 +254,8 @@ subjects.
 
 ### Changed
 
+- `joint_signs` moved from `config/dashboard.yaml` of `hexapod_dashboard` to `config/joints.yaml` of `hexapod_model`, with the table of motors and
+  joints: a walk is commanded and shown by the same. `hexapod_dashboard` needs `hexapod_model` to build
 - The image compiles one package and two files at a time, so that a build no longer starves the
   robot software beside it. `COLCON_WORKERS` and `MAKE_JOBS` ask for more
 - The colour preview is JPEG of quality 80 and no longer 95, the default of the plugin: 60 kB

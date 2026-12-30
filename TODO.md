@@ -580,11 +580,21 @@ Places as Gaussian splats:
 
 ## Walking
 
-The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
+The walk reaches `joint_command` without Maya since 30 December 2026, off by default, see
+[without Maya](doc/gait.md#without-maya). It was never tried with the servos on.
 
 - [ ] Check on the robot that the `A`, `B` and `C` motors are the front, middle and back
       legs, as `tools/maya/README.md` records
-- [ ] Map the URDF joint names and angles onto the motor names and the 0-180° range
+- [x] Map the URDF joint names and angles onto the motor names and the 0-180° range:
+      `joint_map.cc` and `config/joints.yaml` of `hexapod_model`, unverified on the robot
+- [ ] **Settle the rest of the corner coxae**: the walk stands at 90° everywhere, `homing.lua` rests `coxaA` and `coxaC` at
+      45°. If the servos have another zero than the URDF, `JointConvention` needs a reference for each joint beside its sign
+- [ ] Give the viewer the pose with `joint_signs` applied, `joint_states` in place of `dashboard/joint_degrees`, so that a measured
+      sign is corrected in one place: today `axis_of()` in `robot_model.gd` counts each as +1
+- [ ] Look at the walk on the 3D robot in the running services, with `HEXAPOD_WALK_FROM_GAIT=true` and the servos off
+- [ ] Carry the body moves of the joypad, arrows, R2 and L2, into the walk: only the Maya rig knows them
+- [ ] Decide whether a robot that is armed, stands and has lost its joypad should disarm by itself after a while: with the walk as
+      a source it stays armed until somebody stops it
 - [x] Walking cycle in ROS, with three gaits, which the Maya rig follows
 - [ ] Settle which end is the front: the walk goes towards +X, and the table of the legs in
       `tools/maya/README.md` says that the robot faces -X
@@ -594,7 +604,7 @@ The inverse kinematics exist in `hexapod_model`, but its node publishes nothing.
 - [ ] First walk with the body supported and the feet clear of the ground
 - [ ] Correct the place of the robot with the camera and the IMU, by moving `Base_main_ctrl`:
       the steps alone do not see a slip. It needs a reliable IMU and visual SLAM
-- [ ] Walk without Maya: feed `gait/state` to the inverse kinematics of `hexapod_model` and
+- [x] Walk without Maya: feed `gait/state` to the inverse kinematics of `hexapod_model` and
       publish onto `joint_command`, through the same gate as the poses
 
 ## Commands and paths from the client

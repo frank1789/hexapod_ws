@@ -166,6 +166,9 @@ services:
       - "with_joypad:=${HEXAPOD_WITH_JOYPAD:-true}"
       - "with_bridge:=${HEXAPOD_WITH_BRIDGE:-true}"
       - "with_gait:=${HEXAPOD_WITH_GAIT:-true}"
+      # Off: with the servos on, the joypad then walks the robot itself, without Maya.
+      # doc/gait.md says what has to be measured first.
+      - "walk_from_gait:=${HEXAPOD_WALK_FROM_GAIT:-false}"
 
     environment:
       <<: *ros

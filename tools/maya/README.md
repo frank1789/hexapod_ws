@@ -157,6 +157,13 @@ At 100% the joints of the rig turn at up to about 400°/s in a straight line and
 robot stops at 30°/s and takes 0.9 s to update its 18 servos, while a step lasts 0.33 s: its feet would not
 leave the ground in time. Before the first walk, see [the tasks](../../TODO.md#walking).
 
+### Beside a robot that walks by itself
+
+With `HEXAPOD_WALK_FROM_GAIT=true` on the Raspberry Pi the armed robot
+[follows the walk itself](../../doc/zeromq-bridge.md#two-sources-of-poses) while the panel sends nothing. Tick **Rig → robot** and
+it follows the rig after half a second, **without a new arm**; untick it and it goes on with the walk instead of stopping. Both
+changes are a jump in the pose, so bring the rig near the pose of the robot first.
+
 ## How the sticks set the speed
 
 **Rig speed**, in box 2, sets how fast the joypad moves the rig, from 5% to 200%, also while

@@ -115,6 +115,10 @@ count of the PWM, and the last write came at most 9 ms after a stop was confirme
 5 ms the length of the pass is what limits the speed; at 5 ms it is the 30°/s limit, so a
 shorter interval would gain nothing.
 
+**The walk asks for more than this.** At 100 % its joints turn at up to about 500°/s, and the limit is 30°/s:
+[followed without Maya](gait.md#without-maya), the servos would lag far behind.
+Nothing slows the walk down for them yet, and no limit was changed for it.
+
 These are the angles **commanded**. Nothing here says that the servos follow, or what
 current they draw.
 

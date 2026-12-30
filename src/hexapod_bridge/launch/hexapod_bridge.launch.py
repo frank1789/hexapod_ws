@@ -4,13 +4,19 @@ Values that change between deployments come from the environment, which is how
 docker compose configures the container: anything set as HEXAPOD_BRIDGE_* wins
 over the matching entry in bridge.yaml. Nothing else is configurable from the
 environment, so an unknown variable is a typo rather than a silent default.
+
+`walk_from_gait` is an argument, not a variable, because it takes a second node: hexapod.launch.py
+starts that one with it.
 """
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def _as_bool(text):
@@ -64,12 +70,25 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
+            DeclareLaunchArgument(
+                "walk_from_gait",
+                default_value="false",
+                description="let the walk move the robot when Maya sends no poses",
+            ),
             Node(
                 package="hexapod_bridge",
                 executable="hexapod_bridge_node",
                 name="hexapod_bridge",
                 output="screen",
-                parameters=[parameters, environment_overrides()],
+                parameters=[
+                    parameters,
+                    environment_overrides(),
+                    {
+                        "walk_from_gait": ParameterValue(
+                            LaunchConfiguration("walk_from_gait"), value_type=bool
+                        )
+                    },
+                ],
             ),
         ]
     )

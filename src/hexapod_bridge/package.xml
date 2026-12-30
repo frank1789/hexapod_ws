@@ -23,11 +23,13 @@
   <depend>std_srvs</depend>
 
   <exec_depend>hexapod_gait</exec_depend>
+  <exec_depend>hexapod_model</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>python3-yaml</test_depend>
 
   <!--
     cppzmq, ZeroMQ, fmt and nlohmann-json come from vcpkg (see vcpkg.json at the

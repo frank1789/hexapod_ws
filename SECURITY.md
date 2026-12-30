@@ -26,10 +26,10 @@ ports to the internet.**
 
 | Port | Machine | Carries | What anyone who can reach it can do |
 | --- | --- | --- | --- |
-| 5556 | robot | poses, ZeroMQ | move the robot while it is armed |
+| 5556 | robot | poses, ZeroMQ | move the robot while it is armed; with `HEXAPOD_WALK_FROM_GAIT=true` **take an armed robot over from the walk**, without a new arm |
 | 5557 | robot | joypad state, ZeroMQ | read every joypad input |
 | 5558 | robot | walk, ZeroMQ | read the gait and the place of the robot |
-| 5559 | robot | gait, speed and step of the walk, ZeroMQ | change how the Maya rig walks, and the robot if it is following the rig |
+| 5559 | robot | gait, speed and step of the walk, ZeroMQ | change how the Maya rig walks, and the robot if it is following the rig or the walk |
 | 8554 | station | camera, RTSP | watch the camera |
 | 8888 | station | camera, HLS | watch the camera |
 | 8889, and 8189/UDP | station | camera, WebRTC | watch the camera |
@@ -65,12 +65,12 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   is the owner's decision of 28 December 2026. Port 8090 has no login and no encryption, and
   listens on every interface. Through it a client can arm, stop, choose the gait, its speed and the length and height of a
   step, and slow the servos down; [the list](doc/gateway-protocol.md#commands) is closed, checked in C++
-  and limited in rate. It can send no pose: arming lets those of the rig through, by the same gate
-  as `start` on the joypad, and is refused while none arrive. **Turn it off** with
+  and limited in rate. It can send no pose: arming lets those of the rig through, or those of the walk where that is switched on, by the same gate
+  as `start` on the joypad, and is refused while neither arrives. **Turn it off** with
   `HEXAPOD_GATEWAY_COMMANDS=false` in `.env`: the gateway is then read-only.
 - **The range of the step is worked out, not measured on the robot.** A client chooses within it, on
   port 8090 and on 5559, and the gait node refuses what is outside; see
-  [which steps it takes](doc/gait.md#which-steps-it-takes). A step moves no servo by itself. Somebody who
+  [which steps it takes](doc/gait.md#which-steps-it-takes). A step moves no servo by itself, but the walk, where it is a source of poses, takes it. Somebody who
   keeps changing the length keeps the walk nearly standing, and does no more than that.
 - **The check of the address is no login, and a proxy defeats it.** Commands are taken from
   loopback, private and Tailscale addresses, as the TCP connection has them. Whatever passes a
@@ -120,9 +120,15 @@ that runs `streaming` and `dashboard`; one machine may be both. See
 
 ## Physical safety
 
-- **The robot moves only when armed**, and stops when the poses, the bridge or the servo
+- **The robot moves only when armed**, and stops when the poses of every source, the bridge or the servo
   node go silent. Anyone who can publish `motion_enabled` and `joint_command` gets past that;
   anyone who can call `~/arm` or `~/arm_with_ticket`, or reach port 8090 from an allowed address, can arm.
+- **A change between Maya and the walk needs no new arm.** That is the owner's decision of 30 December 2026, and
+  counts only with `HEXAPOD_WALK_FROM_GAIT=true`, which is off by default. The armed robot goes on with the walk when Maya falls
+  silent, and with Maya when it streams again. **A stop is never undone that way**: `playstation`, `~/stop`, a stop of a client, a servo node that is
+  not ready and the silence of both sources still need a person to arm again. Two things follow. Stopping the sender no
+  longer stops the robot. And the walk is alive as long as its nodes run, so a robot that was armed
+  **stays armed, standing, until somebody stops it**, also with the joypad gone; whoever then reaches port 5556 moves it.
 - **A viewer that disconnects does not stop the robot**, and the STOP of the viewer needs the
   network, the gateway, the bridge and the servo node all working.
 - **A ticket keeps a late arm from undoing a stop**, all the way from the press in the viewer: the arm
@@ -143,6 +149,7 @@ Arming and stopping are described in
 ## Reducing the exposure
 
 - [ ] Keep the robot and the station on a network where you trust every device
+- [ ] Leave `HEXAPOD_WALK_FROM_GAIT` off on a robot with its servos on until the walk was tried on the bench
 - [ ] Leave `HEXAPOD_ROS_PEERS` empty and the discovery range at `LOCALHOST` unless a second
       machine needs the topics
 - [ ] Before the servos are switched on at the Pi, look at who can reach its address: the

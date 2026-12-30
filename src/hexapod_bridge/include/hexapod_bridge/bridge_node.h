@@ -38,13 +38,16 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <std_msgs/msg/u_int32.hpp>
 #include <std_srvs/srv/trigger.hpp>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <zmq.hpp>
 
 #include "hexapod_bridge/motion_gate.h"
+#include "hexapod_bridge/pose_sources.h"
 #include "hexapod_msgs/msg/arm_ticket.hpp"
 #include "hexapod_msgs/msg/gait_settings.hpp"
 #include "hexapod_msgs/msg/gait_state.hpp"
@@ -59,6 +62,7 @@ namespace hexapod::bridge {
  * ```
  *   Maya / Blender ──ZeroMQ──▶ BridgeNode ──sensor_msgs/JointState──▶ servos
  *                                  ▲
+ *   walk ──gait/joint_angles───────┤   (only with walk_from_gait)
  *   joypad ──hexapod_msgs──────────┤   (start arms, playstation stops)
  *                                  └──ZeroMQ──▶ Maya / Blender
  * ```
@@ -66,6 +70,10 @@ namespace hexapod::bridge {
  * Poses are forwarded only while the @ref MotionGate is armed. The decision is
  * published on `motion_enabled`, on every change and every 100 ms, so the servo
  * node also stops when this node dies.
+ *
+ * With `walk_from_gait` the walk is a second source of poses: @ref PoseSources
+ * chooses, Maya first. A change of source does not stop an armed robot. The one
+ * followed is on `pose_source`.
  *
  * `~/arm` is for a person beside the robot. Whatever arms it over a network calls
  * `~/arm_with_ticket`, with the newest ticket of `~/arm_ticket`, so that a request
@@ -138,6 +146,19 @@ class BridgeNode : public rclcpp::Node {
   /** @brief Decode one payload and publish it, or count it as rejected. */
   void HandlePayload(std::string_view t_payload);
 
+  /** @brief Take in a pose of the walk, or say why it is none. */
+  void OnWalkAngles(const sensor_msgs::msg::JointState& t_message);
+
+  /** @brief Tell the gate and the choice of the source of a valid pose; whether it is to move the robot. */
+  [[nodiscard]] bool TakePose(PoseSource t_source);
+
+  /** @brief The one place that publishes `joint_command`. */
+  void PublishPose(std::vector<std::string> t_names, std::vector<double> t_radians,
+                   std::optional<std::uint32_t> t_write_interval_ms);
+
+  /** @brief Log and publish another source, if it changed. */
+  void ReportSource();
+
   /** @brief Apply the two buttons that matter, then pass the state on. */
   void OnJoypadState(const hexapod_msgs::msg::JoypadState& t_message);
 
@@ -183,11 +204,13 @@ class BridgeNode : public rclcpp::Node {
   zmq::socket_t gait_socket_;          /**< Publisher carrying the walk; closed when disabled. */
   zmq::socket_t gait_settings_socket_; /**< Subscriber for changes to the walk; closed when disabled. */
 
-  std::optional<MotionGate> gate_; /**< Built once the timeout is known. */
+  std::optional<MotionGate> gate_;     /**< Built once the timeout is known. */
+  std::optional<PoseSources> sources_; /**< The same. */
 
   rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_publisher_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr enabled_publisher_;
   rclcpp::Publisher<std_msgs::msg::UInt32>::SharedPtr interval_publisher_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr source_publisher_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr servo_subscriber_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr arm_service_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stop_service_;
@@ -195,6 +218,7 @@ class BridgeNode : public rclcpp::Node {
   rclcpp::Publisher<hexapod_msgs::msg::ArmTicket>::SharedPtr ticket_publisher_;
   rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr state_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::GaitState>::SharedPtr gait_subscriber_;
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr walk_subscriber_; /**< Empty when switched off. */
   rclcpp::Publisher<hexapod_msgs::msg::GaitSettings>::SharedPtr gait_settings_publisher_;
   rclcpp::TimerBase::SharedPtr poll_timer_;
   rclcpp::TimerBase::SharedPtr enabled_timer_; /**< Repeats `motion_enabled`. */
@@ -214,6 +238,8 @@ class BridgeNode : public rclcpp::Node {
 
   std::optional<MotionGate::TimePoint> last_joypad_; /**< Last joypad state; empty until one arrives. */
   std::uint32_t write_interval_ms_{0};               /**< Last interval passed on; zero asks for none. */
+
+  PoseSource reported_source_{PoseSource::kNone}; /**< The one last logged and published. */
 
   bool bind_{true};           /**< Bind the endpoint rather than connect to it. */
   bool seen_sequence_{false}; /**< Whether last_sequence_ holds anything yet. */

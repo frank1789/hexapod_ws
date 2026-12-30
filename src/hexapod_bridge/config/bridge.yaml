@@ -36,8 +36,15 @@
     # throughput limit. 5 ms is far below the 20 ms PWM period.
     poll_period_ms: 5
 
-    # Silence of the pose stream, in milliseconds, after which the robot stops
-    # and has to be armed again. A sender must therefore keep sending even when
+    # Whether the walk of the joypad, gait/joint_angles of hexapod_model, moves the robot when
+    # Maya sends no poses. OFF: with the servos on it changes what the robot physically does. The
+    # launch argument of the same name, HEXAPOD_WALK_FROM_GAIT in compose, sets it and starts
+    # hexapod_model as well.
+    walk_from_gait: false
+
+    # Silence of the poses, in milliseconds, after which the robot stops
+    # and has to be armed again. With walk_from_gait, of both sources; it is then also how long Maya
+    # has to stream before it takes over from the walk. A sender must therefore keep sending even when
     # nothing moves, well above 2 poses per second at the default.
     stream_timeout_ms: 500
 

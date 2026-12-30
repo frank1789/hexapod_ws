@@ -119,6 +119,7 @@ def generate_launch_description():
     with_joypad = LaunchConfiguration("with_joypad")
     with_bridge = LaunchConfiguration("with_bridge")
     with_gait = LaunchConfiguration("with_gait")
+    walk_from_gait = LaunchConfiguration("walk_from_gait")
     with_camera = LaunchConfiguration("with_camera")
     with_streaming = LaunchConfiguration("with_streaming")
     with_imu = LaunchConfiguration("with_imu")
@@ -173,6 +174,11 @@ def generate_launch_description():
         "launch",
         "hexapod_gait.launch.py",
     )
+    model_launch = os.path.join(
+        get_package_share_directory("hexapod_model"),
+        "launch",
+        "hexapod_model.launch.py",
+    )
     servo_launch = os.path.join(
         get_package_share_directory("hexapod_servomotor"),
         "launch",
@@ -209,7 +215,13 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "with_gait",
                 default_value="true",
-                description="start the walking cycle, which moves the rig and no servo",
+                description="start the walking cycle, which by itself moves the rig and no servo",
+            ),
+            DeclareLaunchArgument(
+                "walk_from_gait",
+                default_value="false",
+                description="let the walk move the robot, once armed, when Maya sends no poses "
+                "(needs with_gait and with_bridge)",
             ),
             DeclareLaunchArgument(
                 "with_camera",
@@ -321,11 +333,16 @@ def generate_launch_description():
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(bridge_launch),
+                launch_arguments={"walk_from_gait": walk_from_gait}.items(),
                 condition=IfCondition(with_bridge),
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(gait_launch),
                 condition=IfCondition(with_gait),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(model_launch),
+                condition=IfCondition(walk_from_gait),
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(servo_launch),

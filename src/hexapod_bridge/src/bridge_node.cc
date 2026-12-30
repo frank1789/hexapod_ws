@@ -39,6 +39,7 @@
 
 #include "hexapod_bridge/gait_wire.h"
 #include "hexapod_bridge/joypad_wire.h"
+#include "hexapod_bridge/walk_angles.h"
 #include "hexapod_bridge/wire_format.h"
 
 namespace hexapod::bridge {
@@ -56,6 +57,8 @@ const std::string kTopicGaitSettings{"gait/settings"};
 const std::string kTopicMotionEnabled{"motion_enabled"};
 const std::string kTopicServoReady{"servo_ready"};
 const std::string kTopicWriteInterval{"write_interval"};
+const std::string kTopicWalkAngles{"gait/joint_angles"};
+const std::string kTopicPoseSource{"pose_source"};
 
 constexpr int kDefaultPollPeriodMs{5};
 constexpr int kDefaultStreamTimeoutMs{500};
@@ -103,6 +106,16 @@ BridgeNode::BridgeNode() : Node("hexapod_bridge"), context_{1} {
   enabled_publisher_ = create_publisher<std_msgs::msg::Bool>(kTopicMotionEnabled, rclcpp::QoS(kGateQueueDepth));
   interval_publisher_ =
       create_publisher<std_msgs::msg::UInt32>(kTopicWriteInterval, rclcpp::QoS(kQueueDepth).transient_local());
+
+  source_publisher_ = create_publisher<std_msgs::msg::String>(kTopicPoseSource, rclcpp::QoS(kGateQueueDepth));
+
+  if (get_parameter("walk_from_gait").as_bool()) {
+    // One, as with the conflated socket: a step that waited must not count as a fresh one.
+    walk_subscriber_ = create_subscription<sensor_msgs::msg::JointState>(
+        kTopicWalkAngles, rclcpp::QoS(1),
+        [this](const sensor_msgs::msg::JointState& message) { OnWalkAngles(message); });
+    RCLCPP_WARN(get_logger(), "the walk of the joypad moves the robot too, once armed, when Maya sends no poses");
+  }
 
   servo_subscriber_ =
       create_subscription<std_msgs::msg::Bool>(kTopicServoReady, rclcpp::QoS(kGateQueueDepth),
@@ -175,6 +188,8 @@ void BridgeNode::DeclareParameters() {
 
   bind_ = declare_parameter<bool>("bind", true);
 
+  declare_parameter<bool>("walk_from_gait", false);
+
   const auto poll_period_ms = declare_parameter<int>("poll_period_ms", kDefaultPollPeriodMs);
   if (poll_period_ms <= 0) {
     throw std::invalid_argument("poll_period_ms must be greater than zero");
@@ -189,6 +204,7 @@ void BridgeNode::DeclareParameters() {
     throw std::invalid_argument(fmt::format("arm_ticket_ms must be {} to {}", kMinTicketMs, kMaxTicketMs));
   }
   ticket_ms_ = static_cast<std::uint32_t>(ticket_ms);
+  sources_.emplace(std::chrono::milliseconds{stream_timeout_ms});
   gate_.emplace(std::chrono::milliseconds{stream_timeout_ms}, ArmTickets{std::chrono::milliseconds{ticket_ms}, Seed()});
 }
 
@@ -243,6 +259,8 @@ void BridgeNode::PollSocket() {
   DrainSocket();
   DrainGaitSettings();
   const auto now = MotionGate::Clock::now();
+  sources_->Update(now);
+  ReportSource();
   ReportStop(gate_->Update(now));
   WatchJoypad(now);
 }
@@ -289,23 +307,62 @@ void BridgeNode::HandlePayload(const std::string_view t_payload) {
   last_sequence_ = pose.sequence;
   seen_sequence_ = true;
 
-  ReportStop(gate_->NotePose(MotionGate::Clock::now()));
-  if (!gate_->Armed()) {
-    // Dropped, not kept: a pose must never be carried out after the fact.
+  if (!TakePose(PoseSource::kMaya)) {
     return;
   }
-  ForwardWriteInterval(pose.write_interval_ms);
+  std::vector<double> radians;
+  radians.reserve(pose.degrees.size());
+  for (const auto degrees : pose.degrees) {
+    radians.push_back(WireFormat::DegreesToRadians(degrees));
+  }
+  PublishPose(std::move(pose.names), std::move(radians), pose.write_interval_ms);
+}
 
+void BridgeNode::OnWalkAngles(const sensor_msgs::msg::JointState& t_message) {
+  try {
+    CheckWalkAngles(t_message.name, t_message.position);
+  } catch (const std::invalid_argument& error) {
+    RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "refused a pose of the walk: %s", error.what());
+    return;
+  }
+  if (TakePose(PoseSource::kWalk)) {
+    // The walk asks for no update speed, so what Maya asked for ends with Maya.
+    PublishPose(t_message.name, t_message.position, std::nullopt);
+  }
+}
+
+bool BridgeNode::TakePose(const PoseSource t_source) {
+  const auto now = MotionGate::Clock::now();
+  // A pose of either source keeps the gate open: the owner decided that a change between
+  // them does not stop the robot. With both silent it closes.
+  ReportStop(gate_->NotePose(now));
+  const bool followed = sources_->Note(t_source, now);
+  ReportSource();
+  // Dropped, not kept, when stopped: a pose must never be carried out after the fact.
+  return followed && gate_->Armed();
+}
+
+void BridgeNode::PublishPose(std::vector<std::string> t_names, std::vector<double> t_radians,
+                             const std::optional<std::uint32_t> t_write_interval_ms) {
+  ForwardWriteInterval(t_write_interval_ms);
   sensor_msgs::msg::JointState command;
   command.header.stamp = this->now();
-  command.name = std::move(pose.names);
-  command.position.reserve(pose.degrees.size());
-  for (const auto degrees : pose.degrees) {
-    command.position.push_back(WireFormat::DegreesToRadians(degrees));
-  }
-
+  command.name = std::move(t_names);
+  command.position = std::move(t_radians);
   joint_publisher_->publish(command);
   ++forwarded_;
+}
+
+void BridgeNode::ReportSource() {
+  const auto source = sources_->followed();
+  if (source == reported_source_) {
+    return;
+  }
+  // Every change is logged: with the robot armed it is a jump in the pose it is asked for.
+  RCLCPP_WARN(get_logger(), "the poses come from: %s, before: %s%s", std::string{NameOf(source)}.c_str(),
+              std::string{NameOf(reported_source_)}.c_str(), gate_->Armed() ? ". The robot is armed" : "");
+  reported_source_ = source;
+  PublishMotionEnabled();
 }
 
 void BridgeNode::OnJoypadState(const hexapod_msgs::msg::JoypadState& t_message) {
@@ -438,7 +495,8 @@ void BridgeNode::ReportArm(const MotionGate::Refusal t_refusal) {
     RCLCPP_WARN(get_logger(), "not armed: %s", std::string{MotionGate::Describe(t_refusal)}.c_str());
     return;
   }
-  RCLCPP_WARN(get_logger(), "ARMED: the streamed poses move the robot");
+  RCLCPP_WARN(get_logger(), "ARMED: the poses move the robot, from: %s",
+              std::string{NameOf(sources_->followed())}.c_str());
   PublishMotionEnabled();
 }
 
@@ -455,6 +513,10 @@ void BridgeNode::PublishMotionEnabled() {
   message.data = gate_->Armed();
   enabled_publisher_->publish(message);
 
+  std_msgs::msg::String source;
+  source.data = NameOf(sources_->followed());
+  source_publisher_->publish(source);
+
   hexapod_msgs::msg::ArmTicket ticket;
   ticket.ticket = gate_->Ticket(MotionGate::Clock::now());
   ticket.valid_ms = ticket_ms_;
@@ -467,8 +529,10 @@ void BridgeNode::WatchJoypad(const MotionGate::TimePoint t_now) {
   }
   joypad_missed_ = true;
   RCLCPP_WARN(get_logger(),
-              "the joypad is gone and STOP with it; the robot keeps following the poses. To stop it, stop the sender, "
-              "call ~/stop or cut the power");
+              "the joypad is gone and STOP with it; the robot stays armed and keeps following the poses. To stop it, "
+              "%scall ~/stop or cut the power",
+              // With the walk as a source, a silent Maya hands over to it.
+              walk_subscriber_ ? "" : "stop the sender, ");
 }
 
 void BridgeNode::ForwardWriteInterval(const std::optional<std::uint32_t> t_requested_ms) {

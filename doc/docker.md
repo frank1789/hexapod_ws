@@ -337,6 +337,7 @@ respawn errors:
 | `HEXAPOD_WITH_JOYPAD` | `motion` | The joystick driver and the remapper | `true` |
 | `HEXAPOD_WITH_BRIDGE` | `motion` | The ZeroMQ bridge | `true` |
 | `HEXAPOD_WITH_GAIT` | `motion` | The walking cycle | `true` |
+| `HEXAPOD_WALK_FROM_GAIT` | `motion` | The walk as a source of poses: the armed robot walks from the joypad when Maya is silent, see [without Maya](gait.md#without-maya). **Off unless you turn it on, and with the servos on it moves the real legs** | `false` |
 | `HEXAPOD_WITH_ALIGNED_DEPTH` | `camera` | Depth warped onto the colour picture, `/d455/aligned_depth_to_color` | `false` |
 | `HEXAPOD_WITH_INFRARED` | `camera` | The left infrared picture, for the layer `IR` of the viewer | `false` |
 | `HEXAPOD_WITH_IMU` | `camera` | The gyroscope and the accelerometer of the camera; needs `compose.imu.yaml`, see [the IMU on a PC](vision.md#on-a-pc-the-imu-through-the-kernel) | `false` |

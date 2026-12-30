@@ -366,7 +366,7 @@ arms only when it goes from released to pressed:
 ```sh
 ros2 topic pub --once /joypad/state hexapod_msgs/msg/JoypadState '{start: false}'
 ros2 topic pub --once /joypad/state hexapod_msgs/msg/JoypadState '{start: true}'
-# [WARN] [hexapod_bridge]: ARMED: the streamed poses move the robot
+# [WARN] [hexapod_bridge]: ARMED: the poses move the robot, from: maya
 ros2 topic pub --once /joypad/state hexapod_msgs/msg/JoypadState '{playstation: true}'
 # [WARN] [hexapod_bridge]: stopped: STOP (playstation) was pressed. Arm again to move
 ```
@@ -549,9 +549,9 @@ two scripts in `config/` use nothing outside 5.1 today. Keep them that way.
 
 ![The two joint-name vocabularies](images/sim-name-gap.svg)
 
-**The pose stream cannot animate the RViz model, and remapping the topic will not help.** The two
-halves of the workspace were written against different name sets. Neither is wrong; they were
-never joined.
+**The pose stream cannot animate the RViz model by remapping the topic.** The two
+halves of the workspace were written against different name sets, and
+`hexapod_dashboard` is what joins them.
 
 | | Servo / wire side | URDF / RViz side |
 |---|---|---|
@@ -570,23 +570,19 @@ Bridging them needs **two** translations, not one:
    through unchanged would put every joint at its stop when the robot is at rest, since 90°
    becomes +1.5708 rad — exactly the URDF's upper limit.
 
-### What is still unknown
+### What joins them, and what is still unknown
 
-**Nothing in this repository says whether leg `A` is the front leg, the middle one or the back
-one.** `A`/`B`/`C` appear in `motors.lua`, `homing.lua` and the driver dispatch; `front`, `mid`
-and `back` appear only in the URDF. No file, comment or test connects them.
+Both translations exist, in `joint_map.cc` and `config/joints.yaml` of `hexapod_model`, and `hexapod_dashboard` publishes
+`joint_states` with them. **None of it was checked on the robot:**
 
-The one hint is `homing.lua`, where the coxa rest angles are `A = 45`, `B = 90`, `C = 45` —
-consistent with `B` being the middle leg, which points straight out, and `A` and `C` the two
-angled outer legs. That is an inference, not a fact, and it still does not say which of `A` and
-`C` is the front.
+- **`A`, `B` and `C` as the front, middle and back legs** are the word of the owner, 20 December 2026. `homing.lua` fits it:
+  its coxae rest at `A = 45`, `B = 90`, `C = 45`, and the middle leg is the one that points straight out.
+- **The sign of each joint** is +1 for all eighteen. The URDF gives the two sides opposite coxa axes (`0 0 -1` on the left,
+  `0 0 1` on the right), and nobody has seen which way a servo turns.
+- **Whether 90° is the zero of the URDF for the corner coxae**, which `homing.lua` rests at 45°.
 
-**Resolving it needs the robot, or the person who wired it**: command one motor and see which leg
-moves. There is a second question behind it — the URDF gives the two sides opposite coxa axes
-(`0 0 -1` on the left, `0 0 1` on the right), so a mapping also has to decide the sign per joint.
-Getting that wrong produces a model that mirrors the real robot, which is worse than no model at
-all, because it looks plausible. Until both are settled, any relay node would be guessing, and
-none is shipped.
+To settle them, command one motor and see what moves. A wrong mapping looks plausible on the screen, and a
+[walk](gait.md#what-is-not-checked-on-the-robot) cannot show it at all.
 
 ## Keeping it smooth on an older machine
 

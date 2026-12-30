@@ -41,12 +41,15 @@
 namespace hexapod::bridge {
 
 /**
- * @brief The one place that says whether streamed poses reach the servos.
+ * @brief The one place that says whether poses reach the servos.
  *
  * The gate starts stopped and only a person opens it: a fresh press of `start`
  * on the joypad, or the `~/arm` service. It closes on `playstation`, on
- * `~/stop`, when the pose stream goes silent, and when the servo node is not
+ * `~/stop`, when no pose arrives any more, and when the servo node is not
  * ready or goes silent. Nothing opens it again by itself.
+ *
+ * It does not ask who sent a pose: @ref PoseSources chooses between Maya and the walk, and
+ * while either is alive a change between them leaves the gate as it is.
  *
  * STOP wins over everything, for as long as it is held.
  *
@@ -95,14 +98,14 @@ class MotionGate {
   /**
    * @brief Build a gate, stopped.
    *
-   * @param t_stream_timeout silence of the pose stream that closes the gate
+   * @param t_stream_timeout silence of all poses that closes the gate
    * @param t_tickets what a request to arm over the network is checked against
    *
    * @throws std::invalid_argument if the timeout is not positive.
    */
   MotionGate(std::chrono::milliseconds t_stream_timeout, const ArmTickets& t_tickets);
 
-  /** @brief A valid pose arrived; closes the gate if it came too late. */
+  /** @brief A valid pose arrived, from either source; closes the gate if it came too late. */
   StopCause NotePose(TimePoint t_now) noexcept;
 
   /** @brief The servo node reported; closes the gate if it is not ready. */

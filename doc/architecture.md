@@ -91,6 +91,8 @@ the conversion uses the frequency the board actually produces — see
 | Topic | Type | From, to | Meaning |
 |---|---|---|---|
 | `joint_command` | `sensor_msgs/JointState` | bridge → servos | the pose to approach, in radians |
+| `gait/joint_angles` | `sensor_msgs/JointState` | `hexapod_model` → bridge | the walk in the angles of `joint_command`; read only with `walk_from_gait` |
+| `pose_source` | `std_msgs/String` | bridge → dashboard | whose poses are followed: `maya`, `walk` or `none`; every 100 ms |
 | `motion_enabled` | `std_msgs/Bool` | bridge → servos | whether the robot may move; every 100 ms |
 | `hexapod_bridge/arm_ticket` | `hexapod_msgs/ArmTicket` | bridge → gateway, and on to the viewers | what a request to arm over the network has to carry; every 100 ms |
 | `servo_ready` | `std_msgs/Bool` | servos → bridge | whether that order would be obeyed; every 100 ms |
@@ -101,8 +103,9 @@ The bridge is asked to arm and to stop by the joypad and through its services `~
 `~/arm_with_ticket`, which refuses a request that was [overtaken by a
 stop](zeromq-bridge.md#arming-and-stopping); it publishes neither `joint_command` nor `motion_enabled`.
 
-`MotionGate` in the bridge decides *whether* the robot moves: it knows the joypad and the
-stream. `MotionLimiter` in the servo node decides *how fast*: it knows the last angles.
+`PoseSources` in the bridge decides *whose* poses count, those of Maya or of the walk
+([the rules](zeromq-bridge.md#two-sources-of-poses)). `MotionGate` decides *whether* the robot moves: it knows the joypad and
+whether poses arrive. `MotionLimiter` in the servo node decides *how fast*: it knows the last angles.
 Each one watches the other, and a silence of 300 ms on either side stops the robot.
 
 The stop latches. After a silence, or a restart, the servo node reports `servo_ready` false
@@ -110,7 +113,7 @@ until it has seen `motion_enabled` false once. That closes the gate in the bridg
 fault that clears cannot set the robot moving again.
 
 **Without the bridge the servos never move**, because nobody publishes `motion_enabled`.
-Any future source of poses, such as a gait engine, has to pass the same gate.
+The walk passes the same gate, and so does any future source of poses.
 
 ## Failure behaviour
 

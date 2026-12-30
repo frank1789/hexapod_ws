@@ -16,6 +16,7 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import find_package
 from launch_ros.utilities import evaluate_parameters
 import pytest
+import yaml
 
 SOURCES = Path(__file__).resolve().parents[2]
 SWITCHES = [
@@ -23,6 +24,7 @@ SWITCHES = [
     "with_joypad",
     "with_bridge",
     "with_gait",
+    "walk_from_gait",
     "with_camera",
     "with_streaming",
     "with_preview",
@@ -53,6 +55,9 @@ def processes_of(entities, context):
             for given in evaluate_parameters(context, entity._Node__parameters):
                 if isinstance(given, dict):
                     parameters.update(given)
+                    continue
+                for node in yaml.safe_load(Path(given).read_text()).values():
+                    parameters.update(node["ros__parameters"])
             found.append((entity.node_executable, parameters))
         elif isinstance(entity, ExecuteLocal):
             # What it is started with, in place of the parameters it has not.
@@ -88,6 +93,39 @@ def test_with_everything_off_nothing_is_started():
 @pytest.mark.parametrize("switch", SWITCHES)
 def test_each_switch_starts_something(switch):
     assert started(**{**ALL_OFF, switch: "true"})
+
+
+def test_the_walk_is_no_source_of_poses_unless_asked():
+    def bridge(nodes):
+        return parameters_of("hexapod_bridge_node", nodes)["walk_from_gait"]
+
+    legs = {**ALL_OFF, "with_bridge": "true", "with_gait": "true"}
+    del legs["walk_from_gait"]
+    nodes = started(**legs)
+    assert bridge(nodes) is False
+    assert "hexapod_model_node" not in [name for name, _ in nodes]
+    nodes = started(**legs, walk_from_gait="true")
+    assert bridge(nodes) is True
+    assert "hexapod_model_node" in [name for name, _ in nodes]
+
+
+def test_who_commands_the_walk_and_who_shows_it_read_the_same_signs():
+    nodes = started(**{**ALL_OFF, "walk_from_gait": "true", "with_dashboard": "true"})
+    signs = [
+        parameters_of(executable, nodes)["joint_signs"]
+        for executable in ("hexapod_model_node", "hexapod_dashboard_node")
+    ]
+    assert signs[0] == signs[1]
+    # The viewer turns its model by dashboard/joint_degrees, from before the signs.
+    assert signs[0] == [1.0] * 18, "change axis_of() in robot_model.gd as well, then this test"
+
+
+def test_compose_leaves_the_walk_off_unless_told():
+    compose = (SOURCES.parent / "compose.yaml").read_text()
+    motion = compose.split("container_name: hexapod-motion\n")[1].split("container_name:")[0]
+    assert '- "walk_from_gait:=${HEXAPOD_WALK_FROM_GAIT:-false}"' in motion
+    script = (SOURCES.parent / "scripts" / "configure-machine.sh").read_text()
+    assert "HEXAPOD_WALK_FROM_GAIT" not in script
 
 
 def test_the_ends_of_the_colours_reach_who_draws_and_who_tells():
