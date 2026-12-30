@@ -394,6 +394,11 @@ Make the camera dependable first:
       400 MHz is a hypothesis: repeat it with the cooling repaired, and under load. The
       kernel log shows no disconnect or reset of the camera, so it was not a replug
 - [ ] Try the stall and the watchdog on the Pi
+- [x] Watch the gyroscope too, while the IMU is on
+- [ ] Measure the watchdog on the Pi with the IMU on: every sample wakes it, 200 a second, 5.1 % of a core on the LattePanda
+- [ ] **Find why the IMU stopped** on the Pi on 30 December 2026, 4 h 43 min after the start, with the pictures going on, no USB
+      event and the HID modules loaded. The watchdog restarts the camera for it now and does not explain it: count how
+      often it does
 - [ ] **Test the watchdog on both streams live**: stop the colour stream alone and check
       that the `camera` service is restarted. On the new image it logs that it watches both
       and that each is delivering; no stall has met it yet

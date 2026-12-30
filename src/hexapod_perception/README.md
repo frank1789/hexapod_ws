@@ -21,7 +21,7 @@ All three are C++20, and each keeps its ROS in one file.
 |---|---|---|
 | `hexapod_stream_node` | one image topic to an RTSP server as H.264, through an ffmpeg it starts | MediaMTX, through the `hexapod-stream` wrapper, on the first viewer of a path |
 | `hexapod_depth_preview_node` | the depth picture with one pixel in two each way, laid over the colour picture (`depth_alignment`), at 5 Hz, still `16UC1`, and the same in false colour; the infrared picture as small and laid over the colour picture too, by the depth of the same moment; and `dashboard/obstacles`, a box and a distance on each cell of a grid with something nearer than `obstacle_distance_m` | `camera_preview.launch.py` |
-| `hexapod_camera_watchdog_node` | exits 1 when the `camera_info` messages of the depth or of the colour stream, having arrived, stop for `timeout_s`; the streams are its parameter `topics` | `realsense_d455.launch.py`, with `watchdog_timeout_s` above 0 |
+| `hexapod_camera_watchdog_node` | exits 1 when the `camera_info` messages of the depth or of the colour stream, having arrived, stop for `timeout_s`, or the samples of the gyroscope with `enable_imu:=true`; the streams are its parameters `topics` and `imu_topics` | `realsense_d455.launch.py`, with `watchdog_timeout_s` above 0 |
 
 `hexapod_stream_node` replaced the Python script `stream_topic.py` on 27 December 2026:
 same command line, same environment variables, same ffmpeg command. Each instance names
@@ -44,8 +44,9 @@ colcon test --packages-select hexapod_perception && colcon test-result --all --v
 `test_stream` holds 90 gtest cases over the parts that have no ROS in them: the command
 line, the heatmap, the conversion of a picture, the pipe into a child process, the depth
 preview, its alignment, the obstacles, the stall detector and the check of the rate. None needs a camera or a ROS graph.
-`test_preview_node` runs the preview node with made-up pictures, and `test_depth_preset` reads the
-names of the presets and the profiles. `colcon test` on 30 December 2026: 142 cases, 90 + 17 + 35, 0 failures. An earlier run found a real
+`test_preview_node` runs the preview node with made-up pictures, `test_watchdog_node` the watchdog with streams that stop, and
+`test_depth_preset` reads what the launch file starts the camera node and the watchdog with. `colcon test` on 30 December 2026:
+153 cases, 90 + 17 + 5 + 41, 0 failures. An earlier run found a real
 defect in `StreamNodeName`, which is fixed.
 
 clang-tidy was run on this package on 27 December 2026, and again on the 29th without a finding: Ubuntu LLVM 18.1.3, with the
@@ -120,7 +121,8 @@ ros2 launch hexapod_perception realsense_d455.launch.py depth_profile:=848x480x1
 # The gyroscope and the accelerometer: needs write access to the IIO files of the kernel
 ros2 launch hexapod_perception realsense_d455.launch.py enable_imu:=true
 
-# End the launch when a camera that was streaming is silent for 15 seconds
+# End the launch when a camera that was streaming is silent for 15 seconds, with
+# enable_imu:=true also when its gyroscope alone is
 ros2 launch hexapod_perception realsense_d455.launch.py watchdog_timeout_s:=15
 ```
 

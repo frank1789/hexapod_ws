@@ -268,6 +268,10 @@ subjects.
 - `dashboard/obstacles` is a `hexapod_msgs/msg/DashboardObstacles` and no longer a drawing
 - The health check of the `dashboard` service looks for its four programs, each running for
   ten seconds or more, instead of the port of the bridge
+- **With the IMU on, the camera watchdog watches the gyroscope too.** On 30 December 2026 the IMU stopped on the Pi, the pictures
+  went on, and nothing restarted the camera. A gyroscope that was sending and is silent for `HEXAPOD_CAMERA_WATCHDOG_S`
+  seconds now ends the `camera` service, pictures included, so that it is restarted; the log names the topic. New parameter `imu_topics` of the
+  node. An IMU that is off or never came up ends nothing. Not tried with a camera
 - **The camera watchdog watches the colour stream as well as the depth.** Its parameter
   `topic` became `topics`, a list, and each stream is watched by itself. On 27 December
   2026 the colour stopped a quarter of an hour before the depth, and the watchdog on the

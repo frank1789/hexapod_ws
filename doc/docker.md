@@ -344,7 +344,7 @@ respawn errors:
 | `HEXAPOD_DEPTH_PRESET` | `camera` | Not a part but a setting: how the camera computes the depth, by [name](vision.md#the-depth-preset). A name it does not know ends the service | `as_is` |
 | `HEXAPOD_DEPTH_PROFILE` | `camera`, `streaming` | Width x height x pictures a second of the depth and of the infrared, out of [the list](vision.md#the-profiles). Any other ends the service | `848x480x30` |
 | `HEXAPOD_COLOR_PROFILE` | `camera`, `streaming` | The same for the colour picture | `640x480x30` |
-| `HEXAPOD_CAMERA_WATCHDOG_S` | `camera` | Seconds of silence, from a camera that was streaming, after which the service ends and is restarted; `0` turns the watchdog off. See [health](#health) | `15` |
+| `HEXAPOD_CAMERA_WATCHDOG_S` | `camera` | Seconds of silence, of the colour, the depth or, with `HEXAPOD_WITH_IMU=true`, the gyroscope of a camera that was sending it, after which the service ends and is restarted; `0` turns the watchdog off. See [health](#health) | `15` |
 | `HEXAPOD_CAMERA_CPU_SHARES`, `HEXAPOD_MOTION_CPU_SHARES`, `HEXAPOD_CGROUP_PARENT` | `motion`, `camera` | Who gets the processor first, see [below](#who-gets-the-processor-first) | `10240`, `262144`, `hexapod.slice` |
 
 ```sh
@@ -708,8 +708,8 @@ restart one for being unhealthy.
 every picture, so the camera copies no picture for it. It says nothing about a
 stream until its first picture arrives: a camera that is not plugged in is not a
 camera that froze, and restarting for it would only loop. When pictures that were
-arriving on either stream stop for `HEXAPOD_CAMERA_WATCHDOG_S` seconds it exits
-with 1, its exit ends the whole
+arriving on either stream stop for `HEXAPOD_CAMERA_WATCHDOG_S` seconds, or with `HEXAPOD_WITH_IMU=true` the samples
+of the gyroscope, it exits with 1, its exit ends the whole
 launch, and `restart: unless-stopped` starts the container again, which resets the
 camera (`initial_reset`). Why it exists is in
 [a camera that stops](vision.md#a-camera-that-stops).

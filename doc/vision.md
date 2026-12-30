@@ -287,6 +287,12 @@ watchdog running, the camera stalled for real, and the watchdog worked, but late
 So one stream can stop while the other goes on, and a watchdog on one of them does not
 see it. It watches both now, see below.
 
+**What happened to the IMU.** On 30 December 2026, on the Pi, the IMU went silent 4 h 43 min after the `camera` service had
+started, while the pictures went on. librealsense logged `iio_hid_sensor: Frames didn't arrived within the predefined
+interval` every 5 s; the kernel log had no USB event, and the HID modules were loaded. The watchdog listened to the pictures alone, so
+nothing restarted the camera until the owner saw it on the dashboard. Recreating the service brought the IMU
+back. **The cause is unknown.** With the IMU on the watchdog listens to the gyroscope too now.
+
 **The cause is not established.** The first stall happened while the machine, held at
 400 MHz by its thermal limit, was also compiling, and that the USB reader was starved of
 CPU was the guess. **The second weakens it**: that afternoon the processor ran at 1.5 to
@@ -302,6 +308,19 @@ these two fits that and is not proven.
 were arriving **on either** stop for `timeout_s`. Each stream is watched by itself, and
 one that never delivered is not watched, so a camera started with one stream switched off
 does not trip it. Until the second stall the parameter was `topic`, the depth alone.
+
+**With `enable_imu:=true` it listens to the gyroscope as well**, `/d455/gyro/sample`, its parameter `imu_topics`: a list of its own,
+because these are `sensor_msgs/msg/Imu` and ROS joins no reader to a topic of another type. There is no light topic to
+listen to instead: `imu_info` is not sent with the samples. The same rule holds, so an IMU that never came up ends nothing.
+
+- **A gyroscope that stops takes the pictures with it**, for the half minute the camera takes to come back.
+- **The accelerometer is not watched.** Where a pause of the IMU was recorded, [on the Pi](#the-imu), both paused
+  together, so it would add another way to end the service and no known case. If it ever stops alone, it is one more name in `imu_topics`.
+- The pauses of two seconds seen there are well below the 15 s.
+- **It costs more than the pictures**: with samples at 200 Hz the watchdog took 5.1 % of a core of the LattePanda over 10 s, and 0.8 and 0.9 %
+  without. Not measured on the Pi.
+- Tried on 30 December 2026 with the real launch file and the real node against made-up messages, without a camera, see
+  the log line `no sample on /d455/gyro/sample any more: the IMU has stalled`. **Not tried: a camera whose IMU stops, and the Pi.**
 
 **Watching both streams was started, not tried.** On the rebuilt image the watchdog
 logged that it is watching `/d455/depth/camera_info` and `/d455/color/camera_info`, and of
@@ -320,7 +339,7 @@ launch file asks for `initial_reset`.
 | `hexapod.launch.py` | `camera_watchdog_s` | `0`, no watchdog |
 | the `camera` service of `compose.yaml` | `HEXAPOD_CAMERA_WATCHDOG_S` | `15`; `0` turns it off |
 
-- It says nothing about a stream until its first picture arrives: a camera that is not
+- It says nothing about a stream until its first picture or sample arrives: a camera that is not
   plugged in is not a stall, and the node goes on waiting.
 - **It ends everything that launch started.** Leave it at 0 in any launch that also runs
   the servos. The `camera` service runs the camera alone, which is why it may set it.

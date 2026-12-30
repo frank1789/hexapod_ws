@@ -1,4 +1,4 @@
-"""The depth preset and the profiles, from the launch argument to the camera node."""
+"""What the camera node and the watchdog are started with, from the launch arguments."""
 
 import importlib.util
 from pathlib import Path
@@ -20,26 +20,28 @@ def load():
     return module
 
 
-def camera_parameters(**arguments):
-    """Give what the camera node would be started with, and start nothing."""
+def started(**arguments):
+    """Give each node the launch would start, by its executable, with its parameters. Starts nothing."""
     context = LaunchContext()
     context.launch_configurations.update(arguments)
     entities = load().generate_launch_description().entities
     for entity in entities:
         if isinstance(entity, DeclareLaunchArgument):
             entity.execute(context)
-    (camera,) = [
-        node
-        for entity in entities
-        if isinstance(entity, OpaqueFunction)
-        for node in entity.execute(context)
-        if isinstance(node, Node)
-    ]
-    # Private, and the only way to see them without starting the node.
-    parameters = {}
-    for given in evaluate_parameters(context, camera._Node__parameters):
-        parameters.update(given)
-    return parameters
+    nodes = {}
+    for entity in entities:
+        if not isinstance(entity, OpaqueFunction):
+            continue
+        for node in entity.execute(context):
+            if isinstance(node, Node):
+                # Private, and the only way to see them without starting the node.
+                given = evaluate_parameters(context, node._Node__parameters)
+                nodes[node.node_executable] = {k: v for some in given for k, v in some.items()}
+    return nodes
+
+
+def camera_parameters(**arguments):
+    return started(**arguments)["realsense2_camera_node"]
 
 
 def test_the_camera_is_left_as_it_is_unless_asked():
@@ -113,3 +115,33 @@ def test_the_streams_do_not_share_their_profiles():
         camera_parameters(depth_profile="1280x800x10")
     with pytest.raises(ValueError, match="color_profile"):
         camera_parameters(color_profile="848x480x90")
+
+
+WATCHDOG = "hexapod_camera_watchdog_node"
+
+
+@pytest.mark.parametrize("switch", ["true", "True", "1"])
+def test_the_watchdog_watches_the_gyroscope_with_the_imu(switch):
+    parameters = started(watchdog_timeout_s="15", enable_imu=switch)[WATCHDOG]
+    assert list(parameters["topics"]) == ["/d455/depth/camera_info", "/d455/color/camera_info"]
+    assert list(parameters["imu_topics"]) == ["/d455/gyro/sample"]
+    assert parameters["timeout_s"] == 15.0
+    assert type(parameters["timeout_s"]) is float
+
+
+def test_without_the_imu_the_watchdog_watches_the_pictures_alone():
+    parameters = started(watchdog_timeout_s="15")[WATCHDOG]
+    assert list(parameters["topics"]) == ["/d455/depth/camera_info", "/d455/color/camera_info"]
+    assert "imu_topics" not in parameters
+
+
+def test_the_watchdog_follows_the_name_of_the_camera():
+    parameters = started(watchdog_timeout_s="15", enable_imu="true", camera_name="front")[WATCHDOG]
+    assert list(parameters["topics"]) == ["/front/depth/camera_info", "/front/color/camera_info"]
+    assert list(parameters["imu_topics"]) == ["/front/gyro/sample"]
+
+
+# It ends everything the launch started, so it has to be asked for, with the IMU as well.
+def test_there_is_no_watchdog_unless_asked():
+    assert WATCHDOG not in started(enable_imu="true")
+    assert WATCHDOG not in started(watchdog_timeout_s="0", enable_imu="true")

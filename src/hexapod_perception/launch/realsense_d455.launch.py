@@ -8,7 +8,6 @@ continues without crashing ROS.
 
 import importlib.util
 from pathlib import Path
-from typing import List
 
 from launch import LaunchDescription
 from launch.actions import (
@@ -21,8 +20,7 @@ from launch.actions import (
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
-from launch.substitutions import LaunchConfiguration, PythonExpression
-from launch_ros.parameter_descriptions import ParameterValue
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 # The presets of the depth, by the numbers realsense2_camera 4.59.2 lists for a D455 in
@@ -123,6 +121,46 @@ def _start_camera(context):
     return [camera]
 
 
+def _start_watchdog(context):
+    """Start the watchdog of the streams that are switched on, if a timeout is given.
+
+    The camera can stop delivering while its node stays up and says nothing:
+    seen on 27 December 2026, forty-nine minutes of silence after two
+    "Incomplete video frame detected". Nothing in the node recovers from it,
+    and a restart, which resets the device, does. The watchdog exits when
+    pictures that were arriving stop, on either stream, and its exit ends the launch, so that
+    whatever supervises it starts the camera again: `restart:` in compose.
+    On 30 December 2026 the IMU stopped alone, so its gyroscope is watched too.
+
+    It ends *everything* this launch started. That is right for the camera
+    service, which runs nothing else, and wrong next to the servos, which is
+    why it is off unless a timeout is given.
+    """
+    timeout_s = float(LaunchConfiguration("watchdog_timeout_s").perform(context))
+    if not timeout_s > 0:
+        return []
+    camera = "/" + LaunchConfiguration("camera_name").perform(context)
+    parameters = {
+        # Both streams: the colour has stopped while the depth went on.
+        "topics": [f"{camera}/depth/camera_info", f"{camera}/color/camera_info"],
+        "timeout_s": timeout_s,
+    }
+    if IfCondition(LaunchConfiguration("enable_imu")).evaluate(context):
+        parameters["imu_topics"] = [f"{camera}/gyro/sample"]
+    watchdog = Node(
+        package="hexapod_perception",
+        executable="hexapod_camera_watchdog_node",
+        name="camera_watchdog",
+        output="screen",
+        parameters=[parameters],
+    )
+    end_on_exit = OnProcessExit(
+        target_action=watchdog,
+        on_exit=[EmitEvent(event=Shutdown(reason="the camera watchdog exited"))],
+    )
+    return [RegisterEventHandler(end_on_exit), watchdog]
+
+
 def generate_launch_description():
     """Generate launch description for RealSense D455 camera."""
 
@@ -181,8 +219,8 @@ def generate_launch_description():
     watchdog_timeout_arg = DeclareLaunchArgument(
         "watchdog_timeout_s",
         default_value="0",
-        description="End this whole launch when the camera, once streaming, is silent "
-        "for so many seconds; 0 leaves the watchdog out",
+        description="End this whole launch when the camera, once streaming, or its gyroscope, "
+        "with enable_imu, is silent for so many seconds; 0 leaves the watchdog out",
     )
 
     camera_name_arg = DeclareLaunchArgument(
@@ -195,49 +233,8 @@ def generate_launch_description():
         function=_start_camera, condition=IfCondition(LaunchConfiguration("enable_camera"))
     )
 
-    # The camera can stop delivering while its node stays up and says nothing:
-    # seen on 27 December 2026, forty-nine minutes of silence after two
-    # "Incomplete video frame detected". Nothing in the node recovers from it,
-    # and a restart, which resets the device, does. The watchdog exits when
-    # pictures that were arriving stop, on either stream, and its exit ends the launch, so that
-    # whatever supervises it starts the camera again: `restart:` in compose.
-    #
-    # It ends *everything* this launch started. That is right for the camera
-    # service, which runs nothing else, and wrong next to the servos, which is
-    # why it is off unless a timeout is given.
-    watchdog = Node(
-        condition=IfCondition(
-            PythonExpression(["float('", LaunchConfiguration("watchdog_timeout_s"), "') > 0"])
-        ),
-        package="hexapod_perception",
-        executable="hexapod_camera_watchdog_node",
-        name="camera_watchdog",
-        output="screen",
-        parameters=[
-            {
-                # Both streams: the colour has stopped while the depth went on.
-                "topics": ParameterValue(
-                    [
-                        "['/",
-                        LaunchConfiguration("camera_name"),
-                        "/depth/camera_info', '/",
-                        LaunchConfiguration("camera_name"),
-                        "/color/camera_info']",
-                    ],
-                    value_type=List[str],
-                ),
-                "timeout_s": ParameterValue(
-                    LaunchConfiguration("watchdog_timeout_s"), value_type=float
-                ),
-            }
-        ],
-    )
-    restart_on_stall = RegisterEventHandler(
-        OnProcessExit(
-            target_action=watchdog,
-            on_exit=[EmitEvent(event=Shutdown(reason="the camera watchdog exited"))],
-        )
-    )
+    # A function, because the watchdog is given the topic of the IMU only when there is one.
+    watchdog = OpaqueFunction(function=_start_watchdog)
 
     camera_disabled_info = LogInfo(
         condition=IfCondition(LaunchConfiguration("enable_camera")),
@@ -260,6 +257,5 @@ def generate_launch_description():
             camera_disabled_info,
             realsense_camera,
             watchdog,
-            restart_on_stall,
         ]
     )

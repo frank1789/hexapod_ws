@@ -14,7 +14,7 @@
 namespace hexapod::perception {
 
 /**
- * @brief Whether pictures that were arriving have stopped.
+ * @brief Whether pictures that were arriving, or samples of the IMU, have stopped.
  *
  * It says nothing until the first picture: a camera that is not plugged in is
  * not a camera that froze, and restarting for it would only loop. After the

@@ -299,7 +299,8 @@ services:
     # other question to ask is one of the ROS graph, which costs 7.6 s of CPU
     # an answer (see `motion`). What a health check would be for is done by
     # the watchdog instead: when the camera has streamed and then delivers
-    # nothing for HEXAPOD_CAMERA_WATCHDOG_S seconds, the launch ends and
+    # nothing for HEXAPOD_CAMERA_WATCHDOG_S seconds, or with the IMU on its
+    # gyroscope alone does, the launch ends and
     # `restart:` starts the container again, which resets the camera. 0 turns
     # it off. A camera that was never there is not a stall: the node waits.
 

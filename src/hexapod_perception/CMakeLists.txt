@@ -106,6 +106,15 @@ if(BUILD_TESTING)
       test_preview_node stream_core rclcpp::rclcpp ${hexapod_msgs_TARGETS}
       ${realsense2_camera_msgs_TARGETS} ${sensor_msgs_TARGETS})
   endif()
+
+  # Which streams that stop end the watchdog, and which do not.
+  ament_add_gtest(
+    test_watchdog_node test/test_watchdog_node.cpp src/watchdog_node.cc ENV
+    ROS_AUTOMATIC_DISCOVERY_RANGE=OFF ROS_DOMAIN_ID=98)
+  if(TARGET test_watchdog_node)
+    target_link_libraries(test_watchdog_node stream_core rclcpp::rclcpp
+                          ${sensor_msgs_TARGETS})
+  endif()
 endif()
 
 ament_package()

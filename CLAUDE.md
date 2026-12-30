@@ -310,7 +310,7 @@ simulated boards; run it after any change to either.
   nothing**, and it refuses a depth the camera node aligned) and finds near things in
   the depth preview (`dashboard/obstacles`: not a map, and nothing acts on it); and
   `hexapod_camera_watchdog_node`, whose exit ends the launch when either stream of a camera
-  that was streaming goes silent (`topics`: depth and colour `camera_info`). **The watchdog ends everything its launch started, so it stays off (0) wherever
+  that was streaming goes silent (`topics`: depth and colour `camera_info`; with the IMU on, `imu_topics`: the gyroscope). **The watchdog ends everything its launch started, so it stays off (0) wherever
   the servos run in the same launch**; only the `camera` service sets it. `StreamOptions`,
   `DepthHeatmap`, `FrameConverter`, `FfmpegCommand`, `ChildProcess`, `Decimate`, `DepthAlignment`, `RateGate`,
   `ObstacleGrid` and `StallDetector` are free of ROS, and `test_stream` exercises them without a camera.
