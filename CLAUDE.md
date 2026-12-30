@@ -278,6 +278,11 @@ simulated boards; run it after any change to either.
   publishes every `joypad/state` as JSON on a `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
   The walk goes out on `gait_endpoint` (5558) and changes to it arrive on `gait_settings_endpoint` (5559).
   With `walk_from_gait` it also takes `gait/joint_angles`; it says whom it follows on `pose_source`.
+  The walk says in `servos` whether there is a servo node: `absent` only if started so (`without_servos`, which `hexapod.launch.py` sets
+  from `with_servos`), after 5 s of watching, and with none ever seen; else `present` or `unknown` (`ServoPresence`). **Poses marked
+  `"mapping": "worked_out"` are refused unless it is `absent`**, from the moment the bridge has found the node: their signs were never measured.
+  Anything that subscribes to `write_interval` or offers `servo_ready` counts as a servo node, until the bridge restarts.
+  `calibrate_mapping.py` records a measurement only on `present`.
   `WireFormat`, `JoypadWire`, `ArmTickets`, `PoseSources`, `CheckWalkAngles` and `MotionGate` are free of ROS and of ZeroMQ so the tests
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
