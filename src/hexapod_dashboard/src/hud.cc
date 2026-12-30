@@ -23,6 +23,20 @@ std::string GateLine(const std::optional<bool>& t_armed) {
   return *t_armed ? "ARMED" : "STOPPED";
 }
 
+/** @brief In the words of the bridge, `PoseSource`; a word it does not have is not passed on. */
+std::string SourceLine(const std::optional<std::string>& t_source) {
+  if (!t_source) {
+    return "POSE SOURCE SILENT";
+  }
+  if (*t_source == "maya") {
+    return "POSES FROM MAYA";
+  }
+  if (*t_source == "walk") {
+    return "POSES FROM THE WALK";
+  }
+  return *t_source == "none" ? "NO POSES" : "POSE SOURCE UNREADABLE";
+}
+
 std::string ServoLine(const std::optional<bool>& t_ready) {
   if (!t_ready) {
     return "SERVOS ABSENT";
@@ -70,8 +84,13 @@ void AddJoypadWarning(std::vector<std::string>& t_lines, const std::optional<Sti
 }  // namespace
 
 std::vector<std::string> ComposeHud(const Readings& t_readings) {
-  std::vector<std::string> lines{GateLine(t_readings.armed), ServoLine(t_readings.servo_ready),
-                                 CameraLine(t_readings.camera)};
+  std::vector<std::string> lines{GateLine(t_readings.armed)};
+  // A bridge that is silent altogether is said once.
+  if (t_readings.armed || t_readings.pose_source) {
+    lines.push_back(SourceLine(t_readings.pose_source));
+  }
+  lines.push_back(ServoLine(t_readings.servo_ready));
+  lines.push_back(CameraLine(t_readings.camera));
   AddWalk(lines, t_readings.walk);
   AddJoypadWarning(lines, t_readings.sticks);
   return lines;

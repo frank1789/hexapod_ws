@@ -30,6 +30,7 @@ namespace {
 const std::string kTopicJointCommand{"joint_command"};
 const std::string kTopicJointStates{"joint_states"};
 const std::string kTopicMotionEnabled{"motion_enabled"};
+const std::string kTopicPoseSource{"pose_source"};
 const std::string kTopicServoReady{"servo_ready"};
 const std::string kTopicGaitState{"gait/state"};
 const std::string kTopicJoypadState{"joypad/state"};
@@ -246,6 +247,9 @@ void DashboardNode::Subscribe(const std::string& t_camera_info_topic) {
   armed_subscriber_ = create_subscription<std_msgs::msg::Bool>(
       kTopicMotionEnabled, rclcpp::QoS(kDepth),
       [this](const std_msgs::msg::Bool& t_message) { armed_ = {.value = t_message.data, .at = Clock::now()}; });
+  source_subscriber_ = create_subscription<std_msgs::msg::String>(
+      kTopicPoseSource, rclcpp::QoS(kDepth),
+      [this](const std_msgs::msg::String& t_message) { pose_source_ = {.value = t_message.data, .at = Clock::now()}; });
   ready_subscriber_ = create_subscription<std_msgs::msg::Bool>(
       kTopicServoReady, rclcpp::QoS(kDepth),
       [this](const std_msgs::msg::Bool& t_message) { servo_ready_ = {.value = t_message.data, .at = Clock::now()}; });
@@ -332,6 +336,7 @@ void DashboardNode::PublishJointStates() {
 void DashboardNode::PublishHud() {
   const auto picture = Fresh(picture_);
   const Readings readings{.armed = Fresh(armed_),
+                          .pose_source = Fresh(pose_source_),
                           .servo_ready = Fresh(servo_ready_),
                           .walk = Fresh(walk_),
                           .sticks = Fresh(sticks_),

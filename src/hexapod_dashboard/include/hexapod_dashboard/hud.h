@@ -45,8 +45,9 @@ struct CameraReading {
  * @brief What the robot said last. A part that is absent fell silent.
  */
 struct Readings {
-  std::optional<bool> armed;       /**< `motion_enabled` */
-  std::optional<bool> servo_ready; /**< `servo_ready` */
+  std::optional<bool> armed;              /**< `motion_enabled` */
+  std::optional<std::string> pose_source; /**< `pose_source`: whose poses the bridge follows */
+  std::optional<bool> servo_ready;        /**< `servo_ready` */
   std::optional<WalkReading> walk;
   std::optional<SticksReading> sticks;
   std::optional<CameraReading> camera;
@@ -55,7 +56,7 @@ struct Readings {
 /**
  * @brief Say the readings in words, one line each, from the top down.
  *
- * Whether the robot may move, the servo node, the size and rate of the camera;
+ * Whether the robot may move, whose poses it follows, the servo node, the size and rate of the camera;
  * then the gait, its speed, walking or standing, and the way walked; last a
  * warning when the joypad cannot be read, and nothing when it can. A part that
  * fell silent is said to be silent, never shown at its last value.

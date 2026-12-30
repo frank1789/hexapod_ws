@@ -11,8 +11,8 @@ shows](#what-the-window-shows), in one of [four layouts](#layouts).
 
 ```mermaid
 flowchart LR
-  C["joint_command"] --> D["hexapod_dashboard"]
-  S["motion_enabled, servo_ready,<br/>gait/state, joypad/state"] --> D
+  C["joint_command:<br/>poses of Maya or of the walk"] --> D["hexapod_dashboard"]
+  S["motion_enabled, pose_source, servo_ready,<br/>gait/state, joypad/state"] --> D
   I["camera_info of the camera"] --> D
   D -->|"joint_states"| R["robot_state_publisher"]
   R -->|"/tf, /robot_description"| N["not shown yet"]
@@ -178,6 +178,10 @@ at the bottom in each of them.
 **The model shows the commanded angles, not measured ones**: the servos report nothing. Each joint
 turns by its angle in `dashboard/joint_degrees`, forward kinematics and nothing else, and the panel says so.
 
+**It gets what the servos get, `joint_command`, whether servos are there or not.** So it moves only while the robot is armed
+and somebody sends poses: Maya, or with `HEXAPOD_WALK_FROM_GAIT=true` [the walk of the joypad](gait.md#without-maya).
+With the servos off that is a simulation of the robot.
+
 | It says | When | The model |
 |---|---|---|
 | nothing | `joint_command` was heard in the last five seconds | in the commanded pose |
@@ -191,7 +195,8 @@ turns by its angle in `dashboard/joint_degrees`, forward kinematics and nothing 
 - **The body stands still** at its height at rest over a grid of 0.10 m. Nothing measures its height or its tilt, so
   a foot can hang in the air or go through the ground.
 - **The directions of the joints are those of the URDF, and are as unconfirmed as they are there**: `joint_signs`
-  in `config/dashboard.yaml` has not been measured. The angles arrive from before those signs, so a joint
+  in `config/joints.yaml` of `hexapod_model` has not been measured. A walk is commanded with the same signs, but the model
+  leaves them out, so it does show a `-1.0` that `axis_of()` does not have. The angles arrive from before those signs, so a joint
   that turns out to need `-1.0` there needs the same in `axis_of()` of `robot_model.gd`.
 - Drag to turn it, the wheel or two fingers to zoom, `reset view` to go back. It opens from behind, so that ahead
   is up, as in the walk from above. Over the model neither the wheel nor a finger scrolls the page.
@@ -372,8 +377,8 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 | Control | Does |
 |---|---|
 | `STOP`, or **the space bar** | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, and works as long as the window is connected |
-| `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them, from Maya for one, it always says `no valid pose is arriving`**. It is off for a moment after every stop, and as long as the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with; the strip then says so |
-| `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the robot follows the rig when it is armed |
+| `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them it always says `no valid pose is arriving`**. Maya sends them, and with `HEXAPOD_WALK_FROM_GAIT=true` the walk does. It is off for a moment after every stop, and as long as the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with; the strip then says so |
+| `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the armed robot follows the rig, or [the walk itself](gait.md#without-maya) |
 | `step`, `lift` | how long and how high a step is, in millimetres, within [the range the robot gives](gait.md#which-steps-it-takes). A new length pauses the walk until the feet in the air are down, so the number follows a moment later. `n/a` before the robot has said its step, `NO DATA` when it fell silent. Off, with the reason, when the gateway or the robot is from before them |
 | `servos` | the time between two motor writes: the robot's own, or slower ones. The robot does not say which it uses, so none is shown as chosen |
 
@@ -781,12 +786,13 @@ viewer to write over the colour picture, separated by a line break, from the top
 | Line | Says |
 |---|---|
 | 1 | `ARMED`, `STOPPED` or `BRIDGE SILENT` |
-| 2 | `SERVOS READY`, `SERVOS NOT READY` or `SERVOS ABSENT` |
-| 3 | the size and rate of the camera, as in `640x480 · 30 Hz`, or `CAMERA SILENT`, or `CAMERA UNREADABLE` |
-| 4 | the gait, and the one asked for when it differs, as in `RIPPLE > wave`; or `GAIT SILENT`, and then the next three are missing |
-| 5 | the speed, as in `SPEED x0.50` |
-| 6 | `WALKING` or `STANDING` |
-| 7 | how far the robot walked, as in `AHEAD +1.25 m  LEFT -0.50 m` |
+| 2 | whose poses the bridge follows: `POSES FROM MAYA`, `POSES FROM THE WALK` or `NO POSES`; `POSE SOURCE SILENT` with a bridge from before the line. None while the bridge is silent |
+| 3 | `SERVOS READY`, `SERVOS NOT READY` or `SERVOS ABSENT` |
+| 4 | the size and rate of the camera, as in `640x480 · 30 Hz`, or `CAMERA SILENT`, or `CAMERA UNREADABLE` |
+| 5 | the gait, and the one asked for when it differs, as in `RIPPLE > wave`; or `GAIT SILENT`, and then the next three are missing |
+| 6 | the speed, as in `SPEED x0.50` |
+| 7 | `WALKING` or `STANDING` |
+| 8 | how far the robot walked, as in `AHEAD +1.25 m  LEFT -0.50 m` |
 | last | `NO JOYPAD` or `JOYPAD UNREADABLE`; no line while the joypad is read |
 
 **A topic that said nothing for a second is said to be silent**, never shown at its last
@@ -805,8 +811,8 @@ two sticks that used to come with it are for the viewer to draw, from `gait/stat
   report nothing. With the robot stopped the model keeps the last pose it was sent, and at
   rest before any.
 - **The direction of each joint in the model is not measured.** `joint_signs` in
-  `config/dashboard.yaml` holds +1 for all eighteen; a joint that bends the wrong way on
-  screen needs -1 there. A, B and C are taken as the front, middle and back legs, as
+  `config/joints.yaml` of `hexapod_model` holds +1 for all eighteen. In `joint_states` a wrong one shows with a pose of Maya and
+  not with the walk, which is commanded by the same signs. A, B and C are taken as the front, middle and back legs, as
   `tools/maya/README.md` records.
 - **The heading and the way walked are what the walk intends**, from `gait/state`. Nothing
   measures where the robot is.
@@ -824,7 +830,7 @@ two sticks that used to come with it are for the viewer to draw, from `gait/stat
 It can send no pose: `hexapod_gateway` offers the ROS graph [its four
 commands](gateway-protocol.md#commands) and nothing else, and a test that asks the graph fails when
 that changes. A viewer without ROS therefore has no way to `joint_command` or `motion_enabled`.
-**It can arm**, though, and the robot then follows the poses of the rig. **Keep it at that**: another
+**It can arm**, though, and the robot then follows the poses of the rig, or the walk of the joypad where that is switched on. **Keep it at that**: another
 command is a decision about safety, not a new message.
 
 It says nothing about who may look, nor about a program that joins the ROS graph itself: see

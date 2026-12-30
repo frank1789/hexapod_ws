@@ -40,9 +40,9 @@ namespace hexapod::dashboard {
  * ```
  * joint_command                                  -> joint_states             radians of the URDF
  *                                                -> dashboard/joint_degrees  degrees as commanded
- * motion_enabled, servo_ready, gait/state,
+ * motion_enabled, pose_source, servo_ready, gait/state,
  * joypad/state, the camera_info of the camera    -> dashboard/hud            lines of text
- * all six of the above                           -> dashboard/status         ages and rates
+ * all of the above but pose_source               -> dashboard/status         ages and rates
  * gait/state                                     -> /tf                      gait_odom -> gait_base
  *                                                -> dashboard/track          the way walked
  *                                                -> dashboard/footholds      the six feet
@@ -130,6 +130,7 @@ class DashboardNode : public rclcpp::Node {
   std::optional<Dated<WalkView>> walk_view_;
 
   std::optional<Dated<bool>> armed_;
+  std::optional<Dated<std::string>> pose_source_;
   std::optional<Dated<bool>> servo_ready_;
   std::optional<Dated<WalkReading>> walk_;
   std::optional<Dated<SticksReading>> sticks_;
@@ -144,6 +145,7 @@ class DashboardNode : public rclcpp::Node {
   std::unique_ptr<tf2_ros::TransformBroadcaster> walk_broadcaster_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr command_subscriber_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr armed_subscriber_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr source_subscriber_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr ready_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::GaitState>::SharedPtr gait_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr joypad_subscriber_;

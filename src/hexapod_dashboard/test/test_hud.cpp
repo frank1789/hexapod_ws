@@ -35,12 +35,14 @@ constexpr double kCameraRate{29.7};
 
 /** @brief The place of each line, from the top, while everything is heard. */
 constexpr std::size_t kGateLine{0};
-constexpr std::size_t kServoLine{1};
-constexpr std::size_t kCameraLine{2};
-constexpr std::size_t kGaitLine{3};
+constexpr std::size_t kSourceLine{1};
+constexpr std::size_t kServoLine{2};
+constexpr std::size_t kCameraLine{3};
+constexpr std::size_t kGaitLine{4};
 
 Readings Everything() {
   return {.armed = false,
+          .pose_source = "maya",
           .servo_ready = true,
           .walk = WalkReading{.gait = "ripple", .selected = "ripple", .pace = 1.0},
           .sticks = SticksReading{},
@@ -52,8 +54,8 @@ TEST(Hud, EveryLineIsThereInItsOrder) {
   Readings readings = Everything();
   readings.walk = WalkReading{
       .gait = "ripple", .selected = "ripple", .pace = kHalfSpeed, .walking = true, .x = kAheadM, .y = kRightM};
-  EXPECT_EQ(ComposeHud(readings), (Lines{"STOPPED", "SERVOS READY", "640x480 \u00b7 30 Hz", "RIPPLE", "SPEED x0.50",
-                                         "WALKING", "AHEAD +1.25 m  LEFT -0.50 m"}));
+  EXPECT_EQ(ComposeHud(readings), (Lines{"STOPPED", "POSES FROM MAYA", "SERVOS READY", "640x480 \u00b7 30 Hz", "RIPPLE",
+                                         "SPEED x0.50", "WALKING", "AHEAD +1.25 m  LEFT -0.50 m"}));
 }
 
 TEST(Hud, ASilentRobotIsSaidToBeSilent) {
@@ -67,6 +69,19 @@ TEST(Hud, SaysWhetherTheRobotMayMove) {
   EXPECT_EQ(ComposeHud(readings).at(kGateLine), "ARMED");
   readings.servo_ready = false;
   EXPECT_EQ(ComposeHud(readings).at(kServoLine), "SERVOS NOT READY");
+}
+
+TEST(Hud, SaysWhosePosesTheRobotFollows) {
+  Readings readings = Everything();
+  const auto line = [&readings](const std::optional<std::string>& t_source) {
+    readings.pose_source = t_source;
+    return ComposeHud(readings).at(kSourceLine);
+  };
+  EXPECT_EQ(line("maya"), "POSES FROM MAYA");
+  EXPECT_EQ(line("walk"), "POSES FROM THE WALK");
+  EXPECT_EQ(line("none"), "NO POSES");
+  EXPECT_EQ(line("else"), "POSE SOURCE UNREADABLE");
+  EXPECT_EQ(line(std::nullopt), "POSE SOURCE SILENT") << "a bridge from before the topic";
 }
 
 TEST(Hud, NamesTheGaitAskedForWhenItDiffers) {
