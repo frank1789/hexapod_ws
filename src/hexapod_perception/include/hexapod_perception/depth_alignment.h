@@ -1,6 +1,6 @@
 /**
  * @file depth_alignment.h
- * @brief The depth picture as the colour camera would have seen it.
+ * @brief The depth picture, and the infrared one it is computed from, as the colour camera would have seen it.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include "hexapod_perception/depth_heatmap.h"
 #include "hexapod_perception/depth_preview.h"
 #include "hexapod_perception/frame.h"
 
@@ -83,6 +84,13 @@ void CheckRectified(const LensIntrinsics& t_depth);
                                             std::span<const double, 3> t_translation);
 
 /**
+ * @brief What an aligned infrared picture shows where it has none: violet, blue first.
+ *
+ * Neither a grey nor on the ramp of DepthHeatmap, whose near end is a dark blue.
+ */
+constexpr Bgr kNoPlaceColour{112, 32, 96};
+
+/**
  * @brief Lays a small depth picture over the colour picture.
  *
  * What `align_images` and `align_z_to_other` of librealsense 2.59.2 do
@@ -129,6 +137,23 @@ class DepthAlignment {
    */
   PreviewShape Align(const PictureView& t_depth, std::vector<std::uint8_t>& t_out);
 
+  /**
+   * @brief The small infrared picture where the depth picture given to Align() last lies.
+   *
+   * The depth is computed in the picture of the left infrared lens, so pixel i of
+   * the one is pixel i of the other: each infrared pixel goes where the depth of the
+   * same pixel went, and where two met the one of the nearer thing shows. **A pixel
+   * without a distance has no place**, however bright, and what no pixel falls on is
+   * `kNoPlaceColour`: `bgr8`, because no grey would tell a hole from the dark.
+   *
+   * @param t_infrared what Decimate() made of a `mono8` picture of the same moment as
+   *        that depth, which cannot be told here
+   * @param t_out resized to hold the result, `bgr8` without padding
+   * @throws std::invalid_argument before the first depth, and for a picture of another
+   *         encoding or size than the depth, or shorter than its rows
+   */
+  PreviewShape AlignInfrared(const PictureView& t_infrared, std::vector<std::uint8_t>& t_out) const;
+
  private:
   /** @brief A lens on one of the small grids. */
   struct Grid {
@@ -148,8 +173,9 @@ class DepthAlignment {
 
   /** @brief Where the colour camera sees what lies `t_metres` along a turned direction of the depth camera. */
   [[nodiscard]] Place Project(const Direction& t_direction, float t_metres) const;
-  /** @brief Write one distance to every pixel between two corners, unless something nearer is there. */
-  void Fill(const Place& t_first, const Place& t_last, std::uint16_t t_millimetres);
+  /** @brief Write one distance, and whose it is, to every pixel between two corners, unless something nearer is there.
+   */
+  void Fill(const Place& t_first, const Place& t_last, std::uint16_t t_millimetres, std::uint32_t t_source);
 
   Grid depth_;
   Grid colour_;
@@ -160,6 +186,9 @@ class DepthAlignment {
   std::vector<Direction> down_;
   /** @brief The result while it is made. */
   std::vector<std::uint16_t> nearest_;
+  /** @brief The depth pixel each of `nearest_` came from, for AlignInfrared(). Only of use where there is a distance.
+   */
+  std::vector<std::uint32_t> source_;
 };
 
 }  // namespace hexapod::perception

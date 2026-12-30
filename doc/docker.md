@@ -369,7 +369,7 @@ reboot brings back whatever was set last.
 | `HEXAPOD_GATEWAY_ADDRESS` | `dashboard` | the address it listens on; `127.0.0.1` keeps it to the machine | `0.0.0.0` |
 | `HEXAPOD_GATEWAY_HOSTS` | `dashboard` | the names a browser may open it by, with commas between them; an IP address always works, see [which pages](gateway-protocol.md#which-pages-may-read-it) | none |
 | `HEXAPOD_GATEWAY_COMMANDS` | `dashboard` | whether viewers on a private network or Tailscale may arm the robot, stop it and set its walk, see [commands](gateway-protocol.md#commands); `false` makes the gateway read-only | `true` |
-| `HEXAPOD_DEPTH_ALIGNMENT` | `dashboard` | whether the depth and the obstacles are laid over the colour picture, on the station, see [the previews](dashboard.md#the-previews); `false` shows them as the depth lens saw them | `true` |
+| `HEXAPOD_DEPTH_ALIGNMENT` | `dashboard` | whether the depth, the obstacles and the infrared picture are laid over the colour picture, on the station, see [the previews](dashboard.md#the-previews); `false` shows them as their own lens saw them | `true` |
 | `HEXAPOD_DEPTH_TOPIC` | `dashboard` | the depth they are made from. `/d455/aligned_depth_to_color/image_raw`, aligned by the camera node, needs `HEXAPOD_DEPTH_ALIGNMENT=false` | `/d455/depth/image_rect_raw` |
 | `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE`; no effect with `compose.peers.yaml` | `LOCALHOST` |
 | `HEXAPOD_ROS_PEERS` | all four | the IPv4 address of the other machine, see [two machines](#two-machines) | empty |

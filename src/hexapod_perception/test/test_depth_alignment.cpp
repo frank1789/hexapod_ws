@@ -7,10 +7,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -20,8 +22,10 @@
 
 namespace {
 
+using hexapod::perception::Bgr;
 using hexapod::perception::Decimate;
 using hexapod::perception::DepthAlignment;
+using hexapod::perception::kNoPlaceColour;
 using hexapod::perception::LensExtrinsics;
 using hexapod::perception::LensIntrinsics;
 using hexapod::perception::PictureView;
@@ -436,6 +440,117 @@ TEST(DepthAlignment, RefusesAPictureOfAnotherSize) {
   // Rounded up, as Decimate() does: 100 by 60 divided by 3 is 34 by 20.
   DepthAlignment third{kLens, kLens, kSamePlace, 3};
   EXPECT_EQ(third.Align(Depth{34, 20}.View(), out).width, 34U);
+}
+
+// --- The infrared picture, through the places of the depth ----------------------------------------------------
+
+/** @brief A grey picture to go with a depth, the same everywhere until it is told otherwise. */
+struct Grey {
+  std::size_t width;
+  std::size_t height;
+  std::vector<std::uint8_t> bytes = std::vector<std::uint8_t>(width * height);
+
+  [[nodiscard]] PictureView View() const {
+    return {.width = width, .height = height, .step = width, .encoding = "mono8", .big_endian = false, .data = bytes};
+  }
+};
+
+Bgr PixelOf(const std::vector<std::uint8_t>& t_picture, const std::size_t t_width, const std::size_t t_column,
+            const std::size_t t_row) {
+  const std::size_t first = (t_row * t_width + t_column) * 3;
+  return {t_picture.at(first), t_picture.at(first + 1), t_picture.at(first + 2)};
+}
+
+// Two walls, 0.5 m and 4 m, in stripes, through the lenses of an ordinary camera. The grey of each pixel is told
+// by its distance, so wherever the depth picture ends up with one, the infrared has to have its grey, and the
+// colour of no place where the depth has none.
+TEST(DepthAlignment, TheInfraredLiesWhereItsDepthLies) {
+  constexpr std::size_t kWidth{100};
+  constexpr std::array<std::uint16_t, 3> kDistances{0, 500, 4000};
+  constexpr std::array<std::uint8_t, 3> kGreys{255, 200, 40};
+  constexpr std::array<Bgr, 3> kExpected{kNoPlaceColour, Bgr{200, 200, 200}, Bgr{40, 40, 40}};
+  Depth depth{kWidth, 60};
+  Grey infrared{kWidth, 60};
+  for (std::size_t pixel = 0; pixel < infrared.bytes.size(); ++pixel) {
+    const std::size_t stripe = (pixel % kWidth + pixel / kWidth) / 7 % 3;
+    depth.Set(pixel % kWidth, pixel / kWidth, kDistances.at(stripe));
+    infrared.bytes[pixel] = kGreys.at(stripe);
+  }
+  // On either side: with the lens on one of them the nearer pixel is always the later one as well.
+  for (const float side : {-0.06F, 0.06F}) {
+    DepthAlignment alignment{kLens, kLens, {.rotation = kSamePlace.rotation, .translation = {side, 0.0F, 0.0F}}, 1};
+    Depth aligned{kWidth, 60};
+    alignment.Align(depth.View(), aligned.bytes);
+    std::vector<std::uint8_t> out;
+    const PreviewShape shape = alignment.AlignInfrared(infrared.View(), out);
+    ASSERT_EQ((std::array{shape.width, shape.height, shape.step, out.size()}),
+              (std::array<std::size_t, 4>{kWidth, 60, 300, 18000}));
+    std::array<std::size_t, 3> seen{};
+    for (std::size_t pixel = 0; pixel < infrared.bytes.size(); ++pixel) {
+      const auto* const distance = std::ranges::find(kDistances, aligned.At(pixel % kWidth, pixel / kWidth));
+      const auto which = static_cast<std::size_t>(std::distance(kDistances.begin(), distance));
+      ASSERT_EQ(PixelOf(out, kWidth, pixel % kWidth, pixel / kWidth), kExpected.at(which)) << side << ", " << pixel;
+      ++seen.at(which);
+    }
+    EXPECT_GT(*std::ranges::min_element(seen), 100U) << "all three were there to be told apart";
+  }
+}
+
+// 100 * 0.06 / 0.5 = 12 pixels to the left, worked out apart from the depth picture of the class.
+TEST(DepthAlignment, OneInfraredPixelGoesWhereItsDistanceSendsIt) {
+  constexpr LensExtrinsics kApart{.rotation = kSamePlace.rotation, .translation = {-0.06F, 0.0F, 0.0F}};
+  Depth depth{100, 60};
+  depth.Set(40, 20, 500);
+  Grey infrared{100, 60};
+  infrared.bytes[20 * 100 + 40] = 77;
+  DepthAlignment alignment{kLens, kLens, kApart, 1};
+  std::vector<std::uint8_t> out;
+  alignment.Align(depth.View(), out);
+  alignment.AlignInfrared(infrared.View(), out);
+  EXPECT_EQ(PixelOf(out, 100, 28, 20), (Bgr{77, 77, 77}));
+  EXPECT_EQ(PixelOf(out, 100, 40, 20), kNoPlaceColour) << "where its own lens had it";
+}
+
+// Dark is a measurement and the lack of a place is none: they may not look the same, nor like any grey.
+TEST(DepthAlignment, ADarkInfraredPixelIsNotAHole) {
+  Depth depth{100, 60};
+  depth.Set(10, 10, 1000);
+  Grey infrared{100, 60};
+  DepthAlignment alignment{kLens, kLens, kSamePlace, 1};
+  std::vector<std::uint8_t> out;
+  alignment.Align(depth.View(), out);
+  alignment.AlignInfrared(infrared.View(), out);
+  EXPECT_EQ(PixelOf(out, 100, 10, 10), (Bgr{0, 0, 0}));
+  EXPECT_EQ(PixelOf(out, 100, 50, 30), kNoPlaceColour);
+  EXPECT_FALSE(kNoPlaceColour[0] == kNoPlaceColour[1] && kNoPlaceColour[1] == kNoPlaceColour[2]);
+}
+
+TEST(DepthAlignment, TheInfraredTakesThePlacesOfTheLastDepth) {
+  Grey infrared{100, 60};
+  infrared.bytes.assign(infrared.bytes.size(), 9);
+  DepthAlignment alignment{kLens, kLens, kSamePlace, 1};
+  std::vector<std::uint8_t> out;
+  EXPECT_THROW(alignment.AlignInfrared(infrared.View(), out), std::invalid_argument) << "no depth, no places";
+  Depth depth{100, 60};
+  depth.Set(10, 10, 1000);
+  alignment.Align(depth.View(), out);
+  Depth other{100, 60};
+  other.Set(70, 40, 1000);
+  alignment.Align(other.View(), out);
+  alignment.AlignInfrared(infrared.View(), out);
+  EXPECT_EQ(PixelOf(out, 100, 10, 10), kNoPlaceColour);
+  EXPECT_EQ(PixelOf(out, 100, 70, 40), (Bgr{9, 9, 9}));
+}
+
+TEST(DepthAlignment, RefusesAnInfraredPictureOfAnotherGrid) {
+  DepthAlignment alignment{kLens, kLens, kSamePlace, 1};
+  std::vector<std::uint8_t> out;
+  alignment.Align(Depth{100, 60}.View(), out);
+  EXPECT_THROW(alignment.AlignInfrared(Grey{60, 100}.View(), out), std::invalid_argument);
+  EXPECT_THROW(alignment.AlignInfrared(Depth{100, 60}.View(), out), std::invalid_argument);
+  Grey cut_short{100, 60};
+  cut_short.bytes.pop_back();
+  EXPECT_THROW(alignment.AlignInfrared(cut_short.View(), out), std::invalid_argument);
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

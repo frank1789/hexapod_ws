@@ -56,8 +56,8 @@ unless HEXAPOD_GATEWAY_COMMANDS is false.
 enough for that dashboard. It belongs on the station, not on the robot,
 and it reads the camera only while somebody watches. `depth_near_m` and
 `depth_far_m` are the ends of the colours the depth is drawn in, given to the
-preview and to the gateway, which tells the viewers. The preview lays the depth over
-the colour picture; `depth_alignment:=false` leaves it as the depth lens saw it.
+preview and to the gateway, which tells the viewers. The preview lays the depth and the
+infrared over the colour picture; `depth_alignment:=false` leaves both as their lens saw them.
 `depth_topic` is the depth it reads, raw and not aligned by the camera node.
 
 None of the last five has to run where the servos are. compose.yaml starts this
@@ -262,7 +262,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "depth_alignment",
                 default_value="true",
-                description="lay the depth and the obstacles over the colour picture "
+                description="lay the depth, the obstacles and the infrared over the colour picture "
                 "(with_preview, and with_gateway, which tells the viewers)",
             ),
             DeclareLaunchArgument(

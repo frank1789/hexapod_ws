@@ -348,12 +348,16 @@ on**, and all of that ends with it.
   not: beside the edge of a near thing, mostly. It is neither near nor far, and something can stand there.
 - **`IR`** takes the place of the colour picture; the two are not blended. It needs
   `HEXAPOD_WITH_INFRARED=true` where the camera is; without that it says `NO DATA`.
-- **`Depth` and the obstacles are laid over the colour picture**, by the calibration of the camera. **Over `IR` their
-  place is then only approximate**: that picture stays as its own lens saw it, because it has no distances to be
-  moved by, and moving it by those of the depth would tear a hole wherever there are none.
-- With `HEXAPOD_DEPTH_ALIGNMENT=false` it is the other way round: exact over `IR`, whose lens the depth is computed
-  in, and approximate over the colour picture. A line below the picture says which of the two holds; the
-  gateway [tells the viewer](gateway-protocol.md).
+- **All three lie over the colour picture**, `Depth`, the obstacles and `IR`, by the calibration of the camera, and so on
+  each other too. The horizon stays approximate.
+- **Violet in `IR` is no place.** An infrared pixel has no distance of its own; it gets that of the depth. Where there is no
+  depth nobody knows where on the colour picture it belongs, and it is left out: the strips at the top and the bottom,
+  a rim beside near things, and **the whole of a thing the depth has nothing of**, such as a table top close by. It is neither dark nor far.
+  The violet is neither a grey nor a colour of the depth.
+- With `HEXAPOD_DEPTH_ALIGNMENT=false` each picture is as its own lens saw it: `Depth` and the obstacles are exact over
+  `IR`, whose lens the depth is computed in, without holes, and approximate over the colour picture. The line below the
+  picture says which holds; the gateway [tells the viewer](gateway-protocol.md). From a gateway that lays only the depth over
+  the colour picture, it says that their place over `IR` is approximate.
 - `Depth` goes when it is older than a second, and when the picture below it is, and the row says
   `NO DATA` or `NOT LIVE` with its age. An old infrared picture is dimmed like a colour one.
 
@@ -470,13 +474,20 @@ turns them into topics it can:
 |---|---|---|
 | `/d455/color/image_raw` | `/dashboard/color/compressed` | `republish` of `image_transport`: JPEG, every picture |
 | `/d455/depth/image_rect_raw` | `/dashboard/depth/compressed` | `hexapod_depth_preview_node`: one pixel in two each way, laid over the colour picture, 5 Hz, in false colour, `bgr8` on `/dashboard/depth`; then `republish`: JPEG |
-| `/d455/infra1/image_rect_raw` | `/dashboard/infrared/compressed` | the same node, one pixel in two each way, not aligned, 10 Hz, `mono8` on `/dashboard/infrared`; then `republish`: JPEG |
+| `/d455/infra1/image_rect_raw` | `/dashboard/infrared/compressed` | the same node: one pixel in two each way, laid over the colour picture by the depth of the same moment, 5 Hz, `bgr8` on `/dashboard/infrared`; then `republish`: JPEG. Without the alignment 10 Hz and `mono8` |
 | `/d455/depth/image_rect_raw` | `/dashboard/depth_preview` | the same node: the pixels as they are, for a program |
 
 - **The depth is laid over the colour picture** out of the calibration the camera publishes, see
   [how](vision.md#laying-the-depth-over-the-colour-picture). It then has the size of the colour picture divided by
   `depth_decimation`, 320×240, and the frame of the colour lens. **Until the whole calibration has come nothing is
   published**, neither depth nor obstacles, and the log of the service names the topic that is missing.
+- **The infrared goes where the depth of the same pixel goes**, 320×240 as well, see
+  [how](vision.md#the-infrared-picture-with-it). It is made only from a depth and an infrared picture **with the same time
+  stamp**, which the camera gives both. Whichever comes first waits, up to five pictures long. When the other never comes that
+  one is left out; the next depth tries again and the log says so every five seconds.
+- **So the infrared comes as often as the depth, `depth_rate_hz`, 5, not at 10**: working out the places is what costs, and
+  one pass gives both pictures. `infrared_rate_hz` can still make it fewer. For more, raise `depth_rate_hz`, at
+  [its price](#the-alignment-measured).
 - **`depth_alignment`**, `HEXAPOD_DEPTH_ALIGNMENT` in the `dashboard` service, is on by default. Off, the depth goes out
   as its own lens saw it, 424×240, and needs no calibration.
 - **`depth_topic`**, `HEXAPOD_DEPTH_TOPIC`, must be a raw depth while that is on. The depth the camera node
@@ -706,6 +717,22 @@ preview node, in percent of one core, over 30 s of these; the arrivals over all 
 
 The alignment of one picture, 424×240 to 320×240, took 8.5 ms in the median and 11.9 ms with a distance in every pixel, timed
 before the last tidying of the code. **Figures of this code in the running service, with the live camera, are still to be taken.**
+
+The same way on 30 December 2026, with `IR` beside it: three recorded pictures of each, depth and infrared with one stamp, three
+rounds, load average 5 to 10. "Before" lays only the depth over the colour picture:
+
+| Node, layers on | Preview node | JPEG of the infrared | `depth` arrives | `infrared` arrives | of its bytes |
+|---|---|---|---|---|---|
+| before, `Depth` | 7.7, 7.5, 7.6 | 0 | 4.4, 4.5, 4.4 | | |
+| new, `Depth` | 7.7, 7.8, 7.5 | 0.1 | 4.5, 4.4, 4.4 | | |
+| before, `Depth` and `IR` | 9.9, 10.2, 10.1 | 1.2, 1.3, 1.2 | 4.3, 4.3, 4.3 | 8.2, 8.0, 8.1 | 0.20 MB/s |
+| new, `Depth` and `IR` | 10.7, 11.6, 11.2 | 0.7, 0.7, 0.7 | 4.3, 4.4, 4.4 | 4.2, 4.3, 4.3 | 0.07 MB/s |
+| new, alignment off, `Depth` and `IR` | 6.3, 6.2, 6.0 | 1.2, 1.1, 1.2 | 4.3, 4.3, 4.3 | 8.2, 8.0, 8.1 | 0.20 MB/s |
+
+- **`IR` laid over the colour picture costs about as much as before, half a percent of a core more with the JPEG, at half the rate.** `IR`
+  without `Depth` was not measured; the depth is worked out for the obstacles in any case.
+- 4 or 5 of about 175 depth pictures found no infrared of their moment, and none was sent for them.
+- The colour picture goes through another process, and the walk through another node: neither was part of this.
 
 ### The viewer, measured
 

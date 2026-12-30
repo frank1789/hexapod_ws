@@ -172,7 +172,8 @@ DepthAlignment::Place DepthAlignment::Project(const Direction& t_direction, cons
   return {.x = distorted_x * colour_.fx + colour_.ppx, .y = distorted_y * colour_.fy + colour_.ppy};
 }
 
-void DepthAlignment::Fill(const Place& t_first, const Place& t_last, const std::uint16_t t_millimetres) {
+void DepthAlignment::Fill(const Place& t_first, const Place& t_last, const std::uint16_t t_millimetres,
+                          const std::uint32_t t_source) {
   const float left = t_first.x + kHalfAPixel;
   const float top = t_first.y + kHalfAPixel;
   const float right = t_last.x + kHalfAPixel;
@@ -189,8 +190,11 @@ void DepthAlignment::Fill(const Place& t_first, const Place& t_last, const std::
   const auto last_row = static_cast<std::size_t>(std::max(bottom, 0.0F));
   for (auto row = static_cast<std::size_t>(std::max(top, 0.0F)); row <= last_row; ++row) {
     for (auto column = static_cast<std::size_t>(std::max(left, 0.0F)); column <= last_column; ++column) {
-      std::uint16_t& nearest = nearest_[row * colour_.width + column];
-      nearest = std::min(nearest, t_millimetres);
+      const std::size_t place = row * colour_.width + column;
+      if (t_millimetres < nearest_[place]) {
+        nearest_[place] = t_millimetres;
+        source_[place] = t_source;
+      }
     }
   }
 }
@@ -211,6 +215,7 @@ PreviewShape DepthAlignment::Align(const PictureView& t_depth, std::vector<std::
   // Nothing yet is further than anything: the nearer of two is then one comparison, and the last pixel value
   // of 16 bits, 65.5 m, stands for no data at the end.
   nearest_.assign(colour_.width * colour_.height, kFurthest);
+  source_.resize(nearest_.size());
   const auto towards = [this](const std::size_t t_column, const std::size_t t_row) {
     const Direction& across = across_[t_column];
     const Direction& down = down_[t_row];
@@ -226,7 +231,8 @@ PreviewShape DepthAlignment::Align(const PictureView& t_depth, std::vector<std::
         continue;
       }
       const float metres = static_cast<float>(millimetres) / kMillimetresInMetre;
-      Fill(Project(towards(column, row), metres), Project(towards(column + 1, row + 1), metres), millimetres);
+      Fill(Project(towards(column, row), metres), Project(towards(column + 1, row + 1), metres), millimetres,
+           static_cast<std::uint32_t>(row * depth_.width + column));
     }
   }
 
@@ -238,6 +244,36 @@ PreviewShape DepthAlignment::Align(const PictureView& t_depth, std::vector<std::
     const std::uint16_t millimetres = nearest == kFurthest ? std::uint16_t{0} : nearest;
     *out++ = static_cast<std::uint8_t>(millimetres & kLowByte);
     *out++ = static_cast<std::uint8_t>(millimetres >> kBitsInByte);
+  }
+  return shape;
+}
+
+PreviewShape DepthAlignment::AlignInfrared(const PictureView& t_infrared, std::vector<std::uint8_t>& t_out) const {
+  if (nearest_.empty()) {
+    throw std::invalid_argument("there is no depth yet that says where the infrared picture lies");
+  }
+  if (t_infrared.encoding != "mono8") {
+    throw std::invalid_argument("the picture to align is not mono8");
+  }
+  if (t_infrared.width != depth_.width || t_infrared.height != depth_.height) {
+    throw std::invalid_argument("the infrared picture is " + std::to_string(t_infrared.width) + "x" +
+                                std::to_string(t_infrared.height) + ", and the depth " + std::to_string(depth_.width) +
+                                "x" + std::to_string(depth_.height));
+  }
+  if (t_infrared.step < t_infrared.width || t_infrared.data.size() < t_infrared.step * t_infrared.height) {
+    throw std::invalid_argument("the infrared picture is shorter than its rows");
+  }
+  const PreviewShape shape{
+      .width = colour_.width, .height = colour_.height, .step = colour_.width * kNoPlaceColour.size()};
+  t_out.resize(shape.step * shape.height);
+  auto out = t_out.begin();
+  for (std::size_t place = 0; place < nearest_.size(); ++place) {
+    Bgr pixel = kNoPlaceColour;
+    if (nearest_[place] != kFurthest) {
+      const std::size_t source = source_[place];
+      pixel.fill(t_infrared.data[source / depth_.width * t_infrared.step + source % depth_.width]);
+    }
+    out = std::ranges::copy(pixel, out).out;
   }
   return shape;
 }

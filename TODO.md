@@ -136,6 +136,12 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
       made and sent only while a viewer asks for it
 - [x] Lay the depth and the obstacles exactly over the colour picture, on the station, out of the calibration
       the camera publishes
+- [x] Lay the infrared picture over the colour picture too, by the places of the depth
+- [ ] The holes in it: 40 % of the pixels in one room, a table top close by among them. A depth preset that resolves
+      more would close some. Colour from the left imager itself, which needs no alignment
+      (`enable_infra` with `infra_format` RGB8 of the camera node), was never tried
+- [ ] `enable_sync` of the camera node: whether it is needed for one stamp on depth and infrared if the profiles or the
+      camera change. Without it all 587 in 20 s had one
 - [ ] Look at that with the live camera, near the edges most of all: on recorded pictures the distortion of
       the colour lens fitted best at a little over half its strength, see
       `doc/vision.md`. Measure the preview node in the running service

@@ -291,8 +291,9 @@ simulated boards; run it after any change to either.
   aligned depth, infrared and IMU are switches, all off by default) and three C++ nodes:
   `hexapod_stream_node`, which MediaMTX starts for each RTSP path somebody watches and which
   feeds an ffmpeg; `hexapod_depth_preview_node`, which with `image_transport republish` makes
-  the light pictures of the dashboard (`camera_preview.launch.py`), lays the depth over the colour
-  picture (`DepthAlignment`, switch `depth_alignment`: **without the whole calibration it publishes
+  the light pictures of the dashboard (`camera_preview.launch.py`), lays the depth, and by its places
+  the infrared of the same stamp, over the colour picture (`DepthAlignment`; an infrared pixel without a
+  depth is a violet hole, never a guess; switch `depth_alignment`: **without the whole calibration it publishes
   nothing**, and it refuses a depth the camera node aligned) and finds near things in
   the depth preview (`dashboard/obstacles`: not a map, and nothing acts on it); and
   `hexapod_camera_watchdog_node`, whose exit ends the launch when either stream of a camera

@@ -130,6 +130,23 @@ with the dots of the projector, which show in both the infrared and the colour p
 match better, most of all away from the centre. The best match was at a little over half its strength, so an
 error of the order of a pixel or two of 640 may remain near the edge.
 
+### The infrared picture with it
+
+The depth is computed in the picture of the left infrared lens: `/d455/extrinsics/depth_to_infra1` is the identity, and the two
+`camera_info` held the same size and the same numbers on 30 December 2026. Pixel for pixel they are one grid, so an infrared pixel
+lies on the colour picture where the depth of the same pixel lies, and where two meet the one of the nearer thing shows.
+`DepthAlignment::AlignInfrared` takes the places Align() has just worked out; no sum is done twice. The camera node has no option for it: it
+aligns the depth to other pictures only.
+
+- **Both have to be of one moment.** The camera gives them one stamp: 587 of 587 in 20 s at the station, the
+  infrared first in 586. The preview node pairs by it, exactly.
+- **Without a depth there is no place, and the picture has a hole**, drawn in violet. In three pictures of a room those were
+  40 % of the pixels, among them a whole table top close to the camera, burnt out white in the infrared.
+  Of these pictures the node and a second version of the sum, in Python, agreed on every hole and every grey.
+- **Filling the holes was tried and dropped**: with the distance of the farther neighbour on the row, as is usual, that table top landed
+  far from where the colour picture shows it, because its neighbours are the wall behind. That is a guess, wrong where it matters most, and
+  tinting it would not have made it right. Whoever wants the whole picture switches the alignment off.
+
 ### The depth preset
 
 How the camera computes the depth: which pixels it dares to give a distance. `depth_preset` of
@@ -200,7 +217,7 @@ What reads the rate:
 |---|---|
 | the streaming | ffmpeg dates the pictures by a rate it is told, now that of the profile. Its node warns when it takes pictures at a rate more than a quarter off that, which a slow encoder causes too. **On two machines set the same two variables on the station** |
 | the preview of the depth, at most 5 a second | from 15 a second 3.75 to 5; from 5 a second 2.5 to 5 |
-| the infrared of the viewer, at most 10 a second | from 30 a second 7.5 to 10; from 15 a second 7.5; from 5 a second 5 |
+| the infrared of the viewer, at most 10 a second, not aligned | from 30 a second 7.5 to 10; from 15 a second 7.5; from 5 a second 5 |
 | the watchdog, 15 s; `NOT LIVE` of the viewer and the silence of the dashboard, 1 s | nothing: at the slowest rate, 5, a picture comes every 0.2 s, and a preview at the latest after 0.4 s |
 | the rates in the viewer and in `dashboard/hud` | they are counted, not assumed |
 

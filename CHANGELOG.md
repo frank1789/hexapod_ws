@@ -23,10 +23,14 @@ subjects.
   calibration the camera publishes. **Until that has come there is no depth and there are no obstacles**, and
   the log says what is missing. The preview is 320×240 now, the size of the colour picture halved, not
   424×240, and in the frame of the colour lens. What only the depth lens sees, about 5° to each side,
-  is in neither the picture nor the obstacles any more. Over the infrared picture the place is only approximate.
+  is in neither the picture nor the obstacles any more.
   `HEXAPOD_DEPTH_ALIGNMENT=false` brings back what was; `HEXAPOD_DEPTH_TOPIC` names another depth.
   The `hello` of the gateway says `aligned_to` for the depth, and the viewer words its note by it. The images need
   `realsense2_camera_msgs` to build
+- **The infrared picture lies over the colour picture as well**, and so under the depth and the obstacles, by the
+  places of the depth of the same moment. **Where there is no depth it has a hole, in violet**, since nobody knows where
+  the pixel belongs. It is 320×240 and in colour now, and comes 5 times a second, as the depth does, not 10. The `hello`
+  has `aligned_to` for it too. `HEXAPOD_DEPTH_ALIGNMENT=false` brings back the whole picture as its own lens saw it
 - **The IMU of the D455 on the Raspberry Pi.** `scripts/build-hid-sensor-modules.sh` builds the
   HID sensor drivers the kernel of Raspberry Pi OS lacks, as modules for the running kernel.
   Run it again after an update of the kernel. The udev rule of the IMU now keeps its group

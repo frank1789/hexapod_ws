@@ -11,8 +11,10 @@ connects, next to the dashboard, and turns them into topics it can:
                                                                       laid over the colour
                                                                       picture, a quarter of
                                                                       its pixels, 5 Hz
-    /d455/infra1/image_rect_raw    ->  dashboard/infrared/compressed  JPEG in grey, a quarter
-                                                                      of the pixels, 10 Hz
+    /d455/infra1/image_rect_raw    ->  dashboard/infrared/compressed  JPEG, laid over the
+                                                                      colour picture by the
+                                                                      depth, the same pixels,
+                                                                      5 Hz
     /d455/depth/image_rect_raw     ->  dashboard/depth_preview        16UC1, millimetres,
                                                                       the same pixels as
                                                                       the coloured, 5 Hz
@@ -23,7 +25,12 @@ calibration the camera publishes: /d455/depth/camera_info, /d455/color/camera_in
 /d455/extrinsics/depth_to_color. **Until all three have come there is no depth and there
 are no obstacles**, and the log says which is missing. Off, both are as the depth lens
 saw them. `depth_topic` must be the raw depth: what the camera node aligned itself is
-refused while this is on. The infrared stays as its lens saw it in either case.
+refused while this is on.
+
+The infrared picture comes from the lens the depth is computed in. Each of its pixels goes
+where the depth of the same pixel, in the picture with the same stamp, goes. **Violet is no
+depth, so no place**, and it comes as often as the depth, whatever `infrared_rate_hz` allows.
+Off, it is grey, without holes, as its lens saw it, 10 Hz.
 
 The colours of the depth run from dark blue at `depth_near_m` over cyan and
 yellow to dark red at `depth_far_m` and beyond. **Black is no data.** The
@@ -95,7 +102,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "depth_alignment",
                 default_value="true",
-                description="lay the depth and the obstacles over the colour picture",
+                description="lay the depth, the obstacles and the infrared over the colour picture",
             ),
             DeclareLaunchArgument(
                 "depth_rate_hz",
@@ -130,7 +137,8 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "infrared_rate_hz",
                 default_value="10.0",
-                description="infrared pictures a second that reach the dashboard, at most",
+                description="infrared pictures a second that reach the dashboard, at most; "
+                "aligned, not more than depth_rate_hz",
             ),
             DeclareLaunchArgument(
                 "infrared_jpeg_quality",

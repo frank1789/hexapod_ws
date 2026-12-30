@@ -10,12 +10,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
 #include <vector>
 
+#include "builtin_interfaces/msg/time.hpp"
 #include "hexapod_msgs/msg/dashboard_obstacles.hpp"
 #include "hexapod_perception/calibration_reader.h"
 #include "hexapod_perception/depth_heatmap.h"
@@ -54,9 +56,16 @@ namespace hexapod::perception {
  * drawn by DepthHeatmap, `bgr8`, and the infrared picture the depth is computed
  * from, made small in the same way, `mono8`. Both are raw: `republish` of
  * image_transport makes them JPEG, see camera_preview.launch.py. Neither is
- * worked out while nobody subscribes to it. The infrared picture is never
- * aligned: it has no distances of its own, and would get a hole wherever the
- * depth has no data.
+ * worked out while nobody subscribes to it.
+ *
+ * With `depth_alignment` the infrared picture is laid over the colour picture
+ * too, `bgr8` then, each pixel where the depth of the same pixel lies. It has no
+ * distance of its own, so **where there is no depth there is a hole**, in
+ * `kNoPlaceColour`. It needs the depth picture of the same moment, told by the
+ * stamp, which the camera gives both: whichever comes first waits for the other,
+ * and without it no infrared picture goes out, which is logged. So it comes as
+ * often as the depth, `rate_hz`, and `infrared_rate_hz` can only make it fewer:
+ * the places of a second depth picture would cost as much as the first.
  *
  * The node subscribes to a picture of the camera only while somebody
  * subscribes to something made from it, so a dashboard nobody looks at pulls
@@ -76,14 +85,18 @@ class PreviewNode : public rclcpp::Node {
  private:
   /** @brief Subscribe when the first viewer comes, let go when the last leaves. */
   void FollowViewers();
-  void OnDepth(const sensor_msgs::msg::Image& t_image);
+  void OnDepth(const sensor_msgs::msg::Image::ConstSharedPtr& t_image);
   /**
    * @brief Lay the small picture in `pixels_` over the colour picture.
    *
    * @return false if it could not be, which was logged; `t_preview` is then of no use
    */
   bool Align(sensor_msgs::msg::Image& t_preview);
-  void OnInfrared(const sensor_msgs::msg::Image& t_image);
+  void OnInfrared(const sensor_msgs::msg::Image::ConstSharedPtr& t_image);
+  /** @brief Make the infrared picture small and send it, laid over the colour picture if the depth is. */
+  void PublishInfrared(const sensor_msgs::msg::Image& t_image);
+  /** @brief Send the infrared picture of the moment of the last aligned depth, once it is there. */
+  void PairInfrared();
 
   std::string input_topic_;
   std::string infrared_input_topic_;
@@ -94,6 +107,10 @@ class PreviewNode : public rclcpp::Node {
   ObstacleGrid obstacles_;
   std::vector<std::uint8_t> pixels_;
   std::vector<std::uint8_t> aligned_;
+  /** @brief The newest infrared pictures, oldest first, until the depth of their moment comes. */
+  std::deque<sensor_msgs::msg::Image::ConstSharedPtr> waiting_infrared_;
+  /** @brief The moment of the last aligned depth, until its infrared picture went out. */
+  std::optional<builtin_interfaces::msg::Time> unpaired_depth_;
   /** @brief None with `depth_alignment` off. */
   std::optional<CalibrationReader> calibration_;
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr publisher_;
