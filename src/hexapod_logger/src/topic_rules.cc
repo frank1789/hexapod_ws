@@ -31,11 +31,20 @@ constexpr std::array<std::pair<std::string_view, Reason>, 9> kTypes{
      {"realsense2_camera_msgs/msg/Metadata", "the camera writes it only while it is read; camera_info says the same"},
      {"hexapod_msgs/msg/DashboardObstacles", "reading it makes the preview fetch the raw depth of the camera"}}};
 
+/** @brief Whether it is that topic, in whatever namespace. */
+constexpr bool IsNamed(const std::string_view t_topic, const std::string_view t_name) noexcept {
+  return t_topic.ends_with(t_name) &&
+         (t_topic.size() == t_name.size() || t_topic[t_topic.size() - t_name.size() - 1] == '/');
+}
+
 }  // namespace
 
 std::optional<std::string_view> WhyNotCounted(const std::string_view t_topic, const std::string_view t_type) noexcept {
-  if (t_topic.substr(t_topic.find_last_of('/') + 1) == "write_interval") {
+  if (IsNamed(t_topic, "write_interval")) {
     return "the bridge takes whoever reads it for a servo node";
+  }
+  if (IsNamed(t_topic, "gait/settings")) {
+    return "the gateway takes whoever reads it for the gait node; gait/state says what became of it";
   }
   if (t_topic == kFeedTopic) {
     return "the logger writes it itself";

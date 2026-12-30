@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 
 #include "hexapod_logger/topic_watch.h"
 #include "moment.h"
@@ -52,6 +55,25 @@ TEST(TopicWatch, ATopicWithoutABeatIsNeverMissed) {
   }
   Beat(watch, held, 0ms, 50);
   EXPECT_TRUE(watch.Check(At(3h)).empty());
+}
+
+// Once a second is so slow that one lost message reaches the two seconds of silence.
+TEST(TopicWatch, OneLostMessageOfTheGaitDefaultsIsNoSilence) {
+  const std::string topic{"/gait/defaults"};
+  const auto fell_silent = [&topic](TopicWatch t_watch) {
+    auto& defaults = t_watch.Add(topic, At(0ms));
+    for (int i = 0; i < 8; ++i) {
+      static_cast<void>(t_watch.Mark(defaults, 50, At(i * 1000ms)));
+    }
+    return !t_watch.Check(At(9s)).empty();
+  };
+  EXPECT_TRUE(fell_silent(TopicWatch(2s, {})));
+  EXPECT_FALSE(fell_silent(TopicWatch(2s, {topic})));
+
+  std::ifstream file(CONFIGURATION);
+  std::ostringstream text;
+  text << file.rdbuf();
+  EXPECT_NE(text.str().find("- \"" + topic + "\""), std::string::npos) << "it is among the irregular_topics";
 }
 
 TEST(TopicWatch, CountsWhatCameAndTheLongestPause) {

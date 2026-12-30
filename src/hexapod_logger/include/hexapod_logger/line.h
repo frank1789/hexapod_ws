@@ -74,6 +74,9 @@ struct TopicRate {
 [[nodiscard]] double Rounded(double t_value, int t_decimals);
 
 // Each is one line without its end. Bytes that are no UTF-8 are replaced: a node may say anything.
+/** @brief One line of JSON. Bytes that are no UTF-8 are replaced: a name on the graph may hold any. */
+[[nodiscard]] std::string Dump(const Json& t_line);
+
 [[nodiscard]] std::string EncodeEvent(const Event& t_event, WallTime t_now);
 [[nodiscard]] std::string EncodeSaid(const Said& t_said, WallTime t_now);
 [[nodiscard]] std::string EncodeRates(const std::vector<TopicRate>& t_rates, double t_period_s, const Json& t_state,

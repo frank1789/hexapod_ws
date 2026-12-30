@@ -94,7 +94,9 @@ if(BUILD_TESTING)
       test_logger
       PRIVATE
         FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures"
-        BRIDGE_SOURCES="${CMAKE_CURRENT_SOURCE_DIR}/../hexapod_bridge/src")
+        CONFIGURATION="${CMAKE_CURRENT_SOURCE_DIR}/config/logger.yaml"
+        BRIDGE_SOURCES="${CMAKE_CURRENT_SOURCE_DIR}/../hexapod_bridge/src"
+        WORKSPACE_SOURCES="${CMAKE_CURRENT_SOURCE_DIR}/..")
   endif()
 
   # Asks the ROS graph what the node offers and reads, on a graph nobody else is

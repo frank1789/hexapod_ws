@@ -352,9 +352,9 @@ simulated boards; run it after any change to either.
   `message_json.cc` know ROS.
 - **`hexapod_logger`** — writes down what happens on the graph, as JSON lines: `/rosout`, events, rates, and poses and steps a few
   times a second; the last lines go out on `dashboard/log` for the viewer. It runs in the `dashboard` service. **It listens and does nothing
-  else, and must never read `write_interval`, under any namespace** (the bridge would take it for a servo node), nor a picture, a point
+  else, and must never read `write_interval`, under any namespace** (the bridge would take it for a servo node), nor `gait/settings` (the gateway would take it for the gait node, and accept a change nobody obeys), nor a picture, a point
   cloud or `dashboard/obstacles` (which would start the preview and pull raw depth over the cable): `WhyNotCounted` in `topic_rules.cc` holds the list, and
-  `test_logger_node` asks the graph. A new topic that costs its publisher something when it is read belongs there. The reasons of a stop are read out of the
+  `test_logger_node` asks the graph. A new topic whose readers its publisher counts belongs there: `test_topic_rules` lists every such count in the sources and fails at a new one. The reasons of a stop are read out of the
   words of the bridge in `/rosout`: a test fails when those change. All but `logger_node.cc` is free of ROS. **To find out what happened, start with
   `tools/robot_log/robot_log.py --last 10`**; the format is in [doc/logging.md](doc/logging.md), and a change of it needs the fixture
   `each_kind.jsonl` and the script.

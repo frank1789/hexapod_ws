@@ -34,8 +34,9 @@ hexapod_logger:
       - "/joypad/button"
       - "/joypad/thumbstick"
       - "/joypad/trigger"
-      - "/gait/settings"
       - "/tf_static"
+      # Once a second and always the same: one lost message would already pass for a silence.
+      - "/gait/defaults"
       - "/robot_description"
     # Its publisher tells whether the camera node was started again.
     camera_info_topic: "/d455/color/camera_info"

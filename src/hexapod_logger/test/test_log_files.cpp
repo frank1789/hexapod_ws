@@ -187,6 +187,28 @@ TEST_F(LogFilesTest, ADiskThatRefusesInTheMiddleIsNoticed) {
   EXPECT_EQ(Files().size(), 2U) << "not into the file that may end in half a line";
 }
 
+// A disk that stays full is tried every five seconds, for days perhaps.
+TEST_F(LogFilesTest, AFileThatCannotEvenBeBegunIsNotLeftBehind) {
+  rlimit before{};
+  ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &before), 0);
+  const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+  rlimit none = before;
+  none.rlim_cur = 0;
+  ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &none), 0);
+  LogFiles log(directory_, Limits(), "run");
+  log.Write("lost", After(0ms));
+  log.Write("lost", After(6s));
+  const std::string problem = log.problem();
+  const auto left = Files().size();
+  setrlimit(RLIMIT_FSIZE, &before);
+  static_cast<void>(std::signal(SIGXFSZ, handler));
+  EXPECT_NE(problem, "");
+  EXPECT_EQ(left, 0U);
+  log.Write("kept", After(12s));
+  EXPECT_EQ(log.problem(), "");
+  EXPECT_EQ(Files().size(), 1U);
+}
+
 TEST_F(LogFilesTest, LeavesTheDiskItsFreeSpace) {
   LogLimits limits = Limits();
   limits.min_free_bytes = std::numeric_limits<std::uintmax_t>::max();

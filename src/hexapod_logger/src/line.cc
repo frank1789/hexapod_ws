@@ -22,10 +22,6 @@ constexpr int kNoIndent{-1};
 /** @brief How long one text may be: a node that says a whole message must not fill a file with it. */
 constexpr std::size_t kLongestText{4000};
 
-std::string Dump(const Json& t_line) {
-  return t_line.dump(kNoIndent, ' ', false, nlohmann::detail::error_handler_t::replace);
-}
-
 std::string Shortened(const std::string& t_text) {
   return t_text.size() <= kLongestText ? t_text : t_text.substr(0, kLongestText) + "...";
 }
@@ -33,6 +29,10 @@ std::string Shortened(const std::string& t_text) {
 std::string FileName(const std::string& t_path) { return t_path.substr(t_path.find_last_of('/') + 1); }
 
 }  // namespace
+
+std::string Dump(const Json& t_line) {
+  return t_line.dump(kNoIndent, ' ', false, nlohmann::detail::error_handler_t::replace);
+}
 
 Moment Now() { return {.steady = std::chrono::steady_clock::now(), .wall = std::chrono::system_clock::now()}; }
 

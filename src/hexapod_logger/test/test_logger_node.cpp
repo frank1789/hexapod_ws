@@ -8,6 +8,7 @@
 #include <functional>
 #include <hexapod_msgs/msg/dashboard_log.hpp>
 #include <hexapod_msgs/msg/dashboard_obstacles.hpp>
+#include <hexapod_msgs/msg/gait_settings.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
 #include <hexapod_msgs/msg/joypad_state.hpp>
 #include <memory>
@@ -137,12 +138,15 @@ TEST_F(LoggerNodeTest, OffersTheGraphNothingButItsFeed) {
   EXPECT_TRUE(robot_->get_node_graph_interface()->get_client_names_and_types_by_node("hexapod_logger", "/").empty());
 }
 
-// Whoever reads write_interval is a servo node to the bridge, and whoever reads the obstacles
-// makes the preview fetch the raw depth over the cable.
+// Whoever reads write_interval is a servo node to the bridge, whoever reads the settings of the
+// walk is the gait node to the gateway, and whoever reads the obstacles makes the preview fetch
+// the raw depth over the cable. Each of them asks its publisher as is done here.
 TEST_F(LoggerNodeTest, FindsTopicsButNeverReadsTheForbiddenOnes) {
   const auto counted = Offer<std_msgs::msg::String>("dashboard/hud");
   const auto interval = Offer<std_msgs::msg::UInt32>("write_interval");
   const auto other_interval = Offer<std_msgs::msg::UInt32>("robot/write_interval");
+  const auto settings = Offer<hexapod_msgs::msg::GaitSettings>("gait/settings");
+  const auto other_settings = Offer<hexapod_msgs::msg::GaitSettings>("robot/gait/settings");
   const auto picture = Offer<sensor_msgs::msg::Image>("d455/color/image_raw");
   const auto obstacles = Offer<hexapod_msgs::msg::DashboardObstacles>("dashboard/obstacles");
   Start();
@@ -151,6 +155,8 @@ TEST_F(LoggerNodeTest, FindsTopicsButNeverReadsTheForbiddenOnes) {
   SpinFor(2500ms);
   EXPECT_EQ(interval->get_subscription_count(), 0U);
   EXPECT_EQ(other_interval->get_subscription_count(), 0U);
+  EXPECT_EQ(settings->get_subscription_count(), 0U);
+  EXPECT_EQ(other_settings->get_subscription_count(), 0U);
   EXPECT_EQ(picture->get_subscription_count(), 0U);
   EXPECT_EQ(obstacles->get_subscription_count(), 0U);
   const Names read = ReadByLogger();
@@ -159,6 +165,18 @@ TEST_F(LoggerNodeTest, FindsTopicsButNeverReadsTheForbiddenOnes) {
   const auto found = Lines("event", "event", "topics_found");
   ASSERT_FALSE(found.empty());
   EXPECT_TRUE(found[0]["data"]["not_counted"].contains("/write_interval")) << "and says so: " << found[0].dump();
+}
+
+// Any program may publish any bytes as the name of a joint: that must not end the log.
+TEST_F(LoggerNodeTest, ANameThatIsNoTextDoesNotEndIt) {
+  const auto pose = Offer<sensor_msgs::msg::JointState>("joint_command");
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return pose->get_subscription_count() > 0; }));
+  sensor_msgs::msg::JointState command;
+  command.name = {"\xff"};
+  command.position = {1.0};
+  pose->publish(command);
+  EXPECT_TRUE(SpinUntil([this] { return !Lines("data", "topic", "/joint_command").empty(); }));
 }
 
 // Said once, before the logger was there, as /robot_description is.

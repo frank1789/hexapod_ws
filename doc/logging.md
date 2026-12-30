@@ -118,6 +118,7 @@ its reason.
 | Not listened to | Why |
 |---|---|
 | **`write_interval`, under any namespace** | whoever reads it is a servo node to the bridge, which then refuses the worked-out poses of the Maya panel |
+| **`gait/settings`, under any namespace** | the gateway tells by its readers whether there is a gait node to obey. Read here, a change of the walk would be `accepted` with nobody there. What became of it is in `gait/state` |
 | pictures, compressed or not, point clouds, disparity, the metadata of the camera | reading them is the load. The camera is counted by `camera_info`, which comes with every picture |
 | `dashboard/obstacles` | the preview node fetches the raw depth over the cable, 24 MB/s, while anybody reads them |
 | its own `dashboard/log` | |
@@ -127,6 +128,13 @@ its reason.
 - **Counted** means: the messages are received, not taken apart. `joint_command`, `gait/state`, `joypad/state`, `motion_enabled`,
   `pose_source`, `servo_ready`, `/rosout`, the `camera_info` of the colour picture and the IMU are read.
 - `dashboard/joint_degrees` is counted and not written: it is `joint_command` once more.
+- `gait/defaults`, what the walk began with, is **counted and not written**: it never changes, and what is in force is in every line of `/gait/state`. Nobody
+  counts its readers. It comes once a second, so that one lost message would pass for a silence of two seconds: it is among the `irregular_topics`, and is never
+  told as silent. That the gait node is gone is told by `/gait/state`.
+- **A slider that is dragged** sends up to eight changes a second. They are one `walk_settings`, half a second after the last, and in between the lines of
+  `/gait/state`. The line the gateway logs for each of them is in the log of its container only, and takes nothing of `rosout_lines_per_s`.
+- **How a topic is asked for is settled when it is found.** Where every publisher keeps its last message for latecomers, as with `/robot_description`,
+  that is asked for too; a publisher that joins the same topic later and keeps none is then not counted.
 - **A topic fell silent** when it had come at least six times without a pause of two seconds, and then nothing came for two seconds. A topic that never
   kept a beat cannot be missed. The list `irregular_topics` in `config/logger.yaml` names those that only speak when there is something
   to say. The silence of `joint_command` is information and no warning while the robot is stopped.
@@ -147,7 +155,7 @@ Without the container, `ros2 launch hexapod_logger hexapod_logger.launch.py` wri
 |---|---|---|
 | `file_mb` | 20 | small enough to copy and to search |
 | `file_hours` | 24 | a day at most in one file |
-| `total_mb` | **1000**, `HEXAPOD_LOG_TOTAL_MB` | the cap: the oldest file is deleted before a new one is begun, so all of them together never take more |
+| `total_mb` | **1000**, `HEXAPOD_LOG_TOTAL_MB` | the cap: the oldest file is deleted before a new one is begun, so all of them together never take more. **Not below 40**, room for two files of `file_mb`: with less the logger ends with an error, again and again |
 | `keep_days` | 30 | a file nobody wrote to for so long is deleted, the next time a file is begun |
 | `min_free_mb` | 2000 | with less left on the disk, whoever filled it, nothing is written |
 | `data_rate_hz` | 10, `HEXAPOD_LOG_DATA_RATE_HZ` | the feet are in the air for some tenths of a second |

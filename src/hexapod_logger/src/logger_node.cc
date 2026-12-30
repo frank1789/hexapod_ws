@@ -521,7 +521,7 @@ void LoggerNode::WriteData() {
     }
     bool must = false;
     Json data = channel.encode(*heard, must);
-    if (channel.sampler.Keep(data.dump(), must, now.steady)) {
+    if (channel.sampler.Keep(Dump(data), must, now.steady)) {
       data["messages"] = heard->messages;
       files_.Write(EncodeData(topic, data, heard->stamp, heard->at), now);
     }

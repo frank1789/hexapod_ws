@@ -208,6 +208,8 @@ bool LogFiles::Open(const Moment& t_now) {
   const std::string header = EncodeFileHeader(run_, lost_ - lost_told_, t_now.wall) + "\n";
   if (std::fwrite(header.data(), 1, header.size(), file_.get()) != header.size() || std::fflush(file_.get()) != 0) {
     Fail(std::format("{}: {}", path_.string(), LastError()), t_now);
+    // Tried again every few seconds: a disk that stays full must not fill with empty files.
+    fs::remove(path_, error);
     return false;
   }
   lost_told_ = lost_;

@@ -374,7 +374,7 @@ reboot brings back whatever was set last.
 | `HEXAPOD_DEPTH_TOPIC` | `dashboard` | the depth they are made from. `/d455/aligned_depth_to_color/image_raw`, aligned by the camera node, needs `HEXAPOD_DEPTH_ALIGNMENT=false` | `/d455/depth/image_rect_raw` |
 | `HEXAPOD_WITH_LOGGER` | `dashboard` | whether [what happens is written down](logging.md) | `true` |
 | `HEXAPOD_LOG_DIR` | `dashboard` | the folder of this machine the files go to. Any other than the default has to exist and belong to user 1000 | `./robot_logs` |
-| `HEXAPOD_LOG_TOTAL_MB` | `dashboard` | the most all those files take together, megabytes | `1000` |
+| `HEXAPOD_LOG_TOTAL_MB` | `dashboard` | the most all those files take together, megabytes, 40 at least: with less the logger does not start | `1000` |
 | `HEXAPOD_LOG_DATA_RATE_HZ` | `dashboard` | how often at most a pose and a step are written, 0.1 to 10 a second | `10.0` |
 | `HEXAPOD_ROS_DISCOVERY_RANGE` | all four | `ROS_AUTOMATIC_DISCOVERY_RANGE`; no effect with `compose.peers.yaml` | `LOCALHOST` |
 | `HEXAPOD_ROS_PEERS` | all four | the IPv4 address of the other machine, see [two machines](#two-machines) | empty |
