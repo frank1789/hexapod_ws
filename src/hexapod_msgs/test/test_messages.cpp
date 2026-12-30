@@ -106,8 +106,7 @@ TEST(GaitState, DefaultsToARobotStandingAtItsStart) {
   EXPECT_DOUBLE_EQ(message.body_roll, 0.0);
   EXPECT_DOUBLE_EQ(message.body_pitch, 0.0);
   EXPECT_DOUBLE_EQ(message.body_yaw, 0.0);
-  EXPECT_FALSE(message.walk_waits_for_body);
-  EXPECT_FALSE(message.step_waits_for_body);
+  EXPECT_TRUE(message.frozen_by.empty());
 }
 
 TEST(GaitSettings, DefaultsToChangingNothing) {

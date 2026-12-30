@@ -8,9 +8,11 @@
 #ifndef HEXAPOD_GAIT_BODY_MOVES_H_
 #define HEXAPOD_GAIT_BODY_MOVES_H_
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 
+#include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/step_limits.h"
 
 namespace hexapod::gait {
@@ -32,6 +34,11 @@ struct BodyDrive {
   bool recentre{false}; /**< Back to the rest at once, whatever else is asked for. */
 };
 
+/** @brief Whether nothing at all is asked for. */
+[[nodiscard]] constexpr bool IsNothing(const BodyDrive& t_drive) noexcept {
+  return t_drive.up == 0.0 && t_drive.roll == 0.0 && t_drive.pitch == 0.0 && t_drive.yaw == 0.0 && !t_drive.recentre;
+}
+
 /** @brief How fast and how far the body goes. Metres, radians and seconds. */
 struct BodySettings {
   double up_rate{};
@@ -47,41 +54,51 @@ struct BodySettings {
  *
  * It follows `integrate` in `tools/maya/hexapod_link_core.py` and `Rig._write`: a move goes on for
  * as long as it is asked for and is kept when it is let go, it ends at its limit, and **one that a
- * leg cannot follow is left out whole**, the other moves of that moment with it.
+ * leg cannot follow is left out whole**, the other moves of that moment with it. The feet of the moment
+ * count, not where they are going.
+ *
+ * One thing is not the panel's: **a move towards the rest is never refused.** On the way from one place
+ * within reach to the rest there may be one that is not. The body then goes past it, closer to its rest
+ * in every direction, by as little as it takes.
  */
 class BodyMoves {
  public:
-  /** @brief Whether every leg reaches with the body there: anywhere in a step, or standing at rest without one. */
-  using Reaches = std::function<bool(const BodyMove& t_move, const std::optional<StepSize>& t_step)>;
-
   /**
-   * @param t_largest the longest and highest step the walk accepts
-   * @throws std::invalid_argument if a speed or a limit makes no sense, or if the legs do not
-   * reach that step with the body at rest
+   * @brief The first leg that does not reach its foot with the body there; none when all do.
+   *
+   * With the body at rest every leg has to reach every place a foot may be in: that is the way out of all others.
    */
-  BodyMoves(const BodySettings& t_settings, Reaches t_reaches, const StepSize& t_largest);
+  using LegOut = std::function<std::optional<std::size_t>(const BodyMove& t_move, const FootPlaces& t_feet)>;
+
+  /** @throws std::invalid_argument if a speed or a limit makes no sense */
+  BodyMoves(const BodySettings& t_settings, LegOut t_leg_out);
 
   /**
    * @brief Move for a while.
    *
    * @param t_pace multiplies the speeds, as it does that of the steps
    * @param t_seconds since the last call; a stall counts as 0.1 s at most
-   * @param t_step the step being taken, none while every foot stands at rest: the body stays where it is within reach
+   * @param t_feet where they are, which the move leaves alone
    */
-  void Advance(const BodyDrive& t_wanted, double t_pace, double t_seconds, const std::optional<StepSize>& t_step);
+  void Advance(const BodyDrive& t_wanted, double t_pace, double t_seconds, const FootPlaces& t_feet);
 
-  /** @brief Whether the legs reach that step with the body where it is. A walk must not begin without. */
-  [[nodiscard]] bool LetsWalk(const StepSize& t_step) const { return reaches_(move_, t_step); }
+  /** @brief Go towards the rest for a while, all moves at once and each at its own speed. As @ref Advance otherwise. */
+  void Yield(double t_pace, double t_seconds, const FootPlaces& t_feet);
+
+  /** @brief The first leg that does not reach one of these feet with the body where it is. */
+  [[nodiscard]] std::optional<std::size_t> LegOutFor(const FootPlaces& t_feet) const { return leg_out_(move_, t_feet); }
 
   [[nodiscard]] const BodyMove& move() const noexcept { return move_; }
-  /** @brief Whether the last call left a move out because of a leg. */
-  [[nodiscard]] bool held() const noexcept { return held_; }
+  /** @brief The leg because of which the last call left a move out, if it did. */
+  [[nodiscard]] std::optional<std::size_t> held_by() const noexcept { return held_by_; }
 
  private:
+  void Take(const BodyMove& t_next, const FootPlaces& t_feet);
+
   BodySettings settings_;
-  Reaches reaches_;
+  LegOut leg_out_;
   BodyMove move_{};
-  bool held_{false};
+  std::optional<std::size_t> held_by_;
 };
 
 }  // namespace hexapod::gait

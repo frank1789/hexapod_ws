@@ -794,7 +794,7 @@ viewer to write over the colour picture, separated by a line break, from the top
 | 6 | the speed, as in `SPEED x0.50` |
 | 7 | `WALKING` or `STANDING` |
 | 8 | how far the robot walked, as in `AHEAD +1.25 m  LEFT -0.50 m` |
-| after it | what waits for [the body](gait.md#where-the-body-stops): `BODY TOO FAR TO WALK` while a direction is held and the walk does not begin, `STEP WAITS FOR THE BODY` while a longer or higher step was asked for. No line otherwise |
+| after it | `FROZEN: R_FRONT OUT OF REACH` while [the walk is frozen](gait.md#when-the-walk-freezes), with the first leg that does not reach. No line otherwise |
 | last | `NO JOYPAD` or `JOYPAD UNREADABLE`; no line while the joypad is read |
 
 **A topic that said nothing for a second is said to be silent**, never shown at its last

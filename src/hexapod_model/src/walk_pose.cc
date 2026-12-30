@@ -66,11 +66,13 @@ BodyPose WalkPoseSolver::Moved(const BodyMove& t_move) const {
 WalkPose WalkPoseSolver::Solve(const FootArray& t_feet, const BodyMove& t_move) const {
   if (!std::isfinite(t_move.up) || !std::isfinite(t_move.roll) || !std::isfinite(t_move.pitch) ||
       !std::isfinite(t_move.yaw)) {
-    return {.radians = std::nullopt, .problem = "the place of the body is no number"};
+    return {.radians = std::nullopt, .problem = "the place of the body is no number", .leg = std::nullopt};
   }
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {
     if (!t_feet.at(leg).allFinite()) {
-      return {.radians = std::nullopt, .problem = std::format("the place of the foot {} is no number", LegName(leg))};
+      return {.radians = std::nullopt,
+              .problem = std::format("the place of the foot {} is no number", LegName(leg)),
+              .leg = leg};
     }
   }
 
@@ -84,7 +86,8 @@ WalkPose WalkPoseSolver::Solve(const FootArray& t_feet, const BodyMove& t_move) 
       const Eigen::Vector3d& foot = t_feet.at(leg);
       return {.radians = std::nullopt,
               .problem = std::format("the leg {} does not reach x {:.3f}, y {:.3f}, z {:.3f} m", LegName(leg), foot.x(),
-                                     foot.y(), foot.z())};
+                                     foot.y(), foot.z()),
+              .leg = leg};
     }
     for (std::size_t segment = 0; segment < kJointsPerLeg; ++segment) {
       const std::size_t joint = (leg * kJointsPerLeg) + segment;
@@ -94,15 +97,17 @@ WalkPose WalkPoseSolver::Solve(const FootArray& t_feet, const BodyMove& t_move) 
       if (!within) {
         return {.radians = std::nullopt,
                 .problem = std::format("{} would have to stand at {:.1f} degrees, outside 0 to 180",
-                                       kModelJoints.at(joint).motor, command * kDegreesPerRadian)};
+                                       kModelJoints.at(joint).motor, command * kDegreesPerRadian),
+                .leg = leg};
       }
       radians.at(joint) = command;
     }
     if (status.at(leg) != InverseKinematicsStatus::Success) {
-      return {.radians = std::nullopt, .problem = std::format("a joint of {} passes its limit", LegName(leg))};
+      return {
+          .radians = std::nullopt, .problem = std::format("a joint of {} passes its limit", LegName(leg)), .leg = leg};
     }
   }
-  return {.radians = radians, .problem = {}};
+  return {.radians = radians, .problem = {}, .leg = std::nullopt};
 }
 
 }  // namespace hexapod::model

@@ -278,48 +278,63 @@ TEST_F(GaitNodeTest, TriangleBringsTheBodyToRestWithTheWalk) {
   EXPECT_FALSE(state_.walking);
 }
 
-TEST_F(GaitNodeTest, AWalkWaitsForABodyThatIsTooFarForItsStepAndSaysSo) {
+TEST_F(GaitNodeTest, AFrozenWalkGoesOnBeingPublishedAndSaysWhichLeg) {
+  JoypadState tilted;
+  tilted.right_x = 0.8;
+  tilted.right_y = 0.8;
+  tilted.l2 = 1.0;
+  Hold(JoypadState{}, 5);
+  Hold(tilted, 60);
+  EXPECT_TRUE(state_.frozen_by.empty()) << "standing, nothing is frozen";
+  JoypadState ahead;
+  ahead.left_y = 1.0;
+  for (int states = 0; state_.frozen_by.empty() && states < 150; ++states) {
+    Hold(ahead, 1);
+  }
+  ASSERT_FALSE(state_.frozen_by.empty());
+  EXPECT_TRUE(state_.frozen_by.starts_with("L_") || state_.frozen_by.starts_with("R_")) << state_.frozen_by;
+  Hold(ahead, 3);
+  const GaitState frozen = state_;
+  // Hold counts the messages: a silent node would never get here. A second is twice what stops an armed robot.
+  Hold(ahead, 50);
+  for (int states = 0; state_.frozen_by.empty() && states < 10; ++states) {
+    Hold(ahead, 1);
+  }
+  EXPECT_EQ(state_.frozen_by, frozen.frozen_by);
+  EXPECT_TRUE(state_.walking);
+  // A tick of the node that comes early asks for less of a step, and that little may still be within reach: so it
+  // may creep up to the end of the reach. A walk would have gone 15 cm.
+  constexpr double kCreepM{0.005};
+  EXPECT_NEAR(state_.base_x, frozen.base_x, kCreepM);
+  for (std::size_t leg = 0; leg < frozen.foot_x.size(); ++leg) {
+    EXPECT_NEAR(state_.foot_x.at(leg), frozen.foot_x.at(leg), kCreepM);
+    EXPECT_NEAR(state_.foot_z.at(leg), frozen.foot_z.at(leg), kCreepM);
+  }
+  EXPECT_EQ(state_.body_z, frozen.body_z);
+
+  // L3 is still held while Select recentres the body.
+  ahead.select = true;
+  Hold(ahead, 10);
+  EXPECT_TRUE(state_.frozen_by.empty());
+  EXPECT_GT(state_.base_x, frozen.base_x);
+}
+
+TEST_F(GaitNodeTest, AFrozenWalkComesToStandWhenTheJoypadFallsSilent) {
   JoypadState low;
+  low.right_x = 0.8;
+  low.right_y = 0.8;
   low.l2 = 1.0;
   Hold(JoypadState{}, 5);
   Hold(low, 60);
-  ASSERT_LT(state_.body_z, -0.055) << "standing it goes all the way down";
-  EXPECT_FALSE(state_.walk_waits_for_body) << "nobody asked for a walk";
   JoypadState ahead;
   ahead.left_y = 1.0;
-  Hold(ahead, 25);
-  EXPECT_FALSE(state_.walking);
-  EXPECT_TRUE(state_.walk_waits_for_body);
-  EXPECT_EQ(state_.base_x, 0.0);
-  // L3 is still held while R2 brings the body back: the walk begins without letting go of it.
-  ahead.r2 = 1.0;
-  Hold(ahead, 25);
-  EXPECT_TRUE(state_.walking);
-  EXPECT_FALSE(state_.walk_waits_for_body);
-}
-
-TEST_F(GaitNodeTest, WalksWithALowBodyAndTheStepFromTheFactory) {
-  JoypadState low;
-  low.l2 = 1.0;
-  Hold(JoypadState{}, 5);
-  while (state_.body_z > -0.04 && !HasFatalFailure()) {
-    Hold(low, 1);
+  for (int states = 0; state_.frozen_by.empty() && states < 150; ++states) {
+    Hold(ahead, 1);
   }
-  JoypadState ahead;
-  ahead.left_y = 1.0;
-  Hold(ahead, 25);
-  EXPECT_TRUE(state_.walking) << "only the highest step the range allows would not reach";
-  EXPECT_LT(state_.body_z, -0.04);
-
-  settings_->publish(Step(0.0, 0.05));
-  Hold(ahead, 25);
-  EXPECT_TRUE(state_.walking);
-  EXPECT_TRUE(state_.step_waits_for_body);
-  EXPECT_EQ(state_.step_height, 0.03);
-  ahead.select = true;
-  Hold(ahead, 10);
-  EXPECT_FALSE(state_.step_waits_for_body);
-  EXPECT_EQ(state_.step_height, 0.05);
+  ASSERT_FALSE(state_.frozen_by.empty());
+  Spin(200);  // 0.5 s until it counts as silent, 2 for the feet, and the body as far as it must
+  EXPECT_FALSE(state_.walking);
+  EXPECT_TRUE(state_.frozen_by.empty());
 }
 
 TEST_F(GaitNodeTest, DoesNotStartWithABodyThatMakesNoSense) {

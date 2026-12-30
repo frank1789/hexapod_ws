@@ -9,6 +9,7 @@
 #define HEXAPOD_MODEL_WALK_POSE_H_
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 
@@ -22,6 +23,9 @@ struct WalkPose {
   /** @brief As `joint_command` counts them, in the order of `kModelJoints`. Absent unless all six legs reach. */
   std::optional<std::array<double, kJointCount>> radians;
   std::string problem; /**< In words, naming the leg; empty with a solution. */
+  /** @brief The first leg without a solution, in the order of `LegIndex`; none when it is the body that is no number.
+   */
+  std::optional<std::size_t> leg;
 };
 
 /** @brief How far the body is from its rest, as `gait/state` says it. Metres and radians. */

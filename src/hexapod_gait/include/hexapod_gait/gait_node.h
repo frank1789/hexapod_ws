@@ -33,9 +33,8 @@ namespace hexapod::gait {
  * It says where the feet and the body go and moves no joint: nothing here reaches the
  * servos. L3 pressed in goes to the next gait, Triangle brings the walk and the body to rest.
  *
- * The body never goes where a leg could not take its step, so that a move of it cannot leave
- * `hexapod_model` without a pose. A walk or a larger step that has to wait for the body is said so
- * in `gait/state`; the rules are those of @ref BodyWalk.
+ * What it says always has a pose in `hexapod_model`: a walk that comes to a place out of reach freezes and
+ * goes on being published as it stands, with the leg in `frozen_by`. The rules are those of @ref BodyWalk.
  */
 class GaitNode : public rclcpp::Node {
  public:

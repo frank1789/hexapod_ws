@@ -58,17 +58,15 @@ TEST(Hud, EveryLineIsThereInItsOrder) {
                                          "SPEED x0.50", "WALKING", "AHEAD +1.25 m  LEFT -0.50 m"}));
 }
 
-TEST(Hud, SaysWhatWaitsForTheBody) {
+TEST(Hud, SaysWhichLegFreezesTheWalk) {
   Readings readings = Everything();
   const auto before = ComposeHud(readings).size();
-  readings.walk->walk_waits = true;
-  EXPECT_EQ(ComposeHud(readings).back(), "BODY TOO FAR TO WALK");
-  readings.walk->step_waits = true;
-  EXPECT_EQ(ComposeHud(readings).back(), "STEP WAITS FOR THE BODY");
-  EXPECT_EQ(ComposeHud(readings).size(), before + 2);
+  readings.walk->frozen_by = "R_front";
+  EXPECT_EQ(ComposeHud(readings).back(), "FROZEN: R_FRONT OUT OF REACH");
+  EXPECT_EQ(ComposeHud(readings).size(), before + 1);
   readings.walk = std::nullopt;
   for (const std::string& line : ComposeHud(readings)) {
-    EXPECT_EQ(line.find("BODY"), std::string::npos) << "a gait that fell silent says nothing of the body";
+    EXPECT_EQ(line.find("FROZEN"), std::string::npos) << "a gait that fell silent says nothing of its feet";
   }
 }
 

@@ -34,10 +34,41 @@ bool AreSame(const BodyMove& t_one, const BodyMove& t_other) noexcept {
          t_one.yaw == t_other.yaw;
 }
 
+/** @brief How long a call lasts, times the pace. */
+double Passed(const double t_pace, const double t_seconds) {
+  return t_pace * (std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0);
+}
+
+/** @brief The same move, ending at the rest wherever it would go on to the other side. */
+BodyMove UpToTheRest(const BodyMove& t_from, const BodyMove& t_to) noexcept {
+  const auto end = [](const double t_was, const double t_is) { return t_was * t_is < 0.0 ? 0.0 : t_is; };
+  return {.up = end(t_from.up, t_to.up),
+          .roll = end(t_from.roll, t_to.roll),
+          .pitch = end(t_from.pitch, t_to.pitch),
+          .yaw = end(t_from.yaw, t_to.yaw)};
+}
+
+/** @brief Whether nothing goes further from the rest, for a move @ref UpToTheRest. */
+bool LeadsToTheRest(const BodyMove& t_from, const BodyMove& t_to) noexcept {
+  const auto closer = [](const double t_was, const double t_is) { return std::abs(t_is) <= std::abs(t_was); };
+  return closer(t_from.up, t_to.up) && closer(t_from.roll, t_to.roll) && closer(t_from.pitch, t_to.pitch) &&
+         closer(t_from.yaw, t_to.yaw);
+}
+
+/** @brief The parts the way to the rest is searched in for a place within reach. */
+constexpr int kParts{64};
+
+BodyMove Share(const BodyMove& t_move, const double t_share) noexcept {
+  return {.up = t_move.up * t_share,
+          .roll = t_move.roll * t_share,
+          .pitch = t_move.pitch * t_share,
+          .yaw = t_move.yaw * t_share};
+}
+
 }  // namespace
 
-BodyMoves::BodyMoves(const BodySettings& t_settings, Reaches t_reaches, const StepSize& t_largest)
-    : settings_{t_settings}, reaches_{std::move(t_reaches)} {
+BodyMoves::BodyMoves(const BodySettings& t_settings, LegOut t_leg_out)
+    : settings_{t_settings}, leg_out_{std::move(t_leg_out)} {
   if (!IsSpeed(settings_.up_rate) || !IsSpeed(settings_.yaw_rate) || !IsSpeed(settings_.tilt_rate)) {
     throw std::invalid_argument("the speeds of the body must be above zero");
   }
@@ -45,34 +76,60 @@ BodyMoves::BodyMoves(const BodySettings& t_settings, Reaches t_reaches, const St
       !HoldsTheRest(Around(settings_.tilt_most))) {
     throw std::invalid_argument("the limits of the body must have its rest between them");
   }
-  if (!reaches_ || !reaches_({}, t_largest)) {
-    throw std::invalid_argument("the legs do not reach the longest and highest step with the body at rest");
+  if (!leg_out_) {
+    throw std::invalid_argument("the body needs to know what its legs reach");
   }
 }
 
-void BodyMoves::Advance(const BodyDrive& t_wanted, const double t_pace, const double t_seconds,
-                        const std::optional<StepSize>& t_step) {
-  held_ = false;
-  const double seconds = std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0;
-  const auto along = [step = t_pace * seconds](const double t_from, const double t_drive, const double t_rate,
-                                               const Range& t_range) {
-    return std::clamp(t_from + (std::clamp(t_drive, -1.0, 1.0) * t_rate * step), t_range.least, t_range.most);
-  };
-  const Range tilt = Around(settings_.tilt_most);
-  const BodyMove next =
-      t_wanted.recentre
-          ? BodyMove{}
-          : BodyMove{.up = along(move_.up, t_wanted.up, settings_.up_rate, settings_.up),
-                     .roll = along(move_.roll, t_wanted.roll, settings_.tilt_rate, tilt),
-                     .pitch = along(move_.pitch, t_wanted.pitch, settings_.tilt_rate, tilt),
-                     .yaw = along(move_.yaw, t_wanted.yaw, settings_.yaw_rate, Around(settings_.yaw_most))};
-  if (AreSame(next, move_)) {
+void BodyMoves::Take(const BodyMove& t_next, const FootPlaces& t_feet) {
+  held_by_.reset();
+  if (AreSame(t_next, move_)) {
     return;
   }
-  held_ = !reaches_(next, t_step);
-  if (!held_) {
-    move_ = next;
+  const auto leg = leg_out_(t_next, t_feet);
+  if (!leg) {
+    move_ = t_next;
+    return;
   }
+  const BodyMove back = UpToTheRest(move_, t_next);
+  if (!LeadsToTheRest(move_, back)) {
+    held_by_ = leg;
+    return;
+  }
+  int part = kParts;
+  while (part > 0 && leg_out_(Share(back, static_cast<double>(part) / kParts), t_feet)) {
+    --part;
+  }
+  move_ = Share(back, static_cast<double>(part) / kParts);
+}
+
+void BodyMoves::Advance(const BodyDrive& t_wanted, const double t_pace, const double t_seconds,
+                        const FootPlaces& t_feet) {
+  if (t_wanted.recentre) {
+    Take({}, t_feet);
+    return;
+  }
+  const auto along = [passed = Passed(t_pace, t_seconds)](const double t_from, const double t_drive,
+                                                          const double t_rate, const Range& t_range) {
+    return std::clamp(t_from + (std::clamp(t_drive, -1.0, 1.0) * t_rate * passed), t_range.least, t_range.most);
+  };
+  const Range tilt = Around(settings_.tilt_most);
+  Take({.up = along(move_.up, t_wanted.up, settings_.up_rate, settings_.up),
+        .roll = along(move_.roll, t_wanted.roll, settings_.tilt_rate, tilt),
+        .pitch = along(move_.pitch, t_wanted.pitch, settings_.tilt_rate, tilt),
+        .yaw = along(move_.yaw, t_wanted.yaw, settings_.yaw_rate, Around(settings_.yaw_most))},
+       t_feet);
+}
+
+void BodyMoves::Yield(const double t_pace, const double t_seconds, const FootPlaces& t_feet) {
+  const auto back = [passed = Passed(t_pace, t_seconds)](const double t_from, const double t_rate) {
+    return t_from - std::clamp(t_from, -t_rate * passed, t_rate * passed);
+  };
+  Take({.up = back(move_.up, settings_.up_rate),
+        .roll = back(move_.roll, settings_.tilt_rate),
+        .pitch = back(move_.pitch, settings_.tilt_rate),
+        .yaw = back(move_.yaw, settings_.yaw_rate)},
+       t_feet);
 }
 
 }  // namespace hexapod::gait

@@ -20,9 +20,10 @@ subjects.
 
 - **The joypad moves the body without Maya too**, where the robot follows the walk: R2 and L2 its height, L1 and R1 its yaw, R3 its
   two tilts, Select and Triangle back to its rest, with the speeds and limits of the Maya panel. **With the servos on it moves the real
-  body.** It stops before a leg cannot reach. A walk, or a larger step, waits for a body that is too far out for it, and the
-  dashboard says so: `BODY TOO FAR TO WALK`, `STEP WAITS FOR THE BODY`. New parameters `body_*` in `gait.yaml`, without which `hexapod_gait` does not start. `GaitState` and the feed `gait` say
-  `body_z`, `body_roll`, `body_pitch`, `body_yaw`, `walk_waits_for_body` and `step_waits_for_body`: **update the robot and the station together**. The arrows still move only the rig. **Not
+  body.** It stops where a leg does not reach. **A walk that comes to a place out of reach freezes in the middle of the step, as the rig does
+  in Maya, perhaps with a foot in the air**, by the owner's decision: the robot stays armed and the walk goes on by itself once
+  the leg reaches again. The dashboard says so: `FROZEN: R_FRONT OUT OF REACH`. New parameters `body_*` in `gait.yaml`, without which `hexapod_gait` does not start. `GaitState` and the feed `gait` say
+  `body_z`, `body_roll`, `body_pitch`, `body_yaw` and `frozen_by`: **update the robot and the station together**. The arrows still move only the rig. **Not
   tried on the robot, and nobody has checked the directions by eye**
 - **Triangle brings the walk back to its rest pose**: the feet in the air finish their step, all six step home,
   and a stick still pushed commands again only once it was released with the feet at rest. The way walked is kept;

@@ -39,12 +39,20 @@ struct Drive {
   double turn{0.0}; /**< Positive to the left. */
 };
 
+/** @brief Whether nothing at all is asked for. */
+[[nodiscard]] constexpr bool IsNothing(const Drive& t_drive) noexcept {
+  return t_drive.ahead == 0.0 && t_drive.left == 0.0 && t_drive.turn == 0.0;
+}
+
 /** @brief How far a foot is from where it rests, along the axes of the base. Metres. */
 struct FootOffset {
   double x{0.0};
   double y{0.0};
   double z{0.0};
 };
+
+/** @brief Where the six feet are, seen from the base, z above the ground, in the order of @ref kLegNames. */
+using FootPlaces = std::array<FootOffset, kLegCount>;
 
 /**
  * @brief Turns a direction into feet and a moving base. No ROS and no joints.
@@ -78,6 +86,14 @@ class GaitEngine {
    * @param t_seconds time since the last call; a stall counts as 0.1 s at most
    */
   void Advance(const Drive& t_wanted, double t_seconds);
+
+  /**
+   * @brief Let time pass with every foot and the base where they are.
+   *
+   * Only the direction follows what is wanted, as fast as in @ref Advance: the walk goes on with that one. At
+   * rest it does nothing.
+   */
+  void Hold(const Drive& t_wanted, double t_seconds);
 
   /**
    * @brief Walk with another gait from now on.
@@ -122,13 +138,6 @@ class GaitEngine {
   [[nodiscard]] double step_length() const noexcept { return settings_.step_length; }
   /** @brief The height the next foot is lifted to. */
   [[nodiscard]] double step_height() const noexcept { return settings_.step_height; }
-  /**
-   * @brief The longest and the highest step that any foot may still be taking.
-   *
-   * After a change that is for a while more than the step above: a new length counts from the moment it is
-   * asked for, and the old length and height until no foot is left that began with them.
-   */
-  [[nodiscard]] StepSize step_in_use() const noexcept;
   [[nodiscard]] const StepLimits& limits() const noexcept { return settings_.limits; }
 
   /** @brief The gait asked for last. */
@@ -138,6 +147,8 @@ class GaitEngine {
   [[nodiscard]] double pace() const noexcept { return pace_; }
   /** @brief Whether a foot is still away from its rest, or something is asked for. */
   [[nodiscard]] bool walking() const noexcept { return walking_; }
+  /** @brief Whether the base has a direction: false while only the last feet come down. */
+  [[nodiscard]] bool moving() const noexcept;
   /** @brief Where the base is, from where it was when the engine was built. */
   [[nodiscard]] const Pose2& base() const noexcept { return base_; }
   [[nodiscard]] const std::array<FootOffset, kLegCount>& feet() const noexcept { return feet_; }
@@ -145,6 +156,7 @@ class GaitEngine {
   [[nodiscard]] bool stepping(const std::size_t t_leg) const { return steps_.at(t_leg).has_value(); }
   /** @brief Where a foot is, seen from the base: its rest and its offset. */
   [[nodiscard]] FootOffset FootInBase(std::size_t t_leg) const;
+  [[nodiscard]] FootPlaces FeetInBase() const;
 
  private:
   /** @brief Speed and acceleration of a foot in the air, along one axis. */
@@ -171,7 +183,9 @@ class GaitEngine {
     double ahead{0.0};                       /**< Seconds before its rest at which a foot comes down. */
   };
 
-  void Approach(const Drive& t_wanted, double t_most);
+  /** @brief How long a call lasts for the walk: the pace is how fast its time passes, and nothing else knows it. */
+  [[nodiscard]] double Passed(double t_seconds) const;
+  void Approach(const Drive& t_wanted, double t_passed);
   [[nodiscard]] Flow FlowFor(const Gait& t_gait) const;
   [[nodiscard]] double BestPhase(const Gait& t_gait, const Flow& t_flow) const;
   [[nodiscard]] double PhaseToSettle(const Gait& t_gait, double t_otherwise) const;
@@ -183,7 +197,6 @@ class GaitEngine {
                  double t_seconds);
   [[nodiscard]] bool AnyInTheAir() const noexcept;
   [[nodiscard]] bool AtRest(std::size_t t_leg) const;
-  [[nodiscard]] bool Moving() const noexcept;
   /** @brief Whether a new gait or length waits for the feet in the air. */
   [[nodiscard]] bool Changing() const noexcept { return current_ != selected_ || asked_length_; }
   /** @brief Walk with the gait and the length asked for, from standing feet; whether the length is new. */
@@ -198,7 +211,6 @@ class GaitEngine {
 
   std::array<FootOffset, kLegCount> feet_{};
   std::array<std::optional<Step>, kLegCount> steps_{};
-  std::array<double, kLegCount> strides_{}; /**< The longest step each foot was part of since it came down. */
   Pose2 base_{};
   Drive drive_{};
   double phase_{0.0};

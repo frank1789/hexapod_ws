@@ -1,6 +1,6 @@
 /**
  * @file body_walk.h
- * @brief The walk and the body over it, so that neither takes a leg out of the reach of the other.
+ * @brief The walk and the body over it, held together by what the legs reach.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -19,51 +19,43 @@ namespace hexapod::gait {
 /**
  * @brief Puts the walking cycle and the moves of the body together. No ROS.
  *
- * The step that is being taken limits the body, and the body limits the next step:
+ * As the Maya panel does, and by the choice of the owner, it looks at the pose of the moment and no further: a
+ * walk is never refused because of where a foot will have to go later.
  *
- * - walking, the body stays where every place of the step in use is within reach;
- * - a walk does not begin while the body is further out, and begins by itself once it is back, if the
- *   direction is still held;
- * - a longer or a higher step waits until the body is back where the legs reach it, and the walk goes
- *   on with the old one. A smaller one never waits.
+ * - A move of the body that a leg cannot follow is left out, see @ref BodyMoves.
+ * - **When the next step in time takes a foot where its leg does not reach, the walk freezes**: the base and
+ *   every foot stay where they are, one of them perhaps in the air. It is tried again at every call, so it
+ *   goes on by itself once the body or the direction lets it.
+ * - Frozen, with nothing asked for any more, the body goes towards its rest until the feet can come down.
+ *   At rest every leg reaches every step, so letting go always ends with the robot standing.
+ *
+ * So there is a pose at every moment, and it is one the legs reach.
  */
 class BodyWalk {
  public:
   BodyWalk(const GaitEngine& t_engine, BodyMoves t_body);
 
-  /** @brief Walk and move the body for a while, both as in their own `Advance`. */
+  /** @brief Move the body and then walk for a while, both as in their own `Advance`. */
   void Advance(const Drive& t_wanted, const BodyDrive& t_body_wanted, double t_seconds);
 
   /** @copydoc GaitEngine::Select */
   void Select(const std::size_t t_gait) { engine_.Select(t_gait); }
   /** @copydoc GaitEngine::SetPace */
   void SetPace(const double t_pace) { engine_.SetPace(t_pace); }
-
-  /**
-   * @brief Ask for another length, taken as in @ref GaitEngine once the body allows it. The last one counts.
-   *
-   * @throws std::invalid_argument outside the limits; what was asked for before still counts
-   */
-  void SetStepLength(double t_length);
-
-  /** @brief As @ref SetStepLength, for the height. */
-  void SetStepHeight(double t_height);
+  /** @copydoc GaitEngine::SetStepLength */
+  void SetStepLength(const double t_length) { engine_.SetStepLength(t_length); }
+  /** @copydoc GaitEngine::SetStepHeight */
+  void SetStepHeight(const double t_height) { engine_.SetStepHeight(t_height); }
 
   [[nodiscard]] const GaitEngine& engine() const noexcept { return engine_; }
   [[nodiscard]] const BodyMoves& body() const noexcept { return body_; }
-  /** @brief Whether a walk is asked for and does not begin, because of where the body is. */
-  [[nodiscard]] bool walk_waits() const noexcept { return walk_waits_; }
-  /** @brief Whether a longer or a higher step was asked for that the body does not allow yet. */
-  [[nodiscard]] bool step_waits() const noexcept { return asked_length_ || asked_height_; }
+  /** @brief The leg that does not reach the next step in time, while the walk is frozen because of it. */
+  [[nodiscard]] std::optional<std::size_t> frozen_by() const noexcept { return frozen_by_; }
 
  private:
-  void TakeSteps();
-
   GaitEngine engine_;
   BodyMoves body_;
-  std::optional<double> asked_length_;
-  std::optional<double> asked_height_;
-  bool walk_waits_{false};
+  std::optional<std::size_t> frozen_by_;
 };
 
 }  // namespace hexapod::gait

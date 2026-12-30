@@ -49,6 +49,7 @@ using hexapod::gait::test::ForEveryCombination;
 using hexapod::gait::test::ForTheModel;
 using hexapod::gait::test::LargestStep;
 using hexapod::gait::test::Same;
+using hexapod::gait::test::ShippedBody;
 using hexapod::gait::test::Signs;
 using hexapod::gait::test::Solver;
 using hexapod::model::FootArray;
@@ -237,7 +238,7 @@ TEST(WalkLoop, AMoveOfTheBodyLeavesTheFeetOnTheGroundWhereTheyWere) {
                                         {"all at once", {.up = -1.0, .roll = 1.0, .pitch = -1.0, .yaw = 1.0}}}) {
     BodyMoves body = Body();
     for (int tick = 0; tick < 100; ++tick) {
-      body.Advance(drive, 1.0, kTickS, std::nullopt);
+      body.Advance(drive, 1.0, kTickS, GaitEngine{LargestStep()}.FeetInBase());
     }
     const BodyMove& move = body.move();
     ASSERT_GT(std::abs(move.up) + std::abs(move.roll) + std::abs(move.pitch) + std::abs(move.yaw), 0.04) << name;
@@ -249,12 +250,14 @@ TEST(WalkLoop, AMoveOfTheBodyLeavesTheFeetOnTheGroundWhereTheyWere) {
 }
 
 TEST(WalkLoop, TheRobotWalksUnderABodyThatIsMoved) {
+  // As far as every step of this walk reaches: half of the limits, tilted both ways and twisted.
   ForEveryCombination([](const BodyDrive& t_drive) {
-    BodyMoves body = Body();
-    for (int tick = 0; tick < 100; ++tick) {
-      body.Advance(t_drive, 1.0, kTickS, LargestStep().limits.Largest());
-    }
-    const Shown shown = Walk(1, {.ahead = 1.0, .turn = 0.5}, Same(), body.move());
+    const auto most = ShippedBody();
+    const BodyMove move{.up = t_drive.up * 0.01,
+                        .roll = t_drive.roll * most.tilt_most / 2.0,
+                        .pitch = t_drive.pitch * most.tilt_most / 2.0,
+                        .yaw = t_drive.yaw * most.yaw_most / 2.0};
+    const Shown shown = Walk(1, {.ahead = 1.0, .turn = 0.5}, Same(), move);
     EXPECT_EQ(shown.poses, kTicks) << shown.problem;
     EXPECT_LT(shown.furthest_off, kToleranceM);
   });

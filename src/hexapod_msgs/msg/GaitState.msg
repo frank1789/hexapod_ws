@@ -41,6 +41,7 @@ float64 body_roll
 float64 body_pitch
 float64 body_yaw
 
-# What the place of the body holds up, for a person to read: the legs would not reach.
-bool walk_waits_for_body   # a direction is held and the walk does not begin
-bool step_waits_for_body   # a longer or a higher step was asked for, and the old one is walked with
+# The leg that would not reach the next moment of the walk with the body where it is, such as
+# L_front; empty while the walk goes on. Until then the walk is frozen: the base and the feet
+# above stay as they are, and one of them may be in the air.
+string frozen_by

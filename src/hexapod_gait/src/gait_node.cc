@@ -8,6 +8,7 @@
 #include "hexapod_gait/gait_node.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <stdexcept>
@@ -40,6 +41,8 @@ constexpr std::int64_t kDefaultJoypadTimeoutMs{500};
 constexpr double kDefaultRateHz{50.0};
 constexpr double kFastestRateHz{1000.0};
 constexpr double kRadiansPerDegree{std::numbers::pi / 180.0};
+
+std::string LegName(const std::size_t t_leg) { return std::string{kLegNames.at(t_leg)}; }
 
 }  // namespace
 
@@ -117,11 +120,10 @@ BodyMoves GaitNode::ReadBodyMoves() {
   // Which way a servo turns changes nothing here: its range is the same both ways from the rest.
   std::array<double, model::kJointCount> signs{};
   signs.fill(1.0);
-  return BodyMoves{
-      settings,
-      WalkReach{settings_.rests, model::WalkPoseSolver{model::HexapodModel{model::LoadRobotConfiguration(legs)},
-                                                       model::JointConvention{signs}, model::LoadBodyPivot(legs)}},
-      settings_.limits.Largest()};
+  return BodyMoves{settings,
+                   WalkReach{settings_.rests, settings_.limits.Largest(),
+                             model::WalkPoseSolver{model::HexapodModel{model::LoadRobotConfiguration(legs)},
+                                                   model::JointConvention{signs}, model::LoadBodyPivot(legs)}}};
 }
 
 void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
@@ -196,17 +198,15 @@ void GaitNode::Tick() {
   }
   const Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), walk_.engine().walking());
   walk_.Advance(wanted, body_wanted_, std::chrono::duration<double>{now - last_tick_}.count());
-  if (walk_.walk_waits()) {
+  if (const auto leg = walk_.frozen_by()) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
-                         "the walk waits: the legs do not reach its step with the body there. Bring it back, "
-                         "Select recentres it");
+                         "the walk is frozen: %s would not reach the next step. Move the body back, let go of L3, or "
+                         "press Select to recentre the body",
+                         LegName(*leg).c_str());
   }
-  if (walk_.step_waits()) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
-                         "the larger step waits: the legs do not reach it with the body there");
-  }
-  if (walk_.body().held()) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the body stops here: a leg would not reach");
+  if (const auto leg = walk_.body().held_by()) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the body stops here: %s would not reach",
+                         LegName(*leg).c_str());
   }
   last_tick_ = now;
   Publish();
@@ -239,8 +239,9 @@ void GaitNode::Publish() {
   message.body_roll = body.roll;
   message.body_pitch = body.pitch;
   message.body_yaw = body.yaw;
-  message.walk_waits_for_body = walk_.walk_waits();
-  message.step_waits_for_body = walk_.step_waits();
+  if (const auto leg = walk_.frozen_by()) {
+    message.frozen_by = LegName(*leg);
+  }
   state_publisher_->publish(message);
 }
 

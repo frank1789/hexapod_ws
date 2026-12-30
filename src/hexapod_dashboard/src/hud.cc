@@ -55,23 +55,24 @@ std::string CameraLine(const std::optional<CameraReading>& t_camera) {
   return std::format("{}x{} \u00b7 {:.0f} Hz", t_camera->width, t_camera->height, t_camera->rate_hz);
 }
 
+std::string InCapitals(std::string t_text) {
+  std::ranges::transform(t_text, t_text.begin(),
+                         [](const unsigned char t_letter) { return static_cast<char>(std::toupper(t_letter)); });
+  return t_text;
+}
+
 void AddWalk(std::vector<std::string>& t_lines, const std::optional<WalkReading>& t_walk) {
   if (!t_walk) {
     t_lines.emplace_back("GAIT SILENT");
     return;
   }
-  std::string gait = t_walk->gait;
-  std::ranges::transform(gait, gait.begin(),
-                         [](const unsigned char t_letter) { return static_cast<char>(std::toupper(t_letter)); });
+  const std::string gait = InCapitals(t_walk->gait);
   t_lines.push_back(t_walk->selected == t_walk->gait ? gait : gait + " > " + t_walk->selected);
   t_lines.push_back(std::format("SPEED x{:.2f}", t_walk->pace));
   t_lines.emplace_back(t_walk->walking ? "WALKING" : "STANDING");
   t_lines.push_back(std::format("AHEAD {:+.2f} m  LEFT {:+.2f} m", t_walk->x, t_walk->y));
-  if (t_walk->walk_waits) {
-    t_lines.emplace_back("BODY TOO FAR TO WALK");
-  }
-  if (t_walk->step_waits) {
-    t_lines.emplace_back("STEP WAITS FOR THE BODY");
+  if (!t_walk->frozen_by.empty()) {
+    t_lines.push_back("FROZEN: " + InCapitals(t_walk->frozen_by) + " OUT OF REACH");
   }
 }
 

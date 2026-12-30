@@ -78,10 +78,10 @@ inline model::WalkPoseSolver Solver(const Signs& t_signs = Same()) {
   return model::WalkPoseSolver{kModel, model::JointConvention{t_signs}, kPivot};
 }
 
-inline WalkReach Reach() { return WalkReach{LargestStep().rests, Solver()}; }
+inline WalkReach Reach() { return WalkReach{LargestStep().rests, LargestStep().limits.Largest(), Solver()}; }
 
 /** @brief The body that is shipped, over the legs that are. */
-inline BodyMoves Body() { return BodyMoves{ShippedBody(), Reach(), LargestStep().limits.Largest()}; }
+inline BodyMoves Body() { return BodyMoves{ShippedBody(), Reach()}; }
 
 /** @brief The walk that is shipped, with the step from the factory. */
 inline WalkSettings FactoryStep() {

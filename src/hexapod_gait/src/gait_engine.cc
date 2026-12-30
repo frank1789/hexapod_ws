@@ -48,6 +48,10 @@ double Wrap(const double t_value) { return t_value - std::floor(t_value); }
 
 double Limit(const double t_value) { return std::isfinite(t_value) ? std::clamp(t_value, -1.0, 1.0) : 0.0; }
 
+Drive WithinLimits(const Drive& t_drive) {
+  return {.ahead = Limit(t_drive.ahead), .left = Limit(t_drive.left), .turn = Limit(t_drive.turn)};
+}
+
 /**
  * @brief Follow the smoothest curve that reaches `t_target` after `t_whole`
  * seconds, arriving at the constant speed `t_end`.
@@ -104,7 +108,6 @@ GaitEngine::GaitEngine(const WalkSettings& t_settings) : settings_{t_settings} {
     }
     widest_ = std::max(widest_, distance);
   }
-  strides_.fill(settings_.step_length);
 }
 
 void GaitEngine::Select(const std::size_t t_gait) {
@@ -127,7 +130,6 @@ void GaitEngine::SetStepLength(const double t_length) {
   }
   if (!walking_) {
     settings_.step_length = t_length;
-    strides_.fill(t_length);
   } else if (asked_length_ || t_length != settings_.step_length) {
     // Also when it is the old one again: the lifts left out since are made up for by a fresh start.
     asked_length_ = t_length;
@@ -141,22 +143,18 @@ void GaitEngine::SetStepHeight(const double t_height) {
   settings_.step_height = t_height;
 }
 
-StepSize GaitEngine::step_in_use() const noexcept {
-  StepSize used{.length = std::max(settings_.step_length, asked_length_.value_or(0.0)),
-                .height = settings_.step_height};
-  used.length = std::max(used.length, *std::ranges::max_element(strides_));
-  for (const auto& step : steps_) {
-    if (step) {
-      used.height = std::max(used.height, step->height);
-    }
-  }
-  return used;
-}
-
 FootOffset GaitEngine::FootInBase(const std::size_t t_leg) const {
   const Vector2& rest = settings_.rests.at(t_leg);
   const FootOffset& foot = feet_.at(t_leg);
   return {.x = rest.x + foot.x, .y = rest.y + foot.y, .z = foot.z};
+}
+
+FootPlaces GaitEngine::FeetInBase() const {
+  FootPlaces places;
+  for (std::size_t leg = 0; leg < kLegCount; ++leg) {
+    places.at(leg) = FootInBase(leg);
+  }
+  return places;
 }
 
 bool GaitEngine::AnyInTheAir() const noexcept {
@@ -168,18 +166,26 @@ bool GaitEngine::AtRest(const std::size_t t_leg) const {
   return std::hypot(foot.x, foot.y, foot.z) < kAtRest;
 }
 
-bool GaitEngine::Moving() const noexcept { return drive_.ahead != 0.0 || drive_.left != 0.0 || drive_.turn != 0.0; }
+bool GaitEngine::moving() const noexcept { return !IsNothing(drive_); }
 
-void GaitEngine::Approach(const Drive& t_wanted, const double t_most) {
-  const double ahead = t_wanted.ahead - drive_.ahead;
-  const double left = t_wanted.left - drive_.left;
-  const double turn = t_wanted.turn - drive_.turn;
+double GaitEngine::Passed(const double t_seconds) const {
+  // So the way of a foot does not depend on the pace, not even on a change under a foot in the air.
+  return pace_ * (std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0);
+}
+
+void GaitEngine::Approach(const Drive& t_wanted, const double t_passed) {
+  const Drive wanted = Changing() ? Drive{} : WithinLimits(t_wanted);
+  // From standing to full speed in the time of a step.
+  const double most = t_passed / settings_.swing_time;
+  const double ahead = wanted.ahead - drive_.ahead;
+  const double left = wanted.left - drive_.left;
+  const double turn = wanted.turn - drive_.turn;
   const double way = std::hypot(ahead, left, turn);
-  if (way <= t_most) {
-    drive_ = t_wanted;
+  if (way <= most) {
+    drive_ = wanted;
     return;
   }
-  const double share = t_most / way;
+  const double share = most / way;
   drive_.ahead += ahead * share;
   drive_.left += left * share;
   drive_.turn += turn * share;
@@ -259,7 +265,7 @@ double GaitEngine::PhaseToSettle(const Gait& t_gait, const double t_otherwise) c
 
 void GaitEngine::LiftFeet(const std::array<double, kLegCount>& t_since, const Flow& t_flow) {
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {
-    if (t_since.at(leg) >= kNow || steps_.at(leg) || (!Moving() && AtRest(leg))) {
+    if (t_since.at(leg) >= kNow || steps_.at(leg) || (!moving() && AtRest(leg))) {
       continue;
     }
     const Vector2& ground = t_flow.ground.at(leg);
@@ -307,7 +313,6 @@ void GaitEngine::SwingFoot(const std::size_t t_leg, const Flow& t_flow, const do
   if (whole - t_seconds < kNow) {
     foot = {.x = target.x, .y = target.y, .z = 0.0};
     in_the_air.reset();
-    strides_.at(t_leg) = settings_.step_length;
     return;
   }
   Glide(&foot.x, &step.x.speed, &step.x.acceleration, target.x, ground.x * t_slowed, whole, t_seconds);
@@ -324,8 +329,6 @@ bool GaitEngine::TakeChange() {
   if (!asked_length_) {
     return false;
   }
-  // A foot that stood while the base went by the old length may be as far out as that allowed.
-  std::ranges::for_each(strides_, [this](double& t_stride) { t_stride = std::max(t_stride, settings_.step_length); });
   settings_.step_length = *asked_length_;
   asked_length_.reset();
   easing_ = 1.0;
@@ -333,7 +336,7 @@ bool GaitEngine::TakeChange() {
 }
 
 void GaitEngine::EaseIn(const double t_share, const double t_cycles, const double t_seconds) {
-  if (!Moving()) {
+  if (!moving()) {
     return;
   }
   easing_ -= t_cycles;
@@ -345,16 +348,16 @@ void GaitEngine::EaseIn(const double t_share, const double t_cycles, const doubl
 double GaitEngine::AdvanceStretch(const double t_left) {
   // For a new length the base stops first, stepping on as when the stick is let go: a base that
   // is still moving would run into the end of the reach of its feet, and stop dead.
-  const bool stopping = asked_length_ && Moving();
+  const bool stopping = asked_length_ && moving();
   if (Changing() && !stopping && !AnyInTheAir() && TakeChange()) {
     return t_left;  // the next call starts again, if anybody still wants to walk
   }
   const Gait& gait = kGaits.at(current_);
   const Flow flow = FlowFor(gait);
 
-  if (fresh_ || !(AnyInTheAir() || Moving())) {
+  if (fresh_ || !(AnyInTheAir() || moving())) {
     phase_ = BestPhase(gait, flow);
-    if (!Moving()) {
+    if (!moving()) {
       phase_ = PhaseToSettle(gait, phase_);
     }
     fresh_ = false;
@@ -368,15 +371,14 @@ double GaitEngine::AdvanceStretch(const double t_left) {
   if (!Changing() || stopping) {
     LiftFeet(since, flow);
   }
-  if (!Moving() && !AnyInTheAir()) {  // every foot is down at rest
+  if (!moving() && !AnyInTheAir()) {  // every foot is down at rest
     walking_ = false;
-    strides_.fill(settings_.step_length);
     return t_left;
   }
 
   double rate = flow.quickest;
   double slowed = 1.0;
-  if (Moving()) {  // keep up with the feet on the ground, or make the base wait for them
+  if (moving()) {  // keep up with the feet on the ground, or make the base wait for them
     const double needed = NeededRate(since, flow);
     rate = std::min(std::max(needed, flow.usual), flow.quickest);
     slowed = std::min(needed > rate ? rate / needed : 1.0, eased_);
@@ -407,9 +409,8 @@ double GaitEngine::AdvanceStretch(const double t_left) {
 }
 
 void GaitEngine::Advance(const Drive& t_wanted, const double t_seconds) {
-  Drive wanted{.ahead = Limit(t_wanted.ahead), .left = Limit(t_wanted.left), .turn = Limit(t_wanted.turn)};
   if (!walking_) {
-    if (wanted.ahead == 0.0 && wanted.left == 0.0 && wanted.turn == 0.0) {
+    if (IsNothing(WithinLimits(t_wanted))) {
       return;
     }
     walking_ = true;
@@ -419,16 +420,16 @@ void GaitEngine::Advance(const Drive& t_wanted, const double t_seconds) {
     eased_ = 1.0;
     easing_ = 0.0;
   }
-  if (Changing()) {
-    wanted = {};
-  }
-  // The pace is how fast time passes for the walk, and nothing else knows it. So the way of a foot does not depend
-  // on it, not even on a change under a foot in the air.
-  double left = pace_ * (std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0);
-  // From standing to full speed in the time of a step.
-  Approach(wanted, left / settings_.swing_time);
+  double left = Passed(t_seconds);
+  Approach(t_wanted, left);
   while (walking_ && left > kInstant) {
     left -= AdvanceStretch(left);
+  }
+}
+
+void GaitEngine::Hold(const Drive& t_wanted, const double t_seconds) {
+  if (walking_) {
+    Approach(t_wanted, Passed(t_seconds));
   }
 }
 

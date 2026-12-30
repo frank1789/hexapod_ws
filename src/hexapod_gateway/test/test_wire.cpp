@@ -130,7 +130,7 @@ TEST(Wire, GaitIsTheRecordedOne) {
   message.body_roll = 0.05;
   message.body_pitch = -0.1;
   message.body_yaw = 0.2;
-  message.step_waits_for_body = true;
+  message.frozen_by = "L_front";
   EXPECT_EQ(EncodeMessage("gait", kStamp, ToJson(message)), Fixture("gait.json"));
 }
 

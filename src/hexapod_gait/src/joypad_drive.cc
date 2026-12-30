@@ -64,7 +64,7 @@ Drive JoypadDrive::Read(const WalkControls& t_controls) const noexcept {
 }
 
 Drive RestReturn::Apply(const Drive& t_wanted, const bool t_heard, const bool t_walking) noexcept {
-  const bool released = t_heard && t_wanted.ahead == 0.0 && t_wanted.left == 0.0 && t_wanted.turn == 0.0;
+  const bool released = t_heard && IsNothing(t_wanted);
   if (released && !t_walking) {
     returning_ = false;
   }

@@ -144,6 +144,8 @@ directions are those of the robot: after a turn, forward is where it now faces.
 - **With the body raised more than about 4 cm**, or raised and pushed to a side, a leg may not
   reach a step. That is worked out from the lengths of the leg, not played on the rig.
   The panel names it and the rig stops: press Select to recentre the body.
+- **The walk of the robot can stand still too**, in the middle of a step, when a leg of the robot does not reach with the robot's own body
+  where the joypad put it: [it freezes](../../doc/gait.md#when-the-walk-freezes). The rig then waits with it, and the panel does not say why.
 - **A leg in FK cannot walk.** The panel names it and stops.
 - **A foot moved by hand** goes back to rest as the robot walks.
 

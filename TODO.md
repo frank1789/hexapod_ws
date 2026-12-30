@@ -606,7 +606,10 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
       rig, and nobody has seen it. Read the rotate order and the pivot of `Body_01_ctrl` in the scene, too
 - [ ] Carry the arrows into the walk as well, which push the body to a side in the Maya panel alone
 - [ ] Make the panel follow the body of the robot, `body_z` to `body_yaw` of `gait/state`, instead of working out its own. It needs
-      the four on port 5558. Until then a change of source is a jump when the two differ
+      the four on port 5558, and `frozen_by` beside them: the bridge sends none of the five, so the panel cannot say why the walk
+      of the robot stands still. Until then a change of source is a jump when the two differ
+- [ ] **Try a freeze with the servos on and the body supported**: does the robot keep its balance on three feet with the body far out,
+      and is it right that the body goes back by itself once everything is let go
 - [ ] Move the body of the 3D robot by the same four fields: today it stands still and the legs move under it
 - [x] Keep the feet in place when the steps get slower in the middle of a walk. A foot in the air was thrown 7 cm from its rest by going from
       speed 1 to 0.5, and metres at 0.05; the pace is now how fast time passes for the walk, so no foot takes another way
