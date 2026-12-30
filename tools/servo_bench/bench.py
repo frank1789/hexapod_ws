@@ -13,6 +13,7 @@ about current, load or how a servo behaves: those need the bench.
 
 import argparse
 import json
+import math
 import os
 import signal
 import subprocess
@@ -93,11 +94,15 @@ class Robot:
         self.output = open(os.path.join(folder, "nodes.log"), "w", encoding="utf-8")
         self.bridge = self._start(
             self._command(
-                "hexapod_bridge", endpoint=f"tcp://127.0.0.1:{PORT}", joypad_endpoint="''"
+                "hexapod_bridge",
+                endpoint=f"tcp://127.0.0.1:{PORT}",
+                joypad_endpoint="''",
+                walk_from_gait="true",
             ),
             self.environment,
         )
         self.servos = self._start(self.servo_command, self.servo_environment)
+        self.walk = []
 
     @staticmethod
     def _command(package, **parameters):
@@ -117,6 +122,30 @@ class Robot:
         self.servos.wait()
         self.servos = self._start(self.servo_command, self.servo_environment)
 
+    def start_walk(self):
+        """The walking cycle and its inverse kinematics, as the robot runs them."""
+        self.walk = [
+            self._start(
+                self._command(package) + ["--params-file", self._file(package, name)],
+                self.environment,
+            )
+            for package, name in (
+                ("hexapod_gait", "gait.yaml"),
+                ("hexapod_model", "joints.yaml"),
+            )
+        ]
+
+    def end_walk(self):
+        for process in self.walk:
+            process.kill()
+            process.wait()
+        self.walk = []
+
+    @staticmethod
+    def _file(package, name):
+        prefix = subprocess.check_output(["ros2", "pkg", "prefix", package], text=True).strip()
+        return f"{prefix}/share/{package}/config/{name}"
+
     def writes(self, since=0):
         """(seconds, motor, degrees) for each servo write after a monotonic time."""
         found = []
@@ -128,6 +157,7 @@ class Robot:
         return found
 
     def close(self):
+        self.end_walk()
         for process in (self.servos, self.bridge):
             process.send_signal(signal.SIGINT)
         for process in (self.servos, self.bridge):
@@ -142,6 +172,9 @@ class Control:
         os.environ["ROS_DOMAIN_ID"] = DOMAIN
         os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
         import rclpy
+        from hexapod_msgs.msg import JoypadState
+        from sensor_msgs.msg import JointState
+        from std_msgs.msg import Bool, String
         from std_srvs.srv import Trigger
 
         self._rclpy, self._trigger = rclpy, Trigger
@@ -151,9 +184,48 @@ class Control:
             name: self._node.create_client(Trigger, f"/hexapod_bridge/{name}")
             for name in ("arm", "stop")
         }
+        self.armed, self.source, self.commands, self.stick = None, None, [], None
+        self._joypad = self._node.create_publisher(JoypadState, "/joypad/state", 10)
+        self._joypad_state = JoypadState
+        node = self._node
+        self._heard = [
+            node.create_subscription(Bool, "/motion_enabled", self._on_armed, 10),
+            node.create_subscription(String, "/pose_source", self._on_source, 10),
+            node.create_subscription(JointState, "/joint_command", self._on_command, 10),
+        ]
+        node.create_timer(0.05, self._send_joypad)
         for client in self._clients.values():
             if not client.wait_for_service(15):
                 raise SystemExit("the bridge did not start")
+
+    def _on_armed(self, message):
+        self.armed = message.data
+
+    def _on_source(self, message):
+        self.source = message.data
+
+    def _on_command(self, message):
+        pose = dict(zip(message.name, map(math.degrees, message.position)))
+        self.commands.append((time.monotonic(), pose))
+
+    def _send_joypad(self):
+        """The joypad at 20 Hz, from the first time somebody leans the stick."""
+        if self.stick is not None:
+            self._joypad.publish(self._joypad_state(left_y=self.stick))
+
+    def listen(self, seconds):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            self._rclpy.spin_once(self._node, timeout_sec=0.02)
+
+    def listen_until(self, condition, limit=10.0):
+        """For what a busy machine may take its time over; the check that follows judges it."""
+        deadline = time.monotonic() + limit
+        while time.monotonic() < deadline and not condition():
+            self._rclpy.spin_once(self._node, timeout_sec=0.02)
+
+    def publishers(self, topic):
+        return [info.node_name for info in self._node.get_publishers_info_by_topic(topic)]
 
     def call(self, name):
         future = self._clients[name].call_async(self._trigger.Request())
@@ -231,6 +303,70 @@ def behaviour(robot, stream, control):
     check("and nothing resumes when it wakes up", not robot.writes(quiet))
 
 
+def handover(robot, stream, control):
+    """Maya and the walk of the joypad take turns. The boards are simulated all the same."""
+
+    def armed_with(source):
+        return control.armed is True and control.source == source
+
+    stream.pose, stream.on = dict(REST), True
+    robot.start_walk()
+    control.stick = 0.0
+    control.listen_until(lambda: control.publishers("/gait/joint_angles"))
+    control.listen(1.0)
+    check("arming with both sources follows Maya", control.arm().success)
+    control.listen(0.5)
+    start = time.monotonic()
+    control.listen(1.0)
+    recent = [heard for heard in control.commands if heard[0] >= start]
+    check("Maya is followed while it streams", armed_with("maya"), str(control.source))
+    # The walk stands at 90 degrees where Maya rests the corner coxae at 45.
+    strangers = [pose for _, pose in recent if abs(pose["L_coxaA"] - REST["L_coxaA"]) > 0.1]
+    check(
+        "and the walk is kept out", recent and not strangers, f"{len(strangers)} of {len(recent)}"
+    )
+
+    stream.on = False
+    control.stick = 1.0
+    control.listen(1.5)
+    check("a silent Maya hands over to the walk, still armed", armed_with("walk"))
+    start = time.monotonic()
+    control.listen(1.0)
+    recent = [heard for heard in control.commands if heard[0] >= start]
+    check("the walk reaches joint_command", len(recent) > 30, f"{len(recent)} poses in 1 s")
+    check("the servos are written", bool(robot.writes(start)))
+    publishers = control.publishers("/joint_command")
+    check("joint_command has one publisher", publishers == ["hexapod_bridge"], str(publishers))
+
+    stream.on = True
+    control.listen(0.3)
+    check("Maya does not take over at its first pose", armed_with("walk"))
+    control.listen(0.7)
+    check("Maya takes over once it streams, still armed", armed_with("maya"))
+
+    stream.on = False
+    control.listen(1.0)
+    check("and the walk again", armed_with("walk"))
+    robot.end_walk()
+    control.listen(1.0)
+    check("with nobody left the robot stops", control.armed is False and control.source == "none")
+    quiet = time.monotonic()
+    robot.start_walk()
+    control.listen_until(lambda: control.source == "walk")
+    control.listen(1.0)
+    check("a walk that comes back is a source again", control.source == "walk")
+    check("but moves nothing", control.armed is False and not robot.writes(quiet))
+    check("arming with the walk alone succeeds", control.arm().success)
+    control.listen(0.5)
+    check("and follows it", armed_with("walk"))
+    control.call("stop")
+    control.stick = None
+    robot.end_walk()
+    control.listen(0.6)
+    stream.on = True
+    control.listen(0.5)
+
+
 def timing(robot, stream, control, interval, seconds):
     """Move all 18 joints and read the pace off the simulated boards."""
     stream.interval, stream.pose = interval, dict(REST)
@@ -291,6 +427,7 @@ def main():
             control = Control()
             if not arguments.skip_behaviour:
                 behaviour(robot, stream, control)
+                handover(robot, stream, control)
             for interval in arguments.intervals:
                 # Three passes at least, and never past the end of the travel.
                 timing(robot, stream, control, interval, max(1.2, interval * 18 * 3.5 / 1000))
