@@ -202,6 +202,7 @@ With the servos off that is a simulation of the robot.
   that of the walk. The line below the model says so while the poses come from Maya.
 - **A robot that is stopped stays where it is** although the walk may go on without it. The line then says `where the robot stopped;
   the walk goes on without it`, and `Footholds` marks the feet of the walk. Once the walk stands still, or the robot is armed again, it is put there at once.
+  Its body is looked for in the walk once for each pose, as soon as the bridge has said whose pose it is, and stays with that pose.
 - **What is drawn is 0.15 s behind.** The angles and the walk come as two topics, up to a tenth of a second apart. A foot of one
   moment over the base of another slides by a centimetre, so `robot_motion.gd` finds the moment of the walk each pose
   belongs to, by its feet, and draws evenly from one to the next. In a recorded walk with moves of the body no standing foot slides more than

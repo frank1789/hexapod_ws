@@ -89,7 +89,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 38 |
 | `hexapod_gateway` | 120 |
-| `hexapod_viewer`, outside `colcon test` | 222 |
+| `hexapod_viewer`, outside `colcon test` | 226 |
 | `hexapod_msgs` | 12 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -237,8 +237,8 @@ servos, and `tools/servo_bench/bench.py`, which now hands the robot from Maya to
 **Not tried: the robot, a real joypad, Maya, the running services, and nobody has seen the 3D robot walk this way.**
 
 The viewer got the guide of the joypad, and its robot learnt to walk over the ground. `colcon test` for `hexapod_gateway` in a container of the
-robot image: **122 tests, 0 errors, 0 failures**, 120 of them cases. The viewer: 222 tests, 0 failed, and its window passed `check.sh` against the
-new gateway, the real bridge and the real gait node; `scripts/check-viewer.sh` was not run. The real gait, model, bridge and dashboard nodes
+robot image: **122 tests, 0 errors, 0 failures**, 120 of them cases. The viewer: 226 tests, 0 failed, and its window passed `check.sh` against the
+new gateway, the real bridge and the real gait node; `scripts/check-viewer.sh` was not run, and `check.sh` not again after the last change of `robot_motion.gd`. The real gait, model, bridge and dashboard nodes
 walked by a made-up joypad with moves of the body, and what the gateway sent was recorded: drawn from it, no standing foot slides more than 2.8 mm, and
 22.8 mm when the angles are not matched with their moment of the walk. **Not tried: a browser, a phone, the real joypad and the running services.**
 

@@ -395,3 +395,93 @@ static func _rest_drawing(view: RobotView) -> void:
 
 static func _is_drawing(view: RobotView) -> bool:
 	return view._viewport.render_target_update_mode == SubViewport.UPDATE_ONCE
+
+
+const LEANING := {"body_z": 0.03, "body_roll": 0.1}
+
+
+## A message of the walk whose feet stand where those of the angles at rest are under this body.
+func _standing_under(body: Dictionary) -> Dictionary:
+	var over := WalkPlace.body(WalkPlace.of(_gait(body)))
+	var data := {"foot_x": [], "foot_y": [], "foot_z": [], "walking": false}
+	for leg in ServoActivation.LEGS:
+		var foot := over * RobotModel.foot_of(leg, _rest())
+		data["foot_x"].append(foot.x)
+		data["foot_y"].append(-foot.z)
+		data["foot_z"].append(foot.y - RobotModel.STANDING_FOOT_HEIGHT)
+	data.merge(body)
+	return _gait(data)
+
+
+## A stopped robot whose walk stands still; `source` is null for a bridge that did not speak yet.
+func _hear(motion: RobotMotion, gait: Dictionary, degrees: Dictionary, source: Variant, now_ms: int) -> void:
+	motion.take_motion({"enabled": false}, now_ms)
+	if source != null:
+		motion.take_source({"text": source}, now_ms)
+	motion.take_gait(gait, now_ms)
+	motion.step(degrees, now_ms)
+
+
+func _check_body(motion: RobotMotion, now_ms: int, up: float, roll: float, what: String) -> void:
+	var place: Dictionary = motion.frame(now_ms + RobotMotion.DELAY_MS)["place"]
+	check(absf(place["up"] - up) < 0.0001 and absf(place["roll"] - roll) < 0.0001,
+			"%s: %.4f m up, %.4f rad, expected %.4f and %.4f" % [what, place["up"], place["roll"], up, roll])
+
+
+## The same legs, and then a body the joypad moves a little further while the robot is stopped.
+func _check_not_followed(motion: RobotMotion, from_ms: int, up: float, roll: float) -> void:
+	var gait := _standing_under(LEANING)
+	for i in range(1, 11):
+		gait["body_z"] = LEANING["body_z"] + 0.0006 * i
+		_hear(motion, gait, _rest(), "walk", from_ms + 66 * i)
+	_check_body(motion, from_ms + 660, up, roll, "the joypad moves the body of the walk alone")
+
+
+func test_a_stopped_robot_gets_its_body_whenever_the_source_is_heard() -> void:
+	var motion := RobotMotion.new()
+	for i in 5:
+		_hear(motion, _standing_under(LEANING), _rest(), null, NOW_MS + 66 * i)
+	_check_body(motion, NOW_MS + 264, 0.0, 0.0, "nobody said whose pose it is")
+	_hear(motion, _standing_under(LEANING), _rest(), "walk", NOW_MS + 330)
+	_check_body(motion, NOW_MS + 330, 0.03, 0.1, "that of the walk")
+	_check_not_followed(motion, NOW_MS + 330, 0.03, 0.1)
+
+
+func test_a_new_connection_may_bring_the_source_last_too() -> void:
+	var motion := RobotMotion.new()
+	_hear(motion, _standing_under({}), _rest(), "walk", NOW_MS)
+	_check_body(motion, NOW_MS, 0.0, 0.0, "level")
+	# The robot went on without this window, and was stopped in another pose.
+	var again_ms := NOW_MS + 5000
+	var degrees := _rest()
+	degrees["L_front_coxa_jnt"] = 90.5
+	motion.step(degrees, again_ms - 100)
+	_hear(motion, _standing_under(LEANING), degrees, null, again_ms)
+	_hear(motion, _standing_under(LEANING), degrees, "walk", again_ms + 66)
+	_check_body(motion, again_ms + 66, 0.03, 0.1, "after the connection")
+
+
+func test_a_pose_that_was_gone_for_a_while_comes_back_with_its_body() -> void:
+	var motion := RobotMotion.new()
+	_hear(motion, _standing_under(LEANING), _rest(), "walk", NOW_MS)
+	_check_body(motion, NOW_MS, 0.03, 0.1, "at first")
+	_hear(motion, _standing_under(LEANING), {}, "walk", NOW_MS + 66)
+	_check_body(motion, NOW_MS + 66, 0.0, 0.0, "a model without a pose is level")
+	# Meanwhile the joypad moved the body of the walk, and the source comes last again.
+	var gait := _standing_under(LEANING)
+	gait["body_z"] = 0.036
+	_hear(motion, gait, _rest(), null, NOW_MS + 2000)
+	_hear(motion, gait, _rest(), "walk", NOW_MS + 2066)
+	_check_body(motion, NOW_MS + 2066, 0.03, 0.1, "the same legs, so the same body")
+	_check_not_followed(motion, NOW_MS + 2066, 0.03, 0.1)
+
+
+func test_a_pose_of_maya_does_not_become_one_of_the_walk() -> void:
+	var motion := RobotMotion.new()
+	_hear(motion, _standing_under({}), _rest(), "maya", NOW_MS)
+	for source: String in ["none", "walk"]:
+		var gait := _standing_under({})
+		gait["body_z"] = 0.006
+		# Late enough that the level body is no longer among those searched.
+		_hear(motion, gait, _rest(), source, NOW_MS + 2000)
+		_check_body(motion, NOW_MS + 2000, 0.0, 0.0, "Maya fell silent, then %s" % source)

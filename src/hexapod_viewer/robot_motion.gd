@@ -42,6 +42,9 @@ var _history: Array[Dictionary] = []
 # What is drawn, the newest last: {at_ms, degrees, place, jumps}.
 var _frames: Array[Dictionary] = []
 var _has_place := false
+# The last angles looked for in the walk while the bridge said whose they are, and the place they got.
+var _known_degrees := {}
+var _known_place := WalkPlace.HOME
 var _jumps := 0
 var _is_apart := false
 
@@ -92,23 +95,33 @@ func step(degrees: Dictionary, now_ms: int) -> void:
 
 
 func _place_for(degrees: Dictionary, held: Dictionary, now_ms: int) -> Dictionary:
-	var newest: Dictionary = _history.back()
 	var is_armed: bool = _armed.fresh(now_ms, BRIDGE_LIMIT_MS) == true
-	var is_from_walk: bool = _source.fresh(now_ms, BRIDGE_LIMIT_MS) == FROM_THE_WALK
-	var is_new_pose: bool = _frames.is_empty() or _frames.back()["degrees"] != degrees
-	var had_place := _has_place
-	_has_place = true
+	var source: Variant = _source.fresh(now_ms, BRIDGE_LIMIT_MS)
+	var is_known := degrees == _known_degrees
 	# A robot that is stopped keeps its legs still, however the walk goes on or the joypad moves the body
-	# of the walk. Feet that then come near the still ones mean nothing.
-	if is_from_walk and (is_armed or is_new_pose):
-		var found := _moment_of(degrees)
-		if not found.is_empty():
-			return found
+	# of the walk. Feet that then come near the still ones mean nothing, so its angles are looked for
+	# once, and the same legs keep the same body. The source may be heard after them: until then they
+	# are not known, or they would never be looked for.
+	var place := {}
+	if source == FROM_THE_WALK and (is_armed or not is_known):
+		place = _moment_of(degrees)
+	if place.is_empty():
+		var body := _known_place if is_known else held
+		place = _place_without_moment(WalkPlace.with_body_of(held, body), is_armed, source == FROM_THE_WALK)
+	_has_place = true
+	if not degrees.is_empty() and (is_armed or not is_known) and source in [FROM_THE_WALK, FROM_MAYA]:
+		_known_degrees = degrees
+		_known_place = place
+	return place
+
+
+func _place_without_moment(held: Dictionary, is_armed: bool, is_from_walk: bool) -> Dictionary:
+	var newest: Dictionary = _history.back()
 	if is_armed:
 		return newest if is_from_walk else WalkPlace.with_body_of(newest, WalkPlace.HOME)
 	# A leap of the count is no reason: after a stall of the link the walk has gone as far. One that was
 	# started again stands still at first.
-	if not had_place or not newest["walking"]:
+	if not _has_place or not newest["walking"]:
 		return WalkPlace.with_body_of(newest, held)
 	_is_apart = WalkPlace.is_far(held, newest, APART_M, TAU)
 	return held
