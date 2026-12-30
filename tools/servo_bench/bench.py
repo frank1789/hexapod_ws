@@ -312,8 +312,12 @@ def handover(robot, stream, control):
     stream.pose, stream.on = dict(REST), True
     robot.start_walk()
     control.stick = 0.0
-    control.listen_until(lambda: control.publishers("/gait/joint_angles"))
-    control.listen(1.0)
+    # ROS may take seconds to join two nodes, and only without Maya does the bridge say that it
+    # hears the walk.
+    stream.on = False
+    control.listen_until(lambda: control.source == "walk")
+    stream.on = True
+    control.listen_until(lambda: control.source == "maya")
     check("arming with both sources follows Maya", control.arm().success)
     control.listen(0.5)
     start = time.monotonic()
