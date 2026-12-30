@@ -597,7 +597,10 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [ ] Give the viewer the pose with `joint_signs` applied, `joint_states` in place of `dashboard/joint_degrees`, so that a measured
       sign is corrected in one place: today `axis_of()` in `robot_model.gd` counts each as +1
 - [ ] Look at the walk on the 3D robot in the running services, with `HEXAPOD_WALK_FROM_GAIT=true` and the servos off
-- [ ] Carry the body moves of the joypad, arrows, R2 and L2, into the walk: only the Maya rig knows them
+- [ ] Carry the body moves of the joypad, arrows, R2 and L2, into the walk: only the Maya rig knows them.
+      Triangle then has to recentre that body too
+- [x] Triangle brings the walk back to its rest pose
+- [ ] Try Triangle with the real joypad, in the Maya window too: tests only so far
 - [ ] Decide whether a robot that is armed, stands and has lost its joypad should disarm by itself after a while: with the walk as
       a source it stays armed until somebody stops it
 - [x] Walking cycle in ROS, with three gaits, which the Maya rig follows

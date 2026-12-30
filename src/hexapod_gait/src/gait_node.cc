@@ -66,7 +66,9 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
       [this](const hexapod_msgs::msg::GaitSettings& t_message) { OnSettings(t_message); });
   timer_ = create_wall_timer(std::chrono::duration<double>{1.0 / rate_hz}, [this]() { Tick(); });
 
-  RCLCPP_INFO(get_logger(), "gait %s: L3 walks and turns, Square and Circle go sideways, L3 pressed in changes gait",
+  RCLCPP_INFO(get_logger(),
+              "gait %s: L3 walks and turns, Square and Circle go sideways, L3 pressed in changes gait, "
+              "Triangle comes to rest",
               name.c_str());
 }
 
@@ -93,6 +95,7 @@ void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
   last_joypad_ = Clock::now();
   wanted_ = joypad_.Read(
       {.left_x = t_message.left_x, .left_y = t_message.left_y, .square = t_message.square, .circle = t_message.circle});
+  rest_.Update(t_message.triangle);
   if (next_gait_.Update(t_message.l3)) {
     Select(FollowingGait(engine_.selected()));
   }
@@ -146,9 +149,11 @@ void GaitNode::Tick() {
     last_joypad_.reset();
     wanted_ = {};
     next_gait_.Forget();
+    rest_.Forget();
     RCLCPP_WARN(get_logger(), "the joypad is silent, the feet go down");
   }
-  engine_.Advance(wanted_, std::chrono::duration<double>{now - last_tick_}.count());
+  const Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), engine_.walking());
+  engine_.Advance(wanted, std::chrono::duration<double>{now - last_tick_}.count());
   last_tick_ = now;
   Publish();
 }

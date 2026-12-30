@@ -68,7 +68,7 @@ flowchart LR
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on. The camera is on it since 29 December 2026 |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs for every step of the walk, and gives the bridge the angles when `HEXAPOD_WALK_FROM_GAIT` is on; the mapping to the servos is unverified on the robot |
-| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services |
+| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services. Triangle brings it back to rest: tests only, not tried with the joypad or in Maya |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
@@ -81,7 +81,7 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | Package | Cases |
 | --- | --- |
 | `hexapod_bridge` | 123 |
-| `hexapod_gait` | 50 |
+| `hexapod_gait` | 59 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 46 |
 | `hexapod_servomotor` | 44 |
@@ -252,6 +252,10 @@ tests and its 96 checks in standalone Maya 2025 and 2026 passed. The three gaits
 engine were also played on the rig, in six directions: no leg was out of reach and no standing foot
 slid by more than 0.0003 cm. `tools/servo_bench/bench.py`, which runs both nodes against simulated
 boards, passed on 24 December, and since then as told above.
+
+On 30 December 2026 Triangle was made to bring the walk back to rest. `colcon test` for `hexapod_gait`, in a container of
+the robot image: **61 tests, 0 errors, 0 failures**, 59 of them gtest cases, and no finding from clang-tidy 18.1.3. The unit
+tests of the Maya panel: 105, none failing; its test inside Maya was not run.
 
 ## Camera
 

@@ -56,7 +56,8 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
         ACTIVE,
         "The joypad is driving the rig",
         "L3 walks and turns, and pressed in it changes the gait. Square and Circle walk "
-        "sideways, the arrows move the body and Select recentres it.",
+        "sideways, the arrows move the body, Select recentres it, and Triangle also brings "
+        "the walk to rest.",
     )
 
 

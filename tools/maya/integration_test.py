@@ -389,6 +389,9 @@ def main(scene):
         )
         move({"Select": 1.0}, 0.02)
         check("Select returns the body to zero", all(abs(cmds.getAttr(a)) < 1e-9 for a in body))
+        move({"Up": 1.0}, 0.1)
+        move({"Triangle": 1.0}, 0.02)
+        check("Triangle returns the body to zero", all(abs(cmds.getAttr(a)) < 1e-9 for a in body))
         cmds.setAttr("Body_01_ctrl.translateY", 8.0)
         move({"L2": 1.0}, 0.1)
         check(

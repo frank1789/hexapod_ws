@@ -108,9 +108,14 @@ the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
 | R3 | tilts the body |
 | Select | recentres the body. It does not move the robot back to its start |
 | L3 pressed in | goes to the next gait |
+| Triangle | [brings the walk to rest](../../doc/gait.md#back-to-the-rest-pose), and recentres the body as Select does |
 
-Playstation (stop), Start (arming) and everything that walks belong to the Raspberry Pi. The
-rest can be changed in `link_config.json`. Triangle, Cross and R3 pressed in are free.
+Playstation (stop), Start (arming), Triangle and everything that walks belong to the Raspberry Pi. The
+rest can be changed in `link_config.json`. Cross and R3 pressed in are free.
+
+Triangle does two things in two places: the Raspberry Pi brings the feet of the walk to rest, which the rig
+follows, and the panel recentres the body, whose moves exist only here, only with **Joypad → rig** ticked.
+*Not tried in Maya yet.*
 
 ## Walk
 

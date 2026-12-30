@@ -24,6 +24,24 @@ flowchart LR
 | L3 left, right | turns. Together with forward it walks along a curve |
 | Square, Circle | walks sideways, to the left, to the right |
 | L3 pressed in | goes to the next gait: ripple, wave, tripod, ripple. It starts with ripple |
+| Triangle | [brings the walk back to its rest pose](#back-to-the-rest-pose) |
+
+## Back to the rest pose
+
+A press of Triangle, not holding it, stops the walk the way letting go does: the base slows, a foot in the
+air finishes its step, and the other feet step home in turn until all six stand at their resting places of
+`gait.yaml`.
+
+- **A stick still pushed does not walk away again.** The walk obeys L3, Square and Circle only once, at the
+  same moment, every foot is at rest and all of them are released. A release while the feet are still on
+  their way does not count, and neither does a joypad that falls silent.
+- At rest, with nothing pushed, it does nothing.
+- **The way walked is kept**: `base_x`, `base_y`, `base_yaw`, and the track and footholds of the dashboard.
+- It neither arms nor stops. Not armed, the walk still comes to rest.
+- **The body.** `hexapod_gait` moves no body, so it has none to put back. In the Maya panel, the only place
+  with body moves, Triangle also recentres the body as Select does, and the rig's feet come to rest by
+  following the walk.
+- It is not the rest pose of `homing.lua`, that of the servos.
 
 ## The gaits
 

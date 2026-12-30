@@ -16,6 +16,7 @@
 #include <functional>
 #include <hexapod_msgs/msg/gait_settings.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
+#include <hexapod_msgs/msg/joypad_state.hpp>
 #include <limits>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
@@ -33,6 +34,7 @@ using namespace std::chrono_literals;
 using hexapod::gait::GaitNode;
 using hexapod_msgs::msg::GaitSettings;
 using hexapod_msgs::msg::GaitState;
+using hexapod_msgs::msg::JoypadState;
 
 rclcpp::NodeOptions Shipped() {
   return rclcpp::NodeOptions().arguments({"--ros-args", "--params-file", CONFIGURATION});
@@ -91,10 +93,19 @@ class GaitNodeTest : public testing::Test {
     ASSERT_GE(heard_, wanted) << "the node says nothing";
   }
 
+  // Sends the joypad as it stands, once for each state heard, for so many states.
+  void Hold(const JoypadState& t_joypad, const int t_states) {
+    for (int state = 0; state < t_states && !HasFatalFailure(); ++state) {
+      joypad_->publish(t_joypad);
+      Spin(1);
+    }
+  }
+
   void SetUp() override {
     Spin(1);
     const auto deadline = std::chrono::steady_clock::now() + 10s;
-    while (settings_->get_subscription_count() == 0 && std::chrono::steady_clock::now() < deadline) {
+    while ((settings_->get_subscription_count() == 0 || joypad_->get_subscription_count() == 0) &&
+           std::chrono::steady_clock::now() < deadline) {
       std::this_thread::sleep_for(2ms);
     }
   }
@@ -111,6 +122,7 @@ class GaitNodeTest : public testing::Test {
   std::shared_ptr<GaitNode> gait_ = std::make_shared<GaitNode>(Shipped());
   rclcpp::Node::SharedPtr client_ = std::make_shared<rclcpp::Node>("client");
   rclcpp::Publisher<GaitSettings>::SharedPtr settings_ = client_->create_publisher<GaitSettings>("/gait/settings", 10);
+  rclcpp::Publisher<JoypadState>::SharedPtr joypad_ = client_->create_publisher<JoypadState>("/joypad/state", 10);
   rclcpp::Subscription<GaitState>::SharedPtr subscriber_ =
       client_->create_subscription<GaitState>("/gait/state", 10, [this](const GaitState& t_message) {
         state_ = t_message;
@@ -166,6 +178,37 @@ TEST_F(GaitNodeTest, RefusesAStepOutsideItsRangeAndSaysSo) {
     EXPECT_EQ(after.step_length, before.step_length) << bad;
     EXPECT_EQ(after.step_height, before.step_height) << bad;
   }
+}
+
+TEST_F(GaitNodeTest, TriangleBringsTheWalkToRestAndKeepsTheWayWalked) {
+  JoypadState ahead;
+  ahead.left_y = 1.0;
+  Hold(JoypadState{}, 5);
+  Hold(ahead, 75);
+  ASSERT_TRUE(state_.walking);
+
+  JoypadState triangle = ahead;
+  triangle.triangle = true;
+  Hold(triangle, 5);
+  for (int states = 0; state_.walking && states < 500; ++states) {
+    Hold(ahead, 1);
+  }
+  ASSERT_FALSE(state_.walking) << "the stick is still held";
+  const auto rest_x = gait_->get_parameter("rest_x").as_double_array();
+  for (std::size_t leg = 0; leg < rest_x.size(); ++leg) {
+    EXPECT_NEAR(state_.foot_x.at(leg), rest_x.at(leg), 1e-8);
+    EXPECT_NEAR(state_.foot_z.at(leg), 0.0, 1e-8);
+  }
+  const double walked = state_.base_x;
+  EXPECT_GT(walked, 0.0) << "the way counted is kept";
+  Hold(ahead, 25);
+  EXPECT_FALSE(state_.walking);
+  EXPECT_EQ(state_.base_x, walked);
+
+  Hold(JoypadState{}, 5);
+  Hold(ahead, 75);
+  EXPECT_TRUE(state_.walking);
+  EXPECT_GT(state_.base_x, walked);
 }
 
 TEST_F(GaitNodeTest, DoesNotStartWithARangeThatMakesNoSense) {

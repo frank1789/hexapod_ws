@@ -32,6 +32,10 @@ BUTTONS = (
     "Left",
     "Right",
 )
+#: Brings the walk back to its rest pose on the Raspberry Pi. The body moves exist only
+#: here, so it also recentres the body, whatever ``reset_button`` says.
+REST_BUTTON = "Triangle"
+
 #: Handled by the Raspberry Pi itself. Never bound to anything here: Start would
 #: energise the robot at the same time as it moved the rig, and the rest walks it.
 RESERVED = {
@@ -42,6 +46,7 @@ RESERVED = {
     "L3.y": "walking",
     "Circle": "walking",
     "Square": "walking",
+    REST_BUTTON: "the rest pose",
 }
 
 #: How far a foot may be from its IK target, in cm, before the leg counts as
@@ -225,10 +230,11 @@ def integrate(layout, inputs, current, elapsed, speed=1.0):
     step = max(0.0, min(float(elapsed), MAX_STEP_SECONDS))
     changed = {}
     reset = layout.get("reset_button")
+    recentre = inputs.get(REST_BUTTON) or (reset and inputs.get(reset))
     for axis in layout["axes"]:
         attribute = axis["attribute"]
         value = current[attribute]
-        if reset and inputs.get(reset):
+        if recentre:
             target = min(max(axis.get("rest", 0.0), axis["min"]), axis["max"])
         else:
             drive = sum(float(k) * inputs.get(name, 0.0) for name, k in axis["terms"].items())

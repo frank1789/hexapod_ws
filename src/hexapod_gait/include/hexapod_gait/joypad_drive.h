@@ -63,6 +63,39 @@ class PressDetector {
   bool down_{false};
 };
 
+/**
+ * @brief Triangle: back to the rest pose of the walk.
+ *
+ * From a press on, the walk is asked for nothing, so it ends as when the stick
+ * is let go. The controls count again once, at the same moment, every foot is at
+ * rest and they are released: a stick held through it does not walk away.
+ */
+class RestReturn {
+ public:
+  /** @brief Take Triangle from a joypad message. */
+  void Update(const bool t_triangle) noexcept {
+    if (triangle_.Update(t_triangle)) {
+      returning_ = true;
+    }
+  }
+
+  /**
+   * @brief What the walk is to be asked for.
+   *
+   * @param t_wanted what the controls ask for
+   * @param t_heard whether the joypad is being heard: silence releases nothing
+   * @param t_walking whether a foot is still away from its rest
+   */
+  [[nodiscard]] Drive Apply(const Drive& t_wanted, bool t_heard, bool t_walking) noexcept;
+
+  /** @brief The joypad is gone: Triangle held when it is back was not pressed. */
+  void Forget() noexcept { triangle_.Forget(); }
+
+ private:
+  PressDetector triangle_;
+  bool returning_{false};
+};
+
 }  // namespace hexapod::gait
 
 #endif  // HEXAPOD_GAIT_JOYPAD_DRIVE_H_

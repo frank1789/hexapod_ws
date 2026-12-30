@@ -18,6 +18,10 @@ subjects.
 
 ### Added
 
+- **Triangle brings the walk back to its rest pose**: the feet in the air finish their step, all six step home,
+  and a stick still pushed commands again only once it was released with the feet at rest. The way walked is kept;
+  it neither arms nor stops. In the Maya panel it also recentres the body, as Select does, and can no longer be
+  bound in `link_config.json`. **Not tried on the robot or in Maya**
 - **The robot can walk from the joypad without Maya**, with `HEXAPOD_WALK_FROM_GAIT=true` or `walk_from_gait:=true`. **Off by
   default**: with the servos on it moves the real legs. `hexapod_model` works out the eighteen angles of every step, on
   `gait/joint_angles`, and the bridge, still the only publisher of `joint_command`, passes them on while the robot is armed and Maya is silent. With

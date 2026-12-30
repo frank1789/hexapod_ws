@@ -236,7 +236,7 @@ class Layout(unittest.TestCase):
             self.assertIn(name + " is reserved for walking", problems[0])
 
     def test_buttons_of_the_raspberry_pi_are_refused(self):
-        for button in ("Playstation", "Start", "L3", "Square", "Circle"):
+        for button in ("Playstation", "Start", "L3", "Square", "Circle", "Triangle"):
             layout = {
                 "axes": [{"attribute": "a.b", "terms": {button: 1}, "rate": 1, "min": 0, "max": 1}]
             }
@@ -274,6 +274,16 @@ class Layout(unittest.TestCase):
         reset = self.inputs(buttons={"Select": 1})
         out = core.integrate(self.LAYOUT, reset, {"Body.tx": 2.0, "Body.ty": 0.0}, 0.01, 0.1)
         self.assertEqual(out["Body.tx"], 0.0)
+
+    def test_triangle_recentres_the_body_as_select_does(self):
+        # On the Raspberry Pi it brings the walk to rest; the body moves exist only here.
+        layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
+        away = {axis["attribute"]: 1.0 for axis in layout["axes"]}
+        centred = {name: 0.0 for name in away}
+        inputs = self.inputs(buttons={"Triangle": 1, "R2": 1}, triggers={"L2": 0.0, "R2": 1.0})
+        self.assertEqual(core.integrate(layout, inputs, away, 0.05), centred)
+        layout = dict(layout, reset_button=None)
+        self.assertEqual(core.integrate(layout, inputs, away, 0.05), centred)
 
     def test_centred_stick_changes_nothing(self):
         inputs = self.inputs(sticks={"L3": [0.1, 0.2], "R3": [0, 0]})

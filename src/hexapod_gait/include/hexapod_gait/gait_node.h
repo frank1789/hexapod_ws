@@ -29,7 +29,7 @@ namespace hexapod::gait {
  * ```
  *
  * It says where the feet go and moves no joint: nothing here reaches the
- * servos. L3 pressed in goes to the next gait.
+ * servos. L3 pressed in goes to the next gait, Triangle brings the walk to rest.
  */
 class GaitNode : public rclcpp::Node {
  public:
@@ -51,6 +51,7 @@ class GaitNode : public rclcpp::Node {
   GaitEngine engine_;
   JoypadDrive joypad_;
   PressDetector next_gait_;
+  RestReturn rest_;
   Drive wanted_{};
   std::optional<Clock::time_point> last_joypad_;
   Clock::time_point last_tick_{Clock::now()};
