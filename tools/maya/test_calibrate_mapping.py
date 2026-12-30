@@ -5,14 +5,28 @@ import contextlib
 import io
 import json
 import os
+import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
+try:
+    import zmq
+except ImportError:
+    zmq = None
+
 import calibrate_mapping as calibration
+import fake_gait
 import hexapod_link_core as core
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # hexapod_pose_sender.py is one folder up
+
+
+def with_servos():
+    """What the robot answers when it has a servo node: no doubt."""
+    return None
 
 
 def session():
@@ -20,6 +34,7 @@ def session():
         core.load_json(os.path.join(HERE, "rig_mapping.json")),
         core.load_json(os.path.join(HERE, "rig_mapping.test.json")),
         {motor: 90.0 for motor in core.MOTORS},
+        doubt=with_servos,
     )
 
 
@@ -101,6 +116,7 @@ class FromWorkedOut(unittest.TestCase):
             core.load_json(os.path.join(HERE, core.TEST_FILE)),
             homing,
             self.worked_out,
+            doubt=with_servos,
         )
 
     def measure(self, motor, *answers):
@@ -177,6 +193,168 @@ class FromWorkedOut(unittest.TestCase):
             saved = core.load_json(path)
         self.assertFalse(core.is_worked_out(saved))
         self.assertNotIn("_local_only", saved)
+
+
+class OnlyWithServos(unittest.TestCase):
+    """The 3D robot agrees with every worked-out value, so it must not be able to confirm one."""
+
+    def test_only_present_will_do(self):
+        self.assertIsNone(calibration.servos_missing("present"))
+        for word, reason in (
+            ("absent", "HEXAPOD_WITH_SERVOS=true"),
+            ("unknown", "both boards answer"),
+            ("something new", "both boards answer"),
+            ("Present", "both boards answer"),
+            ("", "both boards answer"),
+            (None, "Update its software"),
+        ):
+            self.assertIn(reason, calibration.servos_missing(word), word)
+
+    def test_a_value_is_not_recorded_with_any_doubt(self):
+        s = session()
+        s._doubt = lambda: "the reason"
+        with self.assertRaisesRegex(core.LinkError, "the reason"):
+            s.record("L_femurB", True)
+        self.assertEqual(s.remaining(), list(core.MOTORS))
+
+    def test_without_an_answer_of_the_robot_there_is_doubt(self):
+        s = calibration.Calibration(
+            core.load_json(os.path.join(HERE, "rig_mapping.json")),
+            core.load_json(os.path.join(HERE, "rig_mapping.test.json")),
+            {motor: 90.0 for motor in core.MOTORS},
+        )
+        with self.assertRaises(core.LinkError):
+            s.record("L_femurB", True)
+
+
+@unittest.skipIf(zmq is None, "pyzmq is not installed")
+class AgainstARobot(unittest.TestCase):
+    """The whole program, against a robot on this machine that says one thing or another."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = os.path.join(folder.name, core.MEASURED_FILE)
+        with open(os.path.join(HERE, core.MEASURED_FILE), encoding="utf-8") as handle:
+            self.before = handle.read()
+        with open(self.path, "w", encoding="utf-8") as handle:
+            handle.write(self.before)
+        self.poses, self.walk = (zmq.Context.instance().socket(k) for k in (zmq.SUB, zmq.PUB))
+        for socket in (self.poses, self.walk):
+            socket.setsockopt(zmq.LINGER, 0)
+            self.addCleanup(socket.close, 0)
+        self.poses.setsockopt(zmq.SUBSCRIBE, b"")
+        port = self.walk.bind_to_random_port("tcp://127.0.0.1", 20000, 60000) - 2
+        self.endpoint = "tcp://127.0.0.1:%d" % port
+        self.poses.bind(self.endpoint)
+        self.robot = fake_gait.FakeGait()
+        self.talking, self.nonsense, self.arrived = True, False, 0
+        self.finished = threading.Event()
+        talker = threading.Thread(target=self.play_the_robot, daemon=True)
+        talker.start()
+        self.addCleanup(talker.join)
+        self.addCleanup(self.finished.set)
+        for name, value in (("FIRST_WORD", 1.0), ("NEXT_WORD", 0.5)):
+            patch = mock.patch.object(calibration, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def play_the_robot(self):
+        while not self.finished.wait(0.02):
+            while self.poses.poll(0):
+                self.poses.recv()
+                self.arrived += 1
+            if self.talking:
+                self.robot.seq += 1
+                message = "{" if self.nonsense else json.dumps(self.robot.message())
+                self.walk.send_string(message)
+
+    def calibrate(self, *answers, options=("--from-worked-out",)):
+        """Run the program with these answers. One that can be called is called for its answer."""
+        given, shown = iter(answers), io.StringIO()
+
+        def answer(question):
+            shown.write(question)
+            reply = next(given)
+            if callable(reply):
+                reply = reply()
+            return reply
+
+        arguments = ["calibrate_mapping.py", "--endpoint", self.endpoint, "--mapping", self.path]
+        with mock.patch.object(sys, "argv", arguments + ["--motor", "L_femurB", *options]):
+            with mock.patch("builtins.input", answer), contextlib.redirect_stdout(shown):
+                status = calibration.main()
+        self.assertEqual(list(given), [], "not every question was asked: " + shown.getvalue())
+        return status, shown.getvalue()
+
+    def assert_nothing_measured(self):
+        with open(self.path, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), self.before)
+
+    def refused_before_the_first_pose(self, reason):
+        for options in (("--from-worked-out",), ()):
+            status, text = self.calibrate(options=options)
+            self.assertEqual(status, 1, options)
+            self.assertIn(reason, text)
+            self.finished.wait(0.2)
+            self.assertEqual(self.arrived, 0, "a pose was sent")
+            self.assert_nothing_measured()
+
+    def test_a_robot_with_servos_is_measured(self):
+        self.robot.servos = "present"
+        for options in (("--from-worked-out",), ()):
+
+            def then_ok():
+                self.finished.wait(0.5)  # the poses are on their way meanwhile
+                return "ok"
+
+            status, text = self.calibrate("", then_ok, "n", options=options)
+            self.assertEqual(status, 0, text)
+            entry = core.load_json(self.path)["L_femurB"]
+            self.assertEqual((entry["sign"], entry["servo_reference"]), (-1, 90.0))
+            self.assertGreater(self.arrived, 0)
+
+    def test_a_robot_without_servos_is_refused(self):
+        self.robot.servos = "absent"
+        self.refused_before_the_first_pose("HEXAPOD_WITH_SERVOS=true")
+
+    def test_a_robot_that_is_not_sure_is_refused(self):
+        self.robot.servos = "unknown"
+        self.refused_before_the_first_pose("both boards answer")
+
+    def test_a_robot_from_before_the_word_is_refused(self):
+        self.refused_before_the_first_pose("Update its software")
+
+    def test_a_silent_robot_is_refused(self):
+        self.robot.servos, self.talking = "present", False
+        self.refused_before_the_first_pose("has to run")
+
+    def test_a_message_that_cannot_be_read_is_refused(self):
+        self.robot.servos, self.nonsense = "present", True
+        self.refused_before_the_first_pose("cannot be read")
+
+    def stops_when(self, change, reason):
+        """The robot changes while a person looks at the leg, after the last check but one."""
+        self.robot.servos = "present"
+
+        def then_say_no():
+            self.finished.wait(0.2)  # the time to look: messages go on arriving
+            change()
+            self.finished.wait(0.1)
+            return "n"
+
+        status, text = self.calibrate("", "ok", then_say_no)
+        self.assertEqual(status, 1, text)
+        self.assertIn(reason, text)
+        self.assertNotIn("Saved", text)
+        self.assert_nothing_measured()
+
+    def test_a_robot_that_loses_its_servos_meanwhile_is_not_recorded(self):
+        self.stops_when(lambda: setattr(self.robot, "servos", "absent"), "HEXAPOD_WITH_SERVOS=true")
+
+    def test_a_word_from_before_the_silence_does_not_count(self):
+        # The last "present" is still lying in the socket.
+        self.stops_when(lambda: setattr(self, "talking", False), "has to run")
 
 
 if __name__ == "__main__":

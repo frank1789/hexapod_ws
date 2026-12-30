@@ -84,8 +84,9 @@ measured. The panel uses it only while the robot says, in the messages of
 - the last word is older than half a second, or none came. `hexapod_gait` has to run;
 - the joypad address and the robot address do not name the same machine in the same way.
 
-**If a servo node appears while the panel is sending, it stops at once.** The bridge refuses these
-poses by itself as well.
+**If a servo node appears while the panel is sending, it stops as soon as the robot says so.** The bridge refuses these
+poses by itself as well, once it has found the node: [until then they go through](../../doc/zeromq-bridge.md#whether-the-robot-has-servos).
+**Do not arm while the servo node is starting.**
 
 > **It proves nothing about the real robot.** Its signs come from the table that also draws the 3D
 > robot, so a sign that is wrong there cancels out and looks right.
@@ -108,6 +109,14 @@ clear of the ground, and keep the joypad in hand.
 ```sh
 python calibrate_mapping.py --endpoint tcp://raspberrypi.local:5556
 ```
+
+**It measures only a robot that says it has servos**, on [the port of the walk](../../doc/zeromq-bridge.md#whether-the-robot-has-servos),
+two after the one of `--endpoint`. It asks before the first pose, before each joint and before each value it records, with or
+without `--from-worked-out`. If the robot says `absent` or `unknown`, says nothing, or is from before that word, it records nothing and says
+what to do. The reason: with the servos off the 3D robot of the dashboard would agree with every proposal, since the same table
+draws it, and unmeasured signs would then pass for measured ones.
+
+**Watch the real leg, never the 3D robot.** The robot knows whether its servo node runs, not whether the servos have power or are plugged in.
 
 It needs `pyzmq` and [`homing.lua`](../../src/hexapod_servomotor/config/homing.lua). Away
 from a copy of the repository, put that file next to the script or give its path with
@@ -298,7 +307,7 @@ of the servos. The two have different zeros.
 
 ## Tests
 
-The unit tests need Python 3.11 or later, and those of the session `pyzmq`; without it they are skipped:
+The unit tests need Python 3.11 or later and `pyzmq`, but not Maya:
 
 ```sh
 cd tools/maya

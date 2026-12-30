@@ -20,12 +20,13 @@ subjects.
 
 - **The Maya rig moves the 3D robot of the dashboard before anything is measured.** While `rig_mapping.json` is not
   complete, the panel uses `rig_mapping.worked_out.json`, worked out from the model by `make_worked_out_mapping.py`, **only
-  as long as the robot says that it has no servo node**, and stops at once if one appears. The bridge says so in the new field
+  as long as the robot says that it has no servo node**, and stops when it says that one appeared. The bridge says so in the new field
   `servos` of the walk on port 5558, and refuses by itself poses marked `"mapping": "worked_out"` while one may exist. New
   parameter `without_servos`, set by `hexapod.launch.py`. A measured mapping always wins, and goes to the robot as before. **The
   robot needs a new image, and the panel its new files.** The worked-out signs prove nothing about the real robot. **Not tried in Maya**
 - **`calibrate_mapping.py --from-worked-out`** proposes the angle and the direction of each joint, to be confirmed one by one
-  on the robot. Nothing is saved without that. `tools/maya/README.md` has a checklist for the first time with the servos on
+  on the robot. Nothing is saved without that. **With or without it, the tool now records only from a robot that says it has a
+  servo node**, so it needs the new image and `hexapod_gait` running. `tools/maya/README.md` has a checklist for the first time with the servos on
 - **The joypad moves the body without Maya too**, where the robot follows the walk: R2 and L2 its height, L1 and R1 its yaw, R3 its
   two tilts, Select and Triangle back to its rest, with the speeds and limits of the Maya panel. **With the servos on it moves the real
   body.** It stops where a leg does not reach. **A walk that comes to a place out of reach freezes in the middle of the step, as the rig does

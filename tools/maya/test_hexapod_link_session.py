@@ -17,7 +17,7 @@ import unittest
 try:
     import zmq
 except ImportError:
-    raise unittest.SkipTest("pyzmq is not installed")
+    zmq = None
 
 try:
     from PySide6 import QtCore
@@ -59,7 +59,9 @@ sys.path.insert(0, os.path.dirname(HERE))  # hexapod_pose_sender.py is one folde
 
 import fake_gait  # noqa: E402
 import hexapod_link_core as core  # noqa: E402
-import hexapod_link_session as session  # noqa: E402
+
+if zmq:
+    import hexapod_link_session as session  # noqa: E402
 
 ELSEWHERE = "tcp://192.0.2.1:%d"  # an address for documentation: nobody has it
 
@@ -93,6 +95,7 @@ def bind(kind):
     return socket
 
 
+@unittest.skipIf(zmq is None, "pyzmq is not installed")
 class Sending(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

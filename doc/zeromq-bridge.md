@@ -218,12 +218,27 @@ field, an old message or a word it does not know as "it may have servos".
 | `unknown` | Anything else. A servo node without its boards ends and is started again until they answer, so silence alone is no proof |
 
 **While it is not `absent`, the bridge refuses every pose with `"mapping": "worked_out"`**, logs it, and does not
-count it as a live stream. So a servo node that comes up closes the gate, and such poses cannot open it again.
+count it as a live stream, so such poses cannot arm the robot.
 
-What this cannot know: ROS takes a moment to find a new node, up to a second or so. The servo node
-covers that time itself, since [it does not move until the gate was seen closed](#arming-and-stopping) and a person arms again. A servo
-node of another ROS domain is not seen, and does not hear the bridge either. The flag is the word of the sender: it keeps
-an honest panel from a mistake, not an attacker out.
+**It can only do so once it has found the servo node.** ROS usually takes less than a second for that, and has been seen to take more than three
+between two other nodes. Until then the bridge still says `absent`, and passes worked-out poses on while the robot is armed. What
+the servo node does with them depends on the gate:
+
+| When the servo node comes up | Then |
+|---|---|
+| the gate is **open** | The node does not move: it has not heard the gate closed, so it reports that it is not ready. That closes the gate, and a person has to arm again |
+| the gate is **closed** | The node is ready at the first `motion_enabled` it hears, which is false. **One arm, the first, is enough to move it.** If that comes before the bridge has found the node, **worked-out poses reach real servos** until it has |
+
+In that last case, once the bridge has found the node, no further worked-out pose passes, but the gate is not closed for it. It closes when the stream has been silent for
+`stream_timeout_ms`, up to 500 ms later, and until then the joints go on towards the last pose, at most at `max_joint_speed_deg_s`.
+**With `walk_from_gait` and a walk that is alive it does not close at all**: the robot stays armed and follows the walk.
+So do not arm while a servo node is starting.
+
+A servo node of another ROS domain is not seen, and does not hear the bridge either. **Anything that subscribes to `write_interval` or offers
+`servo_ready` counts as a servo node**, `ros2 topic echo /write_interval` as well: until the bridge restarts it then says `present`.
+The flag is the word of the sender: it keeps an honest panel from a mistake, not an attacker out.
+
+`calibrate_mapping.py` reads the same word the other way round: it records a measurement only from a robot that says `present`.
 
 A bridge from before this ignores `mapping`. The panel therefore sends no such pose unless it was told `absent`.
 

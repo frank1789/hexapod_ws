@@ -258,7 +258,7 @@ the robot image: **61 tests, 0 errors, 0 failures**, 59 of them gtest cases, and
 tests of the Maya panel: 105, none failing; its test inside Maya was not run.
 
 For the worked-out mapping, the same day: `colcon test` for `hexapod_bridge` with **136 tests, 0 errors, 0 failures**, and the
-unit tests of the panel, 142, none failing. `bench.py` now also starts a bridge without a servo node, lets it follow worked-out poses, and
+unit tests of the panel, 153, none failing. `bench.py` now also starts a bridge without a servo node, lets it follow worked-out poses, and
 then starts one: they no longer reach `joint_command`, and no servo is written. Two of the last three runs passed all 54 checks. The third
 missed "the robot is moving before freezing the bridge", from a [stall that was there before](TODO.md#maya-link). Nothing of it was tried in Maya, on the robot or with its dashboard.
 
