@@ -27,6 +27,7 @@ namespace {
 const std::string kTopicJoypad{"joypad/state"};
 const std::string kTopicSettings{"gait/settings"};
 const std::string kTopicState{"gait/state"};
+const std::string kTopicDefaults{"gait/defaults"};
 
 /** @brief A press must not be dropped under load. */
 constexpr int kInputDepth{10};
@@ -36,6 +37,9 @@ constexpr int kStateDepth{1};
 
 /** @brief A sender repeats what it asks: the refusal is logged once in this many milliseconds. */
 constexpr int kLogThrottleMs{5000};
+
+/** @brief They never change, so they are repeated only for whoever begins to listen later. */
+constexpr auto kDefaultsPeriod = std::chrono::seconds(1);
 
 constexpr std::int64_t kDefaultJoypadTimeoutMs{500};
 constexpr double kDefaultRateHz{50.0};
@@ -57,6 +61,7 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
     throw std::invalid_argument("unknown gait: " + name);
   }
   walk_.Select(*gait);
+  defaults_ = SettingsInUse();
 
   const auto timeout_ms = declare_parameter<std::int64_t>("joypad_timeout_ms", kDefaultJoypadTimeoutMs);
   if (timeout_ms <= 0) {
@@ -70,6 +75,7 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
   }
 
   state_publisher_ = create_publisher<hexapod_msgs::msg::GaitState>(kTopicState, rclcpp::QoS(kStateDepth));
+  defaults_publisher_ = create_publisher<hexapod_msgs::msg::GaitSettings>(kTopicDefaults, rclcpp::QoS(kStateDepth));
   joypad_subscriber_ = create_subscription<hexapod_msgs::msg::JoypadState>(
       kTopicJoypad, rclcpp::QoS(kInputDepth),
       [this](const hexapod_msgs::msg::JoypadState& t_message) { OnJoypad(t_message); });
@@ -77,6 +83,7 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
       kTopicSettings, rclcpp::QoS(kInputDepth),
       [this](const hexapod_msgs::msg::GaitSettings& t_message) { OnSettings(t_message); });
   timer_ = create_wall_timer(std::chrono::duration<double>{1.0 / rate_hz}, [this]() { Tick(); });
+  defaults_timer_ = create_wall_timer(kDefaultsPeriod, [this]() { defaults_publisher_->publish(defaults_); });
 
   RCLCPP_INFO(get_logger(),
               "gait %s: L3 walks and turns, Square and Circle go sideways, L3 pressed in changes gait, "
@@ -124,6 +131,16 @@ BodyMoves GaitNode::ReadBodyMoves() {
                    WalkReach{settings_.rests, settings_.limits.Largest(),
                              model::WalkPoseSolver{model::HexapodModel{model::LoadRobotConfiguration(legs)},
                                                    model::JointConvention{signs}, model::LoadBodyPivot(legs)}}};
+}
+
+hexapod_msgs::msg::GaitSettings GaitNode::SettingsInUse() const {
+  const GaitEngine& engine = walk_.engine();
+  hexapod_msgs::msg::GaitSettings settings;
+  settings.gait = kGaits.at(engine.selected()).name;
+  settings.speed = engine.pace();
+  settings.step_length = engine.step_length();
+  settings.step_height = engine.step_height();
+  return settings;
 }
 
 void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {

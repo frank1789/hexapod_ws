@@ -42,6 +42,7 @@ TEST(Wire, HelloIsTheRecordedOne) {
                          text("arm_ticket", "/hexapod_bridge/arm_ticket"),
                          text("joypad", "/joypad/state"),
                          text("pose_source", "/pose_source"),
+                         text("gait_defaults", "/gait/defaults"),
                          Feed{.name = "depth",
                               .source = "/dashboard/depth/compressed",
                               .channel = 2,
@@ -186,6 +187,16 @@ TEST(Wire, PoseSourceIsTheRecordedOne) {
   std_msgs::msg::String message;
   message.data = "walk";
   EXPECT_EQ(EncodeMessage("pose_source", kStamp, ToJson(message)), Fixture("pose_source.json"));
+}
+
+// To the last digit: a client sends them back, and the end of a range has to stay inside it.
+TEST(Wire, GaitDefaultsAreTheRecordedOnes) {
+  hexapod_msgs::msg::GaitSettings message;
+  message.gait = "ripple";
+  message.speed = 1.0;
+  message.step_length = 0.0875;
+  message.step_height = 0.0325;
+  EXPECT_EQ(EncodeMessage("gait_defaults", kStamp, ToJson(message)), Fixture("gait_defaults.json"));
 }
 
 TEST(Wire, TrackIsTheRecordedOne) {

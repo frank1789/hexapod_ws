@@ -25,6 +25,7 @@ flowchart LR
   G <-->|"port 8090:<br/>HTTP and WebSocket"| V["the viewer: browser,<br/>Linux, Windows"]
   G -->|"arm, stop"| B["hexapod_bridge"]
   G -->|"gait/settings"| W["hexapod_gait"]
+  W -->|"gait/defaults"| G
   G -->|"write_interval"| M["hexapod_servomotor"]
 ```
 
@@ -413,9 +414,17 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 | `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the armed robot follows the rig, or [the walk itself](gait.md#without-maya) |
 | `step`, `lift` | how long and how high a step is, in millimetres, within [the range the robot gives](gait.md#which-steps-it-takes). A new length pauses the walk until the feet in the air are down, so the number follows a moment later. `n/a` before the robot has said its step, `NO DATA` when it fell silent. Off, with the reason, when the gateway or the robot is from before them |
 | `servos` | the time between two motor writes: the robot's own, or slower ones. The robot does not say which it uses, so none is shown as chosen |
+| `reset step and speed` | puts `step`, `lift` and `speed` back to what the robot began with, in one command. The numbers are the robot's, from `gait/defaults`. The gait stays as it is. Off, with the reason, on a robot that does not say them |
 
-- **The strip shows what the robot says, never what was asked.** A gait that was chosen appears
-  only when `gait/state` has it, and a slider that was moved goes back until then.
+- **The strip never shows what was asked as if it were so.** A gait that was chosen appears only when `gait/state` has it. A slider goes with
+  the hand, and beside it stand two numbers: that of the robot, and after an arrow, in amber, the one asked for, `60 mm → 80 mm`.
+  The arrow goes when the robot says the same. When it does not within 3 s, or refuses, the slider goes back to the robot; a length
+  that waits for the feet at a very low speed can still count later, and is shown then.
+- **The sliders send while they are dragged**: the first change at once, then at most eight a second, always the newest and never a
+  queue, and the last one when the finger lifts. On a slow link the next one waits for the answer to the one before.
+  The gateway takes ten a second from each viewer, so an arm in between still fits, and a stop is not counted at all. Measured on the
+  LattePanda, all on one machine: see [STATUS.md](../STATUS.md). **Dragging `step` keeps a walking robot nearly standing** until the finger lifts, because
+  [each new length waits for the feet](gait.md#another-step-while-it-runs); `lift` and `speed` change under way.
 - Beside the controls stands what became of the last command: `accepted`, or `REFUSED` with the
   reason. A stop has a line of its own, which no other command pushes away.
 - **`STOP NOT CONFIRMED: use the joypad or the power switch`** appears when the robot has not said

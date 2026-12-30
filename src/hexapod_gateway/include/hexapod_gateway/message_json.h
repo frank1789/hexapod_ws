@@ -11,6 +11,7 @@
 #include <hexapod_msgs/msg/arm_ticket.hpp>
 #include <hexapod_msgs/msg/dashboard_obstacles.hpp>
 #include <hexapod_msgs/msg/dashboard_status.hpp>
+#include <hexapod_msgs/msg/gait_settings.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
 #include <hexapod_msgs/msg/joypad_state.hpp>
 #include <nav_msgs/msg/path.hpp>
@@ -39,6 +40,9 @@ namespace hexapod::gateway {
 
 /** @brief `gait/state`. */
 [[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitState& t_message);
+
+/** @brief `gait/defaults`: what the walk began with. */
+[[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitSettings& t_message);
 
 /** @brief `dashboard/track`: the positions of the poses, as the lists `x` and `y`. */
 [[nodiscard]] nlohmann::ordered_json ToJson(const nav_msgs::msg::Path& t_message);

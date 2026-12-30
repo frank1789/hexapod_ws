@@ -1,9 +1,10 @@
 extends PanelContainer
 ## The strip a person commands the robot from: stop, arm, the walk, the speed of the servos.
 ##
-## It never shows a wish as a fact. The gait, its speed and whether the robot is armed are what
-## the robot last said; a control that was moved goes back until the robot says the same. What
-## became of a command is written beside them. It stands above the part of the window that
+## It never shows a wish as a fact. The gait, the numbers of the walk and whether the robot is armed
+## are what the robot last said. A slider goes with the hand and sends while it is dragged; what it
+## asks for stands apart, after an arrow, until the robot says the same. What became of a command is
+## written beside them. It stands above the part of the window that
 ## scrolls, so that STOP is always in sight.
 
 signal asked(command: String, fields: Dictionary)
@@ -14,6 +15,7 @@ const GatewayLink := preload("res://gateway_link.gd")
 const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
+const WalkRequests := preload("res://walk_requests.gd")
 const WalkSlider := preload("res://walk_slider.gd")
 
 const STOP := "stop"
@@ -26,13 +28,17 @@ const STOP_KEY := KEY_SPACE
 const STOP_SIZE := Vector2(170, 46)
 const ARM_SIZE := Vector2(80, 46)
 const STATE_WIDTH := 132.0
-const SPEED_WIDTH := 46.0
-const STEP_WIDTH := 60.0
+# A slider with both fits a window 375 wide, which a small phone has.
+const NUMBER_WIDTH := 52.0
+# Of what was asked for, kept free also when it is empty.
+const ASKED_WIDTH := 60.0
+const RESET_HEIGHT := 44.0
 const ANSWER_WIDTH := 260.0
 const SPEED_STEP := 0.05
 # Metres, of the length and of the height; both are shown in millimetres.
 const STEP_BY := 0.005
 const MILLIMETRES_PER_METRE := 1000.0
+const SPEED := "speed"
 const STEP_LENGTH := "step_length"
 const STEP_HEIGHT := "step_height"
 # The bridge says it ten times a second, so it is not shown from memory.
@@ -57,6 +63,7 @@ var _gait := OptionButton.new()
 var _speed := WalkSlider.new(Labels.TIMES, SPEED_STEP)
 var _step_length := WalkSlider.new(Labels.MILLIMETRES, STEP_BY, MILLIMETRES_PER_METRE)
 var _step_height := WalkSlider.new(Labels.MILLIMETRES, STEP_BY, MILLIMETRES_PER_METRE)
+var _reset := Button.new()
 var _servo := OptionButton.new()
 var _why_not := Label.new()
 var _stop_said := Label.new()
@@ -65,6 +72,11 @@ var _alarm := Label.new()
 
 var _armed := AgedValue.new()
 var _walk := AgedValue.new()
+# What the robot began to walk with, see take_defaults().
+var _defaults := AgedValue.new()
+var _requests := WalkRequests.new()
+# The numbers of the walk: {field of gait_settings: its slider}.
+var _sliders := {}
 # Whether the robot spoke of its walk since the connection was made.
 var _has_walked := false
 # The bounds the controls were last made for.
@@ -104,14 +116,18 @@ func _init() -> void:
 	_armed_chip.custom_minimum_size.x = STATE_WIDTH
 	_armed_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_gait.tooltip_text = Labels.GAIT_TOOLTIP
-	_gait.item_selected.connect(func(index: int) -> void: asked.emit(GAIT, {"gait": _gait.get_item_text(index)}))
+	_gait.item_selected.connect(func(index: int) -> void: _change_walk({"gait": _gait.get_item_text(index)}, true))
 	_speed.tooltip_text = Labels.WALK_SPEED_TOOLTIP
-	_speed.said.custom_minimum_size.x = SPEED_WIDTH
-	_speed.chosen.connect(func(speed: float) -> void: asked.emit(GAIT, {"speed": speed}))
-	_step_length.said.custom_minimum_size.x = STEP_WIDTH
-	_step_length.chosen.connect(func(length: float) -> void: asked.emit(GAIT, {STEP_LENGTH: length}))
-	_step_height.said.custom_minimum_size.x = STEP_WIDTH
-	_step_height.chosen.connect(func(height: float) -> void: asked.emit(GAIT, {STEP_HEIGHT: height}))
+	_sliders = {SPEED: _speed, STEP_LENGTH: _step_length, STEP_HEIGHT: _step_height}
+	for field: String in _sliders:
+		var slider: WalkSlider = _sliders[field]
+		slider.said.custom_minimum_size.x = NUMBER_WIDTH
+		slider.asked.custom_minimum_size.x = ASKED_WIDTH
+		slider.chosen.connect(func(number: float) -> void: _change_walk({field: number}))
+		slider.let_go.connect(_send_the_last.bind(field))
+	_reset.text = Labels.RESET_WALK
+	_reset.custom_minimum_size.y = RESET_HEIGHT
+	_reset.pressed.connect(_ask_to_reset)
 	_servo.tooltip_text = Labels.SERVO_SPEED_TOOLTIP
 	for interval in SERVO_INTERVALS_MS:
 		_servo.add_item(Labels.SERVO_SPEED_OWN if interval == 0 else Labels.SERVO_SPEED_STEP % interval)
@@ -131,9 +147,10 @@ func _init() -> void:
 		said.add_child(label)
 	_why_not.add_theme_color_override("font_color", Palette.WARNING)
 	for child: Control in [
-		_stop, _arm, _armed_chip, _named(Labels.GAIT, [_gait]), _named(Labels.WALK_SPEED, [_speed, _speed.said]),
-		_named(Labels.STEP_LENGTH, [_step_length, _step_length.said]),
-		_named(Labels.STEP_HEIGHT, [_step_height, _step_height.said]),
+		_stop, _arm, _armed_chip, _named(Labels.GAIT, [_gait]), _named(Labels.WALK_SPEED, [_speed, _speed.said, _speed.asked]),
+		_named(Labels.STEP_LENGTH, [_step_length, _step_length.said, _step_length.asked]),
+		_named(Labels.STEP_HEIGHT, [_step_height, _step_height.said, _step_height.asked]),
+		_reset,
 		_named(Labels.SERVO_SPEED, [_servo]), said,
 	]:
 		row.add_child(child)
@@ -202,10 +219,34 @@ func take_ticket(data: Dictionary, now_ms: int) -> void:
 func take_gait(data: Dictionary, now_ms: int) -> void:
 	_walk.take(data, now_ms)
 	_has_walked = true
+	# At once, and not with the next refresh: somebody may be looking what the slider does.
+	_show_numbers(now_ms)
+
+
+## What the walk began with, by its configuration. The robot repeats it, whatever was changed since.
+func take_defaults(data: Dictionary, now_ms: int) -> void:
+	var defaults := {}
+	for field: String in _sliders:
+		var number := JsonValues.number(data, field)
+		if not is_finite(number) or number <= 0.0:
+			return
+		defaults[field] = number
+	_defaults.take(defaults, now_ms)
+
+
+## Send the change of the walk that waits, if it is time. Call once per rendered frame.
+func send_due(now_ms: int, is_last := false) -> void:
+	_now_ms = now_ms
+	if _requests.drop_late(now_ms):
+		_forget_wishes()
+		_waiting.erase(_label_of(GAIT))
+		_say(_label_of(GAIT), Labels.NOT_SENT % Labels.COMMAND_NAMES[GAIT], Palette.ALARM)
+	if _requests.is_due(now_ms, is_last):
+		asked.emit(GAIT, _requests.take(now_ms))
 
 
 ## A command was handed to the link, which gave it this id, or could not send it.
-func note_asked(command: String, id: int, now_ms: int) -> void:
+func note_asked(command: String, id: int, now_ms: int, fields := {}) -> void:
 	if command == STOP:
 		_unconfirmed_stops.append(now_ms)
 	var label := _label_of(command)
@@ -213,14 +254,22 @@ func note_asked(command: String, id: int, now_ms: int) -> void:
 	if id == GatewayLink.NOT_SENT:
 		_waiting.erase(label)
 		_say(label, Labels.NOT_SENT % name, Palette.ALARM)
+		if command == GAIT:
+			_forget_wishes()
 		if command == STOP:
 			_alarm.show()
 	else:
 		_waiting[label] = {"id": id, "name": name, "asked_ms": now_ms}
-		_say(label, Labels.ASKED % name, Palette.MUTED)
+		# Not eight times a second while a slider is dragged: what was said of the last one stays.
+		if not (command == GAIT and _is_dragged() and label.text == Labels.ACCEPTED % name):
+			_say(label, Labels.ASKED % name, Palette.MUTED)
+		if command == GAIT:
+			_requests.note_sent(fields, id, now_ms)
 
 
 func take_answer(answer: Dictionary) -> void:
+	if _requests.take_answer(answer):
+		return
 	for label: Label in _waiting:
 		var waiting: Dictionary = _waiting[label]
 		if waiting["id"] == answer["id"]:
@@ -228,6 +277,8 @@ func take_answer(answer: Dictionary) -> void:
 				_say(label, Labels.ACCEPTED % waiting["name"], Palette.GOOD)
 			else:
 				_say(label, Labels.REFUSED % [waiting["name"], refusal_text(answer)], Palette.ALARM)
+				if waiting["name"] == Labels.COMMAND_NAMES[GAIT]:
+					_forget_wishes()
 			_waiting.erase(label)
 			return
 
@@ -246,6 +297,9 @@ func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
 	# Before the robot spoke, and while it is silent, the number beside each slider says so.
 	if problem.is_empty() and types.has(GAIT) and _walk.fresh(now_ms) != null and not step_problem.is_empty():
 		problem = Labels.CANNOT_STEP % step_problem
+	var reset_problem := _offer_reset(now_ms, types.get(GAIT, {}))
+	if problem.is_empty() and types.has(GAIT) and _walk.fresh(now_ms) != null and not reset_problem.is_empty():
+		problem = Labels.CANNOT_RESET % reset_problem
 	_why_not.text = problem
 	_why_not.visible = not problem.is_empty()
 	_stop.disabled = not types.has(STOP)
@@ -383,6 +437,52 @@ func _offer_steps(now_ms: int, offer: Dictionary) -> String:
 	return problem
 
 
+## Off without the numbers of the robot, and when one of the sliders is: it is a change like theirs.
+## Returns why, for a person; empty when it can be pressed.
+func _offer_reset(now_ms: int, offer: Dictionary) -> String:
+	var fields := JsonValues.texts(offer, "fields")
+	var problem := ""
+	if not _sliders.keys().all(func(field: String) -> bool: return fields.has(field)):
+		problem = Labels.STEP_NOT_OFFERED
+	elif not (_step_length.editable and _step_height.editable):
+		problem = Labels.STEP_RANGE_UNKNOWN
+	elif _defaults.fresh(now_ms) == null:
+		problem = Labels.DEFAULTS_UNKNOWN
+	_reset.disabled = not problem.is_empty()
+	_reset.tooltip_text = Labels.RESET_WALK_TOOLTIP if problem.is_empty() else problem
+	return problem
+
+
+func _ask_to_reset() -> void:
+	var defaults: Variant = _defaults.fresh(_now_ms)
+	if defaults != null:
+		_change_walk(defaults, true)
+
+
+## `is_last`: nothing newer is about to follow.
+func _change_walk(fields: Dictionary, is_last := false) -> void:
+	for field: String in fields:
+		if _sliders.has(field):
+			_sliders[field].wish(fields[field], _now_ms)
+	_requests.wish(fields, _now_ms)
+	send_due(_now_ms, is_last)
+
+
+## The slider stays where the hand left it, for as long as the robot may take from now on.
+func _send_the_last(field: String) -> void:
+	_sliders[field].keep_wish(_now_ms)
+	send_due(_now_ms, true)
+
+
+func _is_dragged() -> bool:
+	return _sliders.values().any(func(slider: WalkSlider) -> bool: return slider.is_dragged())
+
+
+func _forget_wishes() -> void:
+	for slider: WalkSlider in _sliders.values():
+		slider.forget_wish()
+
+
 ## What the robot last said of its walk; empty when that is too long ago.
 func _walk_data(now_ms: int) -> Dictionary:
 	var walk: Variant = _walk.fresh(now_ms)
@@ -406,10 +506,14 @@ func _show_robot(now_ms: int, can_walk: bool) -> void:
 	if not _servo.get_popup().visible:
 		_servo.select(NOTHING_CHOSEN)
 		_servo.text = Labels.SERVO_SPEED_CHOOSE
-	_speed.show_robot(JsonValues.number(data, "speed"))
+	_show_numbers(now_ms)
+
+
+func _show_numbers(now_ms: int) -> void:
+	var data := _walk_data(now_ms)
 	var without := Labels.NO_DATA if _has_walked and data.is_empty() else Labels.NOT_AVAILABLE
-	_step_length.show_robot(JsonValues.number(data, STEP_LENGTH), without)
-	_step_height.show_robot(JsonValues.number(data, STEP_HEIGHT), without)
+	for field: String in _sliders:
+		_sliders[field].show_robot(JsonValues.number(data, field), now_ms, _requests.is_settled(), without)
 
 
 func _index_of(gait: String) -> int:
@@ -423,6 +527,9 @@ func _index_of(gait: String) -> int:
 func _forget() -> void:
 	_armed = AgedValue.new()
 	_walk = AgedValue.new()
+	_defaults = AgedValue.new()
+	_requests.forget()
+	_forget_wishes()
 	_has_walked = false
 	_was_armed = false
 	_drop_ticket()
@@ -454,4 +561,6 @@ func shown() -> Dictionary:
 		"can_walk": not _gait.disabled and _speed.editable,
 		"step_length": _step_length.said.text, "step_height": _step_height.said.text,
 		"can_step": _step_length.editable and _step_height.editable,
+		"speed_asked": _speed.asked.text, "step_length_asked": _step_length.asked.text,
+		"step_height_asked": _step_height.asked.text, "can_reset": not _reset.disabled,
 	}

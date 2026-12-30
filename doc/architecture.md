@@ -95,6 +95,7 @@ the conversion uses the frequency the board actually produces — see
 | `pose_source` | `std_msgs/String` | bridge → dashboard | whose poses are followed: `maya`, `walk` or `none`; every 100 ms |
 | `motion_enabled` | `std_msgs/Bool` | bridge → servos | whether the robot may move; every 100 ms |
 | `hexapod_bridge/arm_ticket` | `hexapod_msgs/ArmTicket` | bridge → gateway, and on to the viewers | what a request to arm over the network has to carry; every 100 ms |
+| `gait/defaults` | `hexapod_msgs/GaitSettings` | `hexapod_gait` → gateway | what the walk began with, for whoever wants to go back to it; every second |
 | `servo_ready` | `std_msgs/Bool` | servos → bridge | whether that order would be obeyed; every 100 ms |
 | `write_interval` | `std_msgs/UInt32` | bridge, gateway → servos | milliseconds between two motors a sender asks for; 0 for none. The last one wins |
 

@@ -28,7 +28,11 @@ namespace hexapod::gait {
  *
  * ```
  * joypad/state, gait/settings -> gait/state
+ *                                gait/defaults
  * ```
+ *
+ * `gait/defaults` holds what the walk began with, from the configuration: whoever sends it back on
+ * `gait/settings` undoes every change since, by the way of any other change.
  *
  * It says where the feet and the body go and moves no joint: nothing here reaches the
  * servos. L3 pressed in goes to the next gait, Triangle brings the walk and the body to rest.
@@ -49,6 +53,7 @@ class GaitNode : public rclcpp::Node {
 
   [[nodiscard]] WalkSettings ReadWalkSettings();
   [[nodiscard]] BodyMoves ReadBodyMoves();
+  [[nodiscard]] hexapod_msgs::msg::GaitSettings SettingsInUse() const;
   void OnJoypad(const hexapod_msgs::msg::JoypadState& t_message);
   void OnSettings(const hexapod_msgs::msg::GaitSettings& t_message);
   void Select(std::size_t t_gait);
@@ -65,11 +70,14 @@ class GaitNode : public rclcpp::Node {
   std::optional<Clock::time_point> last_joypad_;
   Clock::time_point last_tick_{Clock::now()};
   std::chrono::milliseconds joypad_timeout_{};
+  hexapod_msgs::msg::GaitSettings defaults_;
 
   rclcpp::Publisher<hexapod_msgs::msg::GaitState>::SharedPtr state_publisher_;
+  rclcpp::Publisher<hexapod_msgs::msg::GaitSettings>::SharedPtr defaults_publisher_;
   rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr joypad_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::GaitSettings>::SharedPtr settings_subscriber_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::TimerBase::SharedPtr defaults_timer_;
 };
 
 }  // namespace hexapod::gait

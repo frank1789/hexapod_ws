@@ -53,6 +53,7 @@ The first frame of every connection, as text:
   {"name":"arm_ticket","kind":"text","source":"/hexapod_bridge/arm_ticket"},
   {"name":"joypad","kind":"text","source":"/joypad/state"},
   {"name":"pose_source","kind":"text","source":"/pose_source"},
+  {"name":"gait_defaults","kind":"text","source":"/gait/defaults"},
   {"name":"depth","kind":"picture","source":"/dashboard/depth/compressed","channel":2,
    "optional":true,"near_m":0.3,"far_m":4.0,"aligned_to":"colour"},
   {"name":"infrared","kind":"picture","source":"/dashboard/infrared/compressed","channel":3,
@@ -104,8 +105,9 @@ that the hello did not offer.**
 | `arm_ticket` | `ticket`: what an [`arm`](#commands) sent now has to carry, a whole number of 64 bits **as text**, because a client may read numbers as doubles; `valid_ms`: the longest it is worth anything, counted from when the bridge issued it. About ten times a second. **None at all means that nobody can arm**: no bridge, a silent one, or one from before the tickets |
 | `joypad` | the fields of `hexapod_msgs/msg/JoypadState` under their own names: what a person does with the joypad **the robot reads**. Sticks from -1 to 1, x to the right and y away from the person; triggers from 0 to 1; buttons `true` while held. Only to be looked at: no frame of a client gets onto that topic |
 | `pose_source` | `text`: whose poses the bridge follows, `maya`, `walk` or `none`. About ten times a second |
+| `gait_defaults` | the fields of `hexapod_msgs/msg/GaitSettings` under their own names: the `gait`, `speed`, `step_length` and `step_height` [the walk began with](gait.md#another-step-while-it-runs), whatever was changed since. Once a second. To go back to them, a client sends those it wants as a `gait_settings`; there is no command for it |
 
-- Numbers that are measured or calculated are rounded to a thousandth, but not the step and its range: a client may send an end of the range back.
+- Numbers that are measured or calculated are rounded to a thousandth, but not the step, its range and `gait_defaults`: a client may send them back.
 - `joints`, `gait`, `joypad`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
   at most `track_rate_hz`: the first message after the due time passes, and those between are not
   sent. The other topics go out as they come.
@@ -202,6 +204,11 @@ any topic that waits, and is never replaced by a newer frame.
 `accepted` means for `stop` and `arm` that the bridge confirmed it, and for the other two that it
 was published to somebody who listens. **What the robot then does is in `motion` and `gait`, not
 in the answer.** `servo_speed` cannot be read back: the servo node does not say which it uses.
+
+**A client that sends while a slider moves** has to stay below `command_rate_hz`, which the hello does not tell, or it gets `rate_limited`. The viewer
+sends the first change at once, then one every 125 ms at most and none while the one before has no answer, always the newest value. The one
+that counts, when the finger lifts, goes out at once. After a `rate_limited` it sends the value again, unless there is a newer one, for two seconds at most.
+Several fields that change together go in one frame.
 
 **A step has two checks.** What no robot could mean, not above zero, longer than 0.2 m or higher than
 0.1 m, is refused as `out_of_range` at once. The range itself is the robot's and is written down in `gait.yaml` alone: the
@@ -378,6 +385,9 @@ in the hello.
 
 **`joypad` and `pose_source` kept it**: two new topics. With a gateway from before them the viewer shows its guide without any button lit, and
 the body of the 3D robot level.
+
+**`gait_defaults` kept it**: one new topic. With a gateway or a robot from before it the button that resets the step is off, and says that the robot does not
+say what it started with. It is a new ROS topic of an old type, so **robot and station need not be updated together** for it.
 
 **Between the programs of the robot there is no such freedom**: `GaitState` and `GaitSettings` are ROS
 messages and grew, so whatever reads or writes them has to be built from the same version: `hexapod_gait`,

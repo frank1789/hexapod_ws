@@ -55,6 +55,8 @@ hexapod_gateway:
     # poses the bridge follows: "maya", "walk" or "none".
     joypad_topic: "/joypad/state"
     pose_source_topic: "/pose_source"
+    # What the walk began with, for the button of the viewer that goes back to it.
+    gait_defaults_topic: "/gait/defaults"
     # The layers of the picture, JPEG too. Each is read only while a client asks for
     # it with `watch`. Infrared is absent unless the camera runs with it.
     depth_topic: "/dashboard/depth/compressed"

@@ -978,6 +978,115 @@ TEST(GaitPace, SlowerInTheMiddleOfAWalkThrowsNoFoot) {
   }
 }
 
+// --- a slider that is dragged ----------------------------------------------------
+
+/** @brief The place of a slider that goes from its least to its most and back in so many changes. */
+double Dragged(const hexapod::gait::Range& t_range, const int t_change, const int t_changes) {
+  const double share = 1.0 - std::abs((2.0 * t_change / t_changes) - 1.0);
+  return t_range.least + ((t_range.most - t_range.least) * share);
+}
+
+/** @brief Which sliders are dragged at once. */
+struct Hand {
+  std::string name;
+  bool length{false};
+  bool height{false};
+  bool speed{false};
+};
+
+/** @brief What a drag did to the walk. */
+struct Drag {
+  Smoothness seen;
+  /** @brief How often a new length counted while a foot was in the air. */
+  int taken_in_a_step{0};
+};
+
+constexpr hexapod::gait::Range kPaces{.least = GaitEngine::kMinPace, .most = GaitEngine::kMaxPace};
+
+/** @brief Drag over the whole range and back, with a change every 120 ms: the viewer sends one every 125 at the most.
+ */
+Drag DragAcross(Walker* t_walker, const Drive& t_way, const Hand& t_hand, const hexapod::gait::StepLimits& t_limits) {
+  constexpr int kTicksApart{6};
+  constexpr int kChanges{40};
+  Drag drag;
+  double walked_with = t_walker->engine.step_length();
+  auto were_in_the_air = t_walker->InTheAir();
+  const auto move = [&](const int t_tick) {
+    const auto in_the_air = t_walker->InTheAir();
+    const bool in_a_step = std::ranges::any_of(
+        in_the_air, [&were_in_the_air](const std::size_t t_leg) { return were_in_the_air.contains(t_leg); });
+    drag.taken_in_a_step += t_walker->engine.step_length() != walked_with && in_a_step ? 1 : 0;
+    walked_with = t_walker->engine.step_length();
+    were_in_the_air = in_the_air;
+    if (t_tick % kTicksApart != 0) {
+      return;
+    }
+    const int change = t_tick / kTicksApart;
+    if (t_hand.length) {
+      t_walker->engine.SetStepLength(Dragged(t_limits.length, change, kChanges));
+    }
+    if (t_hand.height) {
+      t_walker->engine.SetStepHeight(Dragged(t_limits.height, change, kChanges));
+    }
+    if (t_hand.speed) {
+      t_walker->engine.SetPace(Dragged(kPaces, change, kChanges));
+    }
+  };
+  drag.seen = Watch(t_walker, t_way, (kTicksApart * kChanges) + 1, move);
+  return drag;
+}
+
+/** @brief Let go at the least of what was dragged: that is walked with a second later, and it walks on. */
+void ExpectTheLastValue(Walker* t_walker, const Drive& t_way, const Hand& t_hand, const std::string& t_label) {
+  const WalkSettings shipped = Shipped();
+  if (t_hand.speed) {
+    EXPECT_EQ(t_walker->engine.pace(), kPaces.least) << t_label;
+    // At the slowest pace a step takes twenty times as long.
+    t_walker->engine.SetPace(1.0);
+  }
+  t_walker->Run(1.0, t_way);
+  EXPECT_EQ(t_walker->engine.step_length(), t_hand.length ? shipped.limits.length.least : shipped.step_length)
+      << t_label;
+  const auto place = [t_walker] {
+    const Pose2 base = t_walker->engine.base();
+    return base.x + base.y + base.yaw;
+  };
+  const double from = place();
+  t_walker->Run(3.0, t_way);
+  EXPECT_NE(place(), from) << t_label << ": it walks on";
+}
+
+TEST(GaitDrag, AcrossTheWholeRangeNoFootJumpsAndTheLastValueIsWalkedWith) {
+  const std::vector<Hand> hands{{.name = "length", .length = true},
+                                {.name = "height", .height = true},
+                                {.name = "speed", .speed = true},
+                                {.name = "all three", .length = true, .height = true, .speed = true}};
+  const WalkSettings shipped = Shipped();
+  for (const std::size_t gait : kEveryGait) {
+    for (const Hand& hand : hands) {
+      for (const Drive& way : kWays) {
+        const std::string label = Name(gait) + ", " + hand.name + ", way " + std::to_string(way.ahead) + " " +
+                                  std::to_string(way.left) + " " + std::to_string(way.turn);
+        Walker walker{gait, 1.0, shipped};
+        walker.Run(3.1, way);
+        const auto [seen, taken_in_a_step] = DragAcross(&walker, way, hand, shipped.limits);
+        // So small a change breaks none of the bounds below when it counts too early: only this tells.
+        EXPECT_EQ(taken_in_a_step, 0) << label << ": a new length counted with a foot in the air";
+        // The bounds of NothingJumpsWhenTheLengthChangesInTheMiddleOfAStep, for these steps and this pace.
+        const double length = shipped.step_length;
+        const double hurry = (hand.speed ? kPaces.most : 1.0) / shipped.swing_time;
+        EXPECT_LT(seen.reach, 0.037 / 0.06 * length) << label;
+        EXPECT_LT(seen.fastest, 0.225 / 0.06 * length * hurry) << label;
+        EXPECT_LT(seen.slide, 1e-9) << label;
+        EXPECT_EQ(seen.lowest, 0.0) << label;
+        EXPECT_LE(seen.highest, shipped.limits.height.most + 1e-9) << label;
+        EXPECT_LT(seen.hurry, kTopSpeeds.at(gait) / 0.06 * length * hurry) << label;
+        ExpectTheLastValue(&walker, way, hand, label);
+      }
+    }
+  }
+}
+
 // --- what it refuses ---------------------------------------------------------
 
 TEST(GaitEngine, RefusesSettingsItCannotWalkWith) {

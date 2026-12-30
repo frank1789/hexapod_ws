@@ -161,6 +161,35 @@ TEST_F(GaitNodeTest, TakesAStepAndLeavesTheRestAsItIs) {
   EXPECT_FALSE(slower.walking) << "a step is no order to walk";
 }
 
+// What a button that undoes the changes sends, so it must be the configuration and not the walk of now.
+TEST_F(GaitNodeTest, RepeatsWhatItBeganWithWhateverWasChangedSince) {
+  std::vector<GaitSettings> said;
+  const auto listener = client_->create_subscription<GaitSettings>(
+      "/gait/defaults", 10, [&said](const GaitSettings& t_message) { said.push_back(t_message); });
+  const GaitState before = state_;
+  GaitSettings other = Step(before.step_length_min, before.step_height_max);
+  other.gait = "wave";
+  other.speed = 0.5;
+  const GaitState changed = Ask(other);
+  ASSERT_EQ(changed.step_length, before.step_length_min);
+  ASSERT_EQ(changed.speed, 0.5);
+  said.clear();
+  Spin(120);  // 2.4 s
+  ASSERT_GE(said.size(), 2U) << "for a viewer that comes later";
+  ASSERT_LE(said.size(), 4U) << "once a second is enough";
+  const GaitSettings& defaults = said.back();
+  EXPECT_EQ(defaults.gait, gait_->get_parameter("gait").as_string());
+  EXPECT_EQ(defaults.speed, 1.0);
+  EXPECT_EQ(defaults.step_length, gait_->get_parameter("step_length").as_double());
+  EXPECT_EQ(defaults.step_height, gait_->get_parameter("step_height").as_double());
+
+  const GaitState back = Ask(defaults);
+  EXPECT_EQ(back.selected, before.selected);
+  EXPECT_EQ(back.speed, before.speed);
+  EXPECT_EQ(back.step_length, before.step_length);
+  EXPECT_EQ(back.step_height, before.step_height);
+}
+
 TEST_F(GaitNodeTest, RefusesAStepOutsideItsRangeAndSaysSo) {
   const GaitState before = state_;
   const RefusalLog log;

@@ -18,6 +18,11 @@ subjects.
 
 ### Added
 
+- **The sliders of the walk act while they are dragged**, up to eight times a second, and the last value goes when the finger lifts. Beside the
+  number of the robot stands the one asked for until the robot has it. Before, a change was sent only at the end of a drag. The station needs a new image
+- **`reset step and speed` in the viewer** puts length, height and speed back to what the robot began with, and leaves the gait. `hexapod_gait` says those
+  numbers on the new topic `gait/defaults`, an existing message, and the gateway passes them on as `gait_defaults`. **The robot needs a new image for the
+  button**, not at the same moment as the station: until then it is off and says why. **Not tried in a browser or with a finger**
 - **A guide of the joypad in the viewer**, behind `?` at the top left: what every control does on the robot, with symbols the viewer draws
   itself, lit while a button is held. It says whether the robot hears its joypad; a gamepad at the viewer's machine is not looked for.
   The gateway carries two more topics to look at, `joypad` and `pose_source`: **update the station**. Nothing a client sends gets onto either

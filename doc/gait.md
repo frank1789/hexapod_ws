@@ -10,6 +10,7 @@ flowchart LR
   S["gait/settings"] --> G
   G -->|"gait/state"| B["hexapod_bridge"]
   B -->|"port 5558"| M["Maya rig"]
+  G -->|"gait/defaults"| W["the viewer of the dashboard"]
   G -->|"gait/state"| K["hexapod_model<br/>inverse kinematics"]
   K -->|"gait/joint_angles,<br/>only with walk_from_gait"| B
   M -->|"poses, port 5556"| B
@@ -216,13 +217,20 @@ At rest a new length moves nothing, and the next start is the ordinary one of th
 
 The length in
 use changes nothing when it is asked for again, so a sender may repeat itself. **A sender that keeps asking
-for other lengths keeps the robot nearly standing.** The last one counts.
+for other lengths keeps the robot nearly standing**, and that is what a [slider of the viewer](dashboard.md#commanding-the-robot) does
+while it is dragged. The last one counts, a second after it at speed 1. A test drags length, height and speed over their whole ranges, one by one and
+together, at the rate of the viewer: no foot jumps or slides.
 
 **A step is taken wherever [the body](#where-the-body-stops) is.** If the legs do not reach it with the body there, the walk
 [freezes](#when-the-walk-freezes) when it comes to that place.
 
 `gait/state` says `step_length` and `step_height` **as they are walked with, not as they were asked
 for**, and beside them the range the node accepts.
+
+**`gait/defaults` says what the walk began with**: gait, speed, length and height by the configuration, once a second, whatever was
+changed since. It is a `GaitSettings`, the message a change is made of: sent back on `gait/settings` it undoes the changes, like any other
+change and by the same rules. The viewer has [a button](dashboard.md#commanding-the-robot) for it. It is a topic of its own and no field of
+`GaitState`, so that nothing which reads the walk had to be built again.
 
 ### Which steps it takes
 

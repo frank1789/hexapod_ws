@@ -242,6 +242,14 @@ new gateway, the real bridge and the real gait node; `scripts/check-viewer.sh` w
 walked by a made-up joypad with moves of the body, and what the gateway sent was recorded: drawn from it, no standing foot slides more than 2.8 mm, and
 22.8 mm when the angles are not matched with their moment of the walk. **Not tried: a browser, a phone, the real joypad and the running services.**
 
+The sliders of the walk act while they are dragged since that day, and a button puts the step and the speed back. `colcon test` for `hexapod_model`,
+`hexapod_gait` and `hexapod_gateway` in a container: **288 tests, 0 errors, 0 failures**. The viewer: 243 tests, 0 failed, and its window passed
+`check.sh` against the new gateway, the real bridge and the new gait node. Eight drags of a second each, all on the busy LattePanda, from the first move
+to the first changed step in the `gait` feed: 1.05 to 1.19 s before and 0.07 to 0.08 s now at rest, 1.47 to 1.67 s and 0.53 to 0.67 s while it
+walks, where a new length waits for the feet. Nine or ten changes were sent for each and none refused. The last value was in the feed 0.02 to 0.09 s after
+the finger lifted at rest, and 0.15 to 0.42 s walking. **Not tried: a finger, a phone, a browser, a slow link, the robot and the running services**;
+`scripts/check-viewer.sh` was not run.
+
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
 Stage new files first. The LattePanda has no git hook installed at all.

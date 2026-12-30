@@ -22,6 +22,7 @@ var _answers := []
 var _asked := []
 var _step := 0
 var _deadline_ms := 0
+var _is_dragging := false
 
 # Each is what to do, and what must be shown or answered after it.
 var _steps := []
@@ -38,7 +39,7 @@ func _initialize() -> void:
 func _steps_of_a_friend() -> Array:
 	return [
 		[func() -> void: pass, func(said: Dictionary) -> bool:
-			return said["can_stop"] and said["can_arm"] and said["robot"] == "robot stopped" and said["gait"] == "ripple"],
+			return said["can_stop"] and said["can_arm"] and said["can_reset"] and said["robot"] == "robot stopped" and said["gait"] == "ripple"],
 		[func() -> void: _press_space(), func(said: Dictionary) -> bool:
 			# With the ticket that comes after the stop.
 			return said["stop"] == "stop: accepted" and said["can_arm"]],
@@ -58,6 +59,15 @@ func _steps_of_a_friend() -> Array:
 					and said["step_length"] == "60 mm"],
 		[func() -> void: _press_space_on(_main._commands._step_length), func(said: Dictionary) -> bool:
 			return _asked == ["stop"] and said["stop"] == "stop: accepted" and said["step_length"] == "60 mm"],
+		# A finger that goes over the whole range: nothing refused on the way, and the last one counts.
+		[func() -> void: _drag(_main._commands._step_length), func(said: Dictionary) -> bool:
+			return not _is_dragging and _asked.size() > 2 \
+					and _answers.all(func(answer: Dictionary) -> bool: return answer["is_accepted"]) \
+					and said["other"] == "walk: accepted" and said["step_length"] == "20 mm" and said["step_length_asked"].is_empty()],
+		# The robot itself says what it began with, and the gait stays.
+		[func() -> void: _main._commands._reset.pressed.emit(), func(said: Dictionary) -> bool:
+			return said["other"] == "walk: accepted" and said["step_length"] == "100 mm" and said["step_height"] == "30 mm" \
+					and said["speed"] == Labels.TIMES % 1.0 and said["gait"] == "wave"],
 		[func() -> void: _main._commands._servo.item_selected.emit(1), func(said: Dictionary) -> bool:
 			return said["other"].contains("no hexapod_servomotor")],
 		[func() -> void: _open(_main._commands._gait), func(_said: Dictionary) -> bool:
@@ -108,6 +118,20 @@ func _process(_delta: float) -> bool:
 func _listen() -> void:
 	if not _main._commands.asked.is_connected(_note_asked):
 		_main._commands.asked.connect(_note_asked)
+
+
+## From one end to the other in a second and a half, as a hand does it.
+func _drag(slider: Slider) -> void:
+	_listen()
+	_answers.clear()
+	_is_dragging = true
+	slider.drag_started.emit()
+	var places := int((slider.max_value - slider.min_value) / slider.step)
+	for place in range(places, -1, -1):
+		slider.value = slider.min_value + place * slider.step
+		await create_timer(1.5 / places).timeout
+	slider.drag_ended.emit(true)
+	_is_dragging = false
 
 
 func _press_space_on(control: Control) -> void:

@@ -16,7 +16,14 @@ import time
 
 import rclpy
 from geometry_msgs.msg import PoseStamped, Vector3
-from hexapod_msgs.msg import ArmTicket, DashboardObstacles, DashboardStatus, GaitState, JoypadState
+from hexapod_msgs.msg import (
+    ArmTicket,
+    DashboardObstacles,
+    DashboardStatus,
+    GaitSettings,
+    GaitState,
+    JoypadState,
+)
 from nav_msgs.msg import Path
 from sensor_msgs.msg import CompressedImage, Imu, JointState
 from std_msgs.msg import Bool, String
@@ -52,6 +59,7 @@ SAMPLES = {
     ),
     "joints": ("/dashboard/joint_degrees", lambda data: JointState(**data)),
     "gait": ("/gait/state", lambda data: GaitState(**data)),
+    "gait_defaults": ("/gait/defaults", lambda data: GaitSettings(**data)),
     "joypad": ("/joypad/state", lambda data: JoypadState(**data)),
     "pose_source": ("/pose_source", lambda data: String(data=data["text"])),
     "track": ("/dashboard/track", track_message),

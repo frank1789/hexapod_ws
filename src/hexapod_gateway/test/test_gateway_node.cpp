@@ -47,10 +47,19 @@ using test::LoopbackClient;
 constexpr int kText = 1;
 constexpr int kShortestAlivePeriodMs = 100;
 constexpr int kLongestAlivePeriodMs = 4000;
-constexpr std::array kTopics{
-    "/dashboard/color/compressed", "/dashboard/hud",     "/dashboard/status", "/motion_enabled",
-    "/dashboard/joint_degrees",    "/gait/state",        "/dashboard/track",  "/dashboard/obstacles",
-    "/d455/gyro/sample",           "/d455/accel/sample", "/joypad/state",     "/pose_source"};
+constexpr std::array kTopics{"/dashboard/color/compressed",
+                             "/dashboard/hud",
+                             "/dashboard/status",
+                             "/motion_enabled",
+                             "/dashboard/joint_degrees",
+                             "/gait/state",
+                             "/dashboard/track",
+                             "/dashboard/obstacles",
+                             "/d455/gyro/sample",
+                             "/d455/accel/sample",
+                             "/joypad/state",
+                             "/pose_source",
+                             "/gait/defaults"};
 constexpr const char* kDepthTopic = "/dashboard/depth/compressed";
 constexpr const char* kInfraredTopic = "/dashboard/infrared/compressed";
 
@@ -814,6 +823,27 @@ TEST_F(GatewayNodeTest, ReadsTheRobotOnlyWhileSomebodyWatches) {
     EXPECT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
   }
   EXPECT_TRUE(Eventually([this] { return Heard() == 0; }));
+}
+
+// Of the type a client's change goes out as, the other way: under its own name, digit for digit.
+TEST_F(GatewayNodeTest, TellsWhatTheWalkBeganWith) {
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  viewer.ReadFrame();
+  const auto defaults = robot_->create_publisher<hexapod_msgs::msg::GaitSettings>("/gait/defaults", 1);
+  ASSERT_TRUE(Eventually([&defaults] { return defaults->get_subscription_count() == 1; }));
+  hexapod_msgs::msg::GaitSettings message;
+  message.gait = "wave";
+  message.speed = 1.0;
+  message.step_length = 0.0875;
+  message.step_height = 0.0325;
+  defaults->publish(message);
+  SpinAWhile();
+  const auto frame = ReadTopic(viewer);
+  ASSERT_TRUE(frame);
+  const Json heard = Json::parse(frame->bytes);
+  EXPECT_EQ(heard["topic"], "gait_defaults");
+  EXPECT_EQ(heard["data"], Json::parse(R"({"gait":"wave","speed":1.0,"step_length":0.0875,"step_height":0.0325})"));
 }
 
 TEST_F(GatewayNodeTest, SendsAFastTopicAtTheRateAsked) {

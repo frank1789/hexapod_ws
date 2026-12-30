@@ -97,6 +97,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_now_ms = Time.get_ticks_msec()
 	_link.poll(_now_ms)
+	_commands.send_due(_now_ms)
 	_show_newest_pictures()
 	if _now_ms >= _refresh_at_ms:
 		_refresh_at_ms = _now_ms + REFRESH_MS
@@ -132,6 +133,8 @@ func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 		"gait":
 			_robot.take_gait(data, _now_ms)
 			_commands.take_gait(data, _now_ms)
+		"gait_defaults":
+			_commands.take_defaults(data, _now_ms)
 		"pose_source":
 			_robot.take_source(data, _now_ms)
 			_guide.take_source(data, _now_ms)
@@ -148,7 +151,7 @@ func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 
 
 func _on_asked(command: String, fields: Dictionary) -> void:
-	_commands.note_asked(command, _link.ask(command, fields), _now_ms)
+	_commands.note_asked(command, _link.ask(command, fields), _now_ms, fields)
 
 
 func _on_address_typed(typed: String) -> void:

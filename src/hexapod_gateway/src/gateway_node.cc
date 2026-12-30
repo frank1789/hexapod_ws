@@ -43,10 +43,11 @@ constexpr std::size_t kAccelFeed = 9;
 constexpr std::size_t kArmTicketFeed = 10;
 constexpr std::size_t kJoypadFeed = 11;
 constexpr std::size_t kPoseSourceFeed = 12;
-constexpr std::size_t kDepthFeed = 13;
-constexpr std::size_t kInfraredFeed = 14;
-constexpr std::size_t kAliveFeed = 15;  // of the gateway itself, so the hello does not announce it
-constexpr std::size_t kFeeds = 16;
+constexpr std::size_t kGaitDefaultsFeed = 13;
+constexpr std::size_t kDepthFeed = 14;
+constexpr std::size_t kInfraredFeed = 15;
+constexpr std::size_t kAliveFeed = 16;  // of the gateway itself, so the hello does not announce it
+constexpr std::size_t kFeeds = 17;
 
 constexpr std::uint8_t kColourChannel = 1;
 constexpr std::uint8_t kDepthChannel = 2;
@@ -147,6 +148,7 @@ std::vector<Feed> Announced(rclcpp::Node& t_node) {
       Feed{.name = "arm_ticket", .source = CommandRelay::kTicketTopic, .channel = std::nullopt},
       text("joypad", "/joypad/state"),
       text("pose_source", "/pose_source"),
+      text("gait_defaults", "/gait/defaults"),
       Feed{.name = "depth",
            .source = topic("depth_topic", "/dashboard/depth/compressed"),
            .channel = kDepthChannel,
@@ -262,6 +264,7 @@ void GatewayNode::Watch() {
   Carry<hexapod_msgs::msg::ArmTicket>(kArmTicketFeed, ToJson);
   Carry<hexapod_msgs::msg::JoypadState>(kJoypadFeed, ToJson, feed_rate_hz_);
   Carry<std_msgs::msg::String>(kPoseSourceFeed, ToJson);
+  Carry<hexapod_msgs::msg::GaitSettings>(kGaitDefaultsFeed, ToJson);
 }
 
 void GatewayNode::Unwatch() {

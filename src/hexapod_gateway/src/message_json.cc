@@ -83,6 +83,14 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitState& t_message) {
           {"frozen_by", t_message.frozen_by}};
 }
 
+nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitSettings& t_message) {
+  // Not rounded: a client sends them back.
+  return {{"gait", t_message.gait},
+          {"speed", t_message.speed},
+          {"step_length", t_message.step_length},
+          {"step_height", t_message.step_height}};
+}
+
 nlohmann::ordered_json ToJson(const nav_msgs::msg::Path& t_message) {
   auto x = nlohmann::ordered_json::array();
   auto y = nlohmann::ordered_json::array();
