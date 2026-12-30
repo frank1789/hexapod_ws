@@ -21,7 +21,7 @@ def load():
 
 
 def started(**arguments):
-    """Give each node the launch would start, by its executable, with its parameters. Starts nothing."""
+    """Give the parameters of each node the launch would start, by its executable. Start none."""
     context = LaunchContext()
     context.launch_configurations.update(arguments)
     entities = load().generate_launch_description().entities
