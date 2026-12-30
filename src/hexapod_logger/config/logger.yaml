@@ -1,0 +1,51 @@
+# What the logger writes, how often, and how much of the disk it may take. The format of the files
+# and what each number costs are in doc/logging.md.
+hexapod_logger:
+  ros__parameters:
+    # Where the files go is an argument of the launch file: `directory`.
+
+    # A file is followed by the next at this size or age, whichever comes first. Together they never
+    # take more than total_mb: the oldest is deleted before a new one is begun, and so is one that
+    # nobody wrote to for keep_days. Megabytes of 1 000 000 bytes.
+    file_mb: 20
+    file_hours: 24
+    total_mb: 1000
+    keep_days: 30
+    # With less than this left on the disk, whoever filled it, nothing is written, and the panel and
+    # the log of the container say so.
+    min_free_mb: 2000
+
+    # joint_command, gait/state, joypad/state and motion_enabled are written at most this often,
+    # 0.1 to 10, and only when they changed; every data_repeat_s all the same, so that a reader who
+    # starts anywhere finds a pose.
+    data_rate_hz: 10.0
+    data_repeat_s: 10.0
+    # The IMU of the camera, whose raw 200 samples a second are read for it. 0 leaves it alone.
+    imu_rate_hz: 1.0
+
+    # One line with the rate, the longest pause and the age of every topic, and the state of the robot.
+    rates_period_s: 10.0
+    # A topic that kept a beat and then says nothing for this long fell silent.
+    silence_ms: 2000
+    # These only speak when there is something to say, though a held button looks like a beat.
+    irregular_topics:
+      - "/rosout"
+      - "/parameter_events"
+      - "/joypad/button"
+      - "/joypad/thumbstick"
+      - "/joypad/trigger"
+      - "/gait/settings"
+      - "/tf_static"
+      - "/robot_description"
+    # Its publisher tells whether the camera node was started again.
+    camera_info_topic: "/d455/color/camera_info"
+    # A topic that turns out to bring more than this, in kilobytes a second, is not counted any more.
+    most_topic_kb_s: 500.0
+
+    # /rosout: warnings and errors are always written, the rest with this.
+    rosout_info: true
+    # Lines of one node a second; how many were left out is written.
+    rosout_lines_per_s: 50
+
+    # How many of the last lines dashboard/log carries, for the panel of the viewer.
+    feed_lines: 100

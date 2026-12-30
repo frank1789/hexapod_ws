@@ -1,0 +1,5 @@
+{"t":"2026-12-30T14:02:00.000Z","kind":"file","format":1,"run":"2026-12-30T14:02:00.000Z","lost":3}
+{"t":"2026-12-30T14:02:01.000Z","kind":"log","level":"warn","source":"hexapod_bridge","text":"ARMED: the poses move the robot, from: walk","stamp":"2026-12-30T14:02:00.990Z","at":"bridge_node.cc:516"}
+{"t":"2026-12-30T14:02:01.900Z","kind":"event","level":"warn","event":"stopped","source":"motion","text":"the robot stopped: STOP (playstation) was pressed","data":{"why":"STOP (playstation) was pressed"}}
+{"t":"2026-12-30T14:02:03.000Z","kind":"data","topic":"/joint_command","stamp":"2026-12-30T14:02:02.990Z","data":{"deg":{"L_coxaA":90.5},"messages":5}}
+{"t":"2026-12-30T14:02:04.000Z","kind":"rates","period_s":10.0,"state":{"armed":null},"topics":{"/gait/state":{"hz":50.0,"gap_s":0.03,"age_s":0.01,"kb_s":0.0},"/robot_description":{"hz":0.0,"gap_s":0.0,"age_s":null,"kb_s":0.0}}}

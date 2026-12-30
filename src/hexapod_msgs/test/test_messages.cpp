@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "hexapod_msgs/msg/arm_ticket.hpp"
+#include "hexapod_msgs/msg/dashboard_log.hpp"
 #include "hexapod_msgs/msg/dashboard_obstacles.hpp"
 #include "hexapod_msgs/msg/dashboard_status.hpp"
 #include "hexapod_msgs/msg/gait_settings.hpp"
@@ -188,4 +189,25 @@ TEST(DashboardStatus, CarriesAgesRatesAndTheSizeOfThePicture) {
   EXPECT_FLOAT_EQ(message.camera_rate_hz, 30.0F);
   EXPECT_EQ(message.camera_width, 640U);
   EXPECT_EQ(message.camera_height, 480U);
+}
+
+TEST(DashboardLog, CarriesItsLinesAsParallelLists) {
+  hexapod_msgs::msg::DashboardLog message;
+  message.run = "2026-12-30T14:02:00.000Z";
+  message.first = 41U;
+  message.stamp.resize(1);
+  message.level = {30U};
+  message.source = {"motion"};
+  message.text = {"the robot stopped"};
+  message.file = "hexapod.jsonl";
+  message.problem = "no space left";
+
+  EXPECT_EQ(message.run, "2026-12-30T14:02:00.000Z");
+  EXPECT_EQ(message.first, 41U);
+  EXPECT_EQ(message.stamp.at(0).sec, 0);
+  EXPECT_EQ(message.level.at(0), 30U);
+  EXPECT_EQ(message.source.at(0), "motion");
+  EXPECT_EQ(message.text.at(0), "the robot stopped");
+  EXPECT_EQ(message.file, "hexapod.jsonl");
+  EXPECT_EQ(message.problem, "no space left");
 }

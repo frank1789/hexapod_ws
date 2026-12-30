@@ -7,11 +7,12 @@ find_package(ament_cmake REQUIRED)
 find_package(builtin_interfaces REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
-# The fields are primitive types, except the time stamp of DashboardObstacles,
-# which is the one interface dependency.
+# The fields are primitive types, except the time stamps of DashboardLog and
+# DashboardObstacles, which are the one interface dependency.
 rosidl_generate_interfaces(
   ${PROJECT_NAME}
   msg/ArmTicket.msg
+  msg/DashboardLog.msg
   msg/DashboardObstacles.msg
   msg/DashboardStatus.msg
   msg/GaitSettings.msg

@@ -1,0 +1,299 @@
+#include <gtest/gtest.h>
+#include <stdlib.h>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <hexapod_msgs/msg/dashboard_log.hpp>
+#include <hexapod_msgs/msg/dashboard_obstacles.hpp>
+#include <hexapod_msgs/msg/gait_state.hpp>
+#include <hexapod_msgs/msg/joypad_state.hpp>
+#include <memory>
+#include <rcl_interfaces/msg/log.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/image.hpp>
+#include <sensor_msgs/msg/imu.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>
+#include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/u_int32.hpp>
+#include <string>
+#include <vector>
+
+#include "hexapod_logger/logger_node.h"
+
+namespace hexapod::logger {
+namespace {
+
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+using Names = std::vector<std::string>;
+
+/** @brief The logger and a robot made of publishers, on a graph of their own. */
+class LoggerNodeTest : public testing::Test {
+ protected:
+  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
+  static void TearDownTestSuite() { rclcpp::shutdown(); }
+
+  void SetUp() override {
+    std::string name = (fs::temp_directory_path() / "hexapod_logger_XXXXXX").string();
+    ASSERT_NE(mkdtemp(name.data()), nullptr);
+    directory_ = name;
+    robot_ = std::make_shared<rclcpp::Node>("robot");
+    executor_.add_node(robot_);
+  }
+  void TearDown() override {
+    logger_.reset();
+    fs::remove_all(directory_);
+  }
+
+  void Start(const std::vector<rclcpp::Parameter>& t_more = {}) {
+    std::vector<rclcpp::Parameter> parameters{
+        {"directory", (directory_ / "log").string()}, {"min_free_mb", 0}, {"silence_ms", 500}, {"rates_period_s", 1.0}};
+    parameters.insert(parameters.end(), t_more.begin(), t_more.end());
+    logger_ = std::make_shared<LoggerNode>(rclcpp::NodeOptions().parameter_overrides(parameters));
+    executor_.add_node(logger_);
+  }
+
+  bool SpinUntil(const std::function<bool()>& t_done, const std::chrono::milliseconds t_limit = 10s) {
+    const auto end = std::chrono::steady_clock::now() + t_limit;
+    while (std::chrono::steady_clock::now() < end) {
+      executor_.spin_some(20ms);
+      if (t_done()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void SpinFor(const std::chrono::milliseconds t_time) {
+    SpinUntil([] { return false; }, t_time);
+  }
+
+  [[nodiscard]] std::vector<Json> Lines() const {
+    std::vector<Json> lines;
+    std::error_code none;
+    for (const auto& entry : fs::directory_iterator(directory_ / "log", none)) {
+      std::ifstream file(entry.path());
+      for (std::string line; std::getline(file, line);) {
+        // The last one may be half written.
+        if (auto json = Json::parse(line, nullptr, false); !json.is_discarded()) {
+          lines.push_back(std::move(json));
+        }
+      }
+    }
+    return lines;
+  }
+
+  /** @brief The lines whose field has that value, of a kind. */
+  [[nodiscard]] std::vector<Json> Lines(const std::string& t_kind, const std::string& t_field,
+                                        const std::string& t_value) const {
+    std::vector<Json> found;
+    for (const Json& line : Lines()) {
+      if (line["kind"] == t_kind && line.value(t_field, "") == t_value) {
+        found.push_back(line);
+      }
+    }
+    return found;
+  }
+
+  bool WaitForEvent(const std::string& t_what) {
+    return SpinUntil([&] { return !Lines("event", "event", t_what).empty(); });
+  }
+
+  template <typename Message>
+  std::shared_ptr<rclcpp::Publisher<Message>> Offer(const std::string& t_topic) {
+    return robot_->create_publisher<Message>(t_topic, rclcpp::QoS(10));
+  }
+
+  [[nodiscard]] Names ReadByLogger() const {
+    Names read;
+    const auto graph = robot_->get_node_graph_interface();
+    for (const auto& [topic, types] : graph->get_subscriber_names_and_types_by_node("hexapod_logger", "/")) {
+      read.push_back(topic);
+    }
+    return read;
+  }
+
+  fs::path directory_;
+  rclcpp::Node::SharedPtr robot_;
+  std::shared_ptr<LoggerNode> logger_;
+  rclcpp::executors::SingleThreadedExecutor executor_;
+};
+
+// The logger is the memory of the robot, not another hand on it.
+TEST_F(LoggerNodeTest, OffersTheGraphNothingButItsFeed) {
+  Start();
+  SpinFor(2500ms);
+  Names offered;
+  const auto graph = robot_->get_node_graph_interface();
+  for (const auto& [topic, types] : graph->get_publisher_names_and_types_by_node("hexapod_logger", "/")) {
+    offered.push_back(topic);
+  }
+  EXPECT_EQ(offered, Names{"/dashboard/log"});
+  EXPECT_TRUE(robot_->get_service_names_and_types_by_node("hexapod_logger", "/").empty());
+  EXPECT_TRUE(robot_->get_node_graph_interface()->get_client_names_and_types_by_node("hexapod_logger", "/").empty());
+}
+
+// Whoever reads write_interval is a servo node to the bridge, and whoever reads the obstacles
+// makes the preview fetch the raw depth over the cable.
+TEST_F(LoggerNodeTest, FindsTopicsButNeverReadsTheForbiddenOnes) {
+  const auto counted = Offer<std_msgs::msg::String>("dashboard/hud");
+  const auto interval = Offer<std_msgs::msg::UInt32>("write_interval");
+  const auto other_interval = Offer<std_msgs::msg::UInt32>("robot/write_interval");
+  const auto picture = Offer<sensor_msgs::msg::Image>("d455/color/image_raw");
+  const auto obstacles = Offer<hexapod_msgs::msg::DashboardObstacles>("dashboard/obstacles");
+  Start();
+  // The topic that is counted shows that the discovery has run.
+  ASSERT_TRUE(SpinUntil([&] { return counted->get_subscription_count() > 0; }));
+  SpinFor(2500ms);
+  EXPECT_EQ(interval->get_subscription_count(), 0U);
+  EXPECT_EQ(other_interval->get_subscription_count(), 0U);
+  EXPECT_EQ(picture->get_subscription_count(), 0U);
+  EXPECT_EQ(obstacles->get_subscription_count(), 0U);
+  const Names read = ReadByLogger();
+  EXPECT_EQ(std::ranges::count_if(read, [](const auto& t_name) { return t_name.ends_with("write_interval"); }), 0);
+
+  const auto found = Lines("event", "event", "topics_found");
+  ASSERT_FALSE(found.empty());
+  EXPECT_TRUE(found[0]["data"]["not_counted"].contains("/write_interval")) << "and says so: " << found[0].dump();
+}
+
+// Said once, before the logger was there, as /robot_description is.
+TEST_F(LoggerNodeTest, HearsAMessageThatIsKeptForWhoeverComesLater) {
+  const auto kept =
+      robot_->create_publisher<std_msgs::msg::String>("robot_description", rclcpp::QoS(1).transient_local());
+  kept->publish(std_msgs::msg::String());
+  Start();
+  EXPECT_TRUE(SpinUntil([this] {
+    const auto lines = Lines();
+    return std::ranges::any_of(lines, [](const Json& t_line) {
+      const auto topic = "/topics/~1robot_description/age_s"_json_pointer;
+      return t_line["kind"] == "rates" && t_line.contains(topic) && !t_line.at(topic).is_null();
+    });
+  }));
+}
+
+TEST_F(LoggerNodeTest, WritesDownAnArmAndAStopWithItsReason) {
+  const auto motion = Offer<std_msgs::msg::Bool>("motion_enabled");
+  const auto said = robot_->create_publisher<rcl_interfaces::msg::Log>("/rosout", rclcpp::RosoutQoS());
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return motion->get_subscription_count() > 0 && said->get_subscription_count() > 0; }));
+  std_msgs::msg::Bool armed;
+  motion->publish(armed);
+  ASSERT_TRUE(WaitForEvent("first_heard_stopped"));
+  armed.data = true;
+  motion->publish(armed);
+  ASSERT_TRUE(WaitForEvent("armed"));
+  armed.data = false;
+  motion->publish(armed);
+  rcl_interfaces::msg::Log reason;
+  reason.level = rcl_interfaces::msg::Log::WARN;
+  reason.name = "hexapod_bridge";
+  reason.msg = "stopped: STOP (playstation) was pressed. Arm again to move";
+  said->publish(reason);
+  ASSERT_TRUE(WaitForEvent("stopped"));
+  EXPECT_EQ(Lines("event", "event", "stopped")[0]["data"]["why"], "STOP (playstation) was pressed");
+  EXPECT_EQ(Lines("log", "source", "hexapod_bridge").size(), 1U);
+}
+
+TEST_F(LoggerNodeTest, WritesTheDataAndTheSilence) {
+  const auto pose = Offer<sensor_msgs::msg::JointState>("joint_command");
+  const auto gait = Offer<hexapod_msgs::msg::GaitState>("gait/state");
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return pose->get_subscription_count() > 0 && gait->get_subscription_count() > 0; }));
+  sensor_msgs::msg::JointState command;
+  command.name = {"L_coxaA"};
+  hexapod_msgs::msg::GaitState walk;
+  walk.gait = "tripod";
+  const auto begun = std::chrono::steady_clock::now();
+  for (int i = 0; i < 50; ++i) {
+    // One pose of the fifty is far off, between two samples or not.
+    command.position = {i == 25 ? 1.0 : 1.5};
+    pose->publish(command);
+    walk.base_x = 0.001 * i;
+    gait->publish(walk);
+    SpinFor(20ms);
+  }
+  const std::chrono::duration<double> took = std::chrono::steady_clock::now() - begun;
+  ASSERT_TRUE(SpinUntil([&] { return Lines("event", "event", "topic_silent").size() >= 2; }));
+  // Only a window that lies wholly in the silence has nothing in it.
+  EXPECT_TRUE(SpinUntil([this] {
+    const auto lines = Lines();
+    const auto newest = std::ranges::find_if(lines.rbegin(), lines.rend(),
+                                             [](const Json& t_line) { return t_line["kind"] == "rates"; });
+    return newest != lines.rend() && (*newest)["state"]["walk"].is_null() &&
+           (*newest)["topics"]["/gait/state"]["hz"] == 0.0;
+  })) << "it fell silent";
+
+  double jump = 0.0;
+  for (const Json& line : Lines("data", "topic", "/joint_command")) {
+    jump = std::max(jump, line["data"].value("/jump/deg"_json_pointer, 0.0));
+  }
+  EXPECT_NEAR(jump, 28.65, 0.01);
+  const auto steps = Lines("data", "topic", "/gait/state");
+  EXPECT_GE(steps.size(), 5U);
+  EXPECT_LE(static_cast<double>(steps.size()), (10.0 * took.count()) + 3.0) << "ten a second of the fifty";
+  EXPECT_EQ(steps.back()["data"]["base"][0], 0.049) << "the last one is there";
+}
+
+TEST_F(LoggerNodeTest, ReadsTheImuOnlyWhenAskedTo) {
+  const auto imu = Offer<sensor_msgs::msg::Imu>("d455/gyro/sample");
+  Start({{"imu_rate_hz", 0.0}});
+  ASSERT_TRUE(WaitForEvent("topics_found"));
+  EXPECT_EQ(imu->get_subscription_count(), 0U);
+}
+
+TEST_F(LoggerNodeTest, WritesTheImuAFewTimesASecond) {
+  const auto imu = Offer<sensor_msgs::msg::Imu>("d455/gyro/sample");
+  Start({{"imu_rate_hz", 2.0}});
+  ASSERT_TRUE(SpinUntil([&] { return imu->get_subscription_count() > 0; }));
+  sensor_msgs::msg::Imu sample;
+  for (int i = 0; i < 200; ++i) {
+    sample.angular_velocity.x = i;
+    imu->publish(sample);
+    SpinFor(10ms);
+  }
+  SpinFor(1200ms);
+  const auto lines = Lines("data", "topic", "/d455/gyro/sample");
+  EXPECT_GE(lines.size(), 3U);
+  EXPECT_LE(lines.size(), 7U);
+  EXPECT_FALSE(lines.back()["data"].contains("accel")) << "that sensor is not in this message";
+}
+
+TEST_F(LoggerNodeTest, TheFeedCarriesTheLastLines) {
+  hexapod_msgs::msg::DashboardLog last;
+  const auto reader = robot_->create_subscription<hexapod_msgs::msg::DashboardLog>(
+      "dashboard/log", 1, [&last](const hexapod_msgs::msg::DashboardLog& t_message) { last = t_message; });
+  Start({{"feed_lines", 2}});
+  ASSERT_TRUE(SpinUntil([&] { return last.first > 0; }));
+  EXPECT_EQ(last.text.size(), 2U);
+  EXPECT_EQ(last.stamp.size(), 2U);
+  EXPECT_EQ(last.level.size(), 2U);
+  EXPECT_EQ(last.source.size(), 2U);
+  EXPECT_FALSE(last.file.empty());
+  EXPECT_EQ(last.problem, "");
+}
+
+// A folder that cannot be written must not end the node, and the panel has to say it.
+TEST_F(LoggerNodeTest, ADiskThatRefusesIsSaidAndTheRestGoesOn) {
+  std::ofstream(directory_ / "file") << "x";
+  hexapod_msgs::msg::DashboardLog last;
+  const auto reader = robot_->create_subscription<hexapod_msgs::msg::DashboardLog>(
+      "dashboard/log", 1, [&last](const hexapod_msgs::msg::DashboardLog& t_message) { last = t_message; });
+  Start({{"directory", (directory_ / "file" / "log").string()}});
+  ASSERT_TRUE(SpinUntil([&] { return !last.problem.empty(); }));
+  EXPECT_EQ(last.file, "");
+  EXPECT_FALSE(last.text.empty()) << "what happens is still told";
+}
+
+TEST_F(LoggerNodeTest, RefusesSettingsThatMakeNoSense) {
+  EXPECT_THROW(Start({{"directory", ""}}), std::invalid_argument);
+  EXPECT_THROW(Start({{"total_mb", 20}, {"file_mb", 20}}), std::invalid_argument);
+  EXPECT_THROW(Start({{"data_rate_hz", 0.0}}), std::invalid_argument);
+}
+
+}  // namespace
+}  // namespace hexapod::logger

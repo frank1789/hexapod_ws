@@ -508,3 +508,10 @@ words:
   - Kbuild
   - depmod
   - Conrady
+  # the log of the robot
+  - unflushed
+  - theora
+  - nanosec
+  - recentred
+  - imus
+  - milliradian

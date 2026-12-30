@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>hexapod_logger</name>
+  <version>0.1.0</version>
+  <description>
+    Listens to the ROS graph of the hexapod and writes down what happens on it:
+    what every node says, what changed, how each topic arrives, and the poses
+    and steps a few times a second. To files, and the last lines for the viewer.
+  </description>
+  <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
+
+  <author email="francesco.argentieri89@gmail.com">Francesco Argentieri</author>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>builtin_interfaces</depend>
+  <depend>hexapod_msgs</depend>
+  <depend>rcl_interfaces</depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+
+  <!--
+    nlohmann-json comes from vcpkg (see vcpkg.json at the root of the
+    workspace), as for hexapod_gateway.
+  -->
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

@@ -1,0 +1,96 @@
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <stdexcept>
+
+#include "hexapod_logger/topic_watch.h"
+#include "moment.h"
+
+namespace hexapod::logger {
+namespace {
+
+using namespace std::chrono_literals;
+
+SteadyTime At(const std::chrono::milliseconds t_time) { return test::After(t_time).steady; }
+
+// Every 100 ms from t_from, so many times.
+void Beat(TopicWatch& t_watch, TopicWatch::Topic& t_topic, const std::chrono::milliseconds t_from, const int t_times) {
+  for (int i = 0; i < t_times; ++i) {
+    static_cast<void>(t_watch.Mark(t_topic, 50, At(t_from + (i * 100ms))));
+  }
+}
+
+TEST(TopicWatch, SaysOnceThatATopicFellSilentAndHowLongItWasGone) {
+  TopicWatch watch(2s, {});
+  auto& topic = watch.Add("/gait/state", At(0ms));
+  Beat(watch, topic, 0ms, 11);  // the last at 1 s
+  EXPECT_TRUE(watch.Check(At(2900ms)).empty());
+  const auto silent = watch.Check(At(3s));
+  ASSERT_EQ(silent.size(), 1U);
+  EXPECT_EQ(silent[0].what, "topic_silent");
+  EXPECT_EQ(silent[0].level, Level::kWarn);
+  EXPECT_EQ(silent[0].data["topic"], "/gait/state");
+  EXPECT_EQ(silent[0].data["seconds"], 2.0);
+  EXPECT_TRUE(watch.Check(At(60s)).empty()) << "once";
+
+  const auto back = watch.Mark(topic, 50, At(61s));
+  ASSERT_TRUE(back);
+  EXPECT_EQ(back->what, "topic_back");
+  EXPECT_EQ(back->data["seconds"], 60.0);
+  EXPECT_FALSE(watch.Mark(topic, 50, At(61100ms)));
+}
+
+TEST(TopicWatch, ATopicWithoutABeatIsNeverMissed) {
+  TopicWatch watch(2s, {"/joypad/button"});
+  auto& once = watch.Add("/robot_description", At(0ms));
+  auto& slow = watch.Add("/slow", At(0ms));
+  auto& held = watch.Add("/joypad/button", At(0ms));
+  watch.Add("/never", At(0ms));
+  static_cast<void>(watch.Mark(once, 50, At(0ms)));
+  for (int i = 0; i < 20; ++i) {
+    static_cast<void>(watch.Mark(slow, 50, At(i * 3000ms)));
+  }
+  Beat(watch, held, 0ms, 50);
+  EXPECT_TRUE(watch.Check(At(3h)).empty());
+}
+
+TEST(TopicWatch, CountsWhatCameAndTheLongestPause) {
+  TopicWatch watch(2s, {});
+  auto& topic = watch.Add("/a", At(0ms));
+  watch.Add("/b", At(0ms));
+  Beat(watch, topic, 0ms, 50);  // the last at 4.9 s
+  Beat(watch, topic, 6s, 40);   // the last at 9.9 s
+  auto rates = watch.TakeRates(At(10s));
+  ASSERT_EQ(rates.size(), 2U);
+  EXPECT_DOUBLE_EQ(rates[0].hz, 9.0);
+  EXPECT_NEAR(rates[0].longest_gap_s, 1.1, 1e-9);
+  EXPECT_NEAR(rates[0].age_s.value(), 0.1, 1e-9);
+  EXPECT_NEAR(rates[0].kilobytes_s, 0.45, 1e-9);
+  EXPECT_EQ(rates[1].hz, 0.0);
+  EXPECT_FALSE(rates[1].age_s) << "never heard is no age";
+
+  rates = watch.TakeRates(At(20s));
+  EXPECT_EQ(rates[0].hz, 0.0) << "from the beginning again";
+  EXPECT_NEAR(rates[0].longest_gap_s, 10.1, 1e-9) << "a pause that has not ended counts";
+}
+
+TEST(TopicWatch, ATopicFoundLateIsCountedFromThenOn) {
+  TopicWatch watch(2s, {});
+  static_cast<void>(watch.TakeRates(At(0s)));
+  auto& topic = watch.Add("/late", At(9s));
+  Beat(watch, topic, 9s, 10);
+  EXPECT_NEAR(watch.TakeRates(At(10s))[0].hz, 10.0, 1e-9);
+}
+
+TEST(TopicWatch, AForgottenTopicIsGone) {
+  TopicWatch watch(2s, {});
+  Beat(watch, watch.Add("/a", At(0ms)), 0ms, 20);
+  watch.Remove("/a");
+  EXPECT_TRUE(watch.Check(At(1h)).empty());
+  EXPECT_TRUE(watch.TakeRates(At(1h)).empty());
+}
+
+TEST(TopicWatch, NeedsALimit) { EXPECT_THROW(TopicWatch(0s, {}), std::invalid_argument); }
+
+}  // namespace
+}  // namespace hexapod::logger
