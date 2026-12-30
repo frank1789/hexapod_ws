@@ -64,7 +64,8 @@ target_link_libraries(
                                      ${realsense2_camera_msgs_TARGETS}
                                      ${sensor_msgs_TARGETS})
 
-add_executable(hexapod_camera_watchdog_node src/watchdog_main.cc)
+add_executable(hexapod_camera_watchdog_node src/watchdog_main.cc
+                                            src/watchdog_node.cc)
 target_link_libraries(
   hexapod_camera_watchdog_node PRIVATE stream_core rclcpp::rclcpp
                                        ${sensor_msgs_TARGETS})
