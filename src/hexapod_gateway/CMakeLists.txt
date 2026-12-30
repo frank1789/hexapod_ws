@@ -39,6 +39,7 @@ find_package(hexapod_gait REQUIRED)
 find_package(hexapod_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
@@ -101,6 +102,7 @@ target_link_libraries(
          ${geometry_msgs_TARGETS}
          ${hexapod_msgs_TARGETS}
          ${nav_msgs_TARGETS}
+         ${rcl_interfaces_TARGETS}
          ${sensor_msgs_TARGETS}
          ${std_msgs_TARGETS}
   PRIVATE hexapod_gait::gait_core ${HEXAPOD_UWS_TARGET} Threads::Threads)

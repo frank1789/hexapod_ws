@@ -19,6 +19,7 @@
   <depend>hexapod_gait</depend>
   <depend>hexapod_msgs</depend>
   <depend>nav_msgs</depend>
+  <depend>rcl_interfaces</depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>

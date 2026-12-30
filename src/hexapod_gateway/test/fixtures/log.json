@@ -1,0 +1,1 @@
+{"topic":"log","stamp_ns":1798406513123456789,"data":{"run":"2026-12-27T21:20:00.000Z","file":"hexapod-20261227T212000000Z.jsonl","problem":"","first":41,"lines":[{"t_ms":1798406512900,"level":"info","source":"joypad","text":"playstation pressed"},{"t_ms":1798406513005,"level":"warn","source":"motion","text":"the robot stopped: STOP (playstation) was pressed"}]}}

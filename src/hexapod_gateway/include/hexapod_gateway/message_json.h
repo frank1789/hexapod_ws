@@ -9,6 +9,7 @@
 #define HEXAPOD_GATEWAY_MESSAGE_JSON_H_
 
 #include <hexapod_msgs/msg/arm_ticket.hpp>
+#include <hexapod_msgs/msg/dashboard_log.hpp>
 #include <hexapod_msgs/msg/dashboard_obstacles.hpp>
 #include <hexapod_msgs/msg/dashboard_status.hpp>
 #include <hexapod_msgs/msg/gait_settings.hpp>
@@ -55,6 +56,9 @@ namespace hexapod::gateway {
 
 /** @brief `joypad/state`: what a person does with the joypad of the robot. */
 [[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::JoypadState& t_message);
+
+/** @brief `dashboard/log`: its lists as one list `lines`, each with `t_ms`, `level`, `source`, `text`. */
+[[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::DashboardLog& t_message);
 
 /** @brief The gyroscope of the camera: `x`, `y`, `z` of the angular velocity, in rad/s. */
 [[nodiscard]] nlohmann::ordered_json GyroToJson(const sensor_msgs::msg::Imu& t_message);

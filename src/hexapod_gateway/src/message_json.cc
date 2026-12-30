@@ -7,9 +7,14 @@
 
 #include "hexapod_gateway/message_json.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <geometry_msgs/msg/vector3.hpp>
+#include <rcl_interfaces/msg/log.hpp>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace hexapod::gateway {
@@ -29,6 +34,20 @@ nlohmann::ordered_json RoundedList(const Numbers& t_values) {
     list.push_back(Rounded(value));
   }
   return list;
+}
+
+std::string_view NameOfLevel(const std::uint8_t t_level) {
+  using rcl_interfaces::msg::Log;
+  if (t_level >= Log::FATAL) {
+    return "fatal";
+  }
+  if (t_level >= Log::ERROR) {
+    return "error";
+  }
+  if (t_level >= Log::WARN) {
+    return "warn";
+  }
+  return t_level >= Log::INFO ? "info" : "debug";
 }
 
 nlohmann::ordered_json AxesToJson(const geometry_msgs::msg::Vector3& t_axes) {
@@ -137,6 +156,26 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::JoypadState& t_message) {
           {"down", t_message.down},
           {"left", t_message.left},
           {"right", t_message.right}};
+}
+
+nlohmann::ordered_json ToJson(const hexapod_msgs::msg::DashboardLog& t_message) {
+  constexpr std::int64_t kMillisecondsInSecond{1000};
+  constexpr std::int64_t kNanosecondsInMillisecond{1'000'000};
+  auto lines = nlohmann::ordered_json::array();
+  const std::size_t count =
+      std::min({t_message.stamp.size(), t_message.level.size(), t_message.source.size(), t_message.text.size()});
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto& stamp = t_message.stamp[i];
+    lines.push_back({{"t_ms", (stamp.sec * kMillisecondsInSecond) + (stamp.nanosec / kNanosecondsInMillisecond)},
+                     {"level", NameOfLevel(t_message.level[i])},
+                     {"source", t_message.source[i]},
+                     {"text", t_message.text[i]}});
+  }
+  return {{"run", t_message.run},
+          {"file", t_message.file},
+          {"problem", t_message.problem},
+          {"first", t_message.first},
+          {"lines", std::move(lines)}};
 }
 
 nlohmann::ordered_json GyroToJson(const sensor_msgs::msg::Imu& t_message) {

@@ -43,6 +43,7 @@ TEST(Wire, HelloIsTheRecordedOne) {
                          text("joypad", "/joypad/state"),
                          text("pose_source", "/pose_source"),
                          text("gait_defaults", "/gait/defaults"),
+                         text("log", "/dashboard/log"),
                          Feed{.name = "depth",
                               .source = "/dashboard/depth/compressed",
                               .channel = 2,
@@ -197,6 +198,36 @@ TEST(Wire, GaitDefaultsAreTheRecordedOnes) {
   message.step_length = 0.0875;
   message.step_height = 0.0325;
   EXPECT_EQ(EncodeMessage("gait_defaults", kStamp, ToJson(message)), Fixture("gait_defaults.json"));
+}
+
+hexapod_msgs::msg::DashboardLog LogOfTwoLines() {
+  hexapod_msgs::msg::DashboardLog message;
+  message.run = "2026-12-27T21:20:00.000Z";
+  message.file = "hexapod-20261227T212000000Z.jsonl";
+  message.first = 41;
+  message.stamp.resize(2);
+  message.stamp[0].sec = 1798406512;
+  message.stamp[0].nanosec = 900'999'999;
+  message.stamp[1].sec = 1798406513;
+  message.stamp[1].nanosec = 5'000'000;
+  message.level = {20, 30};
+  message.source = {"joypad", "motion"};
+  message.text = {"playstation pressed", "the robot stopped: STOP (playstation) was pressed"};
+  return message;
+}
+
+TEST(Wire, LogIsTheRecordedOne) {
+  EXPECT_EQ(EncodeMessage("log", kStamp, ToJson(LogOfTwoLines())), Fixture("log.json"));
+}
+
+// The lists are parallel by agreement only.
+TEST(Wire, ALogWithListsOfDifferentLengthsIsCarriedAsFarAsItGoes) {
+  auto message = LogOfTwoLines();
+  message.text.pop_back();
+  message.level[0] = 200;
+  const auto lines = ToJson(message).at("lines");
+  ASSERT_EQ(lines.size(), 1U);
+  EXPECT_EQ(lines[0]["level"], "fatal");
 }
 
 TEST(Wire, TrackIsTheRecordedOne) {

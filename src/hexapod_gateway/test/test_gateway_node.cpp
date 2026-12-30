@@ -59,7 +59,8 @@ constexpr std::array kTopics{"/dashboard/color/compressed",
                              "/d455/accel/sample",
                              "/joypad/state",
                              "/pose_source",
-                             "/gait/defaults"};
+                             "/gait/defaults",
+                             "/dashboard/log"};
 constexpr const char* kDepthTopic = "/dashboard/depth/compressed";
 constexpr const char* kInfraredTopic = "/dashboard/infrared/compressed";
 
