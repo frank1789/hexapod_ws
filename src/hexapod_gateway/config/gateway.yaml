@@ -16,8 +16,8 @@ hexapod_gateway:
     # HEXAPOD_GATEWAY_HOSTS=station,station.local does the same.
     # allowed_hosts: ["station"]
 
-    # How often at most a client gets each of the fast topics, joints, gait, gyro
-    # and accel: gait/state comes 50 times a second and the gyroscope 200. The
+    # How often at most a client gets each of the fast topics, joints, gait, joypad,
+    # gyro and accel: gait/state comes 50 times a second and the gyroscope 200. The
     # first message after the due time passes, the rest is not sent. 0.1 to
     # 100, both.
     feed_rate_hz: 15.0
@@ -51,6 +51,10 @@ hexapod_gateway:
     # Absent unless the camera runs with enable_imu:=true.
     gyro_topic: "/d455/gyro/sample"
     accel_topic: "/d455/accel/sample"
+    # The joypad of the robot, to be shown: nothing a client sends gets onto it. And whose
+    # poses the bridge follows: "maya", "walk" or "none".
+    joypad_topic: "/joypad/state"
+    pose_source_topic: "/pose_source"
     # The layers of the picture, JPEG too. Each is read only while a client asks for
     # it with `watch`. Infrared is absent unless the camera runs with it.
     depth_topic: "/dashboard/depth/compressed"

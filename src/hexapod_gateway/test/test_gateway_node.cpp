@@ -11,6 +11,7 @@
 #include <hexapod_msgs/msg/arm_ticket.hpp>
 #include <hexapod_msgs/msg/gait_settings.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
+#include <hexapod_msgs/msg/joypad_state.hpp>
 #include <hexapod_msgs/srv/arm_with_ticket.hpp>
 #include <limits>
 #include <map>
@@ -47,9 +48,9 @@ constexpr int kText = 1;
 constexpr int kShortestAlivePeriodMs = 100;
 constexpr int kLongestAlivePeriodMs = 4000;
 constexpr std::array kTopics{
-    "/dashboard/color/compressed", "/dashboard/hud",    "/dashboard/status", "/motion_enabled",
-    "/dashboard/joint_degrees",    "/gait/state",       "/dashboard/track",  "/dashboard/obstacles",
-    "/d455/gyro/sample",           "/d455/accel/sample"};
+    "/dashboard/color/compressed", "/dashboard/hud",     "/dashboard/status", "/motion_enabled",
+    "/dashboard/joint_degrees",    "/gait/state",        "/dashboard/track",  "/dashboard/obstacles",
+    "/d455/gyro/sample",           "/d455/accel/sample", "/joypad/state",     "/pose_source"};
 constexpr const char* kDepthTopic = "/dashboard/depth/compressed";
 constexpr const char* kInfraredTopic = "/dashboard/infrared/compressed";
 
@@ -316,6 +317,50 @@ TEST_F(GatewayNodeTest, OffersTheGraphItsNamedCommandsAndNothingElse) {
   EXPECT_EQ(NamesOf(graph->get_client_names_and_types_by_node("hexapod_gateway", "/")),
             (Names{"/hexapod_bridge/arm_with_ticket", "/hexapod_bridge/stop"}));
   EXPECT_EQ(NamesOf(graph->get_service_names_and_types_by_node("hexapod_gateway", "/")), Names{});
+}
+
+// What it listens to, to the letter. Two topics must never be among them: the bridge takes whoever
+// reads write_interval or offers servo_ready for a servo node, and then refuses worked-out poses.
+TEST_F(GatewayNodeTest, HearsTheTopicsOfTheHelloAndNoOther) {
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
+  Names expected(kTopics.begin(), kTopics.end());
+  expected.emplace_back("/hexapod_bridge/arm_ticket");
+  expected.emplace_back("/parameter_events");  // of rclcpp itself, in every node
+  std::ranges::sort(expected);
+  EXPECT_EQ(NamesOf(robot_->get_node_graph_interface()->get_subscriber_names_and_types_by_node("hexapod_gateway", "/")),
+            expected);
+}
+
+// The joypad is there to be looked at. Its state moves the robot, so a gateway that published it
+// would be a second joypad in the hands of every client.
+TEST_F(GatewayNodeTest, TheJoypadIsPassedOnAndNeverPublished) {
+  const auto joypad = robot_->create_publisher<hexapod_msgs::msg::JoypadState>("/joypad/state", 10);
+  LoopbackClient viewer(gateway_->port());
+  viewer.Upgrade();
+  ASSERT_TRUE(Eventually([this] { return Heard() == kTopics.size(); }));
+  hexapod_msgs::msg::JoypadState pressed;
+  pressed.r2 = 0.5;
+  pressed.l1 = true;
+  Json data;
+  ASSERT_TRUE(Eventually([&] {
+    joypad->publish(pressed);
+    while (viewer.Readable()) {
+      const auto frame = viewer.ReadFrame();
+      if (frame && frame->bytes.starts_with(R"({"topic":"joypad")")) {
+        data = Json::parse(frame->bytes)["data"];
+      }
+    }
+    return !data.empty();
+  }));
+  EXPECT_EQ(data["l1"], true);
+  EXPECT_EQ(data["r1"], false);
+  EXPECT_EQ(data["r2"], 0.5);
+
+  EXPECT_EQ(Ask(viewer, R"({"type":"joypad","id":3,"start":true})")["reason"], "unknown_command");
+  EXPECT_EQ(Ask(viewer, R"({"topic":"joypad","data":{"start":true}})")["reason"], "malformed");
+  EXPECT_EQ(robot_->count_publishers("/joypad/state"), 1U) << "that of the robot";
 }
 
 // The rule as it was before viewers could command, for whoever switches that off.

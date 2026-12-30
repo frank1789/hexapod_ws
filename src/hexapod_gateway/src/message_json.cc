@@ -107,6 +107,30 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::ArmTicket& t_message) {
   return {{"ticket", std::to_string(t_message.ticket)}, {"valid_ms", t_message.valid_ms}};
 }
 
+nlohmann::ordered_json ToJson(const hexapod_msgs::msg::JoypadState& t_message) {
+  return {{"left_x", Rounded(t_message.left_x)},
+          {"left_y", Rounded(t_message.left_y)},
+          {"right_x", Rounded(t_message.right_x)},
+          {"right_y", Rounded(t_message.right_y)},
+          {"l2", Rounded(t_message.l2)},
+          {"r2", Rounded(t_message.r2)},
+          {"cross", t_message.cross},
+          {"circle", t_message.circle},
+          {"triangle", t_message.triangle},
+          {"square", t_message.square},
+          {"l1", t_message.l1},
+          {"r1", t_message.r1},
+          {"select", t_message.select},
+          {"start", t_message.start},
+          {"playstation", t_message.playstation},
+          {"l3", t_message.l3},
+          {"r3", t_message.r3},
+          {"up", t_message.up},
+          {"down", t_message.down},
+          {"left", t_message.left},
+          {"right", t_message.right}};
+}
+
 nlohmann::ordered_json GyroToJson(const sensor_msgs::msg::Imu& t_message) {
   return AxesToJson(t_message.angular_velocity);
 }

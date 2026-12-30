@@ -12,6 +12,7 @@
 #include <hexapod_msgs/msg/dashboard_obstacles.hpp>
 #include <hexapod_msgs/msg/dashboard_status.hpp>
 #include <hexapod_msgs/msg/gait_state.hpp>
+#include <hexapod_msgs/msg/joypad_state.hpp>
 #include <nav_msgs/msg/path.hpp>
 #include <nlohmann/json.hpp>
 #include <sensor_msgs/msg/imu.hpp>
@@ -24,7 +25,7 @@ namespace hexapod::gateway {
 // Fields keep the names of the message unless it says otherwise. Numbers with a fraction are
 // rounded to a thousandth.
 
-/** @brief `dashboard/hud`: `{"text": ...}`. */
+/** @brief `dashboard/hud` and `pose_source`: `{"text": ...}`. */
 [[nodiscard]] nlohmann::ordered_json ToJson(const std_msgs::msg::String& t_message);
 
 /** @brief `dashboard/status`. */
@@ -47,6 +48,9 @@ namespace hexapod::gateway {
 
 /** @brief `hexapod_bridge/arm_ticket`: the ticket as text, because a client may read numbers as doubles. */
 [[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::ArmTicket& t_message);
+
+/** @brief `joypad/state`: what a person does with the joypad of the robot. */
+[[nodiscard]] nlohmann::ordered_json ToJson(const hexapod_msgs::msg::JoypadState& t_message);
 
 /** @brief The gyroscope of the camera: `x`, `y`, `z` of the angular velocity, in rad/s. */
 [[nodiscard]] nlohmann::ordered_json GyroToJson(const sensor_msgs::msg::Imu& t_message);

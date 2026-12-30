@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,6 +40,8 @@ TEST(Wire, HelloIsTheRecordedOne) {
                          text("gyro", "/d455/gyro/sample"),
                          text("accel", "/d455/accel/sample"),
                          text("arm_ticket", "/hexapod_bridge/arm_ticket"),
+                         text("joypad", "/joypad/state"),
+                         text("pose_source", "/pose_source"),
                          Feed{.name = "depth",
                               .source = "/dashboard/depth/compressed",
                               .channel = 2,
@@ -65,7 +70,7 @@ TEST(Wire, StatusIsTheRecordedOne) {
   message.motion_enabled_age_s = -1.0F;
   message.servo_ready_age_s = 0.25F;
   message.gait_state_age_s = 0.02F;
-  message.joypad_state_age_s = -1.0F;
+  message.joypad_state_age_s = 0.05F;
   message.camera_age_s = 0.033F;
   message.joint_command_rate_hz = 20.0F;
   message.camera_rate_hz = 30.0F;
@@ -132,6 +137,55 @@ TEST(Wire, GaitIsTheRecordedOne) {
   message.body_yaw = 0.2;
   message.frozen_by = "L_front";
   EXPECT_EQ(EncodeMessage("gait", kStamp, ToJson(message)), Fixture("gait.json"));
+}
+
+// Neighbours differ wherever they can, so that two fields that were mixed up show.
+TEST(Wire, JoypadIsTheRecordedOne) {
+  hexapod_msgs::msg::JoypadState message;
+  message.left_x = -0.25;
+  message.left_y = 1.0;
+  message.right_x = 0.5;
+  message.right_y = -0.1251;
+  message.r2 = 0.75;
+  message.triangle = true;
+  message.l1 = true;
+  message.start = true;
+  message.r3 = true;
+  EXPECT_EQ(EncodeMessage("joypad", kStamp, ToJson(message)), Fixture("joypad.json"));
+}
+
+// Each button by itself comes out under its own name, and alone.
+TEST(Wire, EachButtonOfTheJoypadHasItsOwnName) {
+  using hexapod_msgs::msg::JoypadState;
+  const std::vector<std::pair<std::string, bool JoypadState::*>> buttons{
+      {"cross", &JoypadState::cross},   {"circle", &JoypadState::circle}, {"triangle", &JoypadState::triangle},
+      {"square", &JoypadState::square}, {"l1", &JoypadState::l1},         {"r1", &JoypadState::r1},
+      {"select", &JoypadState::select}, {"start", &JoypadState::start},   {"playstation", &JoypadState::playstation},
+      {"l3", &JoypadState::l3},         {"r3", &JoypadState::r3},         {"up", &JoypadState::up},
+      {"down", &JoypadState::down},     {"left", &JoypadState::left},     {"right", &JoypadState::right}};
+  for (const auto& [name, button] : buttons) {
+    JoypadState message;
+    message.*button = true;
+    const nlohmann::ordered_json data = ToJson(message);
+    EXPECT_EQ(data.at(name), true) << name;
+    EXPECT_EQ(std::ranges::count(data, nlohmann::ordered_json(true)), 1) << name;
+  }
+}
+
+// The guide of the viewer has a row for each field of the recorded frame, so that one that is added
+// to the message has to come out here first.
+TEST(Wire, NoFieldOfTheJoypadIsLeftOut) {
+  const hexapod_msgs::msg::JoypadState message;
+  std::ostringstream yaml;
+  hexapod_msgs::msg::to_flow_style_yaml(message, yaml);
+  const std::string text = yaml.str();
+  EXPECT_EQ(ToJson(message).size(), static_cast<std::size_t>(std::ranges::count(text, ':'))) << text;
+}
+
+TEST(Wire, PoseSourceIsTheRecordedOne) {
+  std_msgs::msg::String message;
+  message.data = "walk";
+  EXPECT_EQ(EncodeMessage("pose_source", kStamp, ToJson(message)), Fixture("pose_source.json"));
 }
 
 TEST(Wire, TrackIsTheRecordedOne) {

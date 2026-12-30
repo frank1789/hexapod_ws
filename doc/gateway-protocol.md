@@ -51,6 +51,8 @@ The first frame of every connection, as text:
   {"name":"gyro","kind":"text","source":"/d455/gyro/sample"},
   {"name":"accel","kind":"text","source":"/d455/accel/sample"},
   {"name":"arm_ticket","kind":"text","source":"/hexapod_bridge/arm_ticket"},
+  {"name":"joypad","kind":"text","source":"/joypad/state"},
+  {"name":"pose_source","kind":"text","source":"/pose_source"},
   {"name":"depth","kind":"picture","source":"/dashboard/depth/compressed","channel":2,
    "optional":true,"near_m":0.3,"far_m":4.0,"aligned_to":"colour"},
   {"name":"infrared","kind":"picture","source":"/dashboard/infrared/compressed","channel":3,
@@ -100,11 +102,14 @@ that the hello did not offer.**
 | `gyro` | `x`, `y`, `z`: the angular velocity in rad/s, in the axes of the camera: x to its right, y down, z ahead |
 | `accel` | `x`, `y`, `z`: the acceleration in m/s², gravity included, in the same axes |
 | `arm_ticket` | `ticket`: what an [`arm`](#commands) sent now has to carry, a whole number of 64 bits **as text**, because a client may read numbers as doubles; `valid_ms`: the longest it is worth anything, counted from when the bridge issued it. About ten times a second. **None at all means that nobody can arm**: no bridge, a silent one, or one from before the tickets |
+| `joypad` | the fields of `hexapod_msgs/msg/JoypadState` under their own names: what a person does with the joypad **the robot reads**. Sticks from -1 to 1, x to the right and y away from the person; triggers from 0 to 1; buttons `true` while held. Only to be looked at: no frame of a client gets onto that topic |
+| `pose_source` | `text`: whose poses the bridge follows, `maya`, `walk` or `none`. About ten times a second |
 
 - Numbers that are measured or calculated are rounded to a thousandth, but not the step and its range: a client may send an end of the range back.
-- `joints`, `gait`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
+- `joints`, `gait`, `joypad`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
   at most `track_rate_hz`: the first message after the due time passes, and those between are not
   sent. The other topics go out as they come.
+- The joypad repeats its state 20 times a second, so a release always follows soon, but **a press shorter than about 70 ms can fall between two frames**.
 - `gyro` and `accel` are silent unless the camera runs with its IMU on, which is not the default.
 - `stamp_ns` is when **the gateway received** the message, in nanoseconds since 1970. A client that reads JSON numbers as doubles loses the
   last few hundred nanoseconds.
@@ -371,6 +376,9 @@ in the hello.
 
 **The body kept it too**: five new fields of the feed `gait`, which a viewer that does not know them ignores.
 
+**`joypad` and `pose_source` kept it**: two new topics. With a gateway from before them the viewer shows its guide without any button lit, and
+the body of the 3D robot level.
+
 **Between the programs of the robot there is no such freedom**: `GaitState` and `GaitSettings` are ROS
 messages and grew, so whatever reads or writes them has to be built from the same version: `hexapod_gait`,
 `hexapod_model`, `hexapod_bridge`, `hexapod_dashboard` and `hexapod_gateway`, on both machines. What an older one makes of a newer
@@ -401,7 +409,7 @@ environment variables, which `compose.yaml` passes on.
 | `answer_timeout_ms` | 1000 | how long the bridge has to confirm an arm or a stop, 100 to 10 000 |
 | `alive_period_ms` | 2000 | how often the sign of life goes out, 100 to 4000 |
 | `max_clients` | 8 | 1 to 64 |
-| `feed_rate_hz` | 15 | the most a client gets of `joints`, `gait`, `gyro` and `accel` each, a second; 0.1 to 100 |
+| `feed_rate_hz` | 15 | the most a client gets of `joints`, `gait`, `joypad`, `gyro` and `accel` each, a second; 0.1 to 100 |
 | `track_rate_hz` | 2 | the same for `track`, whose every message holds up to 500 points |
 | `depth_near_m`, `depth_far_m` | 0.3, 4.0 | the ends of the colours of `depth`, which the hello tells. **They must be those `hexapod_depth_preview_node` draws with**: arguments of `hexapod.launch.py` of the same names set both |
 | `depth_alignment` | true | whether the hello says that `depth` and `infrared` are aligned to `colour`. **It must be that of `hexapod_depth_preview_node`**, which does it: the argument of `hexapod.launch.py` sets both |
