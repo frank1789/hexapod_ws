@@ -104,6 +104,7 @@ GaitEngine::GaitEngine(const WalkSettings& t_settings) : settings_{t_settings} {
     }
     widest_ = std::max(widest_, distance);
   }
+  strides_.fill(settings_.step_length);
 }
 
 void GaitEngine::Select(const std::size_t t_gait) {
@@ -126,6 +127,7 @@ void GaitEngine::SetStepLength(const double t_length) {
   }
   if (!walking_) {
     settings_.step_length = t_length;
+    strides_.fill(t_length);
   } else if (asked_length_ || t_length != settings_.step_length) {
     // Also when it is the old one again: the lifts left out since are made up for by a fresh start.
     asked_length_ = t_length;
@@ -137,6 +139,18 @@ void GaitEngine::SetStepHeight(const double t_height) {
     throw std::invalid_argument("the step height is outside what the walk accepts");
   }
   settings_.step_height = t_height;
+}
+
+StepSize GaitEngine::step_in_use() const noexcept {
+  StepSize used{.length = std::max(settings_.step_length, asked_length_.value_or(0.0)),
+                .height = settings_.step_height};
+  used.length = std::max(used.length, *std::ranges::max_element(strides_));
+  for (const auto& step : steps_) {
+    if (step) {
+      used.height = std::max(used.height, step->height);
+    }
+  }
+  return used;
 }
 
 FootOffset GaitEngine::FootInBase(const std::size_t t_leg) const {
@@ -173,7 +187,7 @@ void GaitEngine::Approach(const Drive& t_wanted, const double t_most) {
 
 GaitEngine::Flow GaitEngine::FlowFor(const Gait& t_gait) const {
   Flow flow;
-  flow.quickest = t_gait.swing * pace_ / settings_.swing_time;
+  flow.quickest = t_gait.swing / settings_.swing_time;
   // At full speed the base goes over one step while a foot stands.
   const double top = settings_.step_length * flow.quickest / (1.0 - t_gait.swing);
   flow.twist = {.ahead = drive_.ahead * top, .left = drive_.left * top, .turn = drive_.turn * top / widest_};
@@ -293,6 +307,7 @@ void GaitEngine::SwingFoot(const std::size_t t_leg, const Flow& t_flow, const do
   if (whole - t_seconds < kNow) {
     foot = {.x = target.x, .y = target.y, .z = 0.0};
     in_the_air.reset();
+    strides_.at(t_leg) = settings_.step_length;
     return;
   }
   Glide(&foot.x, &step.x.speed, &step.x.acceleration, target.x, ground.x * t_slowed, whole, t_seconds);
@@ -309,6 +324,8 @@ bool GaitEngine::TakeChange() {
   if (!asked_length_) {
     return false;
   }
+  // A foot that stood while the base went by the old length may be as far out as that allowed.
+  std::ranges::for_each(strides_, [this](double& t_stride) { t_stride = std::max(t_stride, settings_.step_length); });
   settings_.step_length = *asked_length_;
   asked_length_.reset();
   easing_ = 1.0;
@@ -321,7 +338,7 @@ void GaitEngine::EaseIn(const double t_share, const double t_cycles, const doubl
   }
   easing_ -= t_cycles;
   // A wait for a foot that the old steps left behind must not end with a jump.
-  const double more = t_share + (t_seconds * pace_ / settings_.swing_time);
+  const double more = t_share + (t_seconds / settings_.swing_time);
   eased_ = more < 1.0 && (easing_ > 0.0 || eased_ < 1.0) ? more : 1.0;
 }
 
@@ -353,6 +370,7 @@ double GaitEngine::AdvanceStretch(const double t_left) {
   }
   if (!Moving() && !AnyInTheAir()) {  // every foot is down at rest
     walking_ = false;
+    strides_.fill(settings_.step_length);
     return t_left;
   }
 
@@ -404,9 +422,11 @@ void GaitEngine::Advance(const Drive& t_wanted, const double t_seconds) {
   if (Changing()) {
     wanted = {};
   }
-  double left = std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0;
+  // The pace is how fast time passes for the walk, and nothing else knows it. So the way of a foot does not depend
+  // on it, not even on a change under a foot in the air.
+  double left = pace_ * (std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0);
   // From standing to full speed in the time of a step.
-  Approach(wanted, left * pace_ / settings_.swing_time);
+  Approach(wanted, left / settings_.swing_time);
   while (walking_ && left > kInstant) {
     left -= AdvanceStretch(left);
   }

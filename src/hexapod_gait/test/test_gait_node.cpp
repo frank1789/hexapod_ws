@@ -278,26 +278,48 @@ TEST_F(GaitNodeTest, TriangleBringsTheBodyToRestWithTheWalk) {
   EXPECT_FALSE(state_.walking);
 }
 
-TEST_F(GaitNodeTest, AWalkWaitsForABodyThatIsTooFarForItsSteps) {
+TEST_F(GaitNodeTest, AWalkWaitsForABodyThatIsTooFarForItsStepAndSaysSo) {
   JoypadState low;
   low.l2 = 1.0;
   Hold(JoypadState{}, 5);
   Hold(low, 60);
-  ASSERT_LT(state_.body_z, -0.05) << "standing it goes all the way down";
+  ASSERT_LT(state_.body_z, -0.055) << "standing it goes all the way down";
+  EXPECT_FALSE(state_.walk_waits_for_body) << "nobody asked for a walk";
   JoypadState ahead;
   ahead.left_y = 1.0;
   Hold(ahead, 25);
   EXPECT_FALSE(state_.walking);
+  EXPECT_TRUE(state_.walk_waits_for_body);
   EXPECT_EQ(state_.base_x, 0.0);
-  ahead.select = true;
+  // L3 is still held while R2 brings the body back: the walk begins without letting go of it.
+  ahead.r2 = 1.0;
   Hold(ahead, 25);
-  EXPECT_TRUE(state_.walking) << "with the body back it walks";
-  ahead.select = false;
-  ahead.l2 = 1.0;
-  Hold(ahead, 60);
   EXPECT_TRUE(state_.walking);
-  EXPECT_LT(state_.body_z, -0.02);
-  EXPECT_GT(state_.body_z, -0.05) << "walking it goes only as far as every step reaches";
+  EXPECT_FALSE(state_.walk_waits_for_body);
+}
+
+TEST_F(GaitNodeTest, WalksWithALowBodyAndTheStepFromTheFactory) {
+  JoypadState low;
+  low.l2 = 1.0;
+  Hold(JoypadState{}, 5);
+  while (state_.body_z > -0.04 && !HasFatalFailure()) {
+    Hold(low, 1);
+  }
+  JoypadState ahead;
+  ahead.left_y = 1.0;
+  Hold(ahead, 25);
+  EXPECT_TRUE(state_.walking) << "only the highest step the range allows would not reach";
+  EXPECT_LT(state_.body_z, -0.04);
+
+  settings_->publish(Step(0.0, 0.05));
+  Hold(ahead, 25);
+  EXPECT_TRUE(state_.walking);
+  EXPECT_TRUE(state_.step_waits_for_body);
+  EXPECT_EQ(state_.step_height, 0.03);
+  ahead.select = true;
+  Hold(ahead, 10);
+  EXPECT_FALSE(state_.step_waits_for_body);
+  EXPECT_EQ(state_.step_height, 0.05);
 }
 
 TEST_F(GaitNodeTest, DoesNotStartWithABodyThatMakesNoSense) {

@@ -41,24 +41,19 @@ constexpr double kDefaultRateHz{50.0};
 constexpr double kFastestRateHz{1000.0};
 constexpr double kRadiansPerDegree{std::numbers::pi / 180.0};
 
-bool AsksForAWalk(const Drive& t_drive) noexcept {
-  return t_drive.ahead != 0.0 || t_drive.left != 0.0 || t_drive.turn != 0.0;
-}
-
 }  // namespace
 
 GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
     : rclcpp::Node("hexapod_gait", t_options),
-      walk_{ReadWalkSettings()},
-      engine_{walk_},
-      body_{ReadBodyMoves()},
+      settings_{ReadWalkSettings()},
+      walk_{GaitEngine{settings_}, ReadBodyMoves()},
       joypad_{declare_parameter<double>("dead_zone"), declare_parameter<double>("stick_curve")} {
   const auto name = declare_parameter<std::string>("gait", std::string{kDefaultGait});
   const auto gait = FindGait(name);
   if (!gait) {
     throw std::invalid_argument("unknown gait: " + name);
   }
-  engine_.Select(*gait);
+  walk_.Select(*gait);
 
   const auto timeout_ms = declare_parameter<std::int64_t>("joypad_timeout_ms", kDefaultJoypadTimeoutMs);
   if (timeout_ms <= 0) {
@@ -122,10 +117,11 @@ BodyMoves GaitNode::ReadBodyMoves() {
   // Which way a servo turns changes nothing here: its range is the same both ways from the rest.
   std::array<double, model::kJointCount> signs{};
   signs.fill(1.0);
-  return BodyMoves{settings,
-                   WalkReach{walk_.rests, walk_.limits,
-                             model::WalkPoseSolver{model::HexapodModel{model::LoadRobotConfiguration(legs)},
-                                                   model::JointConvention{signs}, model::LoadBodyPivot(legs)}}};
+  return BodyMoves{
+      settings,
+      WalkReach{settings_.rests, model::WalkPoseSolver{model::HexapodModel{model::LoadRobotConfiguration(legs)},
+                                                       model::JointConvention{signs}, model::LoadBodyPivot(legs)}},
+      settings_.limits.Largest()};
 }
 
 void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
@@ -142,7 +138,7 @@ void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
                                    .triangle = t_message.triangle});
   rest_.Update(t_message.triangle);
   if (next_gait_.Update(t_message.l3)) {
-    Select(FollowingGait(engine_.selected()));
+    Select(FollowingGait(walk_.engine().selected()));
   }
 }
 
@@ -157,7 +153,7 @@ void GaitNode::OnSettings(const hexapod_msgs::msg::GaitSettings& t_message) {
   }
   if (t_message.speed != 0.0) {
     try {
-      engine_.SetPace(t_message.speed);
+      walk_.SetPace(t_message.speed);
     } catch (const std::invalid_argument& error) {
       RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "refused the speed %f: %s", t_message.speed,
                             error.what());
@@ -165,7 +161,7 @@ void GaitNode::OnSettings(const hexapod_msgs::msg::GaitSettings& t_message) {
   }
   if (t_message.step_length != 0.0) {
     try {
-      engine_.SetStepLength(t_message.step_length);
+      walk_.SetStepLength(t_message.step_length);
     } catch (const std::invalid_argument& error) {
       RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "refused the step length %f: %s",
                             t_message.step_length, error.what());
@@ -173,7 +169,7 @@ void GaitNode::OnSettings(const hexapod_msgs::msg::GaitSettings& t_message) {
   }
   if (t_message.step_height != 0.0) {
     try {
-      engine_.SetStepHeight(t_message.step_height);
+      walk_.SetStepHeight(t_message.step_height);
     } catch (const std::invalid_argument& error) {
       RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "refused the step height %f: %s",
                             t_message.step_height, error.what());
@@ -182,8 +178,8 @@ void GaitNode::OnSettings(const hexapod_msgs::msg::GaitSettings& t_message) {
 }
 
 void GaitNode::Select(const std::size_t t_gait) {
-  if (t_gait != engine_.selected()) {
-    engine_.Select(t_gait);
+  if (t_gait != walk_.engine().selected()) {
+    walk_.Select(t_gait);
     RCLCPP_INFO(get_logger(), "gait %s", std::string{kGaits.at(t_gait).name}.c_str());
   }
 }
@@ -198,17 +194,18 @@ void GaitNode::Tick() {
     rest_.Forget();
     RCLCPP_WARN(get_logger(), "the joypad is silent, the feet go down");
   }
-  Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), engine_.walking());
-  if (!engine_.walking() && AsksForAWalk(wanted) && !body_.LetsWalk()) {
-    wanted = {};
+  const Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), walk_.engine().walking());
+  walk_.Advance(wanted, body_wanted_, std::chrono::duration<double>{now - last_tick_}.count());
+  if (walk_.walk_waits()) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
-                         "the walk waits: the legs do not reach every step with the body there. Bring it back, "
+                         "the walk waits: the legs do not reach its step with the body there. Bring it back, "
                          "Select recentres it");
   }
-  const double seconds = std::chrono::duration<double>{now - last_tick_}.count();
-  engine_.Advance(wanted, seconds);
-  body_.Advance(body_wanted_, engine_.pace(), seconds, engine_.walking());
-  if (body_.held()) {
+  if (walk_.step_waits()) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
+                         "the larger step waits: the legs do not reach it with the body there");
+  }
+  if (walk_.body().held()) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "the body stops here: a leg would not reach");
   }
   last_tick_ = now;
@@ -216,30 +213,34 @@ void GaitNode::Tick() {
 }
 
 void GaitNode::Publish() {
+  const GaitEngine& engine = walk_.engine();
+  const BodyMove& body = walk_.body().move();
   hexapod_msgs::msg::GaitState message;
-  message.gait = kGaits.at(engine_.current()).name;
-  message.selected = kGaits.at(engine_.selected()).name;
-  message.speed = engine_.pace();
-  message.walking = engine_.walking();
-  message.step_length = engine_.step_length();
-  message.step_height = engine_.step_height();
-  message.step_length_min = engine_.limits().length.least;
-  message.step_length_max = engine_.limits().length.most;
-  message.step_height_min = engine_.limits().height.least;
-  message.step_height_max = engine_.limits().height.most;
-  message.base_x = engine_.base().x;
-  message.base_y = engine_.base().y;
-  message.base_yaw = engine_.base().yaw;
+  message.gait = kGaits.at(engine.current()).name;
+  message.selected = kGaits.at(engine.selected()).name;
+  message.speed = engine.pace();
+  message.walking = engine.walking();
+  message.step_length = engine.step_length();
+  message.step_height = engine.step_height();
+  message.step_length_min = engine.limits().length.least;
+  message.step_length_max = engine.limits().length.most;
+  message.step_height_min = engine.limits().height.least;
+  message.step_height_max = engine.limits().height.most;
+  message.base_x = engine.base().x;
+  message.base_y = engine.base().y;
+  message.base_yaw = engine.base().yaw;
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {
-    const FootOffset foot = engine_.FootInBase(leg);
+    const FootOffset foot = engine.FootInBase(leg);
     message.foot_x.at(leg) = foot.x;
     message.foot_y.at(leg) = foot.y;
     message.foot_z.at(leg) = foot.z;
   }
-  message.body_z = body_.move().up;
-  message.body_roll = body_.move().roll;
-  message.body_pitch = body_.move().pitch;
-  message.body_yaw = body_.move().yaw;
+  message.body_z = body.up;
+  message.body_roll = body.roll;
+  message.body_pitch = body.pitch;
+  message.body_yaw = body.yaw;
+  message.walk_waits_for_body = walk_.walk_waits();
+  message.step_waits_for_body = walk_.step_waits();
   state_publisher_->publish(message);
 }
 

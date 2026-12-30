@@ -10,11 +10,14 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "hexapod_gait/body_moves.h"
+#include "hexapod_gait/body_walk.h"
+#include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/joypad_drive.h"
 
 namespace {
@@ -24,11 +27,17 @@ using hexapod::gait::BodyDrive;
 using hexapod::gait::BodyMove;
 using hexapod::gait::BodyMoves;
 using hexapod::gait::BodySettings;
+using hexapod::gait::BodyWalk;
+using hexapod::gait::Drive;
+using hexapod::gait::GaitEngine;
 using hexapod::gait::JoypadDrive;
+using hexapod::gait::StepSize;
+using hexapod::gait::WalkSettings;
 
 constexpr double kDegree{std::numbers::pi / 180.0};
 constexpr double kTickS{0.02};
 constexpr double kSame{1e-9};
+constexpr StepSize kLargest{.length = 0.10, .height = 0.05};
 
 BodySettings Settings() {
   return {.up_rate = 0.09,
@@ -39,16 +48,16 @@ BodySettings Settings() {
           .tilt_most = 10.0 * kDegree};
 }
 
-bool Always(const BodyMove& /*t_move*/, const bool /*t_walking*/) { return true; }
+bool Always(const BodyMove& /*t_move*/, const std::optional<StepSize>& /*t_step*/) { return true; }
 
-BodyMoves Body() { return BodyMoves{Settings(), Always}; }
+BodyMoves Body() { return BodyMoves{Settings(), Always, kLargest}; }
 
 /** @brief Hold the controls for some ticks, as the node does. */
 void Hold(BodyMoves* t_body, const BodyControls& t_controls, const int t_ticks, const double t_pace = 1.0,
-          const bool t_walking = false) {
+          const std::optional<StepSize>& t_step = std::nullopt) {
   const BodyDrive drive = JoypadDrive{0.25, 2.0}.ReadBody(t_controls);
   for (int tick = 0; tick < t_ticks; ++tick) {
-    t_body->Advance(drive, t_pace, kTickS, t_walking);
+    t_body->Advance(drive, t_pace, kTickS, t_step);
   }
 }
 
@@ -151,10 +160,10 @@ TEST(BodyMoves, ThePaceOfTheStepsIsAlsoThatOfTheBody) {
 
 TEST(BodyMoves, AStallIsNoJump) {
   auto body = Body();
-  body.Advance({.up = 1.0}, 1.0, 5.0, false);
+  body.Advance({.up = 1.0}, 1.0, 5.0, std::nullopt);
   EXPECT_NEAR(body.move().up, 0.009, kSame);
-  body.Advance({.up = 1.0}, 1.0, -5.0, false);
-  body.Advance({.up = 1.0}, 1.0, std::numeric_limits<double>::quiet_NaN(), false);
+  body.Advance({.up = 1.0}, 1.0, -5.0, std::nullopt);
+  body.Advance({.up = 1.0}, 1.0, std::numeric_limits<double>::quiet_NaN(), std::nullopt);
   EXPECT_NEAR(body.move().up, 0.009, kSame);
 }
 
@@ -168,7 +177,8 @@ TEST(BodyMoves, AControlThatIsNoNumberMovesNothing) {
 }
 
 TEST(BodyMoves, AMoveALegCannotFollowIsLeftOutWhole) {
-  BodyMoves body{Settings(), [](const BodyMove& t_move, bool /*t_walking*/) { return t_move.up <= 0.0201; }};
+  BodyMoves body{Settings(), [](const BodyMove& t_move, const auto& /*t_step*/) { return t_move.up <= 0.0201; },
+                 kLargest};
   Hold(&body, {.r2 = 1.0}, 100);
   EXPECT_LE(body.move().up, 0.0201);
   EXPECT_GT(body.move().up, 0.018) << "it stops before the end, not long before";
@@ -183,18 +193,138 @@ TEST(BodyMoves, AMoveALegCannotFollowIsLeftOutWhole) {
   EXPECT_LT(body.move().up, before.up) << "and so is the way back";
 }
 
-TEST(BodyMoves, WalkingItStaysWhereEveryStepReaches) {
-  BodyMoves body{Settings(), [](const BodyMove& t_move, const bool t_walking) {
-                   return t_move.up <= (t_walking ? 0.0101 : 0.0401);
-                 }};
-  Hold(&body, {.r2 = 1.0}, 100, 1.0, true);
-  EXPECT_LE(body.move().up, 0.0101);
-  EXPECT_TRUE(body.LetsWalk());
-  Hold(&body, {.r2 = 1.0}, 100, 1.0, false);
-  EXPECT_GT(body.move().up, 0.03) << "standing it goes further";
-  EXPECT_FALSE(body.LetsWalk());
+// Up to 4 cm standing; walking the less, the higher and the longer the step: 2.5 cm and 1 cm in the tests below.
+bool Stepwise(const BodyMove& t_move, const std::optional<StepSize>& t_step) {
+  return t_move.up <= 0.0401 - (t_step ? (0.1 * t_step->length) + (0.4 * t_step->height) : 0.0);
+}
+
+TEST(BodyMoves, WalkingItStaysWhereTheStepReaches) {
+  constexpr StepSize kSmall{.length = 0.03, .height = 0.03};
+  BodyMoves body{Settings(), Stepwise, kLargest};
+  Hold(&body, {.r2 = 1.0}, 100, 1.0, kLargest);
+  EXPECT_NEAR(body.move().up, 0.01, 0.002);
+  EXPECT_TRUE(body.LetsWalk(kLargest));
+  Hold(&body, {.r2 = 1.0}, 100, 1.0, kSmall);
+  EXPECT_NEAR(body.move().up, 0.025, 0.002) << "with a smaller step it goes further";
+  EXPECT_FALSE(body.LetsWalk(kLargest));
+  EXPECT_TRUE(body.LetsWalk(kSmall));
+  Hold(&body, {.r2 = 1.0}, 100);
+  EXPECT_NEAR(body.move().up, 0.04, 0.002) << "and standing further still";
+  EXPECT_FALSE(body.LetsWalk(kSmall));
   Hold(&body, {.select = true}, 1);
-  EXPECT_TRUE(body.LetsWalk());
+  EXPECT_TRUE(body.LetsWalk(kLargest));
+}
+
+// --- the walk and the body together -------------------------------------------
+
+/** @brief A walk with a small step over a body that @ref Stepwise limits. */
+BodyWalk Walk(const double t_length = 0.03, const double t_height = 0.03) {
+  WalkSettings settings{.step_length = t_length,
+                        .step_height = t_height,
+                        .limits = {.length = {.least = 0.02, .most = 0.10}, .height = {.least = 0.02, .most = 0.05}},
+                        .swing_time = 0.3333};
+  settings.rests = {{{.x = 0.1, .y = 0.1},
+                     {.x = 0.0, .y = 0.15},
+                     {.x = -0.1, .y = 0.1},
+                     {.x = 0.1, .y = -0.1},
+                     {.x = 0.0, .y = -0.15},
+                     {.x = -0.1, .y = -0.1}}};
+  return BodyWalk{GaitEngine{settings}, BodyMoves{Settings(), Stepwise, kLargest}};
+}
+
+void Go(BodyWalk* t_walk, const Drive& t_drive, const BodyDrive& t_body, const int t_ticks) {
+  for (int tick = 0; tick < t_ticks; ++tick) {
+    t_walk->Advance(t_drive, t_body, kTickS);
+  }
+}
+
+constexpr Drive kAhead{.ahead = 1.0};
+
+TEST(BodyWalk, WalksUnderABodyThatOnlyTheLargestStepWouldNotReach) {
+  auto walk = Walk();
+  Go(&walk, {}, {.up = 1.0}, 12);
+  ASSERT_GT(walk.body().move().up, 0.02);
+  ASSERT_FALSE(walk.body().LetsWalk(kLargest));
+  Go(&walk, kAhead, {}, 5);
+  EXPECT_TRUE(walk.engine().walking());
+  EXPECT_FALSE(walk.walk_waits());
+}
+
+TEST(BodyWalk, SaysThatTheWalkWaitsAndBeginsOnceTheBodyIsBack) {
+  auto walk = Walk();
+  Go(&walk, {}, {.up = 1.0}, 100);
+  EXPECT_FALSE(walk.walk_waits()) << "nobody asked for a walk";
+  Go(&walk, kAhead, {}, 50);
+  EXPECT_FALSE(walk.engine().walking());
+  EXPECT_TRUE(walk.walk_waits());
+  Go(&walk, {}, {}, 1);
+  EXPECT_FALSE(walk.walk_waits()) << "let go";
+  // The direction is held all the time: the person need not let go of it first.
+  Go(&walk, kAhead, {.up = -1.0}, 5);
+  EXPECT_TRUE(walk.walk_waits()) << "still too far";
+  Go(&walk, kAhead, {.up = -1.0}, 10);
+  EXPECT_TRUE(walk.engine().walking());
+  EXPECT_FALSE(walk.walk_waits());
+}
+
+TEST(BodyWalk, ALargerStepWaitsForTheBodyAndTheWalkGoesOnWithTheOldOne) {
+  for (const bool length : {true, false}) {
+    auto walk = Walk();
+    Go(&walk, kAhead, {.up = 1.0}, 100);
+    ASSERT_NEAR(walk.body().move().up, 0.025, 0.002);
+    length ? walk.SetStepLength(0.10) : walk.SetStepHeight(0.05);
+    Go(&walk, kAhead, {}, 100);
+    EXPECT_TRUE(walk.step_waits());
+    EXPECT_TRUE(walk.engine().walking());
+    EXPECT_EQ(walk.engine().step_in_use().length, 0.03);
+    EXPECT_EQ(walk.engine().step_in_use().height, 0.03);
+    Go(&walk, kAhead, {.recentre = true}, 1);
+    Go(&walk, kAhead, {}, 100);
+    EXPECT_FALSE(walk.step_waits());
+    EXPECT_EQ(length ? walk.engine().step_length() : walk.engine().step_height(), length ? 0.10 : 0.05);
+  }
+}
+
+TEST(BodyWalk, StandingALargerStepWaitsTooSoThatItNeverKeepsAWalkFromBeginning) {
+  auto walk = Walk();
+  Go(&walk, {}, {.up = 1.0}, 12);
+  walk.SetStepLength(0.10);
+  EXPECT_TRUE(walk.step_waits());
+  EXPECT_EQ(walk.engine().step_length(), 0.03);
+  Go(&walk, kAhead, {}, 5);
+  EXPECT_TRUE(walk.engine().walking());
+}
+
+TEST(BodyWalk, ASmallerStepNeverWaitsAndTakesThePlaceOfTheOneThatDoes) {
+  auto walk = Walk();
+  Go(&walk, {}, {.up = 1.0}, 100);
+  walk.SetStepLength(0.10);
+  walk.SetStepHeight(0.05);
+  ASSERT_TRUE(walk.step_waits());
+  walk.SetStepLength(0.02);
+  walk.SetStepHeight(0.02);
+  EXPECT_FALSE(walk.step_waits());
+  EXPECT_EQ(walk.engine().step_length(), 0.02);
+  EXPECT_EQ(walk.engine().step_height(), 0.02);
+  EXPECT_THROW(walk.SetStepLength(0.11), std::invalid_argument);
+  EXPECT_THROW(walk.SetStepHeight(std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+  EXPECT_FALSE(walk.step_waits()) << "one that is refused waits for nothing";
+}
+
+TEST(BodyWalk, TheBodyWaitsUntilNoFootIsLeftWithTheOldStep) {
+  auto walk = Walk(0.10, 0.05);
+  Go(&walk, kAhead, {.up = 1.0}, 100);
+  const double before = walk.body().move().up;
+  walk.SetStepLength(0.03);
+  walk.SetStepHeight(0.03);
+  Go(&walk, kAhead, {.up = 1.0}, 1);
+  EXPECT_EQ(walk.body().move().up, before) << "a foot is still in the air with the old one";
+  EXPECT_EQ(walk.engine().step_in_use().length, 0.10);
+  EXPECT_EQ(walk.engine().step_in_use().height, 0.05);
+  Go(&walk, kAhead, {.up = 1.0}, 300);
+  EXPECT_NEAR(walk.body().move().up, 0.025, 0.002);
+  EXPECT_EQ(walk.engine().step_in_use().length, 0.03);
+  EXPECT_EQ(walk.engine().step_in_use().height, 0.03);
 }
 
 TEST(BodyMoves, RefusesSettingsThatMakeNoSense) {
@@ -204,18 +334,19 @@ TEST(BodyMoves, RefusesSettingsThatMakeNoSense) {
     t_change(&settings);
     return settings;
   };
-  EXPECT_NO_THROW((BodyMoves{Settings(), Always}));
+  EXPECT_NO_THROW((BodyMoves{Settings(), Always, kLargest}));
   for (const auto& wrong :
        {with([](BodySettings* t_s) { t_s->up_rate = 0.0; }), with([](BodySettings* t_s) { t_s->yaw_rate = -1.0; }),
         with([nan](BodySettings* t_s) { t_s->tilt_rate = nan; }), with([](BodySettings* t_s) { t_s->up.least = 0.01; }),
         with([](BodySettings* t_s) { t_s->up.most = -0.01; }), with([nan](BodySettings* t_s) { t_s->up.most = nan; }),
         with([](BodySettings* t_s) { t_s->yaw_most = -0.1; }),
         with([](BodySettings* t_s) { t_s->tilt_most = std::numeric_limits<double>::infinity(); })}) {
-    EXPECT_THROW((BodyMoves{wrong, Always}), std::invalid_argument);
+    EXPECT_THROW((BodyMoves{wrong, Always, kLargest}), std::invalid_argument);
   }
-  EXPECT_THROW((BodyMoves{Settings(), {}}), std::invalid_argument);
-  EXPECT_THROW((BodyMoves{Settings(), [](const BodyMove&, const bool t_walking) { return !t_walking; }}),
-               std::invalid_argument)
+  EXPECT_THROW((BodyMoves{Settings(), {}, kLargest}), std::invalid_argument);
+  EXPECT_THROW(
+      (BodyMoves{Settings(), [](const BodyMove&, const std::optional<StepSize>& t_step) { return !t_step; }, kLargest}),
+      std::invalid_argument)
       << "a step that does not reach with the body at rest";
 }
 

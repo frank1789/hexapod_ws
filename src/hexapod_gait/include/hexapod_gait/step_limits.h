@@ -36,10 +36,18 @@ struct Range {
   }
 };
 
+/** @brief How long and how high a step is, in metres. */
+struct StepSize {
+  double length{};
+  double height{};
+};
+
 /** @brief The steps a walk accepts, in metres. */
 struct StepLimits {
   Range length;
   Range height;
+
+  [[nodiscard]] constexpr StepSize Largest() const noexcept { return {.length = length.most, .height = height.most}; }
 
   [[nodiscard]] constexpr bool AreUsable() const noexcept {
     return length.IsWithin(kLongestStep) && height.IsWithin(kHighestStep);

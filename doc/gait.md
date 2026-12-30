@@ -56,24 +56,43 @@ long as the control is held, is kept when it is let go, and Select or Triangle t
 ### Where the body stops
 
 Before a leg cannot reach. A move that a leg could not follow is left out whole, with the others of that moment, and the
-log says so: the angles are never clamped. **The limits above are wider than what the legs reach**, by the lengths in
-`legs.lua`:
+log says so: the angles are never clamped. **The limits above are wider than what the legs reach**, and a walk needs more room
+than standing. In cm below and above the rest, by the lengths in `legs.lua`, the last column being what the check of the panel would allow:
 
-| | Standing | Walking |
-|---|---|---|
-| height alone | all of it | about 3 cm down to 3 cm up |
-| one tilt alone, at the height of the rest | all of it | all of it |
-| 15° of yaw alone | all of it | all of it, from about 2.7 cm down to 1 cm up |
-| both tilts all the way | 5.7 cm down to 3.2 cm up | never both |
-| both tilts and the yaw all the way | up to about 2.2 cm up | never all |
+| Body | Standing | Walking, step of 10 x 3 cm | Walking, 10 x 5 cm | As the panel checks, ahead in ripple, 10 x 3 cm |
+|---|---|---|---|---|
+| level | -6.0 to +5.0 | -5.0 to +2.9 | -3.0 to +3.1 | -6.0 to +5.0 |
+| 10° to the front or back | -6.0 to +4.9 | -2.9 to +1.0 | -0.9 to +1.2 | -4.9 to +2.9 |
+| 10° to a side | -6.0 to +4.8 | -3.1 to +0.9 | -1.1 to +1.1 | -4.5 to +3.7 |
+| 15° of yaw | -6.0 to +5.0 | -5.0 to +0.9 | -3.0 to +1.1 | -6.0 to +4.2 |
+| both tilts, 5° each | -6.0 to +5.0 | -3.3 to +1.2 | -1.3 to +1.4 | -4.7 to +3.3 |
+| both tilts, 10° each | -6.0 to +3.4 | -1.6 to -0.6 | never | -2.6 to +1.5 |
+| both tilts and the yaw, all the way | -6.0 to +2.4 | never | never | -2.6 to +0.5 |
 
-- **Walking counts the longest and highest step of [the range](#which-steps-it-takes)**, not the one in use, so that no change of the step,
-  the gait or the direction can take a leg out of reach. A foot in the air swings up to a quarter wider than it lands; that is
-  counted too.
-- **A walk does not begin with the body further out than that.** The robot stands, the log says why, and it walks once the
-  body is back: R2 or L2, or Select. In Maya the rig stops and names the leg in that case. The
-  panel looks only at the step it is taking, so there the body gets a little further.
-- `test_walk_reach` goes through every combination of the controls and through the walk of every gait.
+**Walking, the body does less than in Maya, and that is the price of not stopping.** The panel looks at the pose of the moment
+only: it lets the body go further, and when a foot then comes to a place out of reach the rig stops in the middle of the step and names the
+leg. The robot would lose its pose there, and after half a second it would have to be armed again. So here every place of
+**the step in use** has to be within reach, in every direction and every gait, before the body goes there:
+
+- Of the places where the body can stand, spread evenly over the limits, **70 % are too far for a walk with the step from the factory**.
+  By the check of the panel it is 32 % ahead in the ripple, and 52 % for a body that has to do for every direction and gait in turn.
+- **A smaller step gives the body more room**: of 4 x 2 cm, 25 % are too far.
+- The gait does not count: with the ripple alone it would be 66 % instead of 70, and then L3 pressed in would have to wait for the body too.
+
+These numbers are worked out with the legs of the model, the last column too. None was measured on the rig or on the robot.
+
+**What does not fit waits, and the dashboard says so**, in [the lines of text](dashboard.md#the-lines-of-text) over the picture:
+
+| Asked for, with the body too far out | What happens | Line | Field of `gait/state` |
+|---|---|---|---|
+| a walk | the robot stands | `BODY TOO FAR TO WALK` | `walk_waits_for_body` |
+| [a longer or higher step](#another-step-while-it-runs) | the old one stays | `STEP WAITS FOR THE BODY` | `step_waits_for_body` |
+
+Bring the body back with the control that moved it, or with Select. **A walk begins as soon as the body is near enough, with L3 still
+held.** After [Triangle](#back-to-the-rest-pose) the stick has to be let go first, because Triangle says stop and the stick says the opposite. Here nobody
+said stop: whoever holds L3 and brings the body back wants to walk, and it starts from standing, gradually.
+
+`test_walk_reach` throws the sticks, the gait, the speed, the step and the body about at once and asks for a pose every time.
 
 ## Back to the rest pose
 
@@ -116,6 +135,7 @@ The tests in `src/hexapod_gait/test` check each of these, for every gait:
   step. The base itself can still [change speed faster](#where-the-base-is-less-smooth) when it waits for a foot.
 - **A foot never jumps**, not even when the stick does.
 - **A new gait begins with all feet down**, and only then lifts one.
+- **Another speed changes when a foot is somewhere, never where it goes.** It counts at once, under a foot in the air too.
 - **Letting go puts every foot down at rest.** So does a joypad that is silent for 0.5 s. The
   base stops within 0.4 s. The feet then come down in turn: up to 1.1 s after letting go in the
   tripod, 1.5 s in the ripple and 2.5 s in the wave.
@@ -170,6 +190,10 @@ The length in
 use changes nothing when it is asked for again, so a sender may repeat itself. **A sender that keeps asking
 for other lengths keeps the robot nearly standing.** The last one counts.
 
+**A longer or a higher step waits for [the body](#where-the-body-stops)** when the legs would not reach it with the body where
+it is, standing as well as walking. The walk goes on with the old step, `step_waits_for_body` in `gait/state` is true, the dashboard says
+`STEP WAITS FOR THE BODY`, and the step is taken as soon as the body is back. A smaller one never waits.
+
 `gait/state` says `step_length` and `step_height` **as they are walked with, not as they were asked
 for**, and beside them the range the node accepts.
 
@@ -215,11 +239,14 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
 - **A foot that a leg cannot reach, an angle outside 0 to 180° or a number that is none gives no pose**, never a
   clamped one. The log names the leg or the motor, once in two seconds. The robot holds the last good pose; if it goes on for
   `stream_timeout_ms`, 0.5 s, the robot stops and has to be armed again. No step within
-  [the range](#which-steps-it-takes) does that, nor any move of the body: the tests walk every gait with the largest. **One thing does:
-  making the steps much slower in the middle of a walk**, an older defect, see [the tasks](../TODO.md#walking).
+  [the range](#which-steps-it-takes) does that, nor any move of the body or change of the speed: a test throws all of them about at once.
 - **At rest the body is level, its hips 11.7 cm above the ground**, as with every joint of the model at rest, and
-  [the joypad moves it from there](#the-body). **With the servos on that moves the real body**, over legs that carry it: the first
-  time, support it. The arrows are ignored.
+  [the joypad moves it from there](#the-body). The arrows are ignored.
+- **With the servos on that moves the real body, and not as the 3D robot shows it.** Support it the first time. The
+  servos turn at 30°/s at most and are written one at a time, 0.9 s for all eighteen, so the legs do not move together: **the feet are
+  dragged over the ground, and the body goes on moving after the control is let go**, or after Select, until the servos have caught up.
+- **The body can be moved while the robot is stopped, and arming goes to where it is then.** `gait/state` shows it, the robot does
+  not. Press Select before arming.
 - **At rest the coxae stand at 89.4 to 89.5°, not at 90°.** The resting places of `gait.yaml` were measured on the rig, whose legs
   point straight out; those of the URDF are 0.9 mm to the side of the hip, `lateral_offset` in `legs.lua`, half a degree at 10 cm.
 - **There are two bodies while Maya is alive, and they know nothing of each other.** The panel moves the body of the rig, this

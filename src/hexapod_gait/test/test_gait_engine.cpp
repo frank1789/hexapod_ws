@@ -935,6 +935,49 @@ TEST(GaitStep, RefusesLimitsItCannotKeepTo) {
   }
 }
 
+// --- another pace while it runs -------------------------------------------------
+
+TEST(GaitPace, AFootGoesTheSameWayWhateverThePaceIsAndWhereverItChanges) {
+  for (std::size_t gait = 0; gait < kGaits.size(); ++gait) {
+    // Ticks chosen so that each walk has had the same time of its own, the pace included.
+    Walker steady{gait, 1.0, Shipped()};
+    Walker changing{gait, 1.0, Shipped()};
+    const Drive drive{.ahead = 1.0, .turn = 0.3};
+    // At full speed first: while it rises, the way depends a little on how the time is cut into calls.
+    steady.Run(2.0, drive);
+    changing.Run(2.0, drive);
+    for (int step = 0; step < 400; ++step) {
+      steady.engine.Advance(drive, kTick);
+      const double pace = std::array{0.5, 2.0, 0.05, 1.0}.at(static_cast<std::size_t>(step / 7 % 4));
+      changing.engine.SetPace(pace);
+      const int ticks = pace < 1.0 ? static_cast<int>(std::lround(1.0 / pace)) : 1;
+      for (int tick = 0; tick < ticks; ++tick) {
+        changing.engine.Advance(drive, kTick / pace / ticks);
+      }
+      for (std::size_t leg = 0; leg < kLegCount; ++leg) {
+        ASSERT_LT(Distance(steady.engine.feet().at(leg), changing.engine.feet().at(leg)), 1e-6)
+            << Name(gait) << ", leg " << leg << ", step " << step;
+      }
+    }
+  }
+}
+
+TEST(GaitPace, SlowerInTheMiddleOfAWalkThrowsNoFoot) {
+  for (std::size_t gait = 0; gait < kGaits.size(); ++gait) {
+    for (const auto& [from, to] : std::vector<std::pair<double, double>>{{1.0, 0.5}, {2.0, 0.5}, {2.0, 0.05}}) {
+      for (int moment = 0; moment < 40; ++moment) {
+        Walker walker{gait, from, Shipped()};
+        walker.Run(2.0 + (moment * kTick), {.ahead = 1.0});
+        walker.engine.SetPace(to);
+        for (int tick = 0; tick < 200; ++tick) {
+          walker.engine.Advance({.ahead = 1.0}, kTick);
+          ASSERT_LT(walker.Reach(), 0.063) << Name(gait) << " from " << from << " to " << to << " at " << moment;
+        }
+      }
+    }
+  }
+}
+
 // --- what it refuses ---------------------------------------------------------
 
 TEST(GaitEngine, RefusesSettingsItCannotWalkWith) {

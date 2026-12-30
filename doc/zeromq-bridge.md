@@ -83,6 +83,9 @@ rest angles first, one every `settle_time_ms`. That move runs at full servo spee
 nobody knows where the joints are. Only then do they approach the pose, never faster than
 `max_joint_speed_deg_s`.
 
+**Arming goes to the pose of that moment, wherever it is.** With `walk_from_gait` that includes the body: R2, L2, L1, R1 and R3
+[move it](gait.md#the-body) while the robot is stopped, too, and only the dashboard shows it. Press Select before arming.
+
 ## Two sources of poses
 
 With `walk_from_gait`, **off by default**, the [walk of the joypad](gait.md#without-maya) is a second source beside

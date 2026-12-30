@@ -22,6 +22,7 @@
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -42,13 +43,12 @@ using hexapod::gait::GaitEngine;
 using hexapod::gait::kGaits;
 using hexapod::gait::kLegCount;
 using hexapod::gait::kLegNames;
+using hexapod::gait::test::Body;
 using hexapod::gait::test::Feet;
 using hexapod::gait::test::ForEveryCombination;
 using hexapod::gait::test::ForTheModel;
 using hexapod::gait::test::LargestStep;
-using hexapod::gait::test::Reach;
 using hexapod::gait::test::Same;
-using hexapod::gait::test::ShippedBody;
 using hexapod::gait::test::Signs;
 using hexapod::gait::test::Solver;
 using hexapod::model::FootArray;
@@ -235,9 +235,9 @@ TEST(WalkLoop, AMoveOfTheBodyLeavesTheFeetOnTheGroundWhereTheyWere) {
                                         {"front down", {.pitch = 1.0}},
                                         {"front up", {.pitch = -1.0}},
                                         {"all at once", {.up = -1.0, .roll = 1.0, .pitch = -1.0, .yaw = 1.0}}}) {
-    BodyMoves body{ShippedBody(), Reach()};
+    BodyMoves body = Body();
     for (int tick = 0; tick < 100; ++tick) {
-      body.Advance(drive, 1.0, kTickS, false);
+      body.Advance(drive, 1.0, kTickS, std::nullopt);
     }
     const BodyMove& move = body.move();
     ASSERT_GT(std::abs(move.up) + std::abs(move.roll) + std::abs(move.pitch) + std::abs(move.yaw), 0.04) << name;
@@ -250,9 +250,9 @@ TEST(WalkLoop, AMoveOfTheBodyLeavesTheFeetOnTheGroundWhereTheyWere) {
 
 TEST(WalkLoop, TheRobotWalksUnderABodyThatIsMoved) {
   ForEveryCombination([](const BodyDrive& t_drive) {
-    BodyMoves body{ShippedBody(), Reach()};
+    BodyMoves body = Body();
     for (int tick = 0; tick < 100; ++tick) {
-      body.Advance(t_drive, 1.0, kTickS, true);
+      body.Advance(t_drive, 1.0, kTickS, LargestStep().limits.Largest());
     }
     const Shown shown = Walk(1, {.ahead = 1.0, .turn = 0.5}, Same(), body.move());
     EXPECT_EQ(shown.poses, kTicks) << shown.problem;

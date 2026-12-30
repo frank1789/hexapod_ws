@@ -91,6 +91,9 @@ class GaitEngine {
   /**
    * @brief How fast the steps are, 1 being the settings. Their length stays the same.
    *
+   * It counts at once, under a foot in the air too: every foot and the base go on along the way they
+   * were on, faster or slower.
+   *
    * @throws std::invalid_argument outside `kMinPace` to `kMaxPace`
    */
   void SetPace(double t_pace);
@@ -119,6 +122,13 @@ class GaitEngine {
   [[nodiscard]] double step_length() const noexcept { return settings_.step_length; }
   /** @brief The height the next foot is lifted to. */
   [[nodiscard]] double step_height() const noexcept { return settings_.step_height; }
+  /**
+   * @brief The longest and the highest step that any foot may still be taking.
+   *
+   * After a change that is for a while more than the step above: a new length counts from the moment it is
+   * asked for, and the old length and height until no foot is left that began with them.
+   */
+  [[nodiscard]] StepSize step_in_use() const noexcept;
   [[nodiscard]] const StepLimits& limits() const noexcept { return settings_.limits; }
 
   /** @brief The gait asked for last. */
@@ -188,6 +198,7 @@ class GaitEngine {
 
   std::array<FootOffset, kLegCount> feet_{};
   std::array<std::optional<Step>, kLegCount> steps_{};
+  std::array<double, kLegCount> strides_{}; /**< The longest step each foot was part of since it came down. */
   Pose2 base_{};
   Drive drive_{};
   double phase_{0.0};

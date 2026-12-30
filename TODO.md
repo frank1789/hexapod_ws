@@ -608,9 +608,8 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [ ] Make the panel follow the body of the robot, `body_z` to `body_yaw` of `gait/state`, instead of working out its own. It needs
       the four on port 5558. Until then a change of source is a jump when the two differ
 - [ ] Move the body of the 3D robot by the same four fields: today it stands still and the legs move under it
-- [ ] **Keep the feet in place when the steps get slower in the middle of a walk.** `GaitEngine::SetPace` under a foot in the air throws it
-      out: 7 cm from its rest going from speed 1 to 0.5, 20 cm from 2 to 0.5 and metres to 0.05. The walk then has no pose, and the robot stops after
-      `stream_timeout_ms`. Found on 30 December 2026 beside the moves of the body; it was so before
+- [x] Keep the feet in place when the steps get slower in the middle of a walk. A foot in the air was thrown 7 cm from its rest by going from
+      speed 1 to 0.5, and metres at 0.05; the pace is now how fast time passes for the walk, so no foot takes another way
 - [x] Triangle brings the walk back to its rest pose
 - [ ] Try Triangle with the real joypad, in the Maya window too: tests only so far
 - [ ] Decide whether a robot that is armed, stands and has lost its joypad should disarm by itself after a while: with the walk as

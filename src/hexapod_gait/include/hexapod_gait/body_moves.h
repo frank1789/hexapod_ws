@@ -9,6 +9,7 @@
 #define HEXAPOD_GAIT_BODY_MOVES_H_
 
 #include <functional>
+#include <optional>
 
 #include "hexapod_gait/step_limits.h"
 
@@ -50,26 +51,27 @@ struct BodySettings {
  */
 class BodyMoves {
  public:
-  /** @brief Whether every leg reaches with the body there: standing at rest, or in any step. */
-  using Reaches = std::function<bool(const BodyMove& t_move, bool t_walking)>;
+  /** @brief Whether every leg reaches with the body there: anywhere in a step, or standing at rest without one. */
+  using Reaches = std::function<bool(const BodyMove& t_move, const std::optional<StepSize>& t_step)>;
 
   /**
+   * @param t_largest the longest and highest step the walk accepts
    * @throws std::invalid_argument if a speed or a limit makes no sense, or if the legs do not
-   * reach every step with the body at rest
+   * reach that step with the body at rest
    */
-  BodyMoves(const BodySettings& t_settings, Reaches t_reaches);
+  BodyMoves(const BodySettings& t_settings, Reaches t_reaches, const StepSize& t_largest);
 
   /**
    * @brief Move for a while.
    *
    * @param t_pace multiplies the speeds, as it does that of the steps
    * @param t_seconds since the last call; a stall counts as 0.1 s at most
-   * @param t_walking whether a foot may be away from its rest: the body then stays where every step reaches
+   * @param t_step the step being taken, none while every foot stands at rest: the body stays where it is within reach
    */
-  void Advance(const BodyDrive& t_wanted, double t_pace, double t_seconds, bool t_walking);
+  void Advance(const BodyDrive& t_wanted, double t_pace, double t_seconds, const std::optional<StepSize>& t_step);
 
-  /** @brief Whether every step reaches with the body where it is. A walk must not begin without. */
-  [[nodiscard]] bool LetsWalk() const { return reaches_(move_, true); }
+  /** @brief Whether the legs reach that step with the body where it is. A walk must not begin without. */
+  [[nodiscard]] bool LetsWalk(const StepSize& t_step) const { return reaches_(move_, t_step); }
 
   [[nodiscard]] const BodyMove& move() const noexcept { return move_; }
   /** @brief Whether the last call left a move out because of a leg. */

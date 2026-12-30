@@ -38,7 +38,7 @@ find_package(rclcpp REQUIRED)
 
 # The walk is plain geometry with no ROS in it, so the tests walk it in numbers.
 add_library(
-  gait_core STATIC src/body_moves.cc src/gait_engine.cc src/gait_table.cc
+  gait_core STATIC src/body_moves.cc src/body_walk.cc src/gait_engine.cc src/gait_table.cc
                    src/joypad_drive.cc src/planar.cc)
 target_include_directories(
   gait_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

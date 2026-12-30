@@ -20,9 +20,9 @@ subjects.
 
 - **The joypad moves the body without Maya too**, where the robot follows the walk: R2 and L2 its height, L1 and R1 its yaw, R3 its
   two tilts, Select and Triangle back to its rest, with the speeds and limits of the Maya panel. **With the servos on it moves the real
-  body.** It stops before a leg cannot reach, and a walk waits for a body that is too far out for its steps, so the limits are not
-  always reached. New parameters `body_*` in `gait.yaml`, without which `hexapod_gait` does not start. `GaitState` and the feed `gait` say
-  `body_z`, `body_roll`, `body_pitch` and `body_yaw`: **update the robot and the station together**. The arrows still move only the rig. **Not
+  body.** It stops before a leg cannot reach. A walk, or a larger step, waits for a body that is too far out for it, and the
+  dashboard says so: `BODY TOO FAR TO WALK`, `STEP WAITS FOR THE BODY`. New parameters `body_*` in `gait.yaml`, without which `hexapod_gait` does not start. `GaitState` and the feed `gait` say
+  `body_z`, `body_roll`, `body_pitch`, `body_yaw`, `walk_waits_for_body` and `step_waits_for_body`: **update the robot and the station together**. The arrows still move only the rig. **Not
   tried on the robot, and nobody has checked the directions by eye**
 - **Triangle brings the walk back to its rest pose**: the feet in the air finish their step, all six step home,
   and a stick still pushed commands again only once it was released with the feet at rest. The way walked is kept;
@@ -356,6 +356,8 @@ subjects.
 
 ### Fixed
 
+- **Making the steps slower in the middle of a walk no longer throws a foot that is in the air.** From speed 1 to 0.5 it went 7 cm from its
+  rest, at 0.05 metres. The Maya rig followed that, and the robot that follows the walk had no pose and could stop
 - **Raw pictures cross from the Pi to the station.** With `HEXAPOD_ROS_PEERS` alone Fast DDS sent every topic
   through Tailscale as well as over the cable, and the parts lost there filled the memory in which the
   kernel puts datagrams together, so that no picture arrived by either. `scripts/configure-machine.sh`

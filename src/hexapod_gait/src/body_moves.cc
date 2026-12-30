@@ -36,7 +36,7 @@ bool AreSame(const BodyMove& t_one, const BodyMove& t_other) noexcept {
 
 }  // namespace
 
-BodyMoves::BodyMoves(const BodySettings& t_settings, Reaches t_reaches)
+BodyMoves::BodyMoves(const BodySettings& t_settings, Reaches t_reaches, const StepSize& t_largest)
     : settings_{t_settings}, reaches_{std::move(t_reaches)} {
   if (!IsSpeed(settings_.up_rate) || !IsSpeed(settings_.yaw_rate) || !IsSpeed(settings_.tilt_rate)) {
     throw std::invalid_argument("the speeds of the body must be above zero");
@@ -45,12 +45,13 @@ BodyMoves::BodyMoves(const BodySettings& t_settings, Reaches t_reaches)
       !HoldsTheRest(Around(settings_.tilt_most))) {
     throw std::invalid_argument("the limits of the body must have its rest between them");
   }
-  if (!reaches_ || !reaches_({}, true)) {
+  if (!reaches_ || !reaches_({}, t_largest)) {
     throw std::invalid_argument("the legs do not reach the longest and highest step with the body at rest");
   }
 }
 
-void BodyMoves::Advance(const BodyDrive& t_wanted, const double t_pace, const double t_seconds, const bool t_walking) {
+void BodyMoves::Advance(const BodyDrive& t_wanted, const double t_pace, const double t_seconds,
+                        const std::optional<StepSize>& t_step) {
   held_ = false;
   const double seconds = std::isfinite(t_seconds) ? std::clamp(t_seconds, 0.0, kLongestAdvance) : 0.0;
   const auto along = [step = t_pace * seconds](const double t_from, const double t_drive, const double t_rate,
@@ -68,7 +69,7 @@ void BodyMoves::Advance(const BodyDrive& t_wanted, const double t_pace, const do
   if (AreSame(next, move_)) {
     return;
   }
-  held_ = !reaches_(next, t_walking);
+  held_ = !reaches_(next, t_step);
   if (!held_) {
     move_ = next;
   }

@@ -293,7 +293,9 @@ void DashboardNode::OnGaitState(const hexapod_msgs::msg::GaitState& t_message) {
                      .pace = t_message.speed,
                      .walking = t_message.walking,
                      .x = t_message.base_x,
-                     .y = t_message.base_y},
+                     .y = t_message.base_y,
+                     .walk_waits = t_message.walk_waits_for_body,
+                     .step_waits = t_message.step_waits_for_body},
            .at = heard};
   try {
     const BasePose base{.x = t_message.base_x, .y = t_message.base_y, .yaw = t_message.base_yaw};

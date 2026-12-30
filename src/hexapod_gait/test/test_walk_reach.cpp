@@ -11,11 +11,13 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
 
 #include "hexapod_gait/body_moves.h"
+#include "hexapod_gait/body_walk.h"
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/walk_reach.h"
 #include "shipped_walk.h"
@@ -25,10 +27,14 @@ namespace {
 using hexapod::gait::BodyDrive;
 using hexapod::gait::BodyMove;
 using hexapod::gait::BodyMoves;
+using hexapod::gait::BodyWalk;
 using hexapod::gait::Drive;
 using hexapod::gait::GaitEngine;
 using hexapod::gait::kGaits;
+using hexapod::gait::StepSize;
 using hexapod::gait::WalkReach;
+using hexapod::gait::test::Body;
+using hexapod::gait::test::FactoryStep;
 using hexapod::gait::test::Feet;
 using hexapod::gait::test::ForEveryCombination;
 using hexapod::gait::test::ForTheModel;
@@ -45,12 +51,12 @@ std::string Say(const BodyMove& t_move) {
 }
 
 /** @brief Every place the body gets to by holding controls, from each combination on to another. */
-std::vector<BodyMove> PlacesReached(const bool t_walking) {
+std::vector<BodyMove> PlacesReached(const std::optional<StepSize>& t_step) {
   std::vector<BodyMove> places;
   ForEveryCombination([&](const BodyDrive& t_first) {
-    BodyMoves body{ShippedBody(), Reach()};
+    BodyMoves body = Body();
     for (int tick = 0; tick < 60; ++tick) {
-      body.Advance(t_first, 1.0, kTickS, t_walking);
+      body.Advance(t_first, 1.0, kTickS, t_step);
       if (tick % 20 == 19) {
         places.push_back(body.move());
       }
@@ -59,7 +65,7 @@ std::vector<BodyMove> PlacesReached(const bool t_walking) {
     for (const BodyDrive& alone : {BodyDrive{.yaw = 1.0}, BodyDrive{.up = -1.0}, BodyDrive{.pitch = 1.0},
                                    BodyDrive{.roll = -1.0}, BodyDrive{.up = 1.0}}) {
       for (int tick = 0; tick < 60; ++tick) {
-        body.Advance(alone, 1.0, kTickS, t_walking);
+        body.Advance(alone, 1.0, kTickS, t_step);
       }
       places.push_back(body.move());
     }
@@ -71,12 +77,24 @@ TEST(WalkReach, TheLimitsOfThePanelAloneAreTooWideForTheLegs) {
   // Why there is a reach at all. Were this to fail, the box of gait.yaml would do by itself.
   const auto body = ShippedBody();
   const auto reach = Reach();
-  EXPECT_TRUE(reach({}, true));
-  EXPECT_TRUE(reach({.up = body.up.most}, false)) << "standing, the panel's highest body is within reach";
-  EXPECT_FALSE(reach({.up = body.up.most}, true));
-  EXPECT_FALSE(reach({.up = body.up.least}, true));
+  const auto largest = LargestStep().limits.Largest();
+  EXPECT_TRUE(reach({}, largest));
+  EXPECT_TRUE(reach({.up = body.up.most}, std::nullopt)) << "standing, the panel's highest body is within reach";
+  EXPECT_FALSE(reach({.up = body.up.most}, largest));
+  EXPECT_FALSE(reach({.up = body.up.least}, largest));
   EXPECT_FALSE(
-      reach({.up = body.up.most, .roll = body.tilt_most, .pitch = body.tilt_most, .yaw = body.yaw_most}, false));
+      reach({.up = body.up.most, .roll = body.tilt_most, .pitch = body.tilt_most, .yaw = body.yaw_most}, std::nullopt));
+}
+
+TEST(WalkReach, ASmallerStepLeavesTheBodyMoreRoom) {
+  const auto reach = Reach();
+  const StepSize factory{.length = FactoryStep().step_length, .height = FactoryStep().step_height};
+  const BodyMove low{.up = -0.045};
+  EXPECT_FALSE(reach(low, LargestStep().limits.Largest()));
+  EXPECT_TRUE(reach(low, factory)) << "the step in use counts, not the largest that may be asked for";
+  const BodyMove tilted{.roll = ShippedBody().tilt_most, .pitch = ShippedBody().tilt_most};
+  EXPECT_FALSE(reach(tilted, factory));
+  EXPECT_TRUE(reach(tilted, StepSize{.length = 0.04, .height = 0.02}));
 }
 
 TEST(WalkReach, StandingEveryPlaceOfTheBodyHasAPose) {
@@ -84,7 +102,7 @@ TEST(WalkReach, StandingEveryPlaceOfTheBodyHasAPose) {
   const auto feet = Feet(GaitEngine{LargestStep()});
   double highest = 0.0;
   double lowest = 0.0;
-  for (const BodyMove& place : PlacesReached(false)) {
+  for (const BodyMove& place : PlacesReached(std::nullopt)) {
     const auto pose = solver.Solve(feet, ForTheModel(place));
     EXPECT_TRUE(pose.radians) << Say(place) << ": " << pose.problem;
     highest = std::max(highest, place.up);
@@ -112,7 +130,7 @@ TEST(WalkReach, EveryStepHasAPoseWithTheBodyAnywhereAWalkLetsIt) {
     }
   }
   std::size_t away = 0;
-  for (const BodyMove& place : PlacesReached(true)) {
+  for (const BodyMove& place : PlacesReached(LargestStep().limits.Largest())) {
     away += std::abs(place.up) > 0.02 || std::abs(place.pitch) > 0.15 || std::abs(place.roll) > 0.15 ? 1 : 0;
     const auto move = ForTheModel(place);
     for (const auto& walk : walks) {
@@ -124,19 +142,37 @@ TEST(WalkReach, EveryStepHasAPoseWithTheBodyAnywhereAWalkLetsIt) {
   EXPECT_GT(away, 100U) << "a body that hardly moves would pass";
 }
 
-/** @brief A person who changes their mind: a way to go and, now and then, another gait. */
+/**
+ * @brief A person who changes their mind: a way to go and, now and then, another gait, another pace, another step.
+ */
 class Fickle {
  public:
-  void Change(GaitEngine* t_engine, Drive* t_drive) {
-    *t_drive =
-        Any() > 0.0 ? Drive{.ahead = Any(), .left = Any(), .turn = Any()} : Drive{.ahead = Any() > 0.0 ? 1.0 : -1.0};
+  /** @tparam Walk what walks: the engine, or the engine under a body. */
+  template <typename Walk>
+  Drive Change(Walk* t_walk, const GaitEngine& t_engine) {
     if (Any() > 0.8) {
-      t_engine->Select((t_engine->selected() + 1) % kGaits.size());
+      t_walk->Select((t_engine.selected() + 1) % kGaits.size());
     }
+    if (Any() > 0.4) {
+      t_walk->SetPace(Any() > 0.0 ? Between({.least = GaitEngine::kMinPace, .most = GaitEngine::kMaxPace})
+                                  : GaitEngine::kMinPace);
+    }
+    if (Any() > 0.4) {
+      t_walk->SetStepLength(Between(t_engine.limits().length));
+    }
+    if (Any() > 0.6) {
+      t_walk->SetStepHeight(Between(t_engine.limits().height));
+    }
+    return Any() > 0.0 ? Drive{.ahead = Any(), .left = Any(), .turn = Any()} : Drive{.ahead = Any() > 0.0 ? 1.0 : -1.0};
   }
+
+  BodyDrive MoveBody() { return {.up = Any(), .roll = Any(), .pitch = Any(), .yaw = Any(), .recentre = Any() > 0.9}; }
 
  private:
   double Any() { return any_(random_); }
+  double Between(const hexapod::gait::Range& t_range) {
+    return t_range.least + ((t_range.most - t_range.least) * (Any() + 1.0) / 2.0);
+  }
 
   std::mt19937 random_{7};
   std::uniform_real_distribution<double> any_{-1.0, 1.0};
@@ -144,22 +180,21 @@ class Fickle {
 
 /** @brief How far the feet of a long walk get, as a part of the furthest place the reach asks about. */
 double FurthestFoot(const std::size_t t_gait, const int t_ticks_held) {
-  const auto settings = LargestStep();
-  const double half = settings.limits.length.most / 2.0;
-  GaitEngine engine{settings};
+  GaitEngine engine{LargestStep()};
   engine.Select(t_gait);
   Fickle person;
   Drive drive{.ahead = 1.0};
   double furthest = 0.0;
   for (int tick = 0; tick < 20000; ++tick) {
     if (tick % t_ticks_held == 0) {
-      person.Change(&engine, &drive);
+      drive = person.Change(&engine, engine);
     }
     engine.Advance(drive, kTickS);
+    const StepSize used = engine.step_in_use();
     for (const auto& foot : engine.feet()) {
       // Between two of the directions it asks about, the rim is 0.5 % closer.
-      const double asked = 0.995 * (foot.z > 0.0 ? WalkReach::kInTheAir : WalkReach::kOnTheGround) * half;
-      furthest = std::max({furthest, std::hypot(foot.x, foot.y) / asked, foot.z / settings.limits.height.most});
+      const double asked = 0.995 * (foot.z > 0.0 ? WalkReach::kInTheAir : WalkReach::kOnTheGround) * used.length / 2.0;
+      furthest = std::max({furthest, std::hypot(foot.x, foot.y) / asked, foot.z / used.height});
     }
   }
   return furthest;
@@ -173,6 +208,32 @@ TEST(WalkReach, NoFootOfTheWalkIsOutsideThePlacesItAsksAbout) {
       EXPECT_GT(furthest, 0.9) << "a walk of small steps would prove nothing";
     }
   }
+}
+
+TEST(WalkReach, WhateverAPersonDoesTheRobotHasAPose) {
+  // The whole of it as the node runs it: sticks, gaits, paces, steps and the body, all thrown about at once.
+  const auto solver = Solver();
+  std::size_t waited = 0;
+  std::size_t walked = 0;
+  for (const int held : {5, 25, 100}) {
+    BodyWalk walk{GaitEngine{FactoryStep()}, Body()};
+    Fickle person;
+    Drive drive{};
+    BodyDrive body{};
+    for (int tick = 0; tick < 20000; ++tick) {
+      if (tick % held == 0) {
+        drive = person.Change(&walk, walk.engine());
+        body = person.MoveBody();
+      }
+      walk.Advance(tick % 1000 < 900 ? drive : Drive{}, body, kTickS);
+      waited += walk.walk_waits() || walk.step_waits() ? 1 : 0;
+      walked += walk.engine().walking() ? 1 : 0;
+      const auto pose = solver.Solve(Feet(walk.engine()), ForTheModel(walk.body().move()));
+      ASSERT_TRUE(pose.radians) << Say(walk.body().move()) << ", held for " << held << ": " << pose.problem;
+    }
+  }
+  EXPECT_GT(waited, 500U) << "nothing ever waited for the body";
+  EXPECT_GT(walked, 20000U);
 }
 
 }  // namespace

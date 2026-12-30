@@ -14,6 +14,7 @@
 #include <string>
 
 #include "hexapod_gait/body_moves.h"
+#include "hexapod_gait/body_walk.h"
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_gait/joypad_drive.h"
 #include "hexapod_msgs/msg/gait_settings.hpp"
@@ -33,8 +34,8 @@ namespace hexapod::gait {
  * servos. L3 pressed in goes to the next gait, Triangle brings the walk and the body to rest.
  *
  * The body never goes where a leg could not take its step, so that a move of it cannot leave
- * `hexapod_model` without a pose: standing it may go further than walking, and a walk does not
- * begin before the body is back where every step reaches.
+ * `hexapod_model` without a pose. A walk or a larger step that has to wait for the body is said so
+ * in `gait/state`; the rules are those of @ref BodyWalk.
  */
 class GaitNode : public rclcpp::Node {
  public:
@@ -55,9 +56,8 @@ class GaitNode : public rclcpp::Node {
   void Tick();
   void Publish();
 
-  WalkSettings walk_;
-  GaitEngine engine_;
-  BodyMoves body_;
+  WalkSettings settings_;
+  BodyWalk walk_;
   JoypadDrive joypad_;
   PressDetector next_gait_;
   RestReturn rest_;

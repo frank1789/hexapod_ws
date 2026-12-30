@@ -283,8 +283,9 @@ simulated boards; run it after any change to either.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
   `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3; Select and Triangle recentre it), and
-  `WalkReach` asks the kinematics of `hexapod_model` so that it stops before a leg cannot take the largest step: a walk waits for a body
-  that is further out. `test_panel_agrees` holds `gait.yaml` and `tools/maya/link_config.json` together.
+  `WalkReach` asks the kinematics of `hexapod_model` so that it stops before a leg cannot take the step in use. `BodyWalk` joins the
+  two: a walk or a larger step waits for a body that is further out, and `gait/state` says so. **The pace only scales the time of the walk**
+  (`GaitEngine::Advance`): use it nowhere else, or a change of it throws a foot in the air. `test_panel_agrees` holds `gait.yaml` and `tools/maya/link_config.json` together.
   The step changes while it walks: a foot in the air finishes the one it began. Its range is in
   `gait.yaml` **alone**, not measured on the robot, and travels in `GaitState`: copy it nowhere.
   By itself it reaches no servo: `hexapod_model` works out its angles. The Maya panel follows it and must not grow a cycle of its own. "Ahead"

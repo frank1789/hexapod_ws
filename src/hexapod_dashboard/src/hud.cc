@@ -67,6 +67,12 @@ void AddWalk(std::vector<std::string>& t_lines, const std::optional<WalkReading>
   t_lines.push_back(std::format("SPEED x{:.2f}", t_walk->pace));
   t_lines.emplace_back(t_walk->walking ? "WALKING" : "STANDING");
   t_lines.push_back(std::format("AHEAD {:+.2f} m  LEFT {:+.2f} m", t_walk->x, t_walk->y));
+  if (t_walk->walk_waits) {
+    t_lines.emplace_back("BODY TOO FAR TO WALK");
+  }
+  if (t_walk->step_waits) {
+    t_lines.emplace_back("STEP WAITS FOR THE BODY");
+  }
 }
 
 void AddJoypadWarning(std::vector<std::string>& t_lines, const std::optional<SticksReading>& t_sticks) {
