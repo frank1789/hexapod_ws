@@ -1,0 +1,17 @@
+# Which way each servo turns its joint in the URDF, +1.0 or -1.0.
+#
+# hexapod_model reads it to command a walk, hexapod_dashboard to show any pose in joint_states.
+# NOT MEASURED ON THE ROBOT. The 3D robot cannot tell that a sign is wrong while it walks, since
+# the pose is made and shown by the same one; the robot itself, or a pose from Maya, does.
+#
+# The viewer reads dashboard/joint_degrees, from before the signs, and counts each as +1.0: a
+# -1.0 here needs the same in axis_of() of robot_model.gd. A test fails until somebody looks.
+#
+# The robot and the station each have a copy, in their image: correct it on both.
+#
+# Order: left front, middle, back, then right front, middle, back, and for each leg coxa, femur,
+# tibia, as in joint_map.cc, which says the motor of each.
+/**:
+  ros__parameters:
+    joint_signs: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+                  1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]

@@ -5,40 +5,20 @@
  * SPDX-License-Identifier: MIT
  */
 
-#ifndef HEXAPOD_DASHBOARD_MODEL_POSE_H_
-#define HEXAPOD_DASHBOARD_MODEL_POSE_H_
+#ifndef HEXAPOD_MODEL_MODEL_POSE_H_
+#define HEXAPOD_MODEL_MODEL_POSE_H_
 
 #include <array>
 #include <cstddef>
 #include <span>
 #include <string>
-#include <string_view>
 
-namespace hexapod::dashboard {
+#include "hexapod_model/joint_map.h"
 
-/** @brief Six legs of three joints. */
-inline constexpr std::size_t kJointCount{18};
-
-/** @brief One servo and the joint of the URDF it turns. */
-struct ModelJoint {
-  std::string_view motor; /**< as in `motors.lua`, such as `L_coxaA` */
-  std::string_view joint; /**< as in `Hexapod.urdf`, such as `L_front_coxa_jnt` */
-};
-
-/**
- * @brief Every servo with its joint.
- *
- * A, B and C are the front, middle and back legs: said by the owner of the
- * robot on 20 December 2026 and recorded in `tools/maya/README.md`.
- */
-extern const std::array<ModelJoint, kJointCount> kModelJoints;
+namespace hexapod::model {
 
 /**
  * @brief Keeps the newest angle of every joint, as the URDF counts it.
- *
- * `joint_command` runs from 0 to π with π/2 at rest; the URDF centres every
- * joint on 0. The direction a servo turns its joint was never measured, so it
- * is a setting: +1 or -1 for each joint, in the order of `kModelJoints`.
  *
  * A model that was sent no pose stands at rest.
  *
@@ -48,11 +28,7 @@ extern const std::array<ModelJoint, kJointCount> kModelJoints;
  */
 class ModelPose {
  public:
-  /**
-   * @param t_signs +1 or -1 for each joint, in the order of `kModelJoints`
-   * @throws std::invalid_argument unless there are eighteen, each +1 or -1
-   */
-  explicit ModelPose(std::span<const double> t_signs);
+  explicit ModelPose(const JointConvention& t_convention);
 
   /**
    * @brief Take the angles of a `joint_command`.
@@ -80,11 +56,11 @@ class ModelPose {
   [[nodiscard]] const std::array<double, kJointCount>& commanded_degrees() const { return commanded_degrees_; }
 
  private:
-  std::array<double, kJointCount> signs_{};
+  JointConvention convention_;
   std::array<double, kJointCount> angles_{};
   std::array<double, kJointCount> commanded_degrees_{};
 };
 
-}  // namespace hexapod::dashboard
+}  // namespace hexapod::model
 
-#endif  // HEXAPOD_DASHBOARD_MODEL_POSE_H_
+#endif  // HEXAPOD_MODEL_MODEL_POSE_H_

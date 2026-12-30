@@ -8,7 +8,9 @@
     whole-robot solve from a body pose to eighteen joint angles, and the support
     polygon margin. The leg geometry and the hip mounts are described by a Lua
     script in config/ and are read at runtime, so no measurement of a particular
-    chassis is compiled in.
+    chassis is compiled in. The node turns the feet of gait/state into the
+    angles of the eighteen servos, gait/joint_angles, and the table of servos
+    and joints is a library that hexapod_dashboard shares.
   </description>
   <maintainer email="francesco.argentieri89@gmail.com">Francesco Argentieri</maintainer>
 
@@ -18,13 +20,10 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <!--
-    hexapod_msgs and sensor_msgs are deliberately absent: this package publishes
-    nothing yet. They come back the moment the node puts a solved pose on
-    joint_command, together with the find_package() calls in CMakeLists.txt.
-  -->
   <depend>ament_index_cpp</depend>
+  <depend>hexapod_msgs</depend>
   <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
 
   <!--
     System dependencies. `eigen` is the rosdep key for libeigen3-dev, which is
@@ -45,6 +44,9 @@
   <exec_depend>launch_ros</exec_depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>hexapod_description</test_depend>
+  <test_depend>hexapod_gait</test_depend>
+  <test_depend>urdf</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

@@ -30,11 +30,9 @@ inline constexpr std::size_t kLegCount{6};
  * @brief Index of each leg within every per-leg array below.
  *
  * This ordering follows the joint names in `hexapod_description`'s URDF
- * (`<L|R>_<front|mid|back>_...`) and is what `config/legs.lua` keys on. It
- * deliberately makes **no** claim about the `A`/`B`/`C` suffixes used by
- * `config/motors.lua`: which of those is the front, middle and back leg is not
- * recorded anywhere in this repository, so mapping this enum onto a motor name
- * is work that still has to be done against the hardware.
+ * (`<L|R>_<front|mid|back>_...`) and is what `config/legs.lua` keys on. The
+ * motors are in the same order in `kModelJoints`, `hexapod_model/joint_map.h`,
+ * the one place that says which of `A`, `B` and `C` is which leg.
  */
 enum class LegIndex : std::uint8_t {
   LeftFront = 0,

@@ -1,16 +1,10 @@
-# What the dashboard node needs to know.
+# What the dashboard node needs to know. Which way each servo turns its joint, joint_signs, is in
+# config/joints.yaml of hexapod_model, which the launch file reads as well.
 hexapod_dashboard:
   ros__parameters:
     # The camera: the size and the rate in dashboard/hud and dashboard/status
     # are read from here.
     camera_info_topic: "/d455/color/camera_info"
-
-    # Which way each servo turns its joint in the URDF, +1.0 or -1.0. Not
-    # measured yet: a joint that bends the wrong way in the model needs -1.0.
-    # Order: left front, middle, back, then right front, middle, back, and for
-    # each leg coxa, femur, tibia.
-    joint_signs: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
-                  1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 
     # joint_states and dashboard/joint_degrees.
     joint_rate_hz: 20.0

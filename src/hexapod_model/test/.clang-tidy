@@ -1,0 +1,11 @@
+---
+# In a test the literal value is the specification: "SetAngle(200) clamps to
+# 179" says more than two named constants would. The members of a googletest
+# fixture are protected because each TEST_F is a class derived from it.
+# Everything else in the parent configuration still applies.
+InheritParentConfig: true
+Checks: >
+        -cppcoreguidelines-avoid-magic-numbers,
+        -cppcoreguidelines-non-private-member-variables-in-classes,
+        -readability-magic-numbers,
+...

@@ -9,7 +9,7 @@
 -- Units are metres and radians. Joint angles follow the URDF sign convention:
 -- each joint is centred on 0 and travels +/-1.5708 rad. That is NOT the servo
 -- convention in config/motors.lua, which runs 0-180 degrees with 90 as the rest
--- pose, and nothing in this workspace bridges the two yet.
+-- pose: joint_map.h and config/joints.yaml go from one to the other.
 --
 -- Provenance: every value below is read out of, or derived from,
 -- hexapod_description/urdf/Hexapod.urdf.
@@ -54,9 +54,8 @@ local function leg(sigma_coxa, tibia_length, tibia_offset, lateral_offset, mount
   }
 end
 
--- Keyed by the URDF leg names. The C++ loader requires all six and makes no
--- claim about which of the A/B/C suffixes in motors.lua each one drives: that
--- mapping is not recorded anywhere in this repository.
+-- Keyed by the URDF leg names. The C++ loader requires all six. Which motors
+-- turn each one is in joint_map.cc.
 Legs = {
   L_front = leg(-1.0, 0.117236, -1.634318, -0.000937, 0.08760, 0.05057, 1.04720),
   L_mid = leg(-1.0, 0.117236, -1.634301, -0.000940, 0.00000, 0.06985, 1.57080),

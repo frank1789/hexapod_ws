@@ -31,6 +31,8 @@ def generate_launch_description():
     parameters = os.path.join(
         get_package_share_directory("hexapod_dashboard"), "config", "dashboard.yaml"
     )
+    # The signs the walk is commanded with, so that a pose is shown as it was meant.
+    joints = os.path.join(get_package_share_directory("hexapod_model"), "config", "joints.yaml")
 
     return LaunchDescription(
         [
@@ -48,7 +50,7 @@ def generate_launch_description():
                 name="hexapod_dashboard",
                 output="screen",
                 respawn=True,
-                parameters=[parameters],
+                parameters=[parameters, joints],
             ),
         ]
     )

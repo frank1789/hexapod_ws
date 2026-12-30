@@ -30,7 +30,9 @@ endif()
 # --- ROS dependencies -------------------------------------------------------
 find_package(ament_cmake REQUIRED)
 find_package(ament_index_cpp REQUIRED)
+find_package(hexapod_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
 
 # --- Third-party libraries --------------------------------------------------
 # Eigen is the linear algebra behind every function in this package. vcpkg is
@@ -130,7 +132,19 @@ target_sources(${LIBRARY_TARGET_NAME}
 # "Eigen/Dense: No such file or directory" at the first compile.
 target_link_libraries(${LIBRARY_TARGET_NAME} PUBLIC Eigen3::Eigen)
 
-# The only part of the package that reads a file or knows about ROS.
+# Which servo turns which joint, and the way from one angle to the other. Apart
+# from the kinematics, without Eigen, because hexapod_dashboard links it to show
+# a pose: the walk and the picture of it must not have a table each.
+add_library(joint_map STATIC src/joint_map.cc src/model_pose.cc)
+target_include_directories(
+  joint_map PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+
+# From the feet of the walk to the angles of the servos.
+add_library(walk_pose STATIC src/walk_pose.cc)
+target_link_libraries(walk_pose PUBLIC joint_map ${LIBRARY_TARGET_NAME})
+
+# The only part of the package that reads a file.
 set(CONFIG_TARGET_NAME ${LIBRARY_TARGET_NAME}_config)
 add_library(${CONFIG_TARGET_NAME} STATIC)
 target_sources(${CONFIG_TARGET_NAME}
@@ -158,12 +172,18 @@ if(LUAJIT_FOUND)
   target_compile_definitions(${CONFIG_TARGET_NAME} PRIVATE SOL_LUAJIT=1)
 endif()
 
-# --- Executable -------------------------------------------------------------
+# --- The node ---------------------------------------------------------------
+add_library(walk_node STATIC src/walk_node.cc)
+target_link_libraries(
+  walk_node
+  PUBLIC walk_pose rclcpp::rclcpp ${hexapod_msgs_TARGETS}
+         ${sensor_msgs_TARGETS}
+  PRIVATE ${CONFIG_TARGET_NAME})
+
 set(EXECUTABLE_TARGET_NAME "${LIBRARY_TARGET_NAME}_node")
 add_executable(${EXECUTABLE_TARGET_NAME}
                ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc)
-target_link_libraries(
-  ${EXECUTABLE_TARGET_NAME} PRIVATE ${CONFIG_TARGET_NAME} rclcpp::rclcpp)
+target_link_libraries(${EXECUTABLE_TARGET_NAME} PRIVATE walk_node)
 
 # clang-tidy re-parses each unit with clang, and the pinned sol2 revision does
 # not compile with it: optional_implementation.hpp calls this->construct() in a
@@ -180,8 +200,16 @@ install(
   ARCHIVE DESTINATION lib
   FILE_SET HEADERS
   DESTINATION include/${PROJECT_NAME})
-# legs.lua is read from the share directory at run time, so it has to be there.
-install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(FILES include/hexapod_model/joint_map.h
+              include/hexapod_model/model_pose.h
+        DESTINATION include/${PROJECT_NAME}/hexapod_model)
+install(
+  TARGETS joint_map
+  EXPORT export_${PROJECT_NAME}
+  ARCHIVE DESTINATION lib)
+ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
+# legs.lua and joints.yaml are read from the share directory at run time.
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
@@ -192,6 +220,29 @@ if(BUILD_TESTING)
   # link against nothing.
   if(TARGET ${TEST_TARGET_NAME})
     target_link_libraries(${TEST_TARGET_NAME} ${CONFIG_TARGET_NAME})
+  endif()
+
+  # From the feet of the real walk through the angles of the servos and back to
+  # the feet, by the URDF and not by legs.lua.
+  find_package(hexapod_description REQUIRED)
+  find_package(hexapod_gait REQUIRED)
+  find_package(urdf REQUIRED)
+  ament_add_gtest(test_walk_pose test/test_model_pose.cpp
+                  test/test_walk_loop.cpp test/test_walk_pose.cpp)
+  if(TARGET test_walk_pose)
+    target_link_libraries(
+      test_walk_pose walk_pose ${CONFIG_TARGET_NAME} hexapod_gait::gait_core
+      rclcpp::rclcpp urdf::urdf)
+  endif()
+
+  # On a graph nobody else is on.
+  ament_add_gtest(test_walk_node test/test_walk_node.cpp ENV
+                  ROS_AUTOMATIC_DISCOVERY_RANGE=OFF ROS_DOMAIN_ID=97)
+  if(TARGET test_walk_node)
+    target_link_libraries(test_walk_node walk_node)
+    target_compile_definitions(
+      test_walk_node
+      PRIVATE CONFIGURATION="${CMAKE_CURRENT_SOURCE_DIR}/config/joints.yaml")
   endif()
 endif()
 

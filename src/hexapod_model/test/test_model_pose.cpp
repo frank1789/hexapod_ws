@@ -14,15 +14,17 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "hexapod_dashboard/model_pose.h"
+#include "hexapod_model/model_pose.h"
 
 namespace {
 
-using hexapod::dashboard::kJointCount;
-using hexapod::dashboard::kModelJoints;
-using hexapod::dashboard::ModelPose;
+using hexapod::model::JointConvention;
+using hexapod::model::kJointCount;
+using hexapod::model::kModelJoints;
+using hexapod::model::ModelPose;
 
 constexpr double kRest{std::numbers::pi / 2.0};
 constexpr double kQuarter{std::numbers::pi / 4.0};
@@ -43,7 +45,7 @@ std::array<double, kJointCount> Signs(const double t_sign) {
 }
 
 std::size_t IndexOf(const std::string& t_joint) {
-  const auto* const found = std::ranges::find(kModelJoints, t_joint, &hexapod::dashboard::ModelJoint::joint);
+  const auto* const found = std::ranges::find(kModelJoints, t_joint, &hexapod::model::ModelJoint::joint);
   EXPECT_NE(found, kModelJoints.end()) << t_joint;
   return static_cast<std::size_t>(found - kModelJoints.begin());
 }
@@ -59,9 +61,25 @@ TEST(ModelJoints, EveryMotorHasItsOwnJoint) {
   EXPECT_EQ(joints.size(), kJointCount);
 }
 
+// Swapping two motors in the table changes who commands and who shows alike, so no pose shown
+// would look wrong: only the words of the owner, tools/maya/README.md, can be held against it.
+TEST(ModelJoints, AreTheTableTheOwnerGave) {
+  std::size_t index = 0;
+  for (const std::string side : {"L", "R"}) {
+    for (const auto& [letter, place] : {std::pair{"A", "front"}, std::pair{"B", "mid"}, std::pair{"C", "back"}}) {
+      for (const std::string segment : {"coxa", "femur", "tibia"}) {
+        EXPECT_EQ(kModelJoints.at(index).motor, std::string{side}.append("_").append(segment).append(letter));
+        EXPECT_EQ(kModelJoints.at(index).joint,
+                  std::string{side}.append("_").append(place).append("_").append(segment).append("_jnt"));
+        ++index;
+      }
+    }
+  }
+}
+
 TEST(ModelJoints, AIsTheFrontLegAndCTheBackOne) {
-  const ModelPose rest{Signs(1.0)};
-  ModelPose pose{Signs(1.0)};
+  const ModelPose rest{JointConvention{Signs(1.0)}};
+  ModelPose pose{JointConvention{Signs(1.0)}};
   pose.Update(std::vector<std::string>{"L_coxaA", "R_tibiaC", "R_femurB"},
               std::vector<double>{kRest + kFirst, kRest + kSecond, kRest + kThird});
   EXPECT_NEAR(pose.angles().at(IndexOf("L_front_coxa_jnt")), kFirst, kTolerance);
@@ -71,7 +89,7 @@ TEST(ModelJoints, AIsTheFrontLegAndCTheBackOne) {
 }
 
 TEST(ModelPose, StandsAtRestUntilAPoseArrives) {
-  const ModelPose pose{Signs(1.0)};
+  const ModelPose pose{JointConvention{Signs(1.0)}};
   for (const double angle : pose.angles()) {
     EXPECT_EQ(angle, 0.0);
   }
@@ -80,7 +98,7 @@ TEST(ModelPose, StandsAtRestUntilAPoseArrives) {
 TEST(ModelPose, CentresTheAngleAndTurnsItByItsSign) {
   auto signs = Signs(1.0);
   signs.at(IndexOf("L_front_femur_jnt")) = -1.0;
-  ModelPose pose{signs};
+  ModelPose pose{JointConvention{signs}};
   pose.Update(std::vector<std::string>{"L_coxaA", "L_femurA", "L_tibiaA"},
               std::vector<double>{kRest, kRest + kQuarter, 0.0});
   EXPECT_NEAR(pose.angles().at(IndexOf("L_front_coxa_jnt")), 0.0, kTolerance);
@@ -89,7 +107,7 @@ TEST(ModelPose, CentresTheAngleAndTurnsItByItsSign) {
 }
 
 TEST(ModelPose, ReadsNinetyDegreesUntilAPoseArrives) {
-  const ModelPose pose{Signs(-1.0)};
+  const ModelPose pose{JointConvention{Signs(-1.0)}};
   for (const double degrees : pose.commanded_degrees()) {
     EXPECT_EQ(degrees, kRestDegrees);
   }
@@ -97,7 +115,7 @@ TEST(ModelPose, ReadsNinetyDegreesUntilAPoseArrives) {
 
 TEST(ModelPose, KeepsTheDegreesAsCommandedWhateverTheSign) {
   // Every sign is turned: the URDF bends the other way, the command does not.
-  ModelPose pose{Signs(-1.0)};
+  ModelPose pose{JointConvention{Signs(-1.0)}};
   pose.Update(std::vector<std::string>{"L_coxaA", "R_femurB", "R_tibiaC"},
               std::vector<double>{kRest + kQuarter, 0.0, std::numbers::pi});
   EXPECT_NEAR(pose.commanded_degrees().at(IndexOf("L_front_coxa_jnt")), kRestDegrees + kQuarterDegrees,
@@ -110,7 +128,7 @@ TEST(ModelPose, KeepsTheDegreesAsCommandedWhateverTheSign) {
 }
 
 TEST(ModelPose, KeepsTheJointsAMessageDoesNotName) {
-  ModelPose pose{Signs(1.0)};
+  ModelPose pose{JointConvention{Signs(1.0)}};
   pose.Update(std::vector<std::string>{"R_coxaB"}, std::vector<double>{kRest + kQuarter});
   pose.Update(std::vector<std::string>{"R_femurB"}, std::vector<double>{kRest - kQuarter});
   EXPECT_NEAR(pose.angles().at(IndexOf("R_mid_coxa_jnt")), kQuarter, kTolerance);
@@ -118,7 +136,7 @@ TEST(ModelPose, KeepsTheJointsAMessageDoesNotName) {
 }
 
 TEST(ModelPose, AWrongMessageChangesNothing) {
-  ModelPose pose{Signs(1.0)};
+  ModelPose pose{JointConvention{Signs(1.0)}};
   const std::vector<std::string> unknown{"L_coxaA", "L_coxaD"};
   EXPECT_THROW(pose.Update(unknown, std::vector<double>{0.0, 0.0}), std::invalid_argument);
   const std::vector<std::string> known{"L_coxaA", "L_femurA"};
@@ -133,11 +151,21 @@ TEST(ModelPose, AWrongMessageChangesNothing) {
   }
 }
 
-TEST(ModelPose, RefusesSignsThatAreNotEighteenOnes) {
-  EXPECT_THROW((ModelPose{std::vector<double>{1.0, -1.0}}), std::invalid_argument);
+TEST(JointConvention, CommandsWhatItWouldShow) {
+  auto signs = Signs(1.0);
+  signs.at(1) = -1.0;
+  const JointConvention convention{signs};
+  EXPECT_NEAR(convention.ToCommand(0, kQuarter), kRest + kQuarter, kTolerance);
+  EXPECT_NEAR(convention.ToCommand(1, kQuarter), kRest - kQuarter, kTolerance);
+  EXPECT_NEAR(convention.ToModel(0, convention.ToCommand(0, kFirst)), kFirst, kTolerance);
+  EXPECT_NEAR(convention.ToModel(1, convention.ToCommand(1, kFirst)), kFirst, kTolerance);
+}
+
+TEST(JointConvention, RefusesSignsThatAreNotEighteenOnes) {
+  EXPECT_THROW((JointConvention{std::vector<double>{1.0, -1.0}}), std::invalid_argument);
   auto signs = Signs(1.0);
   signs.back() = kNoSign;
-  EXPECT_THROW((ModelPose{signs}), std::invalid_argument);
+  EXPECT_THROW((JointConvention{signs}), std::invalid_argument);
 }
 
 }  // namespace

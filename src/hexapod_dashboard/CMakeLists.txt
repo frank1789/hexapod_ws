@@ -33,6 +33,7 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(hexapod_model REQUIRED)
 find_package(hexapod_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
@@ -41,13 +42,12 @@ find_package(std_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(visualization_msgs REQUIRED)
 
-# The names of the joints, the lines of the overlay, the rates, the track and
+# The lines of the overlay, the rates, the track and
 # the feet have no ROS in them, so the tests check them in numbers.
 add_library(
   dashboard_core STATIC
   src/footholds.cc
   src/hud.cc
-  src/model_pose.cc
   src/rate_meter.cc
   src/track.cc)
 target_include_directories(dashboard_core PUBLIC include)
@@ -56,6 +56,7 @@ add_executable(${PROJECT_NAME}_node src/main.cc src/dashboard_node.cc)
 target_link_libraries(
   ${PROJECT_NAME}_node
   PRIVATE dashboard_core
+          hexapod_model::joint_map
           rclcpp::rclcpp
           tf2_ros::tf2_ros
           ${geometry_msgs_TARGETS}
@@ -74,7 +75,6 @@ if(BUILD_TESTING)
     test_dashboard
     test/test_footholds.cpp
     test/test_hud.cpp
-    test/test_model_pose.cpp
     test/test_rate_meter.cpp
     test/test_track.cpp)
   if(TARGET test_dashboard)

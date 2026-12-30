@@ -194,7 +194,7 @@ double ReadRate(rclcpp::Node& t_node, const std::string& t_name, const double t_
 
 DashboardNode::DashboardNode()
     : rclcpp::Node("hexapod_dashboard"),
-      pose_{declare_parameter<std::vector<double>>("joint_signs")},
+      pose_{model::JointConvention{declare_parameter<std::vector<double>>("joint_signs")}},
       track_{ReadTrack(*this)},
       command_rate_{ReadRateWindow(*this)},
       camera_rate_{ReadRateWindow(*this)} {
@@ -318,8 +318,8 @@ void DashboardNode::OnCameraInfo(const sensor_msgs::msg::CameraInfo& t_message) 
 void DashboardNode::PublishJointStates() {
   sensor_msgs::msg::JointState message;
   message.header.stamp = now();
-  message.name.reserve(kJointCount);
-  for (const ModelJoint& joint : kModelJoints) {
+  message.name.reserve(model::kJointCount);
+  for (const model::ModelJoint& joint : model::kModelJoints) {
     message.name.emplace_back(joint.joint);
   }
   message.position.assign(pose_.angles().begin(), pose_.angles().end());

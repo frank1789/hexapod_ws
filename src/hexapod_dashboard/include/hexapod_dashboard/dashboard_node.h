@@ -18,9 +18,9 @@
 
 #include "hexapod_dashboard/footholds.h"
 #include "hexapod_dashboard/hud.h"
-#include "hexapod_dashboard/model_pose.h"
 #include "hexapod_dashboard/rate_meter.h"
 #include "hexapod_dashboard/track.h"
+#include "hexapod_model/model_pose.h"
 #include "hexapod_msgs/msg/dashboard_status.hpp"
 #include "hexapod_msgs/msg/gait_state.hpp"
 #include "hexapod_msgs/msg/joypad_state.hpp"
@@ -116,7 +116,7 @@ class DashboardNode : public rclcpp::Node {
   void PublishStatus();
   void PublishWalk();
 
-  ModelPose pose_;
+  model::ModelPose pose_;
   Track track_;
   RateMeter command_rate_;
   RateMeter camera_rate_;
