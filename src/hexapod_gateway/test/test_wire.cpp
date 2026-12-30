@@ -26,25 +26,28 @@ TEST(Wire, HelloIsTheRecordedOne) {
   const auto text = [](const std::string& t_name, const std::string& t_source) {
     return Feed{.name = t_name, .source = t_source, .channel = std::nullopt};
   };
-  const std::array feeds{
-      Feed{.name = "colour", .source = "/dashboard/color/compressed", .channel = 1},
-      text("hud", "/dashboard/hud"),
-      text("status", "/dashboard/status"),
-      text("motion", "/motion_enabled"),
-      text("joints", "/dashboard/joint_degrees"),
-      text("gait", "/gait/state"),
-      text("track", "/dashboard/track"),
-      text("obstacles", "/dashboard/obstacles"),
-      text("gyro", "/d455/gyro/sample"),
-      text("accel", "/d455/accel/sample"),
-      text("arm_ticket", "/hexapod_bridge/arm_ticket"),
-      Feed{.name = "depth",
-           .source = "/dashboard/depth/compressed",
-           .channel = 2,
-           .optional = true,
-           .range = DepthRange{.near_m = 0.3, .far_m = 4.0},
-           .aligned_to = "colour"},
-      Feed{.name = "infrared", .source = "/dashboard/infrared/compressed", .channel = 3, .optional = true}};
+  const std::array feeds{Feed{.name = "colour", .source = "/dashboard/color/compressed", .channel = 1},
+                         text("hud", "/dashboard/hud"),
+                         text("status", "/dashboard/status"),
+                         text("motion", "/motion_enabled"),
+                         text("joints", "/dashboard/joint_degrees"),
+                         text("gait", "/gait/state"),
+                         text("track", "/dashboard/track"),
+                         text("obstacles", "/dashboard/obstacles"),
+                         text("gyro", "/d455/gyro/sample"),
+                         text("accel", "/d455/accel/sample"),
+                         text("arm_ticket", "/hexapod_bridge/arm_ticket"),
+                         Feed{.name = "depth",
+                              .source = "/dashboard/depth/compressed",
+                              .channel = 2,
+                              .optional = true,
+                              .range = DepthRange{.near_m = 0.3, .far_m = 4.0},
+                              .aligned_to = "colour"},
+                         Feed{.name = "infrared",
+                              .source = "/dashboard/infrared/compressed",
+                              .channel = 3,
+                              .optional = true,
+                              .aligned_to = "colour"}};
   EXPECT_EQ(EncodeHello(feeds, CommandsOffered()), Fixture("hello.json"));
   EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kCommandsOff)), Fixture("hello_commands_off.json"));
   EXPECT_EQ(EncodeHello(feeds, CommandsRefused(Refusal::kAddressNotAllowed)), Fixture("hello_to_strangers.json"));

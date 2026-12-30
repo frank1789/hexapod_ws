@@ -48,7 +48,11 @@ const EXPECTED := {
 }
 const EXPECTED_INFRARED := {
 	"bar": {"camera": "camera OK", "infrared": "IR OK"},
-	"video": {"depth": true, "state": Labels.OK},
+	"video": {
+		"depth": true, "state": Labels.OK,
+		# The layouts were looked at before, and left the window small.
+		"note": Labels.NOTE_SHORT_INFRARED_ALIGNED,
+	},
 }
 const EXPECTED_SILENT := {
 	"bar": {

@@ -273,11 +273,34 @@ func test_the_note_says_whether_the_depth_is_aligned() -> void:
 	video.arrange(false, false, true, 1400.0)
 	check_equal(video._note.text, Labels.NOTE_SHORT_ALIGNED, "in one line")
 	video._buttons[Labels.LAYER_INFRARED].button_pressed = true
-	check_equal(video._note.text, Labels.NOTE_SHORT_INFRARED_ALIGNED, "over the infrared, in one line")
-	check(video._note.tooltip_text.contains(Labels.NOTE_INFRARED_ALIGNED), "and whole")
-	check(not video._note.tooltip_text.contains("pixel on pixel"), "that was so without the alignment")
+	check_equal(video._note.text, Labels.NOTE_SHORT_INFRARED_APART, "over an infrared of an older gateway, in one line")
+	check(video._note.tooltip_text.contains(Labels.NOTE_INFRARED_APART), "and whole")
 	video.refresh_depth(PictureState.LIVE, 40.0, {"aligned_to": "infrared"})
 	check_equal(video._note.text, Labels.NOTE_SHORT_INFRARED, "aligned to something else is not to the colour")
+	video.free()
+
+
+# Depth and obstacles lie on the infrared picture when both are as their lens saw them, and when both are laid
+# over the colour one. With one of each they do not.
+func test_the_note_over_the_infrared_says_what_lies_on_it() -> void:
+	var video := _with_depth()
+	video._buttons[Labels.LAYER_INFRARED].button_pressed = true
+	for case: Array in [
+		["", "", Labels.NOTE_INFRARED, PictureOverlay.INFRARED_FIELD_OF_VIEW_DEGREES],
+		["colour", "colour", Labels.NOTE_INFRARED_ALIGNED, PictureOverlay.FIELD_OF_VIEW_DEGREES],
+		["colour", "", Labels.NOTE_INFRARED_APART, PictureOverlay.INFRARED_FIELD_OF_VIEW_DEGREES],
+		["", "colour", Labels.NOTE_INFRARED_APART, PictureOverlay.FIELD_OF_VIEW_DEGREES],
+	]:
+		video.refresh_depth(PictureState.LIVE, 40.0, {"aligned_to": case[0]})
+		video.refresh_infrared({"aligned_to": case[1]})
+		var which := "depth to '%s', infrared to '%s'" % [case[0], case[1]]
+		check(video._note.text.begins_with(case[2]), which)
+		check_equal(video._overlay.field_of_view, case[3], "the lens of the horizon: " + which)
+	check(Labels.NOTE_INFRARED_ALIGNED.contains("Violet"), "a hole is explained")
+	check(not Labels.NOTE_INFRARED_ALIGNED.contains("approximate"), "and nothing is called rough that is not")
+	video._buttons[Labels.LAYER_INFRARED].button_pressed = false
+	check(not video._note.text.contains("Violet"), "the colour picture has no holes")
+	check_equal(video._overlay.field_of_view, PictureOverlay.FIELD_OF_VIEW_DEGREES, "nor another lens")
 	video.free()
 
 

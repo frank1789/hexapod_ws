@@ -41,7 +41,7 @@ func test_recorded_optional_pictures() -> void:
 	check_equal(optional.keys(), ["depth", "infrared"], "not the colour one")
 	check_equal(optional["depth"], {"near_m": 0.3, "far_m": 4.0, "aligned_to": "colour"}, "the ends of the colours, and where it lies")
 	check(is_nan(optional["infrared"]["near_m"]), "which grey does not have")
-	check_equal(optional["infrared"]["aligned_to"], "", "nor does it lie over the colour picture")
+	check_equal(optional["infrared"]["aligned_to"], "colour", "and it lies over the colour picture as well")
 	hello["topics"] = [
 		{"name": "a", "channel": 2.0}, {"name": "b", "channel": 3.0, "optional": "yes"}, 7.0,
 		{"name": "c", "channel": 4.0, "optional": false}, {"name": "hud", "optional": true},

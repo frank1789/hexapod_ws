@@ -901,7 +901,7 @@ TEST_F(GatewayNodeTest, TellsTheEndsOfTheColoursOfTheDepth) {
 }
 
 // Without the field a viewer says that the two do not lie on each other, which is what it said before there was one.
-TEST_F(GatewayNodeTest, TellsWhetherTheDepthLiesOverTheColourPicture) {
+TEST_F(GatewayNodeTest, TellsWhetherDepthAndInfraredLieOverTheColourPicture) {
   for (const bool is_aligned : {true, false}) {
     gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("depth_alignment", is_aligned));
     LoopbackClient viewer(gateway_->port());
@@ -909,6 +909,9 @@ TEST_F(GatewayNodeTest, TellsWhetherTheDepthLiesOverTheColourPicture) {
     const auto hello = viewer.ReadFrame();
     ASSERT_TRUE(hello);
     EXPECT_EQ(hello->bytes.find(R"("far_m":4.0,"aligned_to":"colour"})") != std::string::npos, is_aligned)
+        << hello->bytes;
+    EXPECT_EQ(hello->bytes.find(R"("channel":3,"optional":true,"aligned_to":"colour"})") != std::string::npos,
+              is_aligned)
         << hello->bytes;
     EXPECT_EQ(hello->bytes.find("aligned_to") != std::string::npos, is_aligned) << hello->bytes;
   }

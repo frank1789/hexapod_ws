@@ -58,6 +58,8 @@ var _is_infrared := false
 var _is_depth_live := false
 ## Whether the depth, and the obstacles found in it, lie over the colour picture.
 var _is_aligned := false
+## The same of the infrared picture.
+var _is_infrared_aligned := false
 # Layer -> whether the panel it is drawn in is not shown.
 var _left_out := {}
 var _legend := HFlowContainer.new()
@@ -188,8 +190,10 @@ func _follow_buttons() -> void:
 		picture_texture = null
 		_picture.texture = null
 		_overlay.set_picture_size(Vector2.ZERO)
-		_overlay.field_of_view = (
-				PictureOverlay.INFRARED_FIELD_OF_VIEW_DEGREES if is_infrared else PictureOverlay.FIELD_OF_VIEW_DEGREES)
+	# Laid over the colour picture, it is what the colour lens would have seen.
+	_overlay.field_of_view = (
+			PictureOverlay.INFRARED_FIELD_OF_VIEW_DEGREES if is_infrared and not _is_infrared_aligned
+			else PictureOverlay.FIELD_OF_VIEW_DEGREES)
 	var has_depth := is_shown(Labels.LAYER_DEPTH)
 	_legend.visible = has_depth
 	if not has_depth:
@@ -202,8 +206,12 @@ func _say_note() -> void:
 	var where := Labels.NOTE_OVER_COLOUR
 	var short := Labels.NOTE_SHORT
 	if is_shown(Labels.LAYER_INFRARED):
-		where = Labels.NOTE_INFRARED_ALIGNED if _is_aligned else Labels.NOTE_INFRARED
-		short = Labels.NOTE_SHORT_INFRARED_ALIGNED if _is_aligned else Labels.NOTE_SHORT_INFRARED
+		if _is_aligned != _is_infrared_aligned:
+			where = Labels.NOTE_INFRARED_APART
+			short = Labels.NOTE_SHORT_INFRARED_APART
+		else:
+			where = Labels.NOTE_INFRARED_ALIGNED if _is_aligned else Labels.NOTE_INFRARED
+			short = Labels.NOTE_SHORT_INFRARED_ALIGNED if _is_aligned else Labels.NOTE_SHORT_INFRARED
 	elif _is_aligned:
 		where = Labels.NOTE_ALIGNED
 		short = Labels.NOTE_SHORT_ALIGNED
@@ -298,11 +306,23 @@ func refresh_depth(state: int, age_ms: float, about: Dictionary) -> void:
 	_is_depth_live = state == PictureState.LIVE
 	_near_label.text = _distance(JsonValues.number(about, "near_m"))
 	_far_label.text = _distance(JsonValues.number(about, "far_m"))
-	var is_aligned := JsonValues.text(about, "aligned_to") == "colour"
+	var is_aligned := _lies_over_colour(about)
 	if is_aligned != _is_aligned:
 		_is_aligned = is_aligned
 		_say_note()
 	_depth_state_label.text = "" if _is_depth_live else state_text(state, _age_text(state, age_ms))
+
+
+## `about` what the gateway says of the infrared picture. The older gateway never lays it over the colour one.
+func refresh_infrared(about: Dictionary) -> void:
+	var is_aligned := _lies_over_colour(about)
+	if is_aligned != _is_infrared_aligned:
+		_is_infrared_aligned = is_aligned
+		_follow_buttons()
+
+
+static func _lies_over_colour(about: Dictionary) -> bool:
+	return JsonValues.text(about, "aligned_to") == "colour"
 
 
 static func _distance(metres: float) -> String:

@@ -128,6 +128,8 @@ std::vector<Feed> Announced(rclcpp::Node& t_node) {
   const auto text = [&topic](const std::string& t_feed, const std::string& t_default) {
     return Feed{.name = t_feed, .source = topic(t_feed + "_topic", t_default), .channel = std::nullopt};
   };
+  // The preview node lays both over the colour picture, or neither.
+  const std::string aligned_to = t_node.declare_parameter<bool>("depth_alignment", true) ? "colour" : "";
   // The ticket has no parameter: the bridge it comes from is the one CommandRelay arms.
   return {
       Feed{.name = "colour", .source = topic("color_topic", "/dashboard/color/compressed"), .channel = kColourChannel},
@@ -146,11 +148,12 @@ std::vector<Feed> Announced(rclcpp::Node& t_node) {
            .channel = kDepthChannel,
            .optional = true,
            .range = ReadDepthRange(t_node),
-           .aligned_to = t_node.declare_parameter<bool>("depth_alignment", true) ? "colour" : ""},
+           .aligned_to = aligned_to},
       Feed{.name = "infrared",
            .source = topic("infrared_topic", "/dashboard/infrared/compressed"),
            .channel = kInfraredChannel,
-           .optional = true}};
+           .optional = true,
+           .aligned_to = aligned_to}};
 }
 
 // A name with a port or a scheme in it would never match, and nobody would know why.
