@@ -23,6 +23,12 @@ subjects.
 - **`reset step and speed` in the viewer** puts length, height and speed back to what the robot began with, and leaves the gait. `hexapod_gait` says those
   numbers on the new topic `gait/defaults`, an existing message, and the gateway passes them on as `gait_defaults`. **The robot needs a new image for the
   button**, not at the same moment as the station: until then it is off and says why. **Not tried in a browser or with a finger**
+- **The robot has a memory.** `hexapod_logger`, in the `dashboard` service, writes down what every node says, every arm and stop with its reason, every
+  button, the walk and its freezes, each topic that falls silent or comes back, how often each arrives, and poses and steps ten times a second, as JSON
+  lines in `./robot_logs`. All together never more than 1 GB. `tools/robot_log/robot_log.py --from 14:02 --to 14:05` says what happened then, and
+  for each walk its direction, its way, the range of the joints and their largest jump. `Log` in the viewer shows the last lines. It only listens. New
+  variables `HEXAPOD_WITH_LOGGER`, `HEXAPOD_LOG_DIR`, `HEXAPOD_LOG_TOTAL_MB` and `HEXAPOD_LOG_DATA_RATE_HZ`, see [doc/logging.md](doc/logging.md).
+  **Whoever reaches port 8090 can read those lines**, see [SECURITY.md](SECURITY.md). Update the station; the Pi needs nothing. **Not tried on the live robot**
 - **A guide of the joypad in the viewer**, behind `?` at the top left: what every control does on the robot, with symbols the viewer draws
   itself, lit while a button is held. It says whether the robot hears its joypad; a gamepad at the viewer's machine is not looked for.
   The gateway carries two more topics to look at, `joypad` and `pose_source`: **update the station**. Nothing a client sends gets onto either

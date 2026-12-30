@@ -387,6 +387,7 @@ unpowered instead of holding their last command.
 | `hexapod_convert` | Command-line tool: derives mass and inertia of the URDF from its meshes and writes the URDF as USD; reading USD and FBX is planned |
 | `hexapod_perception` | The RealSense D455, its RTSP streams, the light pictures and the obstacles for the dashboard, and a watchdog for a camera that stops |
 | `hexapod_dashboard` | Publishes what a viewer needs: joints under the names of the URDF and as commanded, a status, the way walked and the feet, lines of text for the camera picture |
+| `hexapod_logger` | Writes down what happens on the ROS graph, to files and for the viewer: what the nodes say, arms and stops, buttons, topics that fall silent, poses and steps |
 | `hexapod_gateway` | Serves the dashboard on one port: the web viewer over HTTP, the topics and a closed list of commands over a WebSocket |
 | `hexapod_voxel` | Command-line tool: turns a map of Gaussian splats into a mesh for collisions and paths. Tried on made-up splats only |
 | `hexapod_viewer` | The viewer, a Godot project without ROS: a web page, a Linux and a Windows program. Not a ROS package |

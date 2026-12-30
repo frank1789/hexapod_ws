@@ -23,6 +23,7 @@ flowchart LR
   P -->|"dashboard/color/compressed<br/>dashboard/depth/compressed<br/>dashboard/infrared/compressed<br/>dashboard/obstacles"| G
   P -->|"dashboard/depth_preview"| N
   G <-->|"port 8090:<br/>HTTP and WebSocket"| V["the viewer: browser,<br/>Linux, Windows"]
+  L["hexapod_logger, which listens<br/>to the whole graph"] -->|"dashboard/log"| G
   G -->|"arm, stop"| B["hexapod_bridge"]
   G -->|"gait/settings"| W["hexapod_gait"]
   W -->|"gait/defaults"| G
@@ -115,6 +116,7 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 | Gyroscope | roll, pitch, the speed of turning around z, and ten seconds of all three axes | `accel`, `gyro` |
 | Servo activation | [how far each servo is asked to go](#servo-activation) | `joints`, `status` |
 | `?`, at the top left | [the guide of the joypad](#the-guide-of-the-joypad): what each control does, whether the robot hears its joypad, and what is pressed just now | `joypad`, `pose_source`, `status` |
+| `Log`, beside it | [the last lines of the log](#the-log): what the nodes said, arms and stops with their reason, buttons, topics that fell silent | `log` |
 | Telemetry | `armed` or `stopped`, gone after one second; the poses sent to the servos a second; the pictures of the camera a second | `motion`, `status` |
 
 - **A picture older than one second is dimmed and says `NOT LIVE` with its age**, because an old
@@ -401,6 +403,19 @@ guide open too. The symbols are drawn by the viewer; no picture is copied from a
   on a robot without Maya and without `HEXAPOD_WALK_FROM_GAIT=true`. `NO DATA` when the bridge says nothing.
 - What the guide says is what `hexapod_gait` and `hexapod_bridge` do. The arrows, Cross and R3 pressed in do nothing on the robot, and it says so.
 - A control added to `JoypadState` needs a row: its field in `joypad_controls.gd` and its words in `labels.gd`. The tests fail until it has both.
+
+### The log
+
+`Log` at the top left opens [the last lines of the log](logging.md) at the right side, the newest on top, and `×` closes it. `STOP` and the
+space bar work as with the guide.
+
+- **Each line has its time in UTC, who said it and how serious it is.** Two lists leave out what is less serious, or all but one source: a
+  node, or a part of the robot such as `motion`, `walk`, `joypad` or `topics`.
+- `Pause` holds the lines still, and says how many wait.
+- The line under the title names the file. **`NOT WRITTEN TO ANY FILE` with the reason** means that the robot is losing its
+  memory: a full disk, a folder that is not its own. `NO DATA` means that no log arrives, and that what stands below is old.
+- An empty log says so, and so does a filter that leaves nothing. Lines this viewer never got are counted: `... 12 lines went by unseen`.
+- It reads the log and does nothing else. The viewer keeps the last 500 lines; what happened before it was opened is in the files.
 
 ### Commanding the robot
 

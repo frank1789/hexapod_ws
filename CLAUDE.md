@@ -32,7 +32,7 @@ ros2 run hexapod_servomotor hexapod_servomotor_node --ros-args --log-level debug
 In containers the robot is four services of `compose.yaml`, all the same image running
 `hexapod.launch.py` with different switches, in two profiles: `robot` (`motion`: joypad,
 gait, bridge, servos; `camera`: the D455, raw pictures only) and `station` (`streaming`:
-MediaMTX and the stream node; `dashboard`: what a viewer reads, the previews, and the gateway
+MediaMTX and the stream node; `dashboard`: what a viewer reads, the previews, the logger, and the gateway
 that serves the Godot viewer on port 8090). **Without a profile
 nothing starts.** `scripts/configure-machine.sh` is the entry point: run once on a machine,
 it looks at it (a Pi, a RealSense on USB), writes `COMPOSE_PROFILES` and the device GIDs to
@@ -257,10 +257,10 @@ simulated boards; run it after any change to either.
 
 ### Packages
 
-- **`hexapod_msgs`** — nine messages and a service (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
+- **`hexapod_msgs`** — ten messages and a service (`JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`,
   `JoypadState`, the whole controller in one message, `GaitState`, `GaitSettings`,
-  `DashboardStatus`, `DashboardObstacles`, `ArmTicket` and `ArmWithTicket.srv`), all primitive fields
-  but for the time stamp of the obstacles, generated with `rosidl`. Changing one requires rebuilding
+  `DashboardStatus`, `DashboardObstacles`, `DashboardLog`, `ArmTicket` and `ArmWithTicket.srv`), all primitive fields
+  but for the time stamps of the obstacles and of the log, generated with `rosidl`. Changing one requires rebuilding
   every consumer.
 - **`hexapod_joypad`** — the `Joypad` node subscribes `/joy` and republishes. Raw PS3 axis/button
   indices live in `buttonsmap_ps3joy.h`, human names in `buttonsname.h`; the remap normalizes
@@ -350,6 +350,14 @@ simulated boards; run it after any change to either.
   is written down in [doc/gateway-protocol.md](doc/gateway-protocol.md); its recorded frames in
   `test/fixtures` test the C++ and the GDScript alike. Only `gateway_node.cc`, `command_relay.cc` and
   `message_json.cc` know ROS.
+- **`hexapod_logger`** — writes down what happens on the graph, as JSON lines: `/rosout`, events, rates, and poses and steps a few
+  times a second; the last lines go out on `dashboard/log` for the viewer. It runs in the `dashboard` service. **It listens and does nothing
+  else, and must never read `write_interval`, under any namespace** (the bridge would take it for a servo node), nor a picture, a point
+  cloud or `dashboard/obstacles` (which would start the preview and pull raw depth over the cable): `WhyNotCounted` in `topic_rules.cc` holds the list, and
+  `test_logger_node` asks the graph. A new topic that costs its publisher something when it is read belongs there. The reasons of a stop are read out of the
+  words of the bridge in `/rosout`: a test fails when those change. All but `logger_node.cc` is free of ROS. **To find out what happened, start with
+  `tools/robot_log/robot_log.py --last 10`**; the format is in [doc/logging.md](doc/logging.md), and a change of it needs the fixture
+  `each_kind.jsonl` and the script.
 - **`hexapod_viewer`** — the Godot project, a client of the gateway; no ROS package, so colcon
   ignores it. `docker/Dockerfile` pins the engine, always the latest stable release
   (`scripts/check-godot-release.sh`), and exports the web page into the image;

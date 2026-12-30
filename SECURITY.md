@@ -92,6 +92,14 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   listed name is trusted as far as whoever answers for it in DNS. Eight clients that hold their places keep everybody else out, a person who wants to
   press STOP in the viewer included: use the joypad or the power switch. Set
   `HEXAPOD_GATEWAY_ADDRESS=127.0.0.1` to keep it to the machine.
+- **The log says what the robot did and what its nodes said, and whoever reaches port 8090 can read the end of it**, with no more
+  login than for the camera. The files in `HEXAPOD_LOG_DIR`, `./robot_logs` by default, hold for up to 30 days every button of the joypad, every
+  arm and stop, the poses, the steps, the names of all nodes and topics and **every line a node logs**, which may name
+  files and addresses. No picture, no sound and no password. Who commanded through port 8090 is not in it: the gateway
+  does not write to `/rosout`, only to the log of its container. The gateway passes on the last hundred lines
+  and never a file. The files belong to user 1000 and are readable to every user of the machine. `HEXAPOD_WITH_LOGGER=false` leaves
+  the logger out. **It is no proof against tampering**: a program on the ROS graph can write any line into `/rosout`, under any name, and the reason
+  of a stop is read from there. See [the log](doc/logging.md).
 - **A program that joins the ROS graph itself can do everything a node can**, a viewer included.
   The Godot viewer does not join it. Whatever does could publish `joint_command` and
   `motion_enabled`, and nothing refuses it.

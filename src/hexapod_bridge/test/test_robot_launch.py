@@ -30,6 +30,7 @@ SWITCHES = [
     "with_preview",
     "with_dashboard",
     "with_gateway",
+    "with_logger",
 ]
 ALL_OFF = dict.fromkeys(SWITCHES, "false")
 
@@ -182,6 +183,36 @@ def test_compose_hands_the_dashboard_the_alignment_and_the_depth():
     dashboard = compose.split("container_name: hexapod-dashboard\n")[1].split("container_name:")[0]
     assert '- "depth_alignment:=${HEXAPOD_DEPTH_ALIGNMENT:-true}"' in dashboard
     assert '- "depth_topic:=${HEXAPOD_DEPTH_TOPIC:-/d455/depth/image_rect_raw}"' in dashboard
+
+
+def test_the_logger_writes_where_it_is_told_and_within_its_limits(monkeypatch):
+    def logger():
+        nodes = started(**{**ALL_OFF, "with_logger": "true"})
+        return parameters_of("hexapod_logger_node", nodes)
+
+    assert logger()["total_mb"] == 1000
+    monkeypatch.setenv("HEXAPOD_LOGGER_DIRECTORY", "/somewhere")
+    monkeypatch.setenv("HEXAPOD_LOGGER_TOTAL_MB", "300")
+    monkeypatch.setenv("HEXAPOD_LOGGER_DATA_RATE_HZ", "5")
+    given = logger()
+    assert (given["directory"], given["total_mb"], given["data_rate_hz"]) == (
+        "/somewhere",
+        300,
+        5.0,
+    )
+    monkeypatch.setenv("HEXAPOD_LOGGER_TOTAL_MB", "a lot")
+    with pytest.raises(ValueError, match="HEXAPOD_LOGGER_TOTAL_MB"):
+        logger()
+
+
+def test_compose_mounts_the_folder_the_logger_writes_to():
+    """Written anywhere else, the log would go with the container."""
+    compose = yaml.safe_load((SOURCES.parent / "compose.yaml").read_text())["services"]
+    (volume,) = compose["dashboard"]["volumes"]
+    directory = compose["dashboard"]["environment"]["HEXAPOD_LOGGER_DIRECTORY"]
+    assert volume == "${HEXAPOD_LOG_DIR:-./robot_logs}:" + directory
+    others = [name for name, service in compose.items() if "with_logger" in str(service["command"])]
+    assert others == ["dashboard"], "one logger on the graph is enough"
 
 
 def test_the_preset_reaches_the_camera():

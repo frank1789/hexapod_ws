@@ -1,0 +1,4 @@
+# The files of the logger, by default. The folder is tracked so that it belongs to whoever checked
+# the repository out: Docker would make it as root, and the logger could not write.
+*
+!.gitignore

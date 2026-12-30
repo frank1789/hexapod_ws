@@ -54,6 +54,7 @@ The first frame of every connection, as text:
   {"name":"joypad","kind":"text","source":"/joypad/state"},
   {"name":"pose_source","kind":"text","source":"/pose_source"},
   {"name":"gait_defaults","kind":"text","source":"/gait/defaults"},
+  {"name":"log","kind":"text","source":"/dashboard/log"},
   {"name":"depth","kind":"picture","source":"/dashboard/depth/compressed","channel":2,
    "optional":true,"near_m":0.3,"far_m":4.0,"aligned_to":"colour"},
   {"name":"infrared","kind":"picture","source":"/dashboard/infrared/compressed","channel":3,
@@ -106,12 +107,16 @@ that the hello did not offer.**
 | `joypad` | the fields of `hexapod_msgs/msg/JoypadState` under their own names: what a person does with the joypad **the robot reads**. Sticks from -1 to 1, x to the right and y away from the person; triggers from 0 to 1; buttons `true` while held. Only to be looked at: no frame of a client gets onto that topic |
 | `pose_source` | `text`: whose poses the bridge follows, `maya`, `walk` or `none`. About ten times a second |
 | `gait_defaults` | the fields of `hexapod_msgs/msg/GaitSettings` under their own names: the `gait`, `speed`, `step_length` and `step_height` [the walk began with](gait.md#another-step-while-it-runs), whatever was changed since. Once a second. To go back to them, a client sends those it wants as a `gait_settings`; there is no command for it |
+| `log` | [the log of the robot](logging.md), its last lines: `lines`, oldest first, each with `t_ms` (milliseconds since 1970), `level` (`debug`, `info`, `warn`, `error` or `fatal`), `source` and `text`. `first` is the number of the first of them, and each one after it has one more. `run` is another when the logger was started again, and the numbers then begin at 0. `file` is the name of the file they are written to, and `problem` why they are not. When something is new, twice a second at most, and every two seconds anyway |
 
 - Numbers that are measured or calculated are rounded to a thousandth, but not the step, its range and `gait_defaults`: a client may send them back.
 - `joints`, `gait`, `joypad`, `gyro` and `accel` go out at most `feed_rate_hz` times a second and `track`
   at most `track_rate_hz`: the first message after the due time passes, and those between are not
   sent. The other topics go out as they come.
 - The joypad repeats its state 20 times a second, so a release always follows soon, but **a press shorter than about 70 ms can fall between two frames**.
+- `log` carries the last hundred lines each time, so a frame that was missed costs nothing until more than those went by; a gap in the
+  numbers says how many. Each text is cut after 400 bytes, the file has all of it. **What the nodes say goes to whoever may connect**: see
+  [SECURITY.md](../SECURITY.md).
 - `gyro` and `accel` are silent unless the camera runs with its IMU on, which is not the default.
 - `stamp_ns` is when **the gateway received** the message, in nanoseconds since 1970. A client that reads JSON numbers as doubles loses the
   last few hundred nanoseconds.
@@ -388,6 +393,8 @@ the body of the 3D robot level.
 
 **`gait_defaults` kept it**: one new topic. With a gateway or a robot from before it the button that resets the step is off, and says that the robot does not
 say what it started with. It is a new ROS topic of an old type, so **robot and station need not be updated together** for it.
+
+**`log` kept it**: a new topic. With a gateway from before it the panel of the log says `NO DATA`.
 
 **Between the programs of the robot there is no such freedom**: `GaitState` and `GaitSettings` are ROS
 messages and grew, so whatever reads or writes them has to be built from the same version: `hexapod_gait`,

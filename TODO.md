@@ -213,6 +213,14 @@ In the mockup, and nothing publishes the data:
       which is not the same thing. It needs clocks that agree on the two machines
 - [ ] Footholds drawn in the camera picture: it needs the camera mount above
 
+## The log of the robot
+
+- [ ] Deploy it on the station and read one real walk with `tools/robot_log/robot_log.py`: tried with the real nodes on a graph of its own,
+      never on the graph of the two machines
+- [ ] Look at `topics_found` there: whether a topic is counted that ought not to be, and what the counting costs with the camera of the Pi
+- [ ] Decide whether the bridge should say `servos` and the reason of a stop on a topic. Now the reason is read out of its words in `/rosout`
+- [ ] Clients that command through port 8090 are only in the log of the container: the gateway must not write to `/rosout`
+
 ## Containers and the two machines
 
 The four services and their profiles are in [running in a container](doc/docker.md).

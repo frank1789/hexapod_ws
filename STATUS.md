@@ -17,7 +17,7 @@ Update the date and the counts in the change that alters them.
 | --- | --- | --- |
 | Maya link, steps of the design | `██████░░░░` | 3 of 5 |
 | Joypad to Maya, tasks of the plan | `█████████░` | 7 of 8 |
-| Packages with tests of their behaviour | `██████████` | 11 of 11 |
+| Packages with tests of their behaviour | `██████████` | 12 of 12 |
 | Services of `compose.yaml` run on one machine | `██████████` | 4 of 4 |
 | Services run across two machines | `██████████` | 4 of 4: `motion` and `camera` on the Pi, `streaming` and `dashboard` on the station, one graph over wired Ethernet |
 | What has crossed between the two machines | `███████░░░` | 2 of 3: the control topics and the raw pictures; no command to a servo |
@@ -56,6 +56,7 @@ flowchart LR
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. With the IMU on it watches the gyroscope since 30 December 2026, after the IMU had stopped alone on the Pi, cause unknown; tried on made-up messages only. The stalls come beside a compilation, seven in ten minutes, and did not in fifteen with the priority the camera has since 28 December 2026; one came with it on 29 December, during an image build, so it is no cure; the incomplete frames are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
 | Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The layers `Depth` and `IR` were seen over the running camera that evening, from nodes beside the services. The servo bars wait for poses. The Windows program was exported and never started. The model in 3D and the four layouts were seen on 29 December 2026 in the Linux program, with recorded messages and, without a pose, on the live gateway; since that day it is the owner's new export, with its pictures and no known fault, seen in the Linux program and in a browser with recorded messages. `hexapod_gateway` feeds it. The services still run the older image. The depth and the obstacles are laid over the colour picture since 29 December 2026, on recorded pictures; not seen with the live camera yet. Since 30 December 2026 a `?` opens a guide of the joypad with its live buttons, and the 3D robot walks over the ground with the camera behind it: seen in pictures the engine drew on the CPU from a recorded walk, in no browser and not with the real joypad |
+| Log of the robot | 🟡 | `hexapod_logger` writes what happens on the graph to files of the station, 1 GB at most, and `tools/robot_log/robot_log.py` says what happened between two times. Tried on 30 December 2026 with the real bridge, gait, model, joypad and dashboard nodes, a made-up joypad and no servos, on a graph of its own. **Not on the live graph, nor in the service** |
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works in the `camera` service, as the user of the image, with `compose.imu.yaml` and the udev rules; but there too the accelerometer read double after one start of five |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
@@ -77,10 +78,13 @@ On 25 December 2026 **all 119 test cases of the four packages that changed passe
 container, and clang-tidy had nothing to say about the changed files. `hexapod_servomotor` last
 ran on 24 December and the others on 22 December, and passed. `colcon test-result` also counts
 style checks and CTest entries in its totals. No test touches the hardware.
+On 30 December 2026 the cases of `hexapod_logger`, `hexapod_gateway` and `hexapod_msgs`, the launch tests of
+`hexapod_bridge` and those of the viewer ran for the log of the robot, outside the dev container, on the
+image of the services.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 123 |
+| `hexapod_bridge` | 126 |
 | `hexapod_gait` | 105 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 50 |
@@ -88,9 +92,10 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 38 |
-| `hexapod_gateway` | 120 |
+| `hexapod_gateway` | 122 |
+| `hexapod_logger` | 101 |
 | `hexapod_viewer`, outside `colcon test` | 280 |
-| `hexapod_msgs` | 12 |
+| `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
 

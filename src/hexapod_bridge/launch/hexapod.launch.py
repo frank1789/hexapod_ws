@@ -52,6 +52,10 @@ application, on TCP port 8090. It is off by default and asks for no password. A
 viewer on a private network can also arm the robot, stop it and set its walk,
 unless HEXAPOD_GATEWAY_COMMANDS is false.
 
+`with_logger:=true` writes down what happens on the ROS graph, to files under
+HEXAPOD_LOGGER_DIRECTORY, and publishes the last lines for the viewer. It is off by
+default, listens only, and belongs on the station.
+
 `with_preview:=true` turns the two pictures of the camera into topics light
 enough for that dashboard. It belongs on the station, not on the robot,
 and it reads the camera only while somebody watches. `depth_near_m` and
@@ -60,7 +64,7 @@ preview and to the gateway, which tells the viewers. The preview lays the depth 
 infrared over the colour picture; `depth_alignment:=false` leaves both as their lens saw them.
 `depth_topic` is the depth it reads, raw and not aligned by the camera node.
 
-None of the last five has to run where the servos are. compose.yaml starts this
+None of the last six has to run where the servos are. compose.yaml starts this
 file once per service, each with its own switches: the legs and the camera on
 the robot, streaming and the dashboard on the computer that has the power for
 them.
@@ -125,6 +129,7 @@ def generate_launch_description():
     with_imu = LaunchConfiguration("with_imu")
     with_dashboard = LaunchConfiguration("with_dashboard")
     with_gateway = LaunchConfiguration("with_gateway")
+    with_logger = LaunchConfiguration("with_logger")
     with_aligned_depth = LaunchConfiguration("with_aligned_depth")
     with_preview = LaunchConfiguration("with_preview")
     with_infrared = LaunchConfiguration("with_infrared")
@@ -162,6 +167,10 @@ def generate_launch_description():
 
     gateway_launch = PathJoinSubstitution(
         [FindPackageShare("hexapod_gateway"), "launch", "hexapod_gateway.launch.py"]
+    )
+
+    logger_launch = PathJoinSubstitution(
+        [FindPackageShare("hexapod_logger"), "launch", "hexapod_logger.launch.py"]
     )
 
     bridge_launch = os.path.join(
@@ -308,6 +317,11 @@ def generate_launch_description():
                 default_value="false",
                 description="serve the dashboard to viewers on a TCP port, and take their commands",
             ),
+            DeclareLaunchArgument(
+                "with_logger",
+                default_value="false",
+                description="write down what happens on the ROS graph, to files and for a viewer",
+            ),
             Node(
                 package="joy",
                 executable="joy_node",
@@ -385,6 +399,10 @@ def generate_launch_description():
                 PythonLaunchDescriptionSource(gateway_launch),
                 launch_arguments={**depth_range, **depth_alignment}.items(),
                 condition=IfCondition(with_gateway),
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(logger_launch),
+                condition=IfCondition(with_logger),
             ),
         ]
     )
