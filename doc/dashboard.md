@@ -109,10 +109,11 @@ silent goes back to `n/a` or `NO DATA`: after five seconds, unless the table say
 | `IR` instead of it | the infrared picture; off at first | `infrared` |
 | `Gyroscope` over it | the horizon | `accel` |
 | `Obstacles` over it | a box and a distance for each cell; gone after one second | `obstacles` |
-| Robot 3D | [the model in the pose that was asked of the servos](#the-robot-in-3d), not in a measured one | `joints`, `status` |
+| Robot 3D | [the model in the pose that was asked of the servos](#the-robot-in-3d), not in a measured one, going over the ground as the steps are counted | `joints`, `status`, `gait`, `track`, `motion`, `pose_source` |
 | Walk from above, beside it | the way walked (`Path`) and the feet (`Footholds`), blue in the air and white on the ground, ahead is up | `track`, `gait` |
 | Gyroscope | roll, pitch, the speed of turning around z, and ten seconds of all three axes | `accel`, `gyro` |
 | Servo activation | [how far each servo is asked to go](#servo-activation) | `joints`, `status` |
+| `?`, at the top left | [the guide of the joypad](#the-guide-of-the-joypad): what each control does, whether the robot hears its joypad, and what is pressed just now | `joypad`, `status` |
 | Telemetry | `armed` or `stopped`, gone after one second; the poses sent to the servos a second; the pictures of the camera a second | `motion`, `status` |
 
 - **A picture older than one second is dimmed and says `NOT LIVE` with its age**, because an old
@@ -192,16 +193,29 @@ With the servos off that is a simulation of the robot.
 - **A pose that is not live is told by the words alone.** Until 29 December 2026 the model was also dimmed, to 30 %. A pose is live only while something
   commands the servos, so it was nearly always dim, and new lights changed little: the owner found it dark on an iPhone and on a workstation.
   [How that was found](#why-the-robot-was-dark). An old picture of the camera is still dimmed.
-- **The body stands still** at its height at rest over a grid of 0.10 m. Nothing measures its height or its tilt, so
-  a foot can hang in the air or go through the ground. When [the joypad moves the body](gait.md#the-body) the legs move under it
-  instead: raised, the feet go below the grid.
+- **The robot goes over the ground, and that is counted from the steps, neither a plan nor a measurement**, as in the walk from
+  above; the panel says so below the model. `base_x`, `base_y` and `base_yaw` of `gait` move it, and
+  [the moves of the body](gait.md#the-body) lift, turn and tilt it over its feet, about the same point and in the same order as
+  `hexapod_model` does. A foot that slips on the real floor does not slip here.
+- **The moves of the body are shown only while the walk moves the robot**, by `pose_source`. Poses of Maya are drawn with the body
+  level, because what Maya does with it is told to nobody: there a foot can hang in the air or go through the ground.
+- **A robot that is stopped stays where it is** although the walk may go on without it. The line then says `where the robot stopped;
+  the walk goes on without it`, and `Footholds` marks the feet of the walk. Once the walk stands still, or the robot is armed again, it is put there at once.
+- **What is drawn is 0.15 s behind.** The angles and the walk come as two topics, up to a tenth of a second apart. A foot of one
+  moment over the base of another slides by a centimetre, so `robot_motion.gd` finds the moment of the walk each pose
+  belongs to, by its feet, and draws evenly from one to the next. In a recorded walk with moves of the body no standing foot slides more than
+  3 mm; the test allows 4.
+- **The camera follows the robot** and keeps the turn and the distance you gave it. `follow` switches that off and on; `reset view` finds
+  the robot again. When the count starts again, at a restart of `hexapod_gait`, robot and camera are at the new place at once.
+- The ground has a line every 0.10 m and a brighter one every 0.50 m, which stay where they are while the robot passes. `Path` and
+  `Footholds` are drawn on it too. Without `gait` the robot stays where it is, and the line says `place: NO DATA`.
 - **The directions of the joints are those of the URDF, and are as unconfirmed as they are there**: `joint_signs`
   in `config/joints.yaml` of `hexapod_model` has not been measured. A walk is commanded with the same signs, but the model
   leaves them out, so it does show a `-1.0` that `axis_of()` does not have. The angles arrive from before those signs, so a joint
   that turns out to need `-1.0` there needs the same in `axis_of()` of `robot_model.gd`.
 - Drag to turn it, the wheel or two fingers to zoom, `reset view` to go back. It opens from behind, so that ahead
   is up, as in the walk from above. Over the model neither the wheel nor a finger scrolls the page.
-- It is drawn when a joint or the view moves, not with every picture of the camera.
+- It is drawn when the robot or the view moves, not with every picture of the camera.
 
 #### The model and its pictures
 
@@ -369,6 +383,19 @@ on**, and all of that ends with it.
 
 The camera node can align the depth itself. That is work for the machine that holds the
 camera, at every picture, and stays off.
+
+### The guide of the joypad
+
+`?` opens it over the panels, and again, or `×`, closes it. The strip with `STOP` stays free, and the space bar stops the robot with the
+guide open too. The symbols are drawn by the viewer; no picture is copied from anywhere.
+
+- **It is about the joypad the robot reads, and no other.** One that is connected to the device with the window commands nothing, and
+  is not looked for. `joypad of the robot: heard` comes from `joypad_state_age_s` of `status`; after a second without it, `NO DATA`. The
+  name of the device is not shown, because nothing on the robot publishes it.
+- **A symbol is lit while its button is held**, a stick leans and a trigger fills as far as it is moved, from the topic `joypad`. After a second
+  of silence all are plain. The gateway passes on 15 states a second at most, so **a very short press can be missed here, though not by the robot**.
+- What the guide says is what `hexapod_gait` and `hexapod_bridge` do. The arrows, Cross and R3 pressed in do nothing on the robot, and it says so.
+- A control added to `JoypadState` needs a row: its field in `joypad_controls.gd` and its words in `labels.gd`. The tests fail until it has both.
 
 ### Commanding the robot
 
@@ -805,7 +832,7 @@ gives a size of zero is logged as an error and otherwise ignored.
 
 The message holds no colour, no position and no drawing. The reticle, the heading and the
 two sticks that used to come with it are for the viewer to draw, from `gait/state` and
-`joypad/state`.
+`joypad/state`; the sticks are in [the guide of the joypad](#the-guide-of-the-joypad).
 
 ## What it does not tell
 
@@ -818,7 +845,7 @@ two sticks that used to come with it are for the viewer to draw, from `gait/stat
   `tools/maya/README.md` records.
 - **The heading and the way walked are what the walk intends**, from `gait/state`. Nothing
   measures where the robot is.
-- **The body does not move in the model, and `root_jnt` is not a frame.** `Hexapod.urdf`
+- **In TF the body does not move over its feet, and `root_jnt` is not a frame.** The viewer moves it [by itself](#the-robot-in-3d). `Hexapod.urdf`
   hangs the body and six foot links from its root by `floating` joints.
   `robot_state_publisher` publishes **no transform** for a floating joint — it logs
   `Floating joint is not supported; skipping segment from root_jnt to ...` — so `root_jnt`

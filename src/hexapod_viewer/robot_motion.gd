@@ -1,0 +1,189 @@
+extends RefCounted
+## Puts the commanded angles and the walk together, so that the feet of the 3D robot stay where they
+## stand while its body goes over them.
+##
+## The two come as messages of their own, 15 a second each, and the angles are up to a tenth of a
+## second older: a foot that belongs to one moment over a base of another slides by a centimetre and
+## more. So the angles are laid beside the last places of the walk, and get the one their feet fit.
+## What is drawn is a moment behind, and goes evenly from one such pair to the next.
+
+const AgedValue := preload("res://aged_value.gd")
+const RobotModel := preload("res://robot_model.gd")
+const ServoActivation := preload("res://servo_activation.gd")
+const WalkPlace := preload("res://walk_place.gd")
+const WalkView := preload("res://walk_view.gd")
+
+## As the bridge says it on pose_source.
+const FROM_THE_WALK := "walk"
+## How far behind the drawing is. More than two messages apart, so that there is nearly always a next one.
+const DELAY_MS := 150
+## How far back the walk is searched for the moment of some angles.
+const HISTORY_MS := 600
+## Nothing is made up between two moments further apart.
+const LONGEST_STEP_MS := 300
+## The walk comes 15 times a second: after this it is not waited for.
+const SILENCE_MS := 300
+const KEPT_MS := 1000
+## How well the feet have to fit, on average.
+const FIT_M := 0.01
+## Further than a robot gets from one message to the next, at its fastest with two of three lost: the
+## walk was started again. The first as track_jump_m of the dashboard node.
+const JUMP_M := 0.1
+const JUMP_RAD := 0.5
+## Of motion_enabled and pose_source, which the bridge repeats ten times a second.
+const BRIDGE_LIMIT_MS := 1000
+const APART_M := 0.01
+
+var _armed := AgedValue.new()
+var _source := AgedValue.new()
+# Of the walk, the newest last, each with `at_ms`.
+var _history: Array[Dictionary] = []
+# What is drawn, the newest last: {at_ms, degrees, place, jumps}.
+var _frames: Array[Dictionary] = []
+var _has_place := false
+var _has_restarted := false
+var _jumps := 0
+var _is_apart := false
+
+
+func take_motion(data: Dictionary, now_ms: int) -> void:
+	_armed.take(data.get("enabled"), now_ms)
+
+
+func take_source(data: Dictionary, now_ms: int) -> void:
+	_source.take(data.get("text"), now_ms)
+
+
+func take_gait(data: Dictionary, now_ms: int) -> void:
+	var place := WalkPlace.of(data)
+	if place.is_empty():
+		return
+	place["at_ms"] = now_ms
+	if not _history.is_empty() and WalkPlace.is_far(_history.back(), place, JUMP_M, JUMP_RAD):
+		_history.clear()
+		_has_restarted = true
+	_history.append(place)
+	while now_ms - _history[0]["at_ms"] > HISTORY_MS:
+		_history.pop_front()
+
+
+func is_walk_silent(now_ms: int) -> bool:
+	return _history.is_empty() or now_ms - _history.back()["at_ms"] >= SILENCE_MS
+
+
+## Give the newest angles, joint -> degrees and empty for none, their place. To be called right after
+## each message of the walk, because only then the moment of angles that came before it is known; and
+## without one while the walk is silent.
+func step(degrees: Dictionary, now_ms: int) -> void:
+	var held: Dictionary = WalkPlace.HOME if _frames.is_empty() else _frames.back()["place"]
+	var place := held
+	_is_apart = false
+	if not is_walk_silent(now_ms):
+		place = _place_for(degrees, held, now_ms)
+	if degrees.is_empty():
+		place = WalkPlace.with_body_of(place, WalkPlace.HOME)
+	if WalkPlace.is_far(held, place, JUMP_M, JUMP_RAD):
+		_jumps += 1
+	# A model that gets a pose, or loses it, does not go there gradually.
+	if not _frames.is_empty() and _frames.back()["degrees"].is_empty() != degrees.is_empty():
+		_frames.clear()
+	_frames.append({"at_ms": now_ms, "degrees": degrees, "place": place, "jumps": _jumps})
+	while _frames.size() > 2 and now_ms - _frames[1]["at_ms"] > KEPT_MS:
+		_frames.pop_front()
+
+
+func _place_for(degrees: Dictionary, held: Dictionary, now_ms: int) -> Dictionary:
+	var newest: Dictionary = _history.back()
+	var is_armed: bool = _armed.fresh(now_ms, BRIDGE_LIMIT_MS) == true
+	var is_from_walk: bool = _source.fresh(now_ms, BRIDGE_LIMIT_MS) == FROM_THE_WALK
+	var is_new_pose: bool = _frames.is_empty() or _frames.back()["degrees"] != degrees
+	var has_restarted := _has_restarted
+	_has_restarted = false
+	var had_place := _has_place
+	_has_place = true
+	# A robot that is stopped keeps its legs still however the walk goes on, and then a foot of the
+	# walk comes by the place of a still one now and then, which means nothing.
+	if is_from_walk and (is_armed or is_new_pose or not newest["walking"]):
+		var found := _moment_of(degrees)
+		if not found.is_empty():
+			return found
+	if is_armed:
+		return newest if is_from_walk else WalkPlace.with_body_of(newest, WalkPlace.HOME)
+	if not had_place or has_restarted or not newest["walking"]:
+		return WalkPlace.with_body_of(newest, held)
+	_is_apart = WalkPlace.is_far(held, newest, APART_M, TAU)
+	return held
+
+
+## The place of the walk, between two of its messages if need be, over which the feet of these angles
+## stand where the walk has them. Empty when they fit nowhere.
+func _moment_of(degrees: Dictionary) -> Dictionary:
+	if degrees.is_empty():
+		return {}
+	var feet := PackedVector3Array()
+	for leg in ServoActivation.LEGS:
+		feet.append(RobotModel.foot_of(leg, degrees))
+	var best := {}
+	var least := FIT_M * FIT_M * WalkView.FEET
+	var after := PackedVector3Array()
+	for i in range(_history.size() - 1, -1, -1):
+		var off := _off(feet, _history[i])
+		# How far off each foot is changes evenly from one message to the next, or nearly.
+		var share := 0.0
+		if not after.is_empty():
+			var along := 0.0
+			var length := 0.0
+			for foot in off.size():
+				var way := after[foot] - off[foot]
+				along -= off[foot].dot(way)
+				length += way.length_squared()
+			share = clampf(along / length, 0.0, 1.0) if length > 0.0 else 0.0
+		var sum := 0.0
+		for foot in off.size():
+			sum += (off[foot] if after.is_empty() else off[foot].lerp(after[foot], share)).length_squared()
+		if sum < least:
+			least = sum
+			best = _history[i] if after.is_empty() else WalkPlace.between(_history[i], _history[i + 1], share)
+		after = off
+	return best
+
+
+static func _off(feet: PackedVector3Array, place: Dictionary) -> PackedVector3Array:
+	var body := WalkPlace.body(place)
+	var off := PackedVector3Array()
+	for i in feet.size():
+		off.append(body * feet[i] - RobotModel.STANDING_FOOT_HEIGHT * Vector3.UP - place["feet"][i])
+	return off
+
+
+## Whether the robot is stopped and the walk goes on without it.
+func is_apart() -> bool:
+	return _is_apart
+
+
+## The newest place of the walk, or empty when it is silent.
+func walk(now_ms: int) -> Dictionary:
+	return {} if is_walk_silent(now_ms) else _history.back()
+
+
+## What to draw now: {degrees, place, jumps}. `jumps` counts the times the robot went somewhere without
+## walking there. Empty before the first step().
+func frame(now_ms: int) -> Dictionary:
+	if _frames.is_empty():
+		return {}
+	var at_ms := now_ms - DELAY_MS
+	var next := 0
+	while next < _frames.size() and _frames[next]["at_ms"] <= at_ms:
+		next += 1
+	var from: Dictionary = _frames[maxi(next - 1, 0)]
+	if next == 0 or next == _frames.size():
+		return from
+	var to: Dictionary = _frames[next]
+	var span: int = to["at_ms"] - from["at_ms"]
+	if to["jumps"] != from["jumps"] or span > LONGEST_STEP_MS:
+		return from
+	var share := float(at_ms - from["at_ms"]) / span
+	var degrees := {}
+	for joint: String in to["degrees"]:
+		degrees[joint] = lerpf(from["degrees"][joint], to["degrees"][joint], share)
+	return {"degrees": degrees, "place": WalkPlace.between(from["place"], to["place"], share), "jumps": to["jumps"]}

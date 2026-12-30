@@ -314,6 +314,8 @@ COPY --chown=hexapod:hexapod src/hexapod_viewer /home/hexapod/src/hexapod_viewer
 COPY src/hexapod_gateway/test/fixtures /home/hexapod/src/hexapod_gateway/test/fixtures
 # The tests hold the model of the viewer against the URDF.
 COPY src/hexapod_description/urdf /home/hexapod/src/hexapod_description/urdf
+# And what turns its body against the lengths of the legs.
+COPY src/hexapod_model/config /home/hexapod/src/hexapod_model/config
 ENV GODOT=/opt/godot/godot
 CMD ["/home/hexapod/src/hexapod_viewer/test/check.sh"]
 

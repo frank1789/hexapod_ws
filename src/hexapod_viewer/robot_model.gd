@@ -27,6 +27,14 @@ const MOUNTS := {
 }
 ## How far out from there each joint is, in metres, the leg stretched out.
 const OUTWARD_M := {"coxa": 0.0, "femur": 0.0294, "tibia": 0.1094}
+## Where body_jnt of the URDF is in the model at rest: on the level of the femurs, in metres.
+const HIPS := Vector3(0.0, 0.115764, 0.0)
+## A foot at rest, out from the coxa and below the hips. Its place is that of the URDF but for the
+## millimetre by which each leg is beside its hip.
+const FOOT_OUTWARD_M := 0.10196
+const FOOT_DOWN_M := 0.117
+## Of that foot in the model, when it stands: the walk calls it 0.
+const STANDING_FOOT_HEIGHT := HIPS.y - FOOT_DOWN_M
 ## A bone further than this from its joint, seen from above, is the bone of another one.
 const TOLERANCE_M := 0.01
 
@@ -89,6 +97,20 @@ static func axis_of(leg: String, part: String) -> Vector3:
 		return Vector3.DOWN if leg.begins_with("L") else Vector3.UP
 	var outward := Vector2.from_angle(deg_to_rad(MOUNTS[leg][1]))
 	return Vector3(outward.x, 0.0, -outward.y).cross(Vector3.DOWN)
+
+
+## Where a foot is in the model, for the commanded angles of all joints: joint -> degrees.
+static func foot_of(leg: String, degrees: Dictionary) -> Vector3:
+	var outward := Vector2.from_angle(deg_to_rad(MOUNTS[leg][1])) * FOOT_OUTWARD_M
+	var at_rest: Vector2 = MOUNTS[leg][0] + outward
+	var foot := Vector3(at_rest.x, STANDING_FOOT_HEIGHT, -at_rest.y)
+	# From the last joint to the first: each turns all that hangs on it.
+	for part: String in ["tibia", "femur", "coxa"]:
+		var above := _place_of(leg, part)
+		var joint := Vector3(above.x, HIPS.y, -above.y)
+		var turn := deg_to_rad(float(degrees[joint_of(leg, part)]) - ServoActivation.REST_DEGREES)
+		foot = joint + (foot - joint).rotated(axis_of(leg, part), turn)
+	return foot
 
 
 ## The rotation of a bone in its parent for a commanded angle. `rest` is that of the bone in

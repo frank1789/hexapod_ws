@@ -38,6 +38,38 @@ const LAYOUT_NAMES := {
 	"robot": "Robot 3D", "side_by_side": "Side by side", "video": "Video", "piloting": "Piloting",
 }
 
+const HELP := "?"
+const HELP_TOOLTIP := "What the buttons of the joypad do"
+const CLOSE := "×"
+const CLOSE_TOOLTIP := "Close the guide"
+const JOYPAD := "The joypad of the robot"
+const JOYPAD_NOTE := "Only the joypad that the robot itself reads commands it. One that is connected to this device does nothing."
+const JOYPAD_OF_ROBOT := "joypad of the robot: %s"
+const JOYPAD_HEARD := "heard"
+const JOYPAD_BUTTONS := "what is pressed: %s"
+const JOYPAD_LIVE := "live"
+## Control of joypad_controls.gd -> its name, and what the robot does with it: as MotionGate of
+## hexapod_bridge, JoypadDrive and BodyMoves of hexapod_gait have it.
+const JOYPAD_CONTROLS := {
+	"start": ["Start", "Arms the robot: from now on the poses move it. It needs a pose that arrives, and PlayStation let go."],
+	"playstation": ["PlayStation", "Stops the robot. It holds its last angles until somebody arms it again."],
+	"left_stick": ["Left stick", "Up and down walk ahead and back, left and right turn. The further it leans, the faster."],
+	"l3": ["L3, the left stick pressed in", "The next gait: ripple, wave, tripod, and round again."],
+	"square": ["Square", "Walks sideways to the left while it is held."],
+	"circle": ["Circle", "Walks sideways to the right while it is held."],
+	"triangle": ["Triangle", "Ends the walk, puts the feet back to where they rest, and recentres the body."],
+	"r2": ["R2", "Raises the body, faster the further it is pulled."],
+	"l2": ["L2", "Lowers the body, faster the further it is pulled."],
+	"l1": ["L1", "Turns the body to the left over the feet."],
+	"r1": ["R1", "Turns the body to the right over the feet."],
+	"right_stick": ["Right stick", "Tilts the body: up lifts the front, down the back, right the right side, left the left side."],
+	"select": ["Select", "Recentres the body. The walk goes on."],
+	"arrows": ["Arrows", "Nothing on the robot. In the Maya panel they push the body ahead, back and sideways."],
+	"cross": ["Cross", "Nothing."],
+	"r3": ["R3, the right stick pressed in", "Nothing."],
+}
+const JOYPAD_BODY_NOTE := "The body moves over the feet, which stay where they stand, and stays as it was put until it is moved back. When the joypad falls silent the walk ends, and the robot stays armed."
+
 const VIDEO := "Video"
 const VIDEO_CAPTION := "%s · %s · %s · age %s"
 const NOTE_OVER_COLOUR := "Obstacles come from the depth lens beside the colour one: their place on this picture is approximate."
@@ -79,12 +111,18 @@ const LAYER_NOT_IN_LAYOUT := "drawn in the walk from above, which this layout le
 
 const ROBOT := "Robot 3D"
 const ROBOT_NOTE := "commanded angles, not measured"
-const ROBOT_TOOLTIP := "The pose asked of the servos, which report none. The body stands still: nothing measures its height or tilt.\nDrag to turn, wheel or two fingers to zoom."
+const ROBOT_TOOLTIP := "The pose asked of the servos, which report none. Where the robot stands, and how its body is moved over the feet, is counted from the steps of its walk: neither a plan nor a measurement. Poses of Maya leave the body level.\nDrag to turn, wheel or two fingers to zoom."
+## Below the robot, where it is on the ground.
+const PLACE := "place: %s"
+const PLACE_COUNTED := "counted from the steps, neither a plan nor a measurement"
+const PLACE_APART := "where the robot stopped; the walk goes on without it"
 const ROBOT_LIGHT := "%s · studio %.2f · %s"
 const STUDIO_THERE := "reflected"
 const STUDIO_MISSING := "missing, plain light instead"
+const FOLLOW := "follow"
+const FOLLOW_TOOLTIP := "Let the view go along with the robot"
 const RESET_VIEW := "reset view"
-const RESET_VIEW_TOOLTIP := "Look at the robot from where the window opened"
+const RESET_VIEW_TOOLTIP := "Look at the robot again, wherever it is, as when the window opened"
 const MODEL_UNREADABLE := "no model: the file cannot be read"
 const MODEL_WITHOUT_SKELETON := "no model: the file does not have one skeleton"
 const MODEL_WITHOUT_BONE := "no model: no bone where\n%s belongs"

@@ -4,6 +4,8 @@ extends RefCounted
 const BACKGROUND := Color("14171a")
 const LINE := Color("2c3238")
 const GRID := Color("262b31")
+## Every half a metre on the ground of the 3D view.
+const GROUND_LINE := Color("55606b")
 const EMPTY_PICTURE := Color("2a2f35")
 const TEXT := Color("dfe3e8")
 const MUTED := Color("9aa3ad")

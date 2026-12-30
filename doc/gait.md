@@ -269,7 +269,7 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
   of the joypad does not come to that: it [freezes](#when-the-walk-freezes) in the last pose there is, and goes on publishing it.
 - **At rest the body is level, its hips 11.7 cm above the ground**, as with every joint of the model at rest, and
   [the joypad moves it from there](#the-body). The arrows are ignored.
-- **With the servos on that moves the real body, and not as the 3D robot shows it.** Support it the first time. The
+- **With the servos on that moves the real body, and not as the 3D robot shows it**, which lifts and tilts over standing feet. Support it the first time. The
   servos turn at 30°/s at most and are written one at a time, 0.9 s for all eighteen, so the legs do not move together: **the feet are
   dragged over the ground, and the body goes on moving after the control is let go**, or after Select, until the servos have caught up.
 - **A [freeze](#when-the-walk-freezes) leaves the real robot standing on fewer feet for as long as it lasts**, three in the tripod, with the body

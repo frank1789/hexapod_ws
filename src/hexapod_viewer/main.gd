@@ -51,6 +51,7 @@ var _now_ms := 0
 @onready var _gyro: Control = %Gyro
 @onready var _servo: Control = %Servo
 @onready var _telemetry: Control = %Telemetry
+@onready var _guide: Control = %Guide
 @onready var _panels := {
 	Layout.ROBOT: _robot, Layout.VIDEO: _video, Layout.GYRO: _gyro, Layout.SERVO: _servo, Layout.TELEMETRY: _telemetry,
 }
@@ -65,6 +66,7 @@ func _ready() -> void:
 	_video.layer_toggled.connect(_robot.toggle)
 	_video.layer_toggled.connect(func(_layer: String, _is_on: bool) -> void: _follow_layers())
 	_top_bar.layout_chosen.connect(_on_layout_chosen)
+	_top_bar.help_asked.connect(_guide.toggle)
 	_commands.stop_from(_top_bar.layouts())
 	_let_touches_through(self)
 	_layout = Layout.known(Settings.read("window", "layout", Layout.DEFAULT))
@@ -92,7 +94,7 @@ func _ready() -> void:
 		add_child(capture)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_now_ms = Time.get_ticks_msec()
 	_link.poll(_now_ms)
 	_show_newest_pictures()
@@ -100,6 +102,7 @@ func _process(_delta: float) -> void:
 		_refresh_at_ms = _now_ms + REFRESH_MS
 		_follow_layers()
 		_refresh(_now_ms)
+	_robot.move(_now_ms, delta)
 
 
 func _on_picture(topic: String, jpeg: PackedByteArray, stamp_ns: int) -> void:
@@ -116,8 +119,10 @@ func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 			_servo.take_status(data, _now_ms)
 			_robot.take_status(data, _now_ms)
 			_telemetry.take_status(data, _now_ms)
+			_guide.take_status(data, _now_ms)
 		"motion":
 			_telemetry.take_motion(data, _now_ms)
+			_robot.take_motion(data, _now_ms)
 			_commands.take_motion(data, _now_ms, age_ms)
 		"arm_ticket":
 			_commands.take_ticket(data, _now_ms)
@@ -127,6 +132,10 @@ func _on_message(topic: String, data: Dictionary, age_ms: float) -> void:
 		"gait":
 			_robot.take_gait(data, _now_ms)
 			_commands.take_gait(data, _now_ms)
+		"pose_source":
+			_robot.take_source(data, _now_ms)
+		"joypad":
+			_guide.take_joypad(data, _now_ms)
 		"track":
 			_robot.take_track(data, _now_ms)
 		"obstacles":
@@ -202,6 +211,7 @@ func _refresh(now_ms: int) -> void:
 			_pictures[base].age_ms(now_ms, _link.clock), _pictures[base].rate_hz, tilt)
 	_commands.refresh(now_ms, _link.state == GatewayLink.State.CONNECTED, _link.commands)
 	_robot.refresh(now_ms)
+	_guide.refresh(now_ms)
 	_gyro.refresh(now_ms, _link.source_of("gyro"))
 	_servo.refresh(now_ms)
 	_telemetry.refresh(now_ms)
@@ -231,6 +241,7 @@ func _arrange() -> void:
 	var width := size.x - 2 * MARGIN
 	var has_small_video: bool = places["right"].has(Layout.VIDEO)
 	_video.arrange(is_narrow, is_low, has_small_video, width)
+	_guide.arrange(is_narrow)
 	_robot.arrange(is_narrow, Layout.is_large(_layout, Layout.ROBOT))
 	_servo.arrange(width if is_narrow else width - RIGHT_COLUMN_WIDTH - 2 * MARGIN)
 	_gyro.arrange(is_low or has_small_video)
@@ -267,6 +278,7 @@ func shown() -> Dictionary:
 	return {
 		"bar": _top_bar.shown(), "video": _video.shown(), "robot": _robot.shown(), "gyro": _gyro.shown(),
 		"servo": _servo.shown(), "telemetry": _telemetry.shown(), "commands": _commands.shown(),
+		"guide": _guide.shown(),
 	}
 
 

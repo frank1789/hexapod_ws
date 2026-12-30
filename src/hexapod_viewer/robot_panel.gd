@@ -1,9 +1,11 @@
 extends PanelContainer
-## The model in the pose it was asked for, and beside it the walk from above.
+## The model in the pose it was asked for, going over the ground as the steps are counted, and beside
+## it the walk from above.
 
 const CommandedPose := preload("res://commanded_pose.gd")
 const Labels := preload("res://labels.gd")
 const PanelHeading := preload("res://panel_heading.gd")
+const RobotMotion := preload("res://robot_motion.gd")
 const RobotView := preload("res://robot_view.gd")
 const WalkPlot := preload("res://walk_plot.gd")
 
@@ -19,6 +21,7 @@ var _row := BoxContainer.new()
 var _view := RobotView.new()
 var _plot := WalkPlot.new()
 var _pose := CommandedPose.new()
+var _motion := RobotMotion.new()
 var _is_narrow := false
 
 
@@ -67,6 +70,17 @@ func take_status(data: Dictionary, now_ms: int) -> void:
 
 func take_gait(data: Dictionary, now_ms: int) -> void:
 	_plot.take_gait(data, now_ms)
+	_motion.take_gait(data, now_ms)
+	_pose.refresh(now_ms)
+	_motion.step(_pose.degrees(), now_ms)
+
+
+func take_motion(data: Dictionary, now_ms: int) -> void:
+	_motion.take_motion(data, now_ms)
+
+
+func take_source(data: Dictionary, now_ms: int) -> void:
+	_motion.take_source(data, now_ms)
 
 
 func take_track(data: Dictionary, now_ms: int) -> void:
@@ -85,18 +99,40 @@ func toggle(layer: String, is_on: bool) -> void:
 	match layer:
 		Labels.LAYER_PATH:
 			_plot.shows_path = is_on
+			_view.ground.shows_track = is_on
 		Labels.LAYER_FOOTHOLDS:
 			_plot.shows_feet = is_on
+			_view.ground.shows_feet = is_on
 	_plot.visible = _plot.shows_path or _plot.shows_feet
 	_plot.queue_redraw()
 
 
 func refresh(now_ms: int) -> void:
 	_pose.refresh(now_ms)
-	_view.show_pose(_pose.state(), _pose.degrees())
+	if _motion.is_walk_silent(now_ms):
+		_motion.step(_pose.degrees(), now_ms)
 	_plot.refresh(now_ms)
+	_view.show_track(_plot._drawn_track)
+	_view.say_place(_place_text(now_ms))
+	move(now_ms, 0.0)
 	var gait := _plot.gait(now_ms)
 	_heading.say("%s · %s" % [Labels.WALK, Labels.NOT_AVAILABLE if gait.is_empty() else gait])
+
+
+func _place_text(now_ms: int) -> String:
+	if not _plot.has_feet(now_ms):
+		return Labels.NO_DATA
+	return Labels.PLACE_APART if _motion.is_apart() else Labels.PLACE_COUNTED
+
+
+## Once for every picture on the screen: `seconds` have passed since the last.
+func move(now_ms: int, seconds: float) -> void:
+	var frame := _motion.frame(now_ms)
+	if frame.is_empty():
+		return
+	_view.show_pose(_pose.state(), frame["degrees"])
+	_view.show_place(frame["place"], frame["jumps"], seconds)
+	_view.show_feet(_motion.walk(now_ms) if _motion.is_apart() else frame["place"], _motion.is_walk_silent(now_ms))
 
 
 ## What the panel says, for a test.
@@ -104,4 +140,5 @@ func shown() -> Dictionary:
 	return {
 		"caption": _heading.caption(), "track": _plot._drawn_track, "pose": _plot._drawn_pose,
 		"model": _view.shown(), "degrees": _view._shown_degrees,
+		"place": _view.shown_place(),
 	}

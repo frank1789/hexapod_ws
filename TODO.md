@@ -159,7 +159,9 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
       the gateway delivered 18 to 21, on a quiet machine, on 29 December 2026
 - [ ] Look at the servo bars while the robot is sent poses
 - [ ] Record how the camera sits on the body, so that roll and pitch are those of the robot
-- [ ] The sticks of the joypad in the window: `joypad/state` is not carried
+- [x] The sticks and buttons of the joypad in the window: in the guide behind `?`
+- [ ] Open the guide of the joypad on an iPhone and in Opera, press every button of the real joypad and look at its symbol
+- [ ] Publish the name of the joypad on the robot, so that the guide can say which one is read: nothing does today
 - [ ] Start the Windows program on a Windows machine: it was only ever exported
 - [ ] Leave the viewer open for hours: stability and memory were watched for minutes
 - [ ] Open the web viewer on a real tablet and phone, and in Firefox and Safari
@@ -620,7 +622,8 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
       of the robot stands still. Until then a change of source is a jump when the two differ
 - [ ] **Try a freeze with the servos on and the body supported**: does the robot keep its balance on three feet with the body far out,
       and is it right that the body goes back by itself once everything is let go
-- [ ] Move the body of the 3D robot by the same four fields: today it stands still and the legs move under it
+- [x] Move the body of the 3D robot by the same four fields, and the robot over the ground
+- [ ] Look at the 3D robot walking in the running services, on a phone too: is it smooth, and what does drawing it at every picture cost
 - [x] Keep the feet in place when the steps get slower in the middle of a walk. A foot in the air was thrown 7 cm from its rest by going from
       speed 1 to 0.5, and metres at 0.05; the pace is now how fast time passes for the walk, so no foot takes another way
 - [x] Triangle brings the walk back to its rest pose

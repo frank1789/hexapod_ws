@@ -55,7 +55,7 @@ flowchart LR
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request. The depth preset can be set by name, `HEXAPOD_DEPTH_PRESET`; on 29 December 2026 the camera of the LattePanda read 4 back after a start with `high_density`. Size and rate can be set, `HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`; 15 Hz for the depth ran for twenty minutes |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. With the IMU on it watches the gyroscope since 30 December 2026, after the IMU had stopped alone on the Pi, cause unknown; tried on made-up messages only. The stalls come beside a compilation, seven in ten minutes, and did not in fifteen with the priority the camera has since 28 December 2026; one came with it on 29 December, during an image build, so it is no cure; the incomplete frames are unexplained |
 | Streaming | 🟡 | the node is C++ now and runs on the station: 3.8 % of a core for colour against 10.2 % for the Python one, 6.2 % against 58.3 % for depth; not measured on the Pi |
-| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The layers `Depth` and `IR` were seen over the running camera that evening, from nodes beside the services. The servo bars wait for poses. The Windows program was exported and never started. The model in 3D and the four layouts were seen on 29 December 2026 in the Linux program, with recorded messages and, without a pose, on the live gateway; since that day it is the owner's new export, with its pictures and no known fault, seen in the Linux program and in a browser with recorded messages. `hexapod_gateway` feeds it. The services still run the older image. The depth and the obstacles are laid over the colour picture since 29 December 2026, on recorded pictures; not seen with the live camera yet |
+| Dashboard | 🟡 | a viewer of our own, in Godot, as a web page and a Linux program, laid out like the mockup: the live picture, the lines of text, the obstacles, the feet and the telemetry were seen in both on 28 December 2026, on the station itself, at 26 to 31 pictures a second, with the new gateway on the running robot; the gyroscope was fed one recorded sample then, and the servo bars nothing. The layers `Depth` and `IR` were seen over the running camera that evening, from nodes beside the services. The servo bars wait for poses. The Windows program was exported and never started. The model in 3D and the four layouts were seen on 29 December 2026 in the Linux program, with recorded messages and, without a pose, on the live gateway; since that day it is the owner's new export, with its pictures and no known fault, seen in the Linux program and in a browser with recorded messages. `hexapod_gateway` feeds it. The services still run the older image. The depth and the obstacles are laid over the colour picture since 29 December 2026, on recorded pictures; not seen with the live camera yet. Since 30 December 2026 a `?` opens a guide of the joypad with its live buttons, and the 3D robot walks over the ground with the camera behind it: seen in pictures the engine drew on the CPU from a recorded walk, in no browser and not with the real joypad |
 | IMU of the camera | 🟡 | on the Pi not in ROS: it pauses and sometimes reads double. On a PC it works in the `camera` service, as the user of the image, with `compose.imu.yaml` and the udev rules; but there too the accelerometer read double after one start of five |
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
@@ -88,8 +88,8 @@ style checks and CTest entries in its totals. No test touches the hardware.
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 38 |
-| `hexapod_gateway` | 114 |
-| `hexapod_viewer`, outside `colcon test` | 197 |
+| `hexapod_gateway` | 120 |
+| `hexapod_viewer`, outside `colcon test` | 216 |
 | `hexapod_msgs` | 12 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -235,6 +235,12 @@ no finding from clang-tidy 18.1.3. In every gait and eight ways to walk, the fee
 URDF turned by the angles of the walk come within 0.1 mm of where the walk puts them. The faults put in on purpose were each found. The real nodes walked by a made-up joypad with no
 servos, and `tools/servo_bench/bench.py`, which now hands the robot from Maya to the walk and back, passed, both in containers without a network.
 **Not tried: the robot, a real joypad, Maya, the running services, and nobody has seen the 3D robot walk this way.**
+
+The viewer got the guide of the joypad, and its robot learnt to walk over the ground. `colcon test` for `hexapod_gateway` in a container of the
+robot image: **122 tests, 0 errors, 0 failures**, 120 of them cases. The viewer: 216 tests, 0 failed, and its window passed `check.sh` against the
+new gateway, the real bridge and the real gait node; `scripts/check-viewer.sh` was not run. The real gait, model, bridge and dashboard nodes
+walked by a made-up joypad with moves of the body, and what the gateway sent was recorded: drawn from it, no standing foot slides more than 2.8 mm, and
+22.8 mm when the angles are not matched with their moment of the walk. **Not tried: a browser, a phone, the real joypad and the running services.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

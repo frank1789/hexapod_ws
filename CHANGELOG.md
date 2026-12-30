@@ -18,6 +18,12 @@ subjects.
 
 ### Added
 
+- **A guide of the joypad in the viewer**, behind `?` at the top left: what every control does on the robot, with symbols the viewer draws
+  itself, lit while a button is held. It says whether the robot hears its joypad; a gamepad at the viewer's machine is not looked for.
+  The gateway carries two more topics to look at, `joypad` and `pose_source`: **update the station**. Nothing a client sends gets onto either
+- **The 3D robot walks over the ground**, as its steps are counted, and its body lifts, turns and tilts over its feet when the joypad
+  moves it. The camera follows, unless `follow` is switched off. The way walked and the footholds are drawn on the ground too. Poses of
+  Maya leave the body level. The robot is drawn 0.15 s behind, so that no standing foot slides. **Not seen in a browser**
 - **The Maya rig moves the 3D robot of the dashboard before anything is measured.** While `rig_mapping.json` is not
   complete, the panel uses `rig_mapping.worked_out.json`, worked out from the model by `make_worked_out_mapping.py`, **only
   as long as the robot says that it has no servo node**, and stops when it says that one appeared. The bridge says so in the new field

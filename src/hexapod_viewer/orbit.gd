@@ -1,5 +1,5 @@
 extends RefCounted
-## Where one looks at the model from: around it, nearer and further, and back again.
+## Where one looks at the model from: around it, nearer and further, back again, and along with it.
 
 const TARGET := Vector3(0.0, 0.07, 0.0)
 # From behind and the right, so that ahead is up and left is left, as in the walk from above.
@@ -14,16 +14,33 @@ const VIEW_DEGREES := 35.0
 const WIDTH_DEGREES := 46.0
 const DEGREES_PER_PIXEL := 0.4
 const WHEEL_STEP := 1.1
+## The camera goes nearly two thirds of what is left to the robot in this time.
+const EASE_S := 0.25
+## Nearer than this it is there.
+const ARRIVED_M := 0.0002
 
 var turn_degrees := HOME_TURN_DEGREES
 var height_degrees := HOME_HEIGHT_DEGREES
 var distance := HOME_DISTANCE
+## The place on the ground that is looked at.
+var centre := Vector3.ZERO
 
 
 func reset() -> void:
 	turn_degrees = HOME_TURN_DEGREES
 	height_degrees = HOME_HEIGHT_DEGREES
 	distance = HOME_DISTANCE
+
+
+## Go some of the way to where the robot is, without another turn or distance. Returns whether that
+## changed anything.
+func follow(place: Vector3, seconds: float) -> bool:
+	if centre == place:
+		return false
+	centre = centre.lerp(place, 1.0 - exp(-maxf(seconds, 0.0) / EASE_S))
+	if centre.distance_to(place) < ARRIVED_M:
+		centre = place
+	return true
 
 
 ## The model follows the pointer.
@@ -51,4 +68,5 @@ func view() -> Transform3D:
 	var turn := deg_to_rad(turn_degrees)
 	var height := deg_to_rad(height_degrees)
 	var from := Vector3(cos(height) * cos(turn), sin(height), -cos(height) * sin(turn))
-	return Transform3D(Basis.IDENTITY, TARGET + from * distance).looking_at(TARGET)
+	var target := centre + TARGET
+	return Transform3D(Basis.IDENTITY, target + from * distance).looking_at(target)

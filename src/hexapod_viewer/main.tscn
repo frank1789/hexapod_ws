@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="Script" path="res://top_bar.gd" id="2_top"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://servo_panel.gd" id="6_servo"]
 [ext_resource type="Script" path="res://telemetry_panel.gd" id="7_telemetry"]
 [ext_resource type="Script" path="res://command_panel.gd" id="8_command"]
+[ext_resource type="Script" path="res://joypad_guide.gd" id="9_guide"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -34,12 +35,15 @@ unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("8_command")
 
-[node name="Scroll" type="ScrollContainer" parent="Page"]
+[node name="Stage" type="MarginContainer" parent="Page"]
 layout_mode = 2
 size_flags_vertical = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Page/Stage"]
+layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="Margin" type="MarginContainer" parent="Page/Scroll"]
+[node name="Margin" type="MarginContainer" parent="Page/Stage/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -48,63 +52,69 @@ theme_override_constants/margin_top = 12
 theme_override_constants/margin_right = 16
 theme_override_constants/margin_bottom = 16
 
-[node name="Rows" type="VBoxContainer" parent="Page/Scroll/Margin"]
+[node name="Rows" type="VBoxContainer" parent="Page/Stage/Scroll/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="TopBar" type="HFlowContainer" parent="Page/Scroll/Margin/Rows"]
+[node name="TopBar" type="HFlowContainer" parent="Page/Stage/Scroll/Margin/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("2_top")
 
-[node name="Body" type="HBoxContainer" parent="Page/Scroll/Margin/Rows"]
+[node name="Body" type="HBoxContainer" parent="Page/Stage/Scroll/Margin/Rows"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="Left" type="VBoxContainer" parent="Page/Scroll/Margin/Rows/Body"]
+[node name="Left" type="VBoxContainer" parent="Page/Stage/Scroll/Margin/Rows/Body"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="MainRow" type="BoxContainer" parent="Page/Scroll/Margin/Rows/Body/Left"]
+[node name="MainRow" type="BoxContainer" parent="Page/Stage/Scroll/Margin/Rows/Body/Left"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="Robot" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/Left/MainRow"]
+[node name="Robot" type="PanelContainer" parent="Page/Stage/Scroll/Margin/Rows/Body/Left/MainRow"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("4_robot")
 
-[node name="BottomRow" type="HBoxContainer" parent="Page/Scroll/Margin/Rows/Body/Left"]
+[node name="BottomRow" type="HBoxContainer" parent="Page/Stage/Scroll/Margin/Rows/Body/Left"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Servo" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/Left/BottomRow"]
+[node name="Servo" type="PanelContainer" parent="Page/Stage/Scroll/Margin/Rows/Body/Left/BottomRow"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("6_servo")
 
-[node name="RightColumn" type="VBoxContainer" parent="Page/Scroll/Margin/Rows/Body"]
+[node name="RightColumn" type="VBoxContainer" parent="Page/Stage/Scroll/Margin/Rows/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(380, 0)
 theme_override_constants/separation = 12
 
-[node name="Video" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/RightColumn"]
+[node name="Video" type="PanelContainer" parent="Page/Stage/Scroll/Margin/Rows/Body/RightColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("3_video")
 
-[node name="Gyro" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/RightColumn"]
+[node name="Gyro" type="PanelContainer" parent="Page/Stage/Scroll/Margin/Rows/Body/RightColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("5_gyro")
 
-[node name="Telemetry" type="PanelContainer" parent="Page/Scroll/Margin/Rows/Body/RightColumn"]
+[node name="Telemetry" type="PanelContainer" parent="Page/Stage/Scroll/Margin/Rows/Body/RightColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("7_telemetry")
+
+[node name="Guide" type="PanelContainer" parent="Page/Stage"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+script = ExtResource("9_guide")

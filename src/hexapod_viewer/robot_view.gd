@@ -1,20 +1,20 @@
 extends Control
 ## The model in 3D, in the pose that was asked of the servos. Without one it rests.
 ##
-## Forward kinematics only: each joint turns by its commanded angle. The body stays where it
-## stands at rest, because nothing measures its height or tilt.
+## Forward kinematics only: each joint turns by its commanded angle. Where the robot stands and how its
+## body is moved over the feet comes from the walk, see robot_motion.gd: nothing measures either.
 
 const CommandedPose := preload("res://commanded_pose.gd")
+const Ground := preload("res://ground.gd")
 const Labels := preload("res://labels.gd")
 const Orbit := preload("res://orbit.gd")
 const Palette := preload("res://palette.gd")
 const RobotModel := preload("res://robot_model.gd")
 const ServoActivation := preload("res://servo_activation.gd")
+const WalkPlace := preload("res://walk_place.gd")
 const STUDIO := preload("res://studio/studio_kontrast_04_1k.hdr")
 
 const MARGIN := 6
-const GRID_REACH_M := 0.6
-const GRID_STEP_M := 0.1
 const AMBIENT_ENERGY := 1.0
 const LIGHT_ENERGY := 0.8
 const STUDIO_ENERGY := 2.0
@@ -32,6 +32,8 @@ const PLAIN_LAMP_ENERGY := 1.6
 const WALLS_M := 8.0
 const LIGHT_DEGREES := Vector3(-50.0, -150.0, 0.0)
 
+var ground := Ground.new()
+
 var _orbit := Orbit.new()
 var _viewport := SubViewport.new()
 var _camera := Camera3D.new()
@@ -41,13 +43,22 @@ var _note := Label.new()
 var _picture := TextureRect.new()
 var _state_panel := PanelContainer.new()
 var _state_label := Label.new()
+var _buttons := HBoxContainer.new()
+var _follow := Button.new()
 var _reset := Button.new()
+var _model: Node3D
+var _walls_box: MeshInstance3D
 var _skeleton: Skeleton3D
 # Joint -> bone.
 var _bones := {}
 ## Why there is no model; empty when there is one.
 var _problem := ""
 var _shown_degrees := {}
+var _shown_track := PackedVector2Array()
+# Where the robot was put on the ground, and which of its jumps the camera has followed.
+var _place := Vector3.ZERO
+var _jumps := 0
+var _place_words := ""
 # Finger -> where it is.
 var _fingers := {}
 var _is_studio_measured := false
@@ -69,7 +80,7 @@ func _init() -> void:
 	world.environment = _environment
 	_viewport.add_child(world)
 	_viewport.add_child(_lamp)
-	_viewport.add_child(_grid())
+	_viewport.add_child(ground)
 	_camera.near = 0.02
 	_camera.far = 10.0
 	_viewport.add_child(_camera)
@@ -109,10 +120,19 @@ func _build_words() -> void:
 	_reset.tooltip_text = Labels.RESET_VIEW_TOOLTIP
 	# A click must not take the keyboard from STOP.
 	_reset.focus_mode = FOCUS_NONE
-	_reset.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, MARGIN)
-	_reset.grow_horizontal = GROW_DIRECTION_BEGIN
 	_reset.pressed.connect(reset_view)
-	for child: Control in [_note, _state_panel, _reset]:
+	_follow.text = Labels.FOLLOW
+	_follow.tooltip_text = Labels.FOLLOW_TOOLTIP
+	_follow.focus_mode = FOCUS_NONE
+	_follow.toggle_mode = true
+	_follow.button_pressed = true
+	_buttons.mouse_filter = MOUSE_FILTER_IGNORE
+	_buttons.add_child(_follow)
+	_buttons.add_child(_reset)
+	_buttons.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, MARGIN)
+	_buttons.grow_horizontal = GROW_DIRECTION_BEGIN
+	_tell()
+	for child: Control in [_note, _state_panel, _buttons]:
 		add_child(child)
 
 
@@ -148,27 +168,6 @@ static func _light() -> DirectionalLight3D:
 	return light
 
 
-static func _grid() -> MeshInstance3D:
-	var lines := PackedVector3Array()
-	var count := roundi(GRID_REACH_M / GRID_STEP_M)
-	for i in range(-count, count + 1):
-		var at := i * GRID_STEP_M
-		lines.append_array([Vector3(at, 0, -GRID_REACH_M), Vector3(at, 0, GRID_REACH_M),
-				Vector3(-GRID_REACH_M, 0, at), Vector3(GRID_REACH_M, 0, at)])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = lines
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Palette.LINE
-	mesh.surface_set_material(0, material)
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	return node
-
-
 func _load_model() -> void:
 	var scene: PackedScene = load(RobotModel.PATH)
 	if scene == null:
@@ -177,6 +176,7 @@ func _load_model() -> void:
 		var model := scene.instantiate()
 		_problem = _take_model(model)
 		if _problem.is_empty():
+			_model = model
 			_viewport.add_child(model)
 		else:
 			model.free()
@@ -246,13 +246,65 @@ func show_pose(state: int, degrees: Dictionary) -> void:
 	_draw_again()
 
 
+## Put the robot where a place of WalkPlace has it, and the camera some of the way there. A count that
+## began again, one jump more, takes both there at once.
+func show_place(place: Dictionary, jumps: int, seconds: float) -> void:
+	if _model == null:
+		return
+	var on_ground := WalkPlace.ground(place)
+	var stands := on_ground * WalkPlace.body(place)
+	var has_moved := stands != _model.transform
+	_model.transform = stands
+	_place = on_ground.origin
+	if jumps != _jumps:
+		_jumps = jumps
+		if _follow.button_pressed:
+			_orbit.centre = _place
+			_look()
+	if _follow.button_pressed and _orbit.follow(_place, seconds):
+		_look()
+	elif has_moved:
+		_draw_again()
+
+
+func show_track(track: PackedVector2Array) -> void:
+	if track != _shown_track:
+		_shown_track = track
+		ground.show_track(track)
+		_draw_again()
+
+
+## Mark where the walk has the feet; none for a silent walk.
+func show_feet(place: Dictionary, is_silent: bool) -> void:
+	var feet := PackedVector3Array()
+	if not is_silent and place.has("feet"):
+		feet = WalkPlace.ground(place) * (place["feet"] as PackedVector3Array)
+	if ground.show_feet(feet, place.get("lifted", [])):
+		_draw_again()
+
+
+## Where on the ground the robot is said to be from, in words.
+func say_place(words: String) -> void:
+	if words != _place_words:
+		_place_words = words
+		_tell()
+
+
+func shown_place() -> Dictionary:
+	return {"at": _place, "said": _place_words}
+
+
 func reset_view() -> void:
 	_orbit.reset()
+	_orbit.centre = _place
 	_look()
 
 
 func _look() -> void:
 	_camera.transform = _orbit.view()
+	ground.centre_on(_orbit.centre)
+	if _walls_box != null:
+		_walls_box.position = _orbit.centre
 	_draw_again()
 
 
@@ -294,7 +346,7 @@ func take_studio_light(light: float) -> void:
 	_studio_light = light
 	if light < STUDIO_LEAST_LIGHT:
 		_light_plainly()
-	_tell_light()
+	_tell()
 
 
 ## Without the studio the metal would be black. A plain colour is reflected in its place: that needs
@@ -306,8 +358,10 @@ func _light_plainly() -> void:
 	_environment.ambient_light_color = PLAIN_LIGHT
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_lamp.light_energy = PLAIN_LAMP_ENERGY
-	_viewport.add_child(_walls())
-	_draw_again()
+	if _walls_box == null:
+		_walls_box = _walls()
+		_viewport.add_child(_walls_box)
+	_look()
 
 
 static func _walls() -> MeshInstance3D:
@@ -332,14 +386,17 @@ static func asks_for_light(query: String) -> bool:
 ## Say below the model what draws it, and whether the studio arrived there.
 func tell_light(device: String) -> void:
 	_device = device
-	_tell_light()
+	_tell()
 
 
-func _tell_light() -> void:
-	if _device.is_empty() or _studio_light < 0.0:
-		return
-	var words := Labels.STUDIO_MISSING if _studio_light < STUDIO_LEAST_LIGHT else Labels.STUDIO_THERE
-	_note.text = Labels.ROBOT_NOTE + "\n" + Labels.ROBOT_LIGHT % [_device, _studio_light, words]
+func _tell() -> void:
+	var lines := PackedStringArray([Labels.ROBOT_NOTE])
+	if not _place_words.is_empty():
+		lines.append(Labels.PLACE % _place_words)
+	if not _device.is_empty() and _studio_light >= 0.0:
+		var words := Labels.STUDIO_MISSING if _studio_light < STUDIO_LEAST_LIGHT else Labels.STUDIO_THERE
+		lines.append(Labels.ROBOT_LIGHT % [_device, _studio_light, words])
+	_note.text = "\n".join(lines)
 
 
 ## As many pixels as the screen has there, whatever the scale of the window.

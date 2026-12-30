@@ -339,7 +339,8 @@ simulated boards; run it after any change to either.
   rule that lives here: nothing a client sends can reach `joint_command`, and the gateway offers
   the ROS graph nothing beyond the named command endpoints**, those of `CommandRelay`, not even
   `/rosout`. `test_gateway_node` asks the graph for the exact list; do not weaken it, a viewer must
-  not be a second source of poses. `allow_commands` false creates none of them. Who may command is
+  not be a second source of poses. The same test holds the list it reads: it must neither read `write_interval` nor offer
+  `servo_ready`, or the bridge takes it for a servo node. `allow_commands` false creates none of them. Who may command is
   decided by the TCP address alone (`peer_address.h`: private and Tailscale), without a login. A stop
   is never limited, and goes out at once from the server thread. An arm carries the ticket
   its client held at the press (feed `arm_ticket`), so the bridge refuses it after a stop, wherever it was
@@ -357,7 +358,9 @@ simulated boards; run it after any change to either.
   does not cover it. `main.gd` hands each topic to its panel (`*_panel.gd`); what a panel works out
   is in scripts without a node, each with a test. **It never shows a value nobody measured**: no
   source is `n/a`, silence `NO DATA`, an old picture `NOT LIVE`. Every word is in `labels.gd`, and
-  a new topic needs a recorded frame in the fixtures of the gateway.
+  a new topic needs a recorded frame in the fixtures of the gateway. `robot_motion.gd` puts the angles and the walk
+  together, so that the feet of the 3D robot stand still while it goes over the ground, counted from the steps; the body
+  moves only with poses of the walk. A new field of `JoypadState` needs a row in the guide (`joypad_controls.gd`).
 - **`hexapod_voxel`** — `voxel_core`, from a Gaussian splat (`.ply`) to a collision mesh (`.glb`), and
   the program `hexapod_voxelise` around it. No ROS, no Godot, no GPU, only the standard library, and
   it must stay buildable with plain CMake, without ament, for the workstation. One file per

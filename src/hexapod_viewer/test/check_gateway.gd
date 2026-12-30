@@ -3,7 +3,8 @@ extends SceneTree
 ##   1. found no gateway, and tried again until there was one,
 ##   2. shown in every panel what came through it, the depth over the picture included, and then
 ##      the infrared picture in the place of the colour one,
-##   3. put its panels where each layout has them, the right ones hidden, with STOP on top,
+##   3. put its panels where each layout has them, the right ones hidden, with STOP on top, and the
+##      guide of the joypad open below STOP in all of them,
 ##   4. taken all of it back after the topics stopped,
 ##   5. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
 ##      gateway is not.
@@ -35,7 +36,14 @@ const EXPECTED := {
 		"horizon": true,
 	},
 	"commands": {"can_arm": true},
-	"robot": {"caption": "Walk from above · ripple", "model": ""},
+	"robot": {
+		"caption": "Walk from above · ripple", "model": "",
+		"place": {"at": Vector3(0.25, 0.0, 0.1), "said": Labels.PLACE_COUNTED},
+	},
+	"guide": {
+		"open": true, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.JOYPAD_HEARD, "buttons": Labels.JOYPAD_BUTTONS % Labels.JOYPAD_LIVE,
+		"lit": ["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "r3"],
+	},
 	"gyro": {"roll": "+10.0°", "pitch": "+5.0°", "gyro_z": "+20.1 °/s", "no_data": false},
 	"servo": {
 		"L_front": {"coxa": "10 %", "femur": "90 %", "tibia": "50 %"},
@@ -65,7 +73,13 @@ const EXPECTED_SILENT := {
 		"layers": [Labels.LAYER_DEPTH, Labels.LAYER_INFRARED],
 	},
 	"commands": {"can_arm": false, "why_not": Labels.CANNOT_ARM % Labels.NO_TICKET},
-	"robot": {"caption": "Walk from above · n/a", "pose": {}, "model": Labels.NOT_LIVE},
+	"robot": {
+		"caption": "Walk from above · n/a", "pose": {}, "model": Labels.NOT_LIVE,
+		"place": {"at": Vector3(0.25, 0.0, 0.1), "said": Labels.NO_DATA},
+	},
+	"guide": {
+		"open": false, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.NO_DATA, "buttons": Labels.JOYPAD_BUTTONS % Labels.NO_DATA, "lit": [],
+	},
 	"gyro": {"roll": NOTHING, "pitch": NOTHING, "gyro_z": NOTHING, "no_data": true},
 	"servo": {"L_front": {"coxa": NOTHING, "femur": NOTHING, "tibia": NOTHING}},
 	"telemetry": {"state": NOTHING, "servo_cycle": NOTHING, "camera": NOTHING},
@@ -94,6 +108,7 @@ func _process(_delta: float) -> bool:
 		# _initialize(): the window has no buttons before it is ready.
 		_has_pressed = true
 		_press(Labels.LAYER_DEPTH)
+		_press_help()
 	var said: Dictionary = _main.shown()
 	var link: String = said["bar"]["link"]
 	var late := Time.get_ticks_msec() > _deadline_ms
@@ -105,7 +120,10 @@ func _process(_delta: float) -> bool:
 			_deadline_ms = Time.get_ticks_msec() + SILENCE_LIMIT_MS
 			_check_picture()
 			_check_walk(said["robot"])
+			_check_guide()
 			_check_layouts()
+			if _main != null:
+				_press_help()
 			if not _retried and _main != null:
 				_finish("the gateway was there from the start, so no second attempt was seen")
 			print("check_gateway: every panel shows what was sent; %s" % said["video"]["caption"])
@@ -136,6 +154,21 @@ func _process(_delta: float) -> bool:
 
 func _press(layer: String) -> void:
 	_main._video._buttons[layer].button_pressed = true
+
+
+func _press_help() -> void:
+	for button: Button in _main._top_bar.find_children("*", "Button", true, false):
+		if button.text == Labels.HELP:
+			button.pressed.emit()
+
+
+## Over the panels, inside the window, and clear of the strip with STOP.
+func _check_guide() -> void:
+	var guide: Rect2 = _main._guide.get_global_rect()
+	if not guide.has_area() or not Rect2(Vector2.ZERO, _main.size).encloses(guide):
+		_finish("the guide is at %s" % guide)
+	elif guide.intersects(_main._commands.get_global_rect()):
+		_finish("the guide lies over the commands")
 
 
 ## The first thing a panel says that is not as expected; empty when all is.
@@ -184,9 +217,11 @@ func _check_layouts() -> void:
 				_finish("the layout %s has %s in %s" % [preset, there, place])
 		if not _main._commands.is_visible_in_tree():
 			_finish("the layout %s hides the commands" % preset)
+		if not _main._guide.is_visible_in_tree():
+			_finish("the layout %s hides the guide" % preset)
 		if _main.Settings.read("window", "layout", "") != preset:
 			_finish("the layout %s is not remembered" % preset)
-	print("check_gateway: every layout has its panels in place")
+	print("check_gateway: every layout has its panels in place, and the guide of the joypad over them")
 
 
 func _finish(problem: String) -> void:
