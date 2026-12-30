@@ -513,6 +513,20 @@ def _position_name(position):
     )
 
 
+def _place_of(mapping, motor):
+    """Where the mapping says that the coxa of a motor stands, or a refusal."""
+    entry = mapping.get(motor)
+    place = entry.get("place") if isinstance(entry, dict) else None
+    if not isinstance(place, list) or len(place) != 2:
+        raise LinkError(
+            "the mapping does not say where the leg of %s stands: it is from before the rig "
+            "was built anew, and its names may mean other legs. Take the mapping files that "
+            "come with this panel" % motor,
+            joint=motor,
+        )
+    return [number(value, "place of %s" % motor) for value in place]
+
+
 def fit_legs(mapping, places):
     """A mapping with the names the legs have in this scene.
 
@@ -527,15 +541,7 @@ def fit_legs(mapping, places):
     for motor in MOTORS:
         if "_coxa" not in motor:
             continue
-        place = mapping[motor].get("place")
-        if not isinstance(place, list) or len(place) != 2:
-            raise LinkError(
-                "the mapping does not say where the leg of %s stands: it is from before the rig "
-                "was built anew, and its names may mean other legs. Take the mapping files that "
-                "come with this panel" % motor,
-                joint=motor,
-            )
-        place = [number(value, "place of %s" % motor) for value in place]
+        place = _place_of(mapping, motor)
         there = [leg for p, leg in legs.items() if math.dist(LEG_PLACES[p], place) <= SAME_PLACE]
         if len(there) != 1 or there[0] in taken:
             raise LinkError(
@@ -552,15 +558,37 @@ def fit_legs(mapping, places):
     return fitted
 
 
-def other_legs(mapping, reference):
-    """The first motor that two mappings give to different legs, ``None`` when they agree."""
+def check_legs(mapping, file):
+    """Refuse a mapping that is not for the rig as it is now, by itself: no scene, no other file.
+
+    Each motor has to say where its leg stands and to name the leg that stands there.
+
+    :param file: what to call the mapping in the refusal
+    """
+    if not isinstance(mapping, dict):
+        raise LinkError("%s: it is not a JSON object" % file)
     for motor in MOTORS:
-        one, other = ((each.get(motor) or {}) for each in (mapping, reference))
-        if one.get("attribute") != other.get("attribute"):
-            return motor
-        if "_coxa" in motor and (
-            "place" not in one or math.dist(one["place"], other["place"]) > SAME_PLACE
-        ):
+        try:
+            place = _place_of(mapping, motor[:2] + "coxa" + motor[-1])
+        except LinkError as error:
+            raise LinkError("%s: %s" % (file, error), joint=motor)
+        names = [LEG_NAMES[p] for p, at in LEG_PLACES.items() if math.dist(at, place) <= SAME_PLACE]
+        joint = rig_name(mapping, motor)
+        if not names or joint != "%s_%s_FS_jnt" % (names[0], motor[2:-1]):
+            raise LinkError(
+                "%s: it gives %s the joint %s, which is not at the place (%.1f, %.1f) cm it says. "
+                "Take the mapping files that come with this panel" % (file, motor, joint, *place),
+                joint=motor,
+            )
+
+
+def other_legs(mapping, reference):
+    """The first motor that two mappings give to different legs, ``None`` when they agree.
+
+    Both have to pass :func:`check_legs`, so the names tell.
+    """
+    for motor in MOTORS:
+        if rig_name(mapping, motor) != rig_name(reference, motor):
             return motor
     return None
 

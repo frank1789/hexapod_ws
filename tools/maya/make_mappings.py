@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # A, B, C are the robot's front, middle and back legs (the word of the owner, 20 Dec 2026). The
 # front is taken to be +X, as in the walk, in the 3D robot and in the names of the rig since
 # 29 Dec 2026. Nobody has checked on the robot that the motors A are at the end it walks to.
+# If they are not, turn by half a turn: A with C and L with R as well. A with C alone mirrors it.
 LEGS = {"A": "front", "B": "mid", "C": "back"}
 #: What each FS joint reads at rest, in degrees, in the export of 29 Dec 2026.
 COXA_REST = {

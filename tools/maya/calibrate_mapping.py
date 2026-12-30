@@ -43,6 +43,8 @@ HOMING = os.path.join(HERE, "..", "..", "src", "hexapod_servomotor", "config", "
 if not os.path.exists(HOMING):
     HOMING = os.path.join(HERE, "homing.lua")
 MAX_JOG = 5.0
+#: What a refusal calls the mapping that is being measured.
+TO_FILL_IN = "the mapping to fill in (%s, or that of --mapping)" % core.MEASURED_FILE
 SEND_PERIOD = 0.05
 #: Seconds to wait for the word of the robot about its servos: the first, and each one after.
 FIRST_WORD, NEXT_WORD = 5.0, 0.5
@@ -145,13 +147,17 @@ class Calibration:
             raise core.LinkError("measured values do not go into the worked-out mapping")
         if proposals is not None and core.validate_mapping(proposals):
             raise core.LinkError("the worked-out mapping is not complete")
-        for other in (rest_mapping, proposals):
-            motor = core.other_legs(mapping, other) if other is not None else None
+        others = {core.TEST_FILE: rest_mapping}
+        if proposals is not None:
+            others[core.WORKED_OUT_FILE] = proposals
+        for file, each in {TO_FILL_IN: mapping, **others}.items():
+            core.check_legs(each, file)  # by itself, so that the refusal names the file at fault
+        for file, each in others.items():
+            motor = core.other_legs(mapping, each)
             if motor:
                 raise core.LinkError(
-                    "the mapping to fill in gives %s to another leg of the rig than the files that "
-                    "come with this program. It is from before the rig was built anew: take the "
-                    "rig_mapping.json that comes with them" % motor
+                    "%s and %s give %s to different legs of the rig, and one of them is wrong. "
+                    "Take both from the same version of the panel" % (TO_FILL_IN, file, motor)
                 )
         self.mapping = mapping
         self._proposals = proposals

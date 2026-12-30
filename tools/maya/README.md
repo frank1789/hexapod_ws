@@ -290,7 +290,9 @@ Ahead is +X, as in the walk and in the 3D robot, and the left is -Z. The rig in 
   `calibrate_mapping.py`: take the files that come with the panel.
 - **Which motors the real robot has at the end it walks to is not settled.** A, B and C are the front, middle and back legs by the word of
   the owner (20 December 2026), and nobody has checked it on the robot. The table takes that front to be +X; until 30 December 2026 it
-  took the opposite end. [Settle it](../../TODO.md#maya-link) before measuring.
+  was half a turn from this: front with back **and** left with right. [Settle it](../../TODO.md#maya-link) before measuring.
+- **If the motors A turn out to be at the other end, change both**: `L_…A` to the back right, `R_…A` to the back left, and so on.
+  Swapping only A and C in `make_mappings.py` would mirror the robot, and the panel would not refuse it.
 
 *Not tried in Maya yet.*
 

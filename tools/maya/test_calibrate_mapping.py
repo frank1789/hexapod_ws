@@ -108,29 +108,72 @@ class Recording(unittest.TestCase):
 class OtherLegs(unittest.TestCase):
     """A file from before the rig was built anew would get the values of other legs."""
 
-    def refused(self, mapping):
-        with self.assertRaisesRegex(core.LinkError, "to another leg of the rig"):
+    FILES = (core.MEASURED_FILE, core.TEST_FILE, core.WORKED_OUT_FILE)
+
+    def refusal(self, **changed):
+        """What it says with one of the files changed: ``measured``, ``rest`` or ``worked_out``."""
+        files = [core.load_json(os.path.join(HERE, name)) for name in self.FILES]
+        for number, name in enumerate(("measured", "rest", "worked_out")):
+            if name in changed:
+                changed[name](files[number])
+        with self.assertRaises(core.LinkError) as caught:
             calibration.Calibration(
-                mapping,
-                core.load_json(os.path.join(HERE, core.TEST_FILE)),
+                files[0],
+                files[1],
                 {motor: 90.0 for motor in core.MOTORS},
+                files[2],
                 doubt=with_servos,
             )
+        return str(caught.exception)
 
-    def test_the_old_names_and_a_file_without_places_are_refused(self):
-        def mapping():
-            return core.load_json(os.path.join(HERE, core.MEASURED_FILE))
+    @staticmethod
+    def old(mapping):
+        """As a file from before the rig was built anew: other names and no places."""
+        for motor in core.MOTORS:
+            entry = mapping[motor]
+            entry.pop("place", None)
+            for one, other in (("L_Front", "L_Back"), ("L_Back", "L_Front")):
+                if motor[0] == "L" and entry["attribute"].startswith(one):
+                    entry["attribute"] = entry["attribute"].replace(one, other)
+                    break
 
-        old = mapping()
-        for motor in ("L_coxaA", "L_femurA", "L_tibiaA"):
-            old[motor]["attribute"] = old[motor]["attribute"].replace("L_Front", "L_Back")
-        self.refused(old)
-        without = mapping()
-        del without["R_coxaB"]["place"]
-        self.refused(without)
-        elsewhere = mapping()
-        elsewhere["R_coxaB"]["place"] = elsewhere["L_coxaB"]["place"]
-        self.refused(elsewhere)
+    def test_the_file_at_fault_is_named_and_no_other(self):
+        for number, name in enumerate(("measured", "rest", "worked_out")):
+            text = self.refusal(**{name: self.old})
+            for other, file in enumerate(self.FILES):
+                (self.assertIn if other == number else self.assertNotIn)(file, text)
+            self.assertIn("from before the rig was built anew", text)
+
+    def test_a_place_that_is_not_two_numbers_is_refused_without_a_traceback(self):
+        for place in (None, "ahead", "ab", 8.76, [8.76], [8.76, None], ["a", "b"], [[], []], {}):
+            for name in ("measured", "rest", "worked_out"):
+
+                def spoil(mapping):
+                    mapping["R_coxaB"]["place"] = place
+
+                self.assertIn("R_coxaB", self.refusal(**{name: spoil}), place)
+
+    def test_a_name_that_is_not_at_its_place_is_refused(self):
+        def swapped(mapping):
+            mapping["R_coxaB"]["place"] = mapping["L_coxaB"]["place"]
+
+        self.assertIn("not at the place", self.refusal(measured=swapped))
+
+        def one_joint(mapping):
+            mapping["L_tibiaA"]["attribute"] = mapping["L_tibiaC"]["attribute"]
+
+        self.assertIn("L_tibiaA the joint L_Back_Leg_tibia_FS_jnt", self.refusal(rest=one_joint))
+
+    def test_two_good_files_that_disagree_are_both_named(self):
+        def turned(mapping):
+            for motor in core.MOTORS[:9]:
+                other = "R" + motor[1:-1] + {"A": "C", "B": "B", "C": "A"}[motor[-1]]
+                mapping[motor], mapping[other] = mapping[other], mapping[motor]
+
+        text = self.refusal(measured=turned)
+        self.assertIn(core.MEASURED_FILE, text)
+        self.assertIn(core.TEST_FILE, text)
+        self.assertIn("L_coxaA to different legs", text)
 
     def test_the_worked_out_file_has_the_same_legs(self):
         measured, worked_out = (
@@ -334,6 +377,16 @@ class AgainstARobot(unittest.TestCase):
             self.finished.wait(0.2)
             self.assertEqual(self.arrived, 0, "a pose was sent")
             self.assert_nothing_measured()
+
+    def test_an_old_or_spoilt_file_ends_the_program_with_a_reason(self):
+        self.robot.servos = "present"
+        mapping = json.loads(self.before)
+        for place in (None, "ahead", [8.76]):
+            mapping["L_coxaA"]["place"] = place
+            self.before = json.dumps(mapping)
+            with open(self.path, "w", encoding="utf-8") as handle:
+                handle.write(self.before)
+            self.refused_before_the_first_pose("does not say where the leg of L_coxaA stands")
 
     def test_a_robot_with_servos_is_measured(self):
         self.robot.servos = "present"

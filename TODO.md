@@ -295,7 +295,8 @@ the motion gate must be deployed together.
       whichever is number 0 and the other does nothing, without a warning
 - [x] Try **Joypad → rig** of the Maya panel in the Maya window
 - [ ] Confirm on the real robot which motors are at the end it walks to, **before measuring the mapping**. Every table
-      takes +X as ahead and the motors A to be there; nobody has checked it
+      and the walk take +X as ahead and the motors A to be there; nobody has checked it. If they are at the other end, turn
+      [the pairing](tools/maya/README.md#which-leg-is-which) by half a turn, never A and C alone
 - [ ] Try the panel in Maya with the rig of 29 December 2026: its legs are now found by their place on the body, tests only so
       far. Look that the front left leg of the rig steps with the front left leg of the 3D robot, that ticking either box is not refused, and
       run `integration_test.py`, changed for it and not run. The old scene should work too, and a turned one be refused
@@ -629,8 +630,6 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [ ] Decide whether a robot that is armed, stands and has lost its joypad should disarm by itself after a while: with the walk as
       a source it stays armed until somebody stops it
 - [x] Walking cycle in ROS, with three gaits, which the Maya rig follows
-- [ ] Settle which end is the front: the walk goes towards +X, and the table of the legs in
-      `tools/maya/README.md` says that the robot faces -X
 - [ ] Make the robot able to follow the walk. At 100% the joints turn at up to about 500°/s, and the
       robot allows 30°/s and updates its servos every 0.9 s. Choose on the bench between a slower
       walk and a faster robot, then limit the walk to what the robot can follow
