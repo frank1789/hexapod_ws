@@ -98,13 +98,13 @@ that the hello did not offer.**
 | `status` | the fields of `hexapod_msgs/msg/DashboardStatus` [under their own names](dashboard.md#the-status) |
 | `motion` | `enabled`: whether the bridge lets the servos move |
 | `joints` | `name` and `position`, two lists of equal length: the names of the URDF, and degrees as they were commanded, 90 at rest |
-| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians. `step_length` and `step_height` are those of the next foot that lifts, and `step_length_min` to `step_height_max` [the range the robot accepts](gait.md#which-steps-it-takes). `body_z`, `body_roll`, `body_pitch` and `body_yaw` are [how far the body is from its rest](gait.md#the-body); `frozen_by` is the leg, `L_front` for one, that [freezes the walk](gait.md#when-the-walk-freezes), and empty while it goes on |
+| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians. `step_length` and `step_height` are those of the next foot that lifts, and `step_length_min` to `step_height_max` [the range the robot accepts](gait.md#which-steps-it-takes). `body_z`, `body_roll`, `body_pitch` and `body_yaw` are [how far the body is from its rest](gait.md#the-body); `frozen_by` is the leg, `L_front` for one, that [freezes the walk](gait.md#when-the-walk-freezes), and empty while it goes on; `tilt_from_joypad`, whether the body [follows the tilt of the joypad](gait.md#the-tilt-of-the-joypad) |
 | `track` | `x` and `y`, two lists of equal length: the way walked, in metres |
 | `obstacles` | the fields of `hexapod_msgs/msg/DashboardObstacles` [under their own names](dashboard.md#obstacles), without its `stamp` |
 | `gyro` | `x`, `y`, `z`: the angular velocity in rad/s, in the axes of the camera: x to its right, y down, z ahead |
 | `accel` | `x`, `y`, `z`: the acceleration in m/s², gravity included, in the same axes |
 | `arm_ticket` | `ticket`: what an [`arm`](#commands) sent now has to carry, a whole number of 64 bits **as text**, because a client may read numbers as doubles; `valid_ms`: the longest it is worth anything, counted from when the bridge issued it. About ten times a second. **None at all means that nobody can arm**: no bridge, a silent one, or one from before the tickets |
-| `joypad` | the fields of `hexapod_msgs/msg/JoypadState` under their own names: what a person does with the joypad **the robot reads**. Sticks from -1 to 1, x to the right and y away from the person; triggers from 0 to 1; buttons `true` while held. Only to be looked at: no frame of a client gets onto that topic |
+| `joypad` | the fields of `hexapod_msgs/msg/JoypadState` under their own names: what a person does with the joypad **the robot reads**. Sticks from -1 to 1, x to the right and y away from the person; triggers from 0 to 1; buttons `true` while held. `tilt_roll` and `tilt_pitch`, in radians with the signs of the body, are [how it is held](gait.md#the-tilt-of-the-joypad), and say nothing while `tilt_known` is `false`. Only to be looked at: no frame of a client gets onto that topic |
 | `pose_source` | `text`: whose poses the bridge follows, `maya`, `walk` or `none`. About ten times a second |
 | `gait_defaults` | the fields of `hexapod_msgs/msg/GaitSettings` under their own names: the `gait`, `speed`, `step_length` and `step_height` [the walk began with](gait.md#another-step-while-it-runs), whatever was changed since. Once a second. To go back to them, a client sends those it wants as a `gait_settings`; there is no command for it |
 | `log` | [the log of the robot](logging.md), its last lines: `lines`, oldest first, each with `t_ms` (milliseconds since 1970), `level` (`debug`, `info`, `warn`, `error` or `fatal`), `source` and `text`. `first` is the number of the first of them, and each one after it has one more. `run` is another when the logger was started again, and the numbers then begin at 0. `file` is the name of the file they are written to, and `problem` why they are not. When something is new, twice a second at most, and every two seconds anyway |
@@ -387,6 +387,8 @@ in the hello.
 | this one | from before the step | that gateway would refuse a step as `malformed`. The hello has no `fields`, so the viewer never sends one: its two sliders are off and say why, and the rest works |
 
 **The body kept it too**: five new fields of the feed `gait`, which a viewer that does not know them ignores.
+
+**The tilt of the joypad kept it**: three new fields of `joypad` and one of `gait`. With a gateway from before them the guide says `NO DATA` for the tilt.
 
 **`joypad` and `pose_source` kept it**: two new topics. With a gateway from before them the viewer shows its guide without any button lit, and
 the body of the 3D robot level.

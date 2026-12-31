@@ -13,8 +13,6 @@ const WINDOWS: Array[Vector2] = [Vector2(1440, 900), Vector2(1100, 700), Vector2
 const FRAME := 22.0
 const SCROLL_BAR := 8.0
 const LEAST_BETWEEN_LINES := 1.0
-## The tilt of the whole pad, which the design has room for.
-const TILT := {"at": Vector2(400, 705), "width": 86.0, "side": Side.LEFT}
 
 
 ## Of the drawing in each window, with a scroll bar beside it and without.
@@ -223,19 +221,6 @@ func test_the_two_halves_mirror_each_other() -> void:
 		var left: Vector2 = Layout.PLACES[pair[0]]["at"]
 		var right: Vector2 = Layout.PLACES[pair[1]]["at"]
 		check_equal(Vector2(Layout.PAD.x - left.x, left.y), right, "%s and %s" % pair)
-
-
-## One entry is all it takes, also for what is not a button.
-func test_there_is_room_for_the_tilt_of_the_whole_pad() -> void:
-	var places := Layout.PLACES.duplicate()
-	places["tilt"] = TILT
-	for width in _widths():
-		var has_words := Layout.has_words(width)
-		var measure := func(control: String, column: float) -> Vector2:
-			return JoypadDrawing.measure("left_stick" if control == "tilt" else control, column, has_words)
-		var layout := Layout.arrange(width, measure, JoypadDrawing.joint(has_words), places)
-		check(layout["places"].has("tilt"), "it is there")
-		check_equal(_problems(layout), PackedStringArray(), "%s wide" % width)
 
 
 func test_the_drawing_puts_its_symbols_where_the_layout_says() -> void:

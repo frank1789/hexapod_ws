@@ -70,6 +70,19 @@ TEST(Hud, SaysWhichLegFreezesTheWalk) {
   }
 }
 
+TEST(Hud, SaysThatTheBodyLeansWithTheJoypadOnlyWhileItDoes) {
+  Readings readings = Everything();
+  const auto before = ComposeHud(readings);
+  readings.walk->tilt_from_joypad = true;
+  auto expected = before;
+  expected.emplace_back("BODY TILTS WITH THE JOYPAD");
+  EXPECT_EQ(ComposeHud(readings), expected);
+  readings.walk = std::nullopt;
+  for (const std::string& line : ComposeHud(readings)) {
+    EXPECT_EQ(line.find("TILTS"), std::string::npos) << "a gait that fell silent says nothing of its body";
+  }
+}
+
 TEST(Hud, ASilentRobotIsSaidToBeSilent) {
   EXPECT_EQ(ComposeHud({}), (Lines{"BRIDGE SILENT", "SERVOS ABSENT", "CAMERA SILENT", "GAIT SILENT", "NO JOYPAD"}));
 }

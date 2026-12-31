@@ -70,7 +70,7 @@ many lines no file took since the file before.
 | `source` | `event` |
 |---|---|
 | `motion` | `armed`; `stopped`, with `why`; `arm_refused`, with `why`; `pose_source`, whose poses are followed `now` and `before`; `first_heard_stopped` |
-| `walk` | `walking_started`; `came_to_rest`, with `seconds` and `counted_m`; `gait_selected` and `gait_changed`: asked for, and walked; `walk_settings`: speed and step, once they stood still for half a second; `walk_frozen` with the `leg` that does not reach; `walk_goes_on` with `leg` and `seconds`; `body_recentred` with the buttons `held` just then |
+| `walk` | `walking_started`; `came_to_rest`, with `seconds` and `counted_m`; `gait_selected` and `gait_changed`: asked for, and walked; `walk_settings`: speed and step, once they stood still for half a second; `walk_frozen` with the `leg` that does not reach; `walk_goes_on` with `leg` and `seconds`; `body_recentred` with the buttons `held` just then; `tilt_on` and `tilt_off`: the body [follows the tilt of the joypad](gait.md#the-tilt-of-the-joypad), or no longer. **The tilt itself is not written down**: a hand never holds still, so it would be a line ten times a second for as long as the joypad is on. The roll and the pitch the body made of it are in the `data` of `/gait/state` |
 | `joypad` | `button`, with `button` and `down`: every press and every release |
 | `servos` | `servo_node_seen` and `servo_node_absent`: whether the graph has one, by the same two signs the bridge goes by; `servos_ready` and `servos_not_ready`: what it says of itself |
 | `camera` | `camera_restarted`: its `camera_info` comes from another publisher than before |

@@ -1,6 +1,9 @@
 #include "joypad.h"
 
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -23,6 +26,25 @@ constexpr int kQueueDepth{10};
 /** @brief How often a repeated complaint may be logged, in milliseconds. */
 constexpr int kLogThrottleMs{2000};
 
+/** @brief How often the joypad itself measures is not written down anywhere. The tilt is smoothed over more than ten of
+ * these. */
+constexpr std::chrono::milliseconds kSamplePeriod{10};
+
+/** @brief A sign as whoever wrote it meant it, so that a number too large for an int is refused as well. */
+int readSign(rclcpp::Node& node, const std::string& name) {
+  const auto sign = node.declare_parameter<std::int64_t>(name, 1);
+  if (sign != 1 && sign != -1) {
+    throw std::invalid_argument(name + " must be 1 or -1, not " + std::to_string(sign));
+  }
+  return static_cast<int>(sign);
+}
+
+hexapod::joypad::TiltSettings readTiltSettings(rclcpp::Node& node) {
+  return {.filter_s = node.declare_parameter<double>("tilt_filter_s", hexapod::joypad::TiltSettings{}.filter_s),
+          .roll_sign = readSign(node, "tilt_roll_sign"),
+          .pitch_sign = readSign(node, "tilt_pitch_sign")};
+}
+
 /** @brief Degrees in half a turn, the numerator of the radian conversion. */
 constexpr double kDegreesPerHalfTurn{180.0};
 
@@ -31,7 +53,8 @@ constexpr double radiantToDeg(double angle) { return (angle * kDegreesPerHalfTur
 
 }  // namespace
 
-Joypad::Joypad() : rclcpp::Node("controller_node"), buttons_(makeButtons()) {
+Joypad::Joypad(const MakeSensor& make_sensor, const rclcpp::NodeOptions& options)
+    : rclcpp::Node("controller_node", options), buttons_(makeButtons()), tilt_(readTiltSettings(*this)) {
   L3_thumbstick_.setName(thumbstick::kL3);
   R3_thumbstick_.setName(thumbstick::kR3);
   // The right stick read reversed on both axes on the topics: said by the
@@ -47,6 +70,17 @@ Joypad::Joypad() : rclcpp::Node("controller_node"), buttons_(makeButtons()) {
   thumbstick_publisher_ = create_publisher<hexapod_msgs::msg::JoypadThumbstick>(kTopicThumbstick, kQueueDepth);
   button_publisher_ = create_publisher<hexapod_msgs::msg::JoypadButton>(kTopicButton, kQueueDepth);
   state_publisher_ = create_publisher<hexapod_msgs::msg::JoypadState>(kTopicState, kQueueDepth);
+
+  if (const auto name = declare_parameter<std::string>("motion_sensor_name", ""); !name.empty()) {
+    motion_sensor_ = make_sensor(name, get_logger());
+    motion_timer_ = create_wall_timer(kSamplePeriod, [this]() { readMotionSensor(); });
+  }
+}
+
+void Joypad::readMotionSensor() {
+  const auto now = Clock::now();
+  tilt_.Update(motion_sensor_->Read(), std::chrono::duration<double>{now - last_sample_}.count());
+  last_sample_ = now;
 }
 
 void Joypad::controllerCallback(const sensor_msgs::msg::Joy::ConstSharedPtr& msg) {
@@ -107,8 +141,13 @@ void Joypad::controllerCallback(const sensor_msgs::msg::Joy::ConstSharedPtr& msg
   trigger_publisher_->publish(tgr_msg_right);
   // The complete state, which unlike joypad/button also reports releases.
   try {
-    state_publisher_->publish(
-        makeJoypadState(L3_thumbstick_, R3_thumbstick_, L2_triggers_, R2_triggers_, msg->buttons));
+    auto state = makeJoypadState(L3_thumbstick_, R3_thumbstick_, L2_triggers_, R2_triggers_, msg->buttons);
+    if (const auto& tilt = tilt_.tilt()) {
+      state.tilt_known = true;
+      state.tilt_roll = tilt->roll;
+      state.tilt_pitch = tilt->pitch;
+    }
+    state_publisher_->publish(state);
   } catch (const std::invalid_argument& error) {
     RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "joypad/state not published: %s", error.what());
   }

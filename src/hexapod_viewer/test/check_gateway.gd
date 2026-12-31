@@ -45,8 +45,9 @@ const EXPECTED := {
 	},
 	"guide": {
 		"open": true, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.JOYPAD_HEARD, "buttons": Labels.JOYPAD_BUTTONS % Labels.JOYPAD_LIVE,
+		"tilt": Labels.JOYPAD_TILT % [Labels.JOYPAD_TILT_ANGLES % [8.6, -5.7], Labels.YES],
 		"poses": Labels.JOYPAD_POSES % Labels.JOYPAD_SOURCES["walk"],
-		"lit": ["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "r3"],
+		"lit": ["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "tilt_roll", "tilt_pitch", "r3"],
 	},
 	"log": {
 		"open": true, "count": 2, "pause": Labels.LOG_PAUSE, "sources": [Labels.LOG_ANY_SOURCE, "joypad", "motion"],
@@ -88,6 +89,7 @@ const EXPECTED_SILENT := {
 	},
 	"guide": {
 		"open": false, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.NO_DATA, "buttons": Labels.JOYPAD_BUTTONS % Labels.NO_DATA,
+		"tilt": Labels.JOYPAD_TILT % [Labels.NO_DATA, Labels.NO_DATA],
 		"poses": Labels.JOYPAD_POSES % Labels.NO_DATA, "lit": [],
 	},
 	"log": {"open": true, "count": 2, "state": Labels.LOG_NO_DATA},

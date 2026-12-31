@@ -74,6 +74,9 @@ void AddWalk(std::vector<std::string>& t_lines, const std::optional<WalkReading>
   if (!t_walk->frozen_by.empty()) {
     t_lines.push_back("FROZEN: " + InCapitals(t_walk->frozen_by) + " OUT OF REACH");
   }
+  if (t_walk->tilt_from_joypad) {
+    t_lines.emplace_back("BODY TILTS WITH THE JOYPAD");
+  }
 }
 
 void AddJoypadWarning(std::vector<std::string>& t_lines, const std::optional<SticksReading>& t_sticks) {

@@ -51,7 +51,7 @@ BodyDrive JoypadDrive::ReadBody(const BodyControls& t_controls) const noexcept {
           .roll = -stick.x,   // -rotateX of the rig
           .pitch = -stick.y,  // +rotateZ of the rig, which turns about the right side and not the left
           .yaw = Between(t_controls.l1, t_controls.r1),
-          .recentre = t_controls.select || t_controls.triangle};
+          .recentre = t_controls.triangle};
 }
 
 Drive JoypadDrive::Read(const WalkControls& t_controls) const noexcept {

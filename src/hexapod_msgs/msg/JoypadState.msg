@@ -29,3 +29,11 @@ bool up
 bool down
 bool left
 bool right
+
+# How the joypad is held, from its accelerometer: the way gravity pulls, in radians, smoothed.
+# The signs are those of the body in GaitState: a positive roll has the left side of the joypad
+# up, a positive pitch the side away from the person down, and both are 0 when it is level.
+# Gravity says nothing of a turn about itself, so there is no yaw.
+bool tilt_known  # false without the sensor, and the two below then say nothing
+float64 tilt_roll
+float64 tilt_pitch

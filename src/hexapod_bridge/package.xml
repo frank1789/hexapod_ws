@@ -23,6 +23,7 @@
   <depend>std_srvs</depend>
 
   <exec_depend>hexapod_gait</exec_depend>
+  <exec_depend>hexapod_joypad</exec_depend>
   <exec_depend>hexapod_model</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

@@ -109,7 +109,9 @@ that runs `streaming` and `dashboard`; one machine may be both. See
 - **Two containers see the host's `/dev`**, `motion` and `camera`. `device_cgroup_rules`
   limits what each can open, and both run as an unprivileged user. The split narrowed it:
   `motion` opens the I²C and input classes and cannot open the camera; `camera` opens the
-  video and USB classes and cannot reach the I²C bus. `streaming` and `dashboard` are given
+  video and USB classes and cannot reach the I²C bus. The input class is **every input device of the host**: a keyboard
+  plugged into the robot can be read from `motion`. The joypad node opens `js<N>` and the one `event<N>` with the name of the
+  motion sensor of the joypad, for reading only. `streaming` and `dashboard` are given
   no device.
 - **`compose.imu.yaml` widens the `camera` container, and only that one.** It turns
   AppArmor off for it (`apparmor=unconfined`), mounts `/sys/devices` writable and allows
@@ -140,6 +142,9 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   not ready and the silence of both sources still need a person to arm again. Two things follow. Stopping the sender no
   longer stops the robot. And the walk is alive as long as its nodes run, so a robot that was armed
   **stays armed, standing, until somebody stops it**, also with the joypad gone; whoever then reaches port 5556 moves it.
+- **After a press of Select the body follows the joypad in the hand**, where the walk is a source of poses. With the servos on, whoever tilts the
+  joypad, puts it down or hands it on moves the real body, within the limits and the speed of R3 and only while the robot is armed. A
+  second press ends it, and so does every stop. See [the tilt of the joypad](doc/gait.md#the-tilt-of-the-joypad).
 - **A viewer that disconnects does not stop the robot**, and the STOP of the viewer needs the
   network, the gateway, the bridge and the servo node all working.
 - **A ticket keeps a late arm from undoing a stop**, all the way from the press in the viewer: the arm

@@ -226,6 +226,7 @@ TEST_F(LoggerNodeTest, WritesTheDataAndTheSilence) {
   command.name = {"L_coxaA"};
   hexapod_msgs::msg::GaitState walk;
   walk.gait = "tripod";
+  walk.tilt_from_joypad = true;
   const auto begun = std::chrono::steady_clock::now();
   for (int i = 0; i < 50; ++i) {
     // One pose of the fifty is far off, between two samples or not.
@@ -255,6 +256,8 @@ TEST_F(LoggerNodeTest, WritesTheDataAndTheSilence) {
   EXPECT_GE(steps.size(), 5U);
   EXPECT_LE(static_cast<double>(steps.size()), (10.0 * took.count()) + 3.0) << "ten a second of the fifty";
   EXPECT_EQ(steps.back()["data"]["base"][0], 0.049) << "the last one is there";
+  EXPECT_EQ(steps.back()["data"]["tilt_from_joypad"], true);
+  EXPECT_EQ(Lines("event", "event", "tilt_on").size(), 1U);
 }
 
 TEST_F(LoggerNodeTest, ReadsTheImuOnlyWhenAskedTo) {

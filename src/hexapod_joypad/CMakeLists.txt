@@ -43,21 +43,25 @@ add_library(
                       src/joypad_thumbstick.cc src/joypad_trigger.cc)
 target_include_directories(joypad_input PUBLIC src)
 
+# The motion sensor and what is worked out from it: no ROS either.
+add_library(joypad_tilt STATIC src/input_sensor.cc src/tilt_filter.cc)
+target_include_directories(joypad_tilt PUBLIC src)
+
 # Separate from joypad_input because it needs the generated message headers.
 add_library(joypad_state STATIC src/joypad_state.cc)
 target_link_libraries(joypad_state PUBLIC joypad_input ${hexapod_msgs_TARGETS})
 
-add_executable(${PROJECT_NAME}_node src/controller_node.cc src/joypad.cc)
-
-target_include_directories(${PROJECT_NAME}_node PRIVATE src)
-
+add_library(joypad_node STATIC src/joypad.cc)
 target_link_libraries(
-  ${PROJECT_NAME}_node PRIVATE joypad_state rclcpp::rclcpp
-                               ${sensor_msgs_TARGETS} ${hexapod_msgs_TARGETS})
+  joypad_node PUBLIC joypad_state joypad_tilt rclcpp::rclcpp
+                     ${sensor_msgs_TARGETS} ${hexapod_msgs_TARGETS})
+
+add_executable(${PROJECT_NAME}_node src/controller_node.cc)
+target_link_libraries(${PROJECT_NAME}_node PRIVATE joypad_node)
 
 install(TARGETS ${PROJECT_NAME}_node DESTINATION lib/${PROJECT_NAME})
 
-install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
@@ -68,6 +72,21 @@ if(BUILD_TESTING)
   ament_add_gtest(test_joypad_state test/test_joypad_state.cpp)
   if(TARGET test_joypad_state)
     target_link_libraries(test_joypad_state joypad_state)
+  endif()
+  ament_add_gtest(test_joypad_tilt test/test_input_sensor.cpp
+                  test/test_tilt_filter.cpp)
+  if(TARGET test_joypad_tilt)
+    target_link_libraries(test_joypad_tilt joypad_tilt)
+  endif()
+
+  # The node with a sensor that is made up, on a graph nobody else is on.
+  ament_add_gtest(test_joypad_node test/test_joypad_node.cpp ENV
+                  ROS_AUTOMATIC_DISCOVERY_RANGE=OFF ROS_DOMAIN_ID=94)
+  if(TARGET test_joypad_node)
+    target_link_libraries(test_joypad_node joypad_node)
+    target_compile_definitions(
+      test_joypad_node
+      PRIVATE CONFIGURATION="${CMAKE_CURRENT_SOURCE_DIR}/config/joypad.yaml")
   endif()
 endif()
 

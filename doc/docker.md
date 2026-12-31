@@ -254,7 +254,7 @@ graph of its own.
 |---|---|---|
 | `motion`, `camera` | `/dev` bind-mounted | Every device node, including ones plugged in after the container started |
 | `motion` | cgroup rule `c 89:*` | `/dev/i2c-*`, the two PCA9685 boards |
-| `motion` | cgroup rule `c 13:*` | `/dev/input/*`, the joystick, whose number changes when it is re-paired |
+| `motion` | cgroup rule `c 13:*` | `/dev/input/*`, the joystick `js<N>` and its motion sensor `event<N>`, whose numbers change when it is re-paired. **The rule covers every input device of the host**, a keyboard too; the node opens only the one named in `joypad.yaml` |
 | `motion` | groups `i2c` and `input`, by GID | The device nodes belong to host groups the image's user is not in |
 | `camera` | cgroup rule `c 81:*` | `/dev/video*`, the RealSense D455 |
 | `camera` | cgroup rule `c 189:*` | `/dev/bus/usb/*`, the camera's control channel |
@@ -301,6 +301,8 @@ override. These belong to `motion`:
 | `HEXAPOD_SERVO_WRITE_INTERVAL_MS` | `stream_write_interval_ms` | `50` |
 | `HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS` | `min_write_interval_ms` | `0` |
 | `HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S` | `max_joint_speed_deg_s` | `30.0` |
+| `HEXAPOD_JOYPAD_TILT_ROLL_SIGN` | `tilt_roll_sign`: 1, or -1 when the body [leans to the wrong side](gait.md#the-tilt-of-the-joypad) | `1` |
+| `HEXAPOD_JOYPAD_TILT_PITCH_SIGN` | `tilt_pitch_sign`: the same for front and back | `1` |
 
 The four port variables used to choose the port Docker published; they now set the
 port the bridge binds, always on `0.0.0.0`. An address in front of the number, as in
@@ -319,7 +321,7 @@ port the bridge binds, always on `0.0.0.0`. An address in front of the number, a
 | `HEXAPOD_BRIDGE_STREAM_TIMEOUT_MS` | `stream_timeout_ms` | `500` |
 
 Changing one is an edit and a restart, not a rebuild. The defaults behind them
-live in `bridge.yaml` and `servoconfiguration.yaml`, which are the single source of
+live in `bridge.yaml`, `joypad.yaml` and `servoconfiguration.yaml`, which are the single source of
 truth — the compose file only overrides what varies between deployments.
 
 A variable that is set but cannot be read stops the launch instead of falling

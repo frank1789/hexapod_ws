@@ -35,11 +35,12 @@ find_package(ament_cmake REQUIRED)
 find_package(hexapod_model REQUIRED)
 find_package(hexapod_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
 
 # The walk is plain geometry with no ROS in it, so the tests walk it in numbers.
 add_library(
   gait_core STATIC src/body_moves.cc src/body_walk.cc src/gait_engine.cc src/gait_table.cc
-                   src/joypad_drive.cc src/planar.cc)
+                   src/joypad_drive.cc src/planar.cc src/tilt_mode.cc)
 target_include_directories(
   gait_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                    $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
@@ -52,7 +53,7 @@ target_link_libraries(walk_reach PUBLIC gait_core hexapod_model::walk_pose)
 add_library(gait_node STATIC src/gait_node.cc)
 target_link_libraries(
   gait_node
-  PUBLIC gait_core rclcpp::rclcpp ${hexapod_msgs_TARGETS}
+  PUBLIC gait_core rclcpp::rclcpp ${hexapod_msgs_TARGETS} ${std_msgs_TARGETS}
   PRIVATE walk_reach hexapod_model::hexapod_model_config)
 
 add_executable(${PROJECT_NAME}_node src/main.cc)
@@ -80,7 +81,7 @@ ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_gait test/test_body_moves.cpp test/test_gait_engine.cpp
-                  test/test_joypad_drive.cpp)
+                  test/test_joypad_drive.cpp test/test_tilt_mode.cpp)
   if(TARGET test_gait)
     target_link_libraries(test_gait gait_core)
   endif()

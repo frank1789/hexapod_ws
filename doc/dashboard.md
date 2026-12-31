@@ -405,10 +405,13 @@ guide open too. It shows the joypad from above, a plain pad drawn by the viewer:
   of silence all are plain. The gateway passes on 15 states a second at most, so **a very short press can be missed here, though not by the robot**.
 - **`poses:` says whether walking and moving the body move anything now**, from `pose_source`: `from the walk`, `from Maya`, or `from nobody`, as
   on a robot without Maya and without `HEXAPOD_WALK_FROM_GAIT=true`. `NO DATA` when the bridge says nothing.
+- **`tilt of the joypad:` has its roll and its pitch in degrees, live**, `no motion sensor`, or `NO DATA`, and beside it whether
+  the body of the robot [follows it](gait.md#the-tilt-of-the-joypad), from `tilt_from_joypad` of `gait`. The horizon in the row below Select leans the same
+  way, for a joypad seen from behind.
 - What the guide says is what `hexapod_gait` and `hexapod_bridge` do. The arrows, Cross and R3 pressed in do nothing on the robot, and it says so.
 - A control added to `JoypadState` needs its field in `joypad_controls.gd`, its words in `labels.gd` and one entry in `PLACES` of `joypad_layout.gd`:
   where it is on the pad, how wide, and on which side its words go. The tests fail until it has all three, and when anything then overlaps, two lines
-  meet, or a line passes closer than 24 of the 1000 units of the pad by a control that is not its own. Between the handles there is room for what is no button, such as the tilt of the whole pad.
+  meet, or a line passes closer than 24 of the 1000 units of the pad by a control that is not its own. The tilt is no button but the whole pad, so its symbol stands between the handles.
 
 ### The log
 
@@ -876,6 +879,7 @@ viewer to write over the colour picture, separated by a line break, from the top
 | 7 | `WALKING` or `STANDING` |
 | 8 | how far the robot walked, as in `AHEAD +1.25 m  LEFT -0.50 m` |
 | after it | `FROZEN: R_FRONT OUT OF REACH` while [the walk is frozen](gait.md#when-the-walk-freezes), with the first leg that does not reach. No line otherwise |
+| after it | `BODY TILTS WITH THE JOYPAD` while [Select has the body follow it](gait.md#the-tilt-of-the-joypad). No line otherwise |
 | last | `NO JOYPAD` or `JOYPAD UNREADABLE`; no line while the joypad is read |
 
 **A topic that said nothing for a second is said to be silent**, never shown at its last

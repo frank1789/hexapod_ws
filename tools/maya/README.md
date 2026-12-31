@@ -167,7 +167,7 @@ the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
 | R2, L2 | raise, lower the body: up to 5 cm above the resting height and 6 cm below it |
 | L1, R1 | twist the body to the left, right |
 | R3 | tilts the body |
-| Select | recentres the body. It does not move the robot back to its start |
+| Select | recentres the body. It does not move the robot back to its start. **Only here**: on the robot it makes the body [follow the tilt of the joypad](../../doc/gait.md#the-tilt-of-the-joypad) |
 | L3 pressed in | goes to the next gait |
 | Triangle | [brings the walk to rest](../../doc/gait.md#back-to-the-rest-pose), and recentres the body as Select does |
 
@@ -236,8 +236,9 @@ leave the ground in time. Before the first walk, see [the tasks](../../TODO.md#w
 With `HEXAPOD_WALK_FROM_GAIT=true` on the Raspberry Pi the armed robot
 [follows the walk itself](../../doc/zeromq-bridge.md#two-sources-of-poses) while the panel sends nothing. Tick **Rig → robot** and
 it follows the rig after half a second, **without a new arm**; untick it and it goes on with the walk instead of stopping. Both
-changes are a jump in the pose, so bring the rig near the pose of the robot first. That goes for the body as well: press Select,
-which recentres both.
+changes are a jump in the pose, so bring the rig near the pose of the robot first. That goes for the body as well: press Triangle,
+which recentres both. **Select recentres that of the rig alone, and makes that of the robot follow the tilt of the joypad**, which the rig does not:
+the panel reads no motion sensor. So with Select pressed once the two stand differently.
 
 ## How the sticks set the speed
 

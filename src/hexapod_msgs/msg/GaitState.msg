@@ -41,6 +41,9 @@ float64 body_roll
 float64 body_pitch
 float64 body_yaw
 
+# Whether body_roll and body_pitch follow the tilt of the joypad, which Select switches on and off.
+bool tilt_from_joypad
+
 # The leg that would not reach the next moment of the walk with the body where it is, such as
 # L_front; empty while the walk goes on. Until then the walk is frozen: the base and the feet
 # above stay as they are, and one of them may be in the air.

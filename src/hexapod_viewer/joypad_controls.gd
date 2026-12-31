@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## A test holds the fields against those of a recorded frame, so that none is left without a row.
 
-enum Shape { START, SELECT, HOME, TRIANGLE, CIRCLE, CROSS, SQUARE, SHOULDER, TRIGGER, STICK, STICK_PRESS, ARROWS }
+enum Shape { START, SELECT, HOME, TRIANGLE, CIRCLE, CROSS, SQUARE, SHOULDER, TRIGGER, STICK, STICK_PRESS, ARROWS, TILT }
 
 ## Each is drawn in a square of SIDE, and fills this much of it.
 const SIDE := 44.0
@@ -31,6 +31,7 @@ const CONTROLS := {
 	"r1": {"shape": Shape.SHOULDER, "fields": ["r1"], "mark": "R1"},
 	"right_stick": {"shape": Shape.STICK, "fields": ["right_x", "right_y"], "mark": "R"},
 	"select": {"shape": Shape.SELECT, "fields": ["select"]},
+	"tilt": {"shape": Shape.TILT, "fields": ["tilt_known", "tilt_roll", "tilt_pitch"]},
 	"arrows": {"shape": Shape.ARROWS, "fields": ["up", "right", "down", "left"]},
 	"cross": {"shape": Shape.CROSS, "fields": ["cross"]},
 	"r3": {"shape": Shape.STICK_PRESS, "fields": ["r3"], "mark": "R3"},

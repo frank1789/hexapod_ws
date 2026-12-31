@@ -35,6 +35,7 @@ using hexapod::gait::FootOffset;
 using hexapod::gait::FootPlaces;
 using hexapod::gait::GaitEngine;
 using hexapod::gait::JoypadDrive;
+using hexapod::gait::Tilt;
 using hexapod::gait::WalkSettings;
 
 constexpr double kDegree{std::numbers::pi / 180.0};
@@ -119,25 +120,154 @@ TEST(BodyMoves, EachMoveEndsAtItsLimit) {
   }
 }
 
-TEST(BodyMoves, SelectAndTriangleRecentreAtOnceWhateverIsHeld) {
-  for (const bool select : {true, false}) {
-    auto body = Body();
-    const BodyControls all{.right_x = 0.7, .right_y = 0.7, .r2 = 1.0, .l1 = true};
-    Hold(&body, all, 10);
-    ASSERT_GT(body.move().up, 0.0);
-    ASSERT_GT(body.move().yaw, 0.0);
-    ASSERT_LT(body.move().pitch, 0.0);
-    ASSERT_LT(body.move().roll, 0.0);
-    auto recentring = all;
-    recentring.select = select;
-    recentring.triangle = !select;
-    Hold(&body, recentring, 1);
-    ExpectAt(body.move(), {}, select ? "Select" : "Triangle");
-    Hold(&body, recentring, 20);
-    ExpectAt(body.move(), {}, "still held");
-    Hold(&body, all, 1);
-    EXPECT_GT(body.move().up, 0.0) << "what is still held counts again, as in the panel";
+TEST(BodyMoves, TriangleRecentresAtOnceWhateverIsHeld) {
+  auto body = Body();
+  const BodyControls all{.right_x = 0.7, .right_y = 0.7, .r2 = 1.0, .l1 = true};
+  Hold(&body, all, 10);
+  ASSERT_GT(body.move().up, 0.0);
+  ASSERT_GT(body.move().yaw, 0.0);
+  ASSERT_LT(body.move().pitch, 0.0);
+  ASSERT_LT(body.move().roll, 0.0);
+  auto recentring = all;
+  recentring.triangle = true;
+  Hold(&body, recentring, 1);
+  ExpectAt(body.move(), {}, "Triangle");
+  Hold(&body, recentring, 20);
+  ExpectAt(body.move(), {}, "still held");
+  Hold(&body, all, 1);
+  EXPECT_GT(body.move().up, 0.0) << "what is still held counts again, as in the panel";
+}
+
+// --- the tilt of the joypad --------------------------------------------------
+
+/** @brief The most a tilt may change in a tick, at speed 1. */
+constexpr double kTiltOfATick{45.0 * kDegree * kTickS};
+
+/** @brief Follow a tilt for some ticks, and expect no jump in any of them. */
+void Lean(BodyMoves* t_body, const BodyDrive& t_drive, const int t_ticks, const double t_pace = 1.0) {
+  for (int tick = 0; tick < t_ticks; ++tick) {
+    const BodyMove before = t_body->move();
+    t_body->Advance(t_drive, t_pace, kTickS, {});
+    EXPECT_LE(std::abs(t_body->move().roll - before.roll), (t_pace * kTiltOfATick) + kSame) << "tick " << tick;
+    EXPECT_LE(std::abs(t_body->move().pitch - before.pitch), (t_pace * kTiltOfATick) + kSame) << "tick " << tick;
   }
+}
+
+TEST(BodyMoves, ATiltIsApproachedAtTheSpeedOfTheTilts) {
+  for (const double way : {1.0, -1.0}) {
+    auto body = Body();
+    const BodyDrive drive{.lean = Tilt{.roll = way * 9.0 * kDegree, .pitch = way * -4.5 * kDegree}};
+    Lean(&body, drive, 5);
+    ExpectAt(body.move(), {.roll = way * 4.5 * kDegree, .pitch = way * -4.5 * kDegree}, "after a tenth of a second");
+    Lean(&body, drive, 5);
+    ExpectAt(body.move(), {.roll = way * 9.0 * kDegree, .pitch = way * -4.5 * kDegree}, "there");
+    Lean(&body, drive, 50);
+    ExpectAt(body.move(), {.roll = way * 9.0 * kDegree, .pitch = way * -4.5 * kDegree}, "and it stays there");
+  }
+  auto slow = Body();
+  Lean(&slow, {.lean = Tilt{.roll = 1.0}}, 5, 0.5);
+  EXPECT_NEAR(slow.move().roll, 2.25 * kDegree, kSame) << "the pace counts as for R3";
+}
+
+TEST(BodyMoves, ATiltEndsAtTheLimitsOfR3) {
+  auto body = Body();
+  Lean(&body, {.lean = Tilt{.roll = 1.2, .pitch = -1.5}}, 100);
+  ExpectAt(body.move(), {.roll = 10.0 * kDegree, .pitch = -10.0 * kDegree}, "at the limits");
+  EXPECT_FALSE(body.held_by()) << "a limit is no leg out of reach";
+}
+
+TEST(BodyMoves, ALevelJoypadIsALevelBodyWhateverR3HadSet) {
+  auto body = Body();
+  Hold(&body, {.right_x = 1.0}, 5);
+  Lean(&body, {.lean = Tilt{}}, 20);
+  ExpectAt(body.move(), {}, "level");
+}
+
+TEST(BodyMoves, WithoutATiltTheBodyGoesBackToWhatR3HadSet) {
+  auto body = Body();
+  Hold(&body, {.right_x = -1.0}, 5);
+  Hold(&body, {.right_y = 1.0}, 3);
+  const BodyMove before = body.move();
+  ExpectAt(before, {.roll = 4.5 * kDegree, .pitch = -2.7 * kDegree}, "what R3 set");
+  Lean(&body, {.lean = Tilt{.roll = -8.0 * kDegree, .pitch = 8.0 * kDegree}}, 50);
+  ExpectAt(body.move(), {.roll = -8.0 * kDegree, .pitch = 8.0 * kDegree}, "following");
+  Lean(&body, {}, 5);
+  ExpectAt(body.move(), {.roll = -3.5 * kDegree, .pitch = 3.5 * kDegree}, "on the way back");
+  Lean(&body, {}, 50);
+  ExpectAt(body.move(), before, "back");
+}
+
+TEST(BodyMoves, SwitchedOnAgainOnTheWayBackItStillKnowsWhatR3HadSet) {
+  auto body = Body();
+  Hold(&body, {.right_x = -1.0}, 5);
+  const BodyMove before = body.move();
+  Lean(&body, {.lean = Tilt{.roll = -8.0 * kDegree}}, 50);
+  Lean(&body, {}, 3);
+  Lean(&body, {.lean = Tilt{.roll = -9.0 * kDegree}}, 50);
+  Lean(&body, {}, 50);
+  ExpectAt(body.move(), before, "back");
+}
+
+TEST(BodyMoves, R3CountsForNothingWhileATiltIsFollowed) {
+  auto body = Body();
+  const Tilt tilt{.roll = 3.0 * kDegree};
+  Lean(&body, {.lean = tilt}, 20);
+  Lean(&body, {.roll = 1.0, .pitch = 1.0, .lean = tilt}, 20);
+  ExpectAt(body.move(), {.roll = 3.0 * kDegree}, "pushed");
+  Lean(&body, {.roll = 1.0, .pitch = -1.0, .lean = Tilt{.roll = 9.0 * kDegree}}, 5);
+  ExpectAt(body.move(), {.roll = 7.5 * kDegree}, "it does not make the body faster either");
+  Lean(&body, {}, 50);
+  ExpectAt(body.move(), {}, "nor afterwards");
+}
+
+TEST(BodyMoves, R3TakesOverOnTheWayBack) {
+  auto body = Body();
+  Lean(&body, {.lean = Tilt{.roll = 8.0 * kDegree}}, 50);
+  Lean(&body, {}, 2);
+  const double roll = body.move().roll;
+  Lean(&body, {.pitch = 1.0}, 1);
+  EXPECT_NEAR(body.move().roll, roll, kSame);
+  EXPECT_NEAR(body.move().pitch, kTiltOfATick, kSame);
+  Lean(&body, {}, 50);
+  EXPECT_NEAR(body.move().roll, roll, kSame) << "it stays where the person put it";
+}
+
+TEST(BodyMoves, HeightAndYawGoOnBesideATilt) {
+  auto body = Body();
+  Lean(&body, {.up = 1.0, .yaw = -1.0, .lean = Tilt{.pitch = 0.05}}, 5);
+  ExpectAt(body.move(), {.up = 0.009, .pitch = 0.05, .yaw = -6.0 * kDegree}, "all of them");
+  Lean(&body, {}, 50);
+  ExpectAt(body.move(), {.up = 0.009, .yaw = -6.0 * kDegree}, "only the tilt goes back");
+}
+
+TEST(BodyMoves, TriangleForgetsWhatR3HadSet) {
+  auto body = Body();
+  Hold(&body, {.right_x = -1.0}, 5);
+  Lean(&body, {.lean = Tilt{.roll = -8.0 * kDegree}}, 50);
+  body.Advance({.recentre = true}, 1.0, kTickS, {});
+  ExpectAt(body.move(), {}, "at once, as ever");
+  Lean(&body, {}, 50);
+  ExpectAt(body.move(), {}, "and it does not lean again by itself");
+}
+
+TEST(BodyMoves, ATiltThatALegCannotFollowHoldsUpNothingElse) {
+  // Tilted to a side the legs are too short higher up.
+  BodyMoves body{Settings(), [](const BodyMove& t_move, const auto& /*t_feet*/) {
+                   return t_move.up + (0.2 * std::abs(t_move.roll)) <= 0.0201 ? Out{} : Out{2};
+                 }};
+  Hold(&body, {.r2 = 1.0}, 5);
+  const BodyDrive leaning{.lean = Tilt{.roll = 1.0, .pitch = 1.0}};
+  Lean(&body, leaning, 100);
+  EXPECT_EQ(body.held_by(), 2U);
+  const double roll = body.move().roll;
+  EXPECT_GT(roll, 1.0 * kDegree);
+  EXPECT_LT(roll, 5.0 * kDegree);
+  EXPECT_NEAR(body.move().pitch, 10.0 * kDegree, kSame) << "the other tilt has a pose";
+  auto lowering = leaning;
+  lowering.up = -1.0;
+  Lean(&body, lowering, 20);
+  EXPECT_LT(body.move().up, 0.0) << "nobody can let go of a tilt, so L2 has to work beside it";
+  EXPECT_GT(body.move().roll, roll) << "and the tilt follows as far as it now can";
 }
 
 TEST(BodyMoves, TheStickHasTheDeadZoneAndTheCurveOfThePanel) {
@@ -368,7 +498,7 @@ TEST(BodyWalk, HeldAControlOfTheBodyKeepsItFromGoingByItself) {
   EXPECT_GE(walk.body().move().up, 0.025);
 }
 
-TEST(BodyWalk, SelectLeadsOutAtOnceWithL3Held) {
+TEST(BodyWalk, TriangleLeadsOutAtOnceWithL3Held) {
   auto walk = Frozen();
   const double base = walk.engine().base().x;
   Go(&walk, kAhead, {.recentre = true}, 1);
@@ -377,6 +507,37 @@ TEST(BodyWalk, SelectLeadsOutAtOnceWithL3Held) {
   Go(&walk, kAhead, {}, 100);
   EXPECT_FALSE(walk.frozen_by());
   EXPECT_GT(walk.engine().base().x, base + 0.05);
+}
+
+// The tilt of a joypad in the hand is always there. It must not count as something a person holds on to.
+TEST(BodyWalk, LettingGoLeadsOutWithATiltBeingFollowed) {
+  // As Short, for a body that is tilted and not raised.
+  const auto tilted = [](const BodyMove& t_move, const FootPlaces& t_feet) {
+    return Short({.up = 0.25 * std::abs(t_move.roll)}, t_feet);
+  };
+  const BodyDrive leaning{.lean = Tilt{.roll = 6.0 * kDegree}};
+  BodyWalk walk{GaitEngine{ASmallWalk()}, BodyMoves{Settings(), tilted}};
+  Go(&walk, {}, leaning, 50);
+  for (int tick = 0; tick < 200 && !walk.frozen_by(); ++tick) {
+    Go(&walk, kAhead, leaning, 1);
+  }
+  ASSERT_TRUE(walk.frozen_by());
+  ASSERT_TRUE(AnyFootInTheAir(walk));
+  Go(&walk, kAhead, leaning, 100);
+  EXPECT_TRUE(walk.frozen_by()) << "with L3 held it waits";
+
+  double least = walk.body().move().roll;
+  for (int tick = 0; tick < 300 && walk.engine().walking(); ++tick) {
+    const double before = walk.body().move().roll;
+    Go(&walk, {}, leaning, 1);
+    least = std::min(least, walk.body().move().roll);
+    ASSERT_FALSE(tilted(walk.body().move(), walk.engine().FeetInBase()));
+    EXPECT_LE(std::abs(walk.body().move().roll - before), kTiltOfATick + kSame);
+  }
+  EXPECT_FALSE(walk.engine().walking()) << "the feet are down";
+  EXPECT_LT(least, 6.0 * kDegree) << "the body gave way for it";
+  Go(&walk, {}, leaning, 50);
+  EXPECT_NEAR(walk.body().move().roll, 6.0 * kDegree, kSame) << "over standing feet it follows again";
 }
 
 TEST(BodyWalk, AnotherStepIsTakenWhereverTheBodyIs) {

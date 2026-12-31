@@ -25,6 +25,7 @@ struct WalkReading {
   double x{};              /**< metres walked ahead */
   double y{};              /**< metres walked to the left */
   std::string frozen_by{}; /**< the leg that does not reach the next moment of the walk, empty while it goes on */
+  bool tilt_from_joypad{}; /**< the body leans as the joypad is held */
 };
 
 /** @brief The two sticks, each axis from -1 to 1, up and right positive. */
@@ -58,9 +59,9 @@ struct Readings {
  * @brief Say the readings in words, one line each, from the top down.
  *
  * Whether the robot may move, whose poses it follows, the servo node, the size and rate of the camera;
- * then the gait, its speed, walking or standing, the way walked, and the leg that freezes the walk; last a
- * warning when the joypad cannot be read, and nothing when it can. A part that
- * fell silent is said to be silent, never shown at its last value.
+ * then the gait, its speed, walking or standing, the way walked, the leg that freezes the walk, and that the body leans
+ * as the joypad is held; last a warning when the joypad cannot be read, and nothing when it can. A part that fell
+ * silent is said to be silent, never shown at its last value.
  *
  * Only text: the viewer draws the heading and the sticks from their own topics.
  */

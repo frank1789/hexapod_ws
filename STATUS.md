@@ -69,7 +69,7 @@ flowchart LR
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on. The camera is on it since 29 December 2026 |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs for every step of the walk, and gives the bridge the angles when `HEXAPOD_WALK_FROM_GAIT` is on; the mapping to the servos is unverified on the robot |
-| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, without a stop since 31 December 2026 and so during a drag of the slider as well, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services. Triangle brings it back to rest: tests only, not tried with the joypad or in Maya. R2, L2, L1, R1 and R3 move its body as they move that of the rig, and a walk that a leg cannot follow freezes as it does in Maya, which the dashboard says: tests only, the directions seen by nobody |
+| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, without a stop since 31 December 2026 and so during a drag of the slider as well, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services. Triangle brings it back to rest: tests only, not tried with the joypad or in Maya. R2, L2, L1, R1 and R3 move its body as they move that of the rig, and a walk that a leg cannot follow freezes as it does in Maya, which the dashboard says: tests only, the directions seen by nobody. Since 31 December 2026 Select makes the body follow the tilt of the joypad: tests with made-up samples only |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
@@ -84,17 +84,17 @@ outside the dev container, on the image of the services. The other cases of `hex
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 127 |
-| `hexapod_gait` | 107 |
-| `hexapod_joypad` | 33 |
+| `hexapod_bridge` | 138 |
+| `hexapod_gait` | 136 |
+| `hexapod_joypad` | 59 |
 | `hexapod_model` | 50 |
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
-| `hexapod_dashboard` | 38 |
+| `hexapod_dashboard` | 39 |
 | `hexapod_gateway` | 124 |
-| `hexapod_logger` | 106 |
-| `hexapod_viewer`, outside `colcon test` | 312 |
+| `hexapod_logger` | 107 |
+| `hexapod_viewer`, outside `colcon test` | 313 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -273,6 +273,12 @@ On 31 December the walk learnt to take a new length of the step without stopping
 the whole range covered 1.2, 0.9 and 0.4 cm before, in the tripod, the ripple and the wave, and covers 33, 24 and 9 cm now. With the length left alone
 the walk is the same to the last bit, over 60 000 ticks of a stick thrown about with each of three lengths. **Not tried: the viewer against the new walk,
 the running services, Maya, the robot and its servos.**
+
+On 31 December Select became the switch by which the body follows the tilt of the joypad. `colcon test` for `hexapod_msgs`, `hexapod_joypad`, `hexapod_gait`,
+`hexapod_dashboard`, `hexapod_logger`, `hexapod_gateway` and `hexapod_bridge`, in a container with the dependencies of the system: **633 tests, 0 errors, 0 failures**, 616 of them cases. The viewer: 299 tests, 0 failed, and
+its window passed `check.sh`, run by hand, against the new gateway, the real bridge and the gait node. The tools for Maya: 180 tests, OK. 39 faults put into the code of the joypad and of the walk on purpose were each found, four only after their tests were made sharper.
+The accelerometer was made up in all of this. **Not tried: a real joypad, so neither the reading of its device nor which way its axes point; the new row of the guide seen by eye; the running
+services; the robot and its servos.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

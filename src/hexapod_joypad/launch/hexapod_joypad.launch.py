@@ -28,6 +28,10 @@ def generate_launch_description():
         "hexapod_servomotor.launch.py",
     )
 
+    controller_launch = os.path.join(
+        get_package_share_directory("hexapod_joypad"), "launch", "controller_node.launch.py"
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -61,12 +65,7 @@ def generate_launch_description():
                     }
                 ],
             ),
-            Node(
-                package="hexapod_joypad",
-                executable="hexapod_joypad_node",
-                name="controller_node",
-                output="screen",
-            ),
+            IncludeLaunchDescription(PythonLaunchDescriptionSource(controller_launch)),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(servo_launch),
                 condition=IfCondition(with_servos),

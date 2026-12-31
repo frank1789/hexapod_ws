@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -26,6 +27,7 @@ namespace {
 
 const std::string kTopicJoypad{"joypad/state"};
 const std::string kTopicSettings{"gait/settings"};
+const std::string kTopicMotion{"motion_enabled"};
 const std::string kTopicState{"gait/state"};
 const std::string kTopicDefaults{"gait/defaults"};
 
@@ -82,13 +84,16 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
   settings_subscriber_ = create_subscription<hexapod_msgs::msg::GaitSettings>(
       kTopicSettings, rclcpp::QoS(kInputDepth),
       [this](const hexapod_msgs::msg::GaitSettings& t_message) { OnSettings(t_message); });
+  motion_subscriber_ = create_subscription<std_msgs::msg::Bool>(
+      kTopicMotion, rclcpp::QoS(kInputDepth),
+      [this](const std_msgs::msg::Bool& t_message) { tilt_.NoteArmed(t_message.data); });
   timer_ = create_wall_timer(std::chrono::duration<double>{1.0 / rate_hz}, [this]() { Tick(); });
   defaults_timer_ = create_wall_timer(kDefaultsPeriod, [this]() { defaults_publisher_->publish(defaults_); });
 
   RCLCPP_INFO(get_logger(),
               "gait %s: L3 walks and turns, Square and Circle go sideways, L3 pressed in changes gait, "
-              "R2 and L2 raise and lower the body, L1 and R1 twist it, R3 tilts it, Select recentres it, "
-              "Triangle comes to rest",
+              "R2 and L2 raise and lower the body, L1 and R1 twist it, R3 tilts it, Select makes it "
+              "follow the tilt of the joypad, Triangle comes to rest",
               name.c_str());
 }
 
@@ -153,8 +158,13 @@ void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
                                    .r2 = t_message.r2,
                                    .l1 = t_message.l1,
                                    .r1 = t_message.r1,
-                                   .select = t_message.select,
                                    .triangle = t_message.triangle});
+  tilt_.Update({.select = t_message.select,
+                .triangle = t_message.triangle,
+                .playstation = t_message.playstation,
+                .tilt = t_message.tilt_known
+                            ? std::optional{Tilt{.roll = t_message.tilt_roll, .pitch = t_message.tilt_pitch}}
+                            : std::nullopt});
   rest_.Update(t_message.triangle);
   if (next_gait_.Update(t_message.l3)) {
     Select(FollowingGait(walk_.engine().selected()));
@@ -211,14 +221,17 @@ void GaitNode::Tick() {
     body_wanted_ = {};
     next_gait_.Forget();
     rest_.Forget();
+    tilt_.Forget();
     RCLCPP_WARN(get_logger(), "the joypad is silent, the feet go down");
   }
   const Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), walk_.engine().walking());
+  TellTheTilt();
+  body_wanted_.lean = tilt_.tilt();
   walk_.Advance(wanted, body_wanted_, std::chrono::duration<double>{now - last_tick_}.count());
   if (const auto leg = walk_.frozen_by()) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs,
                          "the walk is frozen: %s would not reach the next step. Move the body back, let go of L3, or "
-                         "press Select to recentre the body",
+                         "press Triangle to come to rest",
                          LegName(*leg).c_str());
   }
   if (const auto leg = walk_.body().held_by()) {
@@ -227,6 +240,12 @@ void GaitNode::Tick() {
   }
   last_tick_ = now;
   Publish();
+}
+
+void GaitNode::TellTheTilt() {
+  if (const auto news = tilt_.TakeNews(); !news.empty()) {
+    RCLCPP_INFO(get_logger(), "%s", std::string{news}.c_str());
+  }
 }
 
 void GaitNode::Publish() {
@@ -256,6 +275,7 @@ void GaitNode::Publish() {
   message.body_roll = body.roll;
   message.body_pitch = body.pitch;
   message.body_yaw = body.yaw;
+  message.tilt_from_joypad = tilt_.on();
   if (const auto leg = walk_.frozen_by()) {
     message.frozen_by = LegName(*leg);
   }

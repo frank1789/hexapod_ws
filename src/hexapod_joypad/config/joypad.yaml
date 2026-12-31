@@ -1,0 +1,16 @@
+# The tilt of the joypad, from the accelerometer of the PS3 controller. See "The tilt of the
+# joypad" in doc/gait.md.
+/**:
+  ros__parameters:
+    # The device is looked for by this name in /sys/class/input, never by its number, which changes.
+    # Empty: not at all, and Select then does nothing.
+    motion_sensor_name: "Sony PLAYSTATION(R)3 Controller Motion Sensors"
+
+    # The time constant of the filter, which is also how far the tilt lags behind a steady turn of the
+    # hand. Shorter follows faster and shakes more. 0.01 to 2 s.
+    tilt_filter_s: 0.15
+
+    # 1 or -1. NOT CHECKED ON THE JOYPAD: 1 is right if its axes point where the kernel and SDL have
+    # them. HEXAPOD_JOYPAD_TILT_ROLL_SIGN and _PITCH_SIGN set them without a new image.
+    tilt_roll_sign: 1
+    tilt_pitch_sign: 1

@@ -18,6 +18,7 @@
   <depend>hexapod_model</depend>
   <depend>hexapod_msgs</depend>
   <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

@@ -165,18 +165,35 @@ TEST(RobotEvents, ARecentredBodyNamesTheButton) {
   WalkReading walk = Standing();
   walk.body_at_rest = false;
   static_cast<void>(robot.OnWalk(walk, After(0ms)));
-  static_cast<void>(robot.OnButtons(Held("select"), After(900ms)));
+  static_cast<void>(robot.OnButtons(Held("triangle"), After(900ms)));
   static_cast<void>(robot.OnButtons({}, After(950ms)));
   walk.body_at_rest = true;
   const auto centred = robot.OnWalk(walk, After(1s));
   ASSERT_EQ(Names(centred), List{"body_recentred"});
-  EXPECT_EQ(centred[0].data["held"], Json::array({"select"}));
+  EXPECT_EQ(centred[0].data["held"], Json::array({"triangle"}));
   EXPECT_TRUE(robot.OnWalk(walk, After(1100ms)).empty());
 
   walk.body_at_rest = false;
   static_cast<void>(robot.OnWalk(walk, After(5s)));
   walk.body_at_rest = true;
   EXPECT_EQ(robot.OnWalk(walk, After(6s))[0].data["held"], Json::array()) << "nobody pressed anything";
+}
+
+TEST(RobotEvents, TheTiltOfTheJoypadGoesOnAndOff) {
+  RobotEvents robot;
+  WalkReading walk = Standing();
+  EXPECT_TRUE(robot.OnWalk(walk, After(0ms)).empty());
+  EXPECT_EQ(robot.State()["walk"]["tilt_from_joypad"], false);
+  walk.tilt_from_joypad = true;
+  EXPECT_EQ(Names(robot.OnWalk(walk, After(1s))), List{"tilt_on"});
+  EXPECT_EQ(robot.State()["walk"]["tilt_from_joypad"], true);
+  EXPECT_TRUE(robot.OnWalk(walk, After(2s)).empty());
+  walk.tilt_from_joypad = false;
+  EXPECT_EQ(Names(robot.OnWalk(walk, After(3s))), List{"tilt_off"});
+
+  RobotEvents late;
+  walk.tilt_from_joypad = true;
+  EXPECT_EQ(Names(late.OnWalk(walk, After(0ms))), List{"tilt_on"}) << "it was on before anybody listened";
 }
 
 TEST(RobotEvents, AChangeOfGaitIsAskedForAndThenWalked) {

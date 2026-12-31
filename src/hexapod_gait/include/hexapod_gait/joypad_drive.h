@@ -29,7 +29,6 @@ struct BodyControls {
   double r2{0.0};
   bool l1{false};
   bool r1{false};
-  bool select{false};
   bool triangle{false};
 };
 
@@ -40,9 +39,12 @@ struct BodyControls {
  * and Circle to the right.
  *
  * R2 raises the body and L2 lowers it, L1 twists it to the left and R1 to the right, R3 tilts
- * it, Select and Triangle recentre it. These are the lines of `Body_01_ctrl` in
+ * it, Triangle recentres it. These are the lines of `Body_01_ctrl` in
  * `tools/maya/link_config.json`, in the axes of the walk: its x is the X of the rig, its y is -Z
  * and its z is Y. So rotateX is the roll, rotateY the yaw and rotateZ **the pitch the other way round**.
+ *
+ * Select recentres the body in the panel alone. Here it is that of @ref TiltMode, by the decision of the owner of
+ * 30 December 2026.
  */
 class JoypadDrive {
  public:

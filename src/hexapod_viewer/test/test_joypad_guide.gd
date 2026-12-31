@@ -45,6 +45,10 @@ func test_each_button_lights_its_own_row() -> void:
 				data[other] = 0.0 if typeof(data[other]) == TYPE_FLOAT else false
 			guide.take_joypad(data, HEARD_MS)
 			check_equal(guide.shown()["lit"], [], "nothing is pressed")
+			if field == "tilt_known":
+				guide.free()
+				continue  # Said in words: a sensor that is there is no button that is pressed.
+			data["tilt_known"] = control == "tilt"
 			data[field] = 1.0 if typeof(data[field]) == TYPE_FLOAT else true
 			guide.take_joypad(data, HEARD_MS)
 			check_equal(guide.shown()["lit"], [field], "only this one")
@@ -64,12 +68,53 @@ func test_the_recorded_joypad() -> void:
 	check_equal(guide.shown()["joypad"], Labels.JOYPAD_OF_ROBOT % Labels.JOYPAD_HEARD, "heard")
 	check_equal(guide.shown()["buttons"], Labels.JOYPAD_BUTTONS % Labels.JOYPAD_LIVE, "live")
 	check_equal(guide.shown()["lit"],
-			["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "r3"], "what was pressed")
+			["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "tilt_roll", "tilt_pitch", "r3"], "what was pressed")
 	for icons: Dictionary in [guide._icons, guide._drawing._icons]:
 		var lean: Vector2 = icons["left_stick"].lean()
 		check(lean.x < 0.0 and lean.y < 0.0, "left and away is left and up: %s" % lean)
 		check(lean.length() <= 1.0001, "and stays in the ring")
 	guide.free()
+
+
+func test_the_tilt_is_said_live_and_only_while_it_is_measured() -> void:
+	var guide := JoypadGuide.new()
+	var said := func(tilt: String, follows: String) -> void:
+		guide.refresh(HEARD_MS)
+		check_equal(guide.shown()["tilt"], Labels.JOYPAD_TILT % [tilt, follows], "tilt")
+	said.call(Labels.NO_DATA, Labels.NO_DATA)
+	guide.take_joypad(_data("joypad"), HEARD_MS)
+	said.call("roll +8.6°, pitch -5.7°", Labels.NO_DATA)
+	guide.take_gait(_data("gait"), HEARD_MS)
+	said.call("roll +8.6°, pitch -5.7°", "yes")
+	guide.take_gait({"tilt_from_joypad": false}, HEARD_MS)
+	said.call("roll +8.6°, pitch -5.7°", "no")
+	guide.take_gait({"tilt_from_joypad": "no"}, HEARD_MS)
+	said.call("roll +8.6°, pitch -5.7°", Labels.NO_DATA)
+	guide.take_joypad({"tilt_known": false, "tilt_roll": 0.3, "tilt_pitch": 0.3}, HEARD_MS)
+	said.call(Labels.JOYPAD_NO_SENSOR, Labels.NO_DATA)
+	check_equal(guide.shown()["lit"], [], "and nothing is drawn as leaning")
+	guide.take_joypad({"start": true}, HEARD_MS)
+	said.call(Labels.NO_DATA, Labels.NO_DATA)
+	guide.take_joypad({"tilt_known": true, "tilt_roll": 0.3}, HEARD_MS)
+	said.call(Labels.NO_DATA, Labels.NO_DATA)
+	guide.take_joypad(_data("joypad"), HEARD_MS)
+	guide.take_gait(_data("gait"), HEARD_MS)
+	guide.refresh(OLD_MS)
+	check_equal(guide.shown()["tilt"], Labels.JOYPAD_TILT % [Labels.NO_DATA, Labels.NO_DATA], "both fell silent")
+	guide.free()
+
+
+func test_the_horizon_leans_as_the_joypad() -> void:
+	var icon := JoypadIcon.new("tilt")
+	var level := icon.horizon()
+	check_equal(level[0].y, level[1].y, "level")
+	icon.show_values({"tilt_known": 1.0, "tilt_roll": 0.3, "tilt_pitch": 0.0})
+	check(icon.horizon()[0].y < icon.horizon()[1].y, "the left side up is up on the left")
+	icon.show_values({"tilt_known": 1.0, "tilt_roll": 0.0, "tilt_pitch": 0.3})
+	check(icon.horizon()[0].y > level[0].y, "the far side down brings it down")
+	icon.show_values({"tilt_known": 0.0, "tilt_roll": 0.3, "tilt_pitch": 0.3})
+	check_equal(icon.horizon(), level, "nothing measured is drawn level, and not lit")
+	icon.free()
 
 
 ## The last thing that was heard must not go on looking pressed.

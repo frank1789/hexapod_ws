@@ -139,7 +139,7 @@ services:
     # another host may print others, hence the overrides.
     group_add:
       - "${HEXAPOD_I2C_GID:-994}"    # i2c, for the PCA9685 boards
-      - "${HEXAPOD_INPUT_GID:-102}"  # input, for the joystick
+      - "${HEXAPOD_INPUT_GID:-102}"  # input, for the joystick and its motion sensor
     # This list is the whole access policy, so it has to be complete: nothing
     # adds a rule implicitly. Each class is matched as a whole because the
     # minor numbers move — the joystick's when it is re-paired. The camera is
@@ -147,7 +147,7 @@ services:
     # the I2C bus.
     device_cgroup_rules:
       - "c 89:* rmw"   # /dev/i2c-*, the two PCA9685 boards
-      - "c 13:* rmw"   # /dev/input/*, the joystick
+      - "c 13:* rmw"   # /dev/input/*, the joystick and its motion sensor
 
     # One switch per piece of hardware, so a missing board is a choice rather
     # than a wall of respawn errors:
@@ -202,6 +202,12 @@ services:
       HEXAPOD_SERVO_WRITE_INTERVAL_MS: "${HEXAPOD_SERVO_WRITE_INTERVAL_MS:-50}"
       HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS: "${HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS:-0}"
       HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S: "${HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S:-30.0}"
+
+      # --- joypad ----------------------------------------------------------
+      # Which way the body leans when it follows the tilt of the joypad: 1, or -1
+      # if it is the wrong one. Not checked yet, see doc/gait.md for how.
+      HEXAPOD_JOYPAD_TILT_ROLL_SIGN: "${HEXAPOD_JOYPAD_TILT_ROLL_SIGN:-1}"
+      HEXAPOD_JOYPAD_TILT_PITCH_SIGN: "${HEXAPOD_JOYPAD_TILT_PITCH_SIGN:-1}"
 
     healthcheck:
       # The bridge is alive if the socket it publishes the joypad on accepts a

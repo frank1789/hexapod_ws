@@ -627,6 +627,11 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [x] Carry the body moves of the joypad into the walk: R2 and L2, L1 and R1, R3, Select and Triangle
 - [ ] **Look at each move of the body on the 3D robot**, and beside Maya: which way R3 tilts it was worked out from the axes of the
       rig, and nobody has seen it. Read the rotate order and the pivot of `Body_01_ctrl` in the scene, too
+- [x] Let the body follow the tilt of the joypad, with Select
+- [ ] **Check which way the tilt of the joypad goes**, by [the two lines](doc/gait.md#the-tilt-of-the-joypad) on the 3D robot with the servos off,
+      and whether 0.15 s of filter is calm enough and quick enough in the hand. Its axes were worked out from the kernel and SDL
+- [ ] Decide what Select does in the Maya panel: there it recentres the body, on the robot it switches the tilt. For the same in both the
+      bridge has to send `tilt_known`, `tilt_roll` and `tilt_pitch` on port 5557, and the rig has to follow them
 - [ ] Carry the arrows into the walk as well, which push the body to a side in the Maya panel alone
 - [ ] Make the panel follow the body of the robot, `body_z` to `body_yaw` of `gait/state`, instead of working out its own. It needs
       the four on port 5558, and `frozen_by` beside them: the bridge sends none of the five, so the panel cannot say why the walk

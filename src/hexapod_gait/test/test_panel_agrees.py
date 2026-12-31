@@ -68,5 +68,10 @@ def test_the_sticks_answer_the_same_in_both():
     assert 1000 * CONFIG["silence_timeout_s"] == GAIT["joypad_timeout_ms"]
 
 
-def test_select_recentres_in_both():
+def test_select_is_the_one_control_that_differs():
+    """Select recentres the panel and makes the robot follow the tilt of the joypad.
+
+    So the owner decided on 30 December 2026. Whoever changes the panel changes doc/gait.md,
+    tools/maya/README.md and TODO.md with it, which say so.
+    """
     assert CONFIG["layout"]["reset_button"] == "Select"

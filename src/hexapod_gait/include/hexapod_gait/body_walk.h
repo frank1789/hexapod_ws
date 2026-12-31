@@ -27,7 +27,8 @@ namespace hexapod::gait {
  *   every foot stay where they are, one of them perhaps in the air. It is tried again at every call, so it
  *   goes on by itself once the body or the direction lets it.
  * - Frozen, with nothing asked for any more, the body goes towards its rest until the feet can come down.
- *   At rest every leg reaches every step, so letting go always ends with the robot standing.
+ *   At rest every leg reaches every step, so letting go always ends with the robot standing. From then until it
+ *   stands the body follows no tilt, @ref BodyDrive::lean, which would take it back to where the walk froze.
  *
  * So there is a pose at every moment, and it is one the legs reach.
  */
@@ -56,6 +57,7 @@ class BodyWalk {
   GaitEngine engine_;
   BodyMoves body_;
   std::optional<std::size_t> frozen_by_;
+  bool gives_way_{false}; /**< The body, for the feet to come down with everything let go. */
 };
 
 }  // namespace hexapod::gait

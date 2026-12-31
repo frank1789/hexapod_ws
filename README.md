@@ -378,7 +378,7 @@ unpowered instead of holding their last command.
 | Package | Role |
 |---|---|
 | `hexapod_msgs` | `JoypadButton`, `JoypadThumbstick`, `JoypadTrigger`, `JoypadState`, `GaitState`, `GaitSettings`, `DashboardStatus`, `DashboardObstacles`, `ArmTicket`, the service `ArmWithTicket` |
-| `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages |
+| `hexapod_joypad` | Remaps `sensor_msgs/msg/Joy` into those messages, and reads how the PS3 controller is held |
 | `hexapod_gait` | Turns the joypad into steps, with three gaits. It moves no servo by itself |
 | `hexapod_model` | The kinematics of the legs: turns the steps of the walk into angles for the servos, and holds the table of motors and joints |
 | `hexapod_bridge` | Receives poses over ZeroMQ, and from the walk where that is switched on, and decides whose count and whether the robot may move |

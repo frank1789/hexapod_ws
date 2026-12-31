@@ -20,6 +20,7 @@
 #include <limits>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -268,9 +269,9 @@ TEST_F(GaitNodeTest, SaysWhereTheJoypadPutTheBody) {
   EXPECT_EQ(state_.body_pitch, kept.body_pitch);
   EXPECT_EQ(state_.body_yaw, kept.body_yaw);
 
-  JoypadState select;
-  select.select = true;
-  Hold(select, 5);
+  JoypadState triangle;
+  triangle.triangle = true;
+  Hold(triangle, 5);
   EXPECT_EQ(state_.body_z, 0.0);
   EXPECT_EQ(state_.body_roll, 0.0);
   EXPECT_EQ(state_.body_pitch, 0.0);
@@ -341,11 +342,10 @@ TEST_F(GaitNodeTest, AFrozenWalkGoesOnBeingPublishedAndSaysWhichLeg) {
   }
   EXPECT_EQ(state_.body_z, frozen.body_z);
 
-  // L3 is still held while Select recentres the body.
-  ahead.select = true;
+  ahead.triangle = true;
   Hold(ahead, 10);
-  EXPECT_TRUE(state_.frozen_by.empty());
-  EXPECT_GT(state_.base_x, frozen.base_x);
+  EXPECT_TRUE(state_.frozen_by.empty()) << "Triangle recentres the body";
+  EXPECT_NEAR(state_.body_z, 0.0, 1e-12);
 }
 
 TEST_F(GaitNodeTest, AFrozenWalkComesToStandWhenTheJoypadFallsSilent) {
@@ -364,6 +364,88 @@ TEST_F(GaitNodeTest, AFrozenWalkComesToStandWhenTheJoypadFallsSilent) {
   Spin(200);  // 0.5 s until it counts as silent, 2 for the feet, and the body as far as it must
   EXPECT_FALSE(state_.walking);
   EXPECT_TRUE(state_.frozen_by.empty());
+}
+
+/** @brief A joypad whose sensor is heard, held at an angle. */
+JoypadState HeldAt(const double t_roll, const double t_pitch) {
+  JoypadState joypad;
+  joypad.tilt_known = true;
+  joypad.tilt_roll = t_roll;
+  joypad.tilt_pitch = t_pitch;
+  return joypad;
+}
+
+TEST_F(GaitNodeTest, SelectMakesTheBodyFollowTheTiltOfTheJoypadAndLeavesTheRest) {
+  JoypadState up;
+  up.r2 = 1.0;
+  Hold(JoypadState{}, 5);
+  Hold(up, 10);
+  const double height = state_.body_z;
+  ASSERT_GT(height, 0.0);
+  JoypadState tilted = HeldAt(0.1, -0.05);
+  Hold(tilted, 20);
+  EXPECT_FALSE(state_.tilt_from_joypad) << "off until somebody asks for it";
+  EXPECT_EQ(state_.body_roll, 0.0);
+
+  JoypadState pressed = tilted;
+  pressed.select = true;
+  Hold(pressed, 3);
+  EXPECT_TRUE(state_.tilt_from_joypad);
+  EXPECT_GT(state_.body_roll, 0.0);
+  EXPECT_LT(state_.body_roll, 0.095) << "no jump";
+  Hold(tilted, 30);
+  EXPECT_NEAR(state_.body_roll, 0.1, 1e-9);
+  EXPECT_NEAR(state_.body_pitch, -0.05, 1e-9);
+  EXPECT_EQ(state_.body_z, height) << "Select does not recentre here";
+
+  Hold(pressed, 3);
+  EXPECT_FALSE(state_.tilt_from_joypad);
+  Hold(tilted, 30);
+  EXPECT_EQ(state_.body_roll, 0.0);
+  EXPECT_EQ(state_.body_pitch, 0.0);
+  EXPECT_EQ(state_.body_z, height);
+}
+
+TEST_F(GaitNodeTest, AStopEndsTheTiltAndSoDoesASensorOrAJoypadThatIsGone) {
+  const auto motion = client_->create_publisher<std_msgs::msg::Bool>("/motion_enabled", 10);
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (motion->get_subscription_count() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(2ms);
+  }
+  const auto arm = [&](const bool t_armed) {
+    std_msgs::msg::Bool message;
+    message.data = t_armed;
+    motion->publish(message);
+  };
+  const JoypadState tilted = HeldAt(0.1, 0.0);
+  const auto switch_on = [&] {
+    Hold(tilted, 3);
+    JoypadState pressed = tilted;
+    pressed.select = true;
+    Hold(pressed, 3);
+    Hold(tilted, 20);
+    ASSERT_TRUE(state_.tilt_from_joypad);
+    ASSERT_NEAR(state_.body_roll, 0.1, 1e-9);
+  };
+  arm(true);
+  switch_on();
+  arm(false);
+  Hold(tilted, 30);
+  EXPECT_FALSE(state_.tilt_from_joypad) << "stopped";
+  EXPECT_EQ(state_.body_roll, 0.0);
+  arm(true);
+  Hold(tilted, 5);
+  EXPECT_FALSE(state_.tilt_from_joypad) << "armed again";
+
+  switch_on();
+  Hold(JoypadState{}, 30);
+  EXPECT_FALSE(state_.tilt_from_joypad) << "without the sensor";
+  EXPECT_EQ(state_.body_roll, 0.0);
+
+  switch_on();
+  Spin(70);  // 1.4 s: half a second until it counts as silent, and the way back
+  EXPECT_FALSE(state_.tilt_from_joypad) << "without the joypad";
+  EXPECT_EQ(state_.body_roll, 0.0);
 }
 
 TEST_F(GaitNodeTest, DoesNotStartWithABodyThatMakesNoSense) {

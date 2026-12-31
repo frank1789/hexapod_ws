@@ -52,6 +52,9 @@ TEST(JoypadState, DefaultsToAnUntouchedJoypad) {
   EXPECT_FALSE(message.playstation);
   EXPECT_FALSE(message.l3);
   EXPECT_FALSE(message.r3);
+  EXPECT_FALSE(message.tilt_known) << "a level joypad is something a sensor has to say";
+  EXPECT_DOUBLE_EQ(message.tilt_roll, 0.0);
+  EXPECT_DOUBLE_EQ(message.tilt_pitch, 0.0);
 }
 
 TEST(JoypadTrigger, CarriesNameAndTravel) {
@@ -107,6 +110,7 @@ TEST(GaitState, DefaultsToARobotStandingAtItsStart) {
   EXPECT_DOUBLE_EQ(message.body_roll, 0.0);
   EXPECT_DOUBLE_EQ(message.body_pitch, 0.0);
   EXPECT_DOUBLE_EQ(message.body_yaw, 0.0);
+  EXPECT_FALSE(message.tilt_from_joypad);
   EXPECT_TRUE(message.frozen_by.empty());
 }
 

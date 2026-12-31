@@ -200,11 +200,23 @@ void RobotEvents::FollowBody(const WalkReading& t_walk, const Moment& t_now, Eve
                       .data = {{"held", buttons}}});
 }
 
+void RobotEvents::FollowTilt(const WalkReading& t_walk, Events& t_events) const {
+  // Heard for the first time, it is told only when it is on.
+  if (t_walk.tilt_from_joypad == (walk_ && walk_->tilt_from_joypad)) {
+    return;
+  }
+  t_events.push_back({.what = t_walk.tilt_from_joypad ? "tilt_on" : "tilt_off",
+                      .source = kWalk,
+                      .text = t_walk.tilt_from_joypad ? "the body follows the tilt of the joypad"
+                                                      : "the body no longer follows the tilt of the joypad"});
+}
+
 RobotEvents::Events RobotEvents::OnWalk(const WalkReading& t_walk, const Moment& t_now) {
   Events events;
   FollowWay(t_walk, t_now, events);
   FollowFreeze(t_walk, t_now, events);
   FollowBody(t_walk, t_now, events);
+  FollowTilt(t_walk, events);
   if (walk_ && walk_->selected != t_walk.selected) {
     events.push_back({.what = "gait_selected",
                       .source = kWalk,
@@ -360,7 +372,8 @@ Json RobotEvents::State() const {
                      {"speed", walk_->speed},
                      {"step_length", walk_->step_length},
                      {"step_height", walk_->step_height},
-                     {"body_at_rest", walk_->body_at_rest}};
+                     {"body_at_rest", walk_->body_at_rest},
+                     {"tilt_from_joypad", walk_->tilt_from_joypad}};
   }
   return state;
 }

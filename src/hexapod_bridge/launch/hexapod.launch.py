@@ -69,9 +69,9 @@ file once per service, each with its own switches: the legs and the camera on
 the robot, streaming and the dashboard on the computer that has the power for
 them.
 
-The bridge and the servos are included from their own launch files rather than
-declared again here, so the environment overrides docker compose relies on are
-defined in one place only.
+The remapper of the joypad, the bridge and the servos are included from their
+own launch files rather than declared again here, so the environment overrides
+docker compose relies on are defined in one place only.
 """
 
 import os
@@ -173,6 +173,11 @@ def generate_launch_description():
         [FindPackageShare("hexapod_logger"), "launch", "hexapod_logger.launch.py"]
     )
 
+    controller_launch = os.path.join(
+        get_package_share_directory("hexapod_joypad"),
+        "launch",
+        "controller_node.launch.py",
+    )
     bridge_launch = os.path.join(
         get_package_share_directory("hexapod_bridge"),
         "launch",
@@ -338,11 +343,8 @@ def generate_launch_description():
                     }
                 ],
             ),
-            Node(
-                package="hexapod_joypad",
-                executable="hexapod_joypad_node",
-                name="controller_node",
-                output="screen",
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(controller_launch),
                 condition=IfCondition(with_joypad),
             ),
             IncludeLaunchDescription(

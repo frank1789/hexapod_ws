@@ -28,13 +28,13 @@ flowchart LR
 | R2, L2 | raise, lower [the body](#the-body), its feet staying where they are |
 | L1, R1 | twist the body to the left, to the right |
 | R3 | tilts the body |
-| Select | recentres the body |
+| Select | makes the body [follow the tilt of the joypad](#the-tilt-of-the-joypad), and a second press ends it. **It no longer recentres the body here; in the Maya panel it still does** |
 | Triangle | [brings the walk back to its rest pose](#back-to-the-rest-pose), and recentres the body |
 
 ## The body
 
 R2, L2, L1, R1 and R3 move the body over its feet, standing and walking, as they do in the Maya panel. A move goes on for as
-long as the control is held, is kept when it is let go, and Select or Triangle takes it back at once.
+long as the control is held, is kept when it is let go, and Triangle takes it back at once.
 
 | Move | Control | Speed, all the way | From its rest | Field of `gait/state` |
 |---|---|---|---|---|
@@ -53,6 +53,44 @@ long as the control is held, is kept when it is let go, and Select or Triangle t
   Maya's own unless the control was given another. **Neither was read from the control itself, and nobody has checked any
   direction by eye or on the robot.**
 - **The arrows do not move it.** They push the body to a side in the panel alone.
+
+### The tilt of the joypad
+
+A press of Select, and the body leans as the joypad is held: its left side up lifts the left side of the body, its far side down
+lowers the front. A level joypad is a level body. A second press, and the body goes back to the tilt R3 had given it. **On the robot only
+Triangle recentres**, by the owner's decision of 30 December 2026.
+
+- **It is the body of the walk that leans, by the rules of R3**: 10° each way, at 45°/s times the speed of the walk, only as far as
+  every leg reaches. So it never jumps, whether it is switched on, switched off or held further than 10°. Where both tilts
+  together are out of reach, one of them goes on alone. R3 tilts nothing meanwhile; height and yaw go on working beside it.
+- **There is no yaw in it.** Gravity does not tell a turn about itself.
+- **It is off at the start, and off again after a press of Triangle or PlayStation, after any stop of the robot, and when the motion sensor
+  or the joypad falls silent.** Only a new press of Select switches it on. Without a sensor Select does nothing, and the log says so.
+- **Let go of everything in a [frozen walk](#when-the-walk-freezes) and the body gives way as ever**; until the robot stands it follows no tilt.
+  Nobody can let go of a tilt, so it does not count as something that is held.
+- The mode can be switched on while the robot is stopped, as the body can be moved then. With `HEXAPOD_WALK_FROM_GAIT` off it moves nothing.
+
+`gait/state` says in `tilt_from_joypad` whether the mode is on, and `joypad/state` how the joypad is held: `tilt_known`, `tilt_roll` and
+`tilt_pitch`, in radians with the signs of the body. The dashboard shows both in
+[the guide of the joypad](dashboard.md#the-guide-of-the-joypad), and `BODY TILTS WITH THE JOYPAD` among its lines of text.
+
+**How the tilt is worked out.** The joypad has an accelerometer, and `hexapod_joypad` reads it 100 times a second. Its three axes go through
+a low-pass filter of the first order with a time constant of 0.15 s, `tilt_filter_s` in `joypad.yaml`, which takes out the trembling of a hand:
+what is left is gravity. Its two angles are how far the joypad leans out of the horizontal to the side and to the front. **The filter puts the
+body 0.15 s behind a steady turn of the hand**; up to 0.05 s more passes until `joypad/state` goes out, 20 times a second, and the
+speed of the tilts comes on top. A shake of the whole joypad is measured as a tilt, because the sensor cannot tell a push from gravity.
+
+**Which way the axes point was not checked on the joypad.** It was worked out from the driver of the kernel, `hid-sony`, which swaps and
+turns two of them, and from SDL, which reads the same bytes and says what its axes mean. To check it on the 3D robot, servos off, with
+`HEXAPOD_WALK_FROM_GAIT=true` and the robot armed:
+
+1. Press Select and lift the **left** side of the joypad: the left side of the 3D robot must go up. If the right one does, put `HEXAPOD_JOYPAD_TILT_ROLL_SIGN=-1` in `.env`.
+2. Level it and lower its **far** side: the front of the 3D robot must go down. If it goes up, put `HEXAPOD_JOYPAD_TILT_PITCH_SIGN=-1` there, then `docker compose up -d`.
+
+If a tilt to the side moves the front, the axes are exchanged, and no sign puts that right: it is a fault in `tilt_filter.cc`.
+
+**While the joypad is lost over Bluetooth but its device is still there**, its last tilt stays, as do the sticks: the kernel says nothing
+of the loss. The mode ends when the device goes.
 
 ### Where the body stops
 
@@ -96,8 +134,7 @@ measured on the rig or on the robot.
 | move the body back, L3 still held | the walk goes on when the leg reaches again |
 | push L3 another way | it goes on if the feet reach that way; the direction turns in 0.7 s at most, at speed 1. A foot in the last third of its way through the air comes down where it was going all the same, so then it does not help |
 | let go of everything | the feet come down if they can. If one cannot, **the body goes back towards its rest by itself**, at its own speed and only as far as it must, and the robot stands |
-| Select | the body is at its rest at once, and the walk goes on |
-| Triangle | the same, and the walk comes to rest |
+| Triangle | the body is at its rest at once, and the walk comes to rest |
 
 - **A shorter step does not help a frozen walk out.** A foot in the air keeps the landing place of the length it was lifted with. Until 31 December 2026 a
   new length first stopped the walk, which could turn such a foot back towards its rest.
@@ -112,7 +149,7 @@ measured on the rig or on the robot.
   tripod**, on a body that is far from its rest. The [servo warning](#without-maya) counts double here.
 
 `test_walk_reach` throws the sticks, the gait, the speed, the step and the body about at once. It asks for a pose every time, compares
-the body with the rule of the panel, and leaves frozen poses by each of the last three ways.
+the body with the rule of the panel, and leaves frozen poses by each of the last two ways.
 
 **What is not as in the panel**, which follows a walk it does not make itself:
 
@@ -137,7 +174,7 @@ air finishes its step, and the other feet step home in turn until all six stand 
 - At rest, with nothing pushed, it does nothing.
 - **The way walked is kept**: `base_x`, `base_y`, `base_yaw`, and the track and footholds of the dashboard.
 - It neither arms nor stops. Not armed, the walk still comes to rest.
-- **The body goes back to its rest at once**, as with Select, while the feet are still stepping home. The Maya panel
+- **The body goes back to its rest at once**, and no longer follows the tilt of the joypad, while the feet are still stepping home. The Maya panel
   does the same with its own body.
 - It is not the rest pose of `homing.lua`, that of the servos.
 
@@ -309,12 +346,14 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
   [the joypad moves it from there](#the-body). The arrows are ignored.
 - **With the servos on that moves the real body, and not as the 3D robot shows it**, which lifts and tilts over standing feet. Support it the first time. The
   servos turn at 30°/s at most and are written one at a time, 0.9 s for all eighteen, so the legs do not move together: **the feet are
-  dragged over the ground, and the body goes on moving after the control is let go**, or after Select, until the servos have caught up.
+  dragged over the ground, and the body goes on moving after the control is let go**, or after Triangle, until the servos have caught up.
 - **A [freeze](#when-the-walk-freezes) leaves the real robot standing on fewer feet for as long as it lasts**, three in the tripod, with the body
-  far from its rest. Nobody has tried whether it keeps its balance, or whether the servos hold it. Let go, or press Select, before
+  far from its rest. Nobody has tried whether it keeps its balance, or whether the servos hold it. Let go, or press Triangle, before
   going near it: both make it move.
 - **The body can be moved while the robot is stopped, and arming goes to where it is then.** `gait/state` shows it, the robot does
-  not. Press Select before arming.
+  not. Press Triangle before arming.
+- **After Select the real body moves whenever somebody tilts the joypad**, with the servos on, also when it is only put down on a table or
+  handed to somebody. Press Select again before letting it out of the hand. Not tried with the servos on.
 - **At rest the coxae stand at 89.4 to 89.5°, not at 90°.** The resting places of `gait.yaml` were measured on the rig, whose legs
   point straight out; those of the URDF are 0.9 mm to the side of the hip, `lateral_offset` in `legs.lua`, half a degree at 10 cm.
 - **There are two bodies while Maya is alive, and they know nothing of each other.** The panel moves the body of the rig, this

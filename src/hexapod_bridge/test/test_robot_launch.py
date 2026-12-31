@@ -110,6 +110,25 @@ def test_the_walk_is_no_source_of_poses_unless_asked():
     assert "hexapod_model_node" in [name for name, _ in nodes]
 
 
+def test_the_joypad_has_its_sensor_and_the_signs_of_the_environment(monkeypatch):
+    """A sign that turns out wrong is set in .env, so it has to reach the node."""
+
+    def joypad():
+        return parameters_of("hexapod_joypad_node", started(**{**ALL_OFF, "with_joypad": "true"}))
+
+    given = joypad()
+    assert "Motion Sensors" in given["motion_sensor_name"]
+    assert (given["tilt_roll_sign"], given["tilt_pitch_sign"]) == (1, 1)
+    # As compose.yaml has it when nobody set one.
+    monkeypatch.setenv("HEXAPOD_JOYPAD_TILT_ROLL_SIGN", "")
+    monkeypatch.setenv("HEXAPOD_JOYPAD_TILT_PITCH_SIGN", "-1")
+    given = joypad()
+    assert (given["tilt_roll_sign"], given["tilt_pitch_sign"]) == (1, -1)
+    monkeypatch.setenv("HEXAPOD_JOYPAD_TILT_ROLL_SIGN", "left")
+    with pytest.raises(ValueError, match="ROLL_SIGN"):
+        joypad()
+
+
 @pytest.mark.parametrize("with_servos", ["true", "false", None])
 def test_the_bridge_is_told_when_no_servo_node_is_started(with_servos):
     """Poses with worked-out signs hang on it, so a robot with servos must never say so."""

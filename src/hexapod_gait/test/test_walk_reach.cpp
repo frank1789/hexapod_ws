@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -32,6 +33,7 @@ using hexapod::gait::Drive;
 using hexapod::gait::GaitEngine;
 using hexapod::gait::kGaits;
 using hexapod::gait::StepSize;
+using hexapod::gait::Tilt;
 using hexapod::gait::WalkReach;
 using hexapod::gait::test::Body;
 using hexapod::gait::test::FactoryStep;
@@ -267,18 +269,20 @@ void ExpectAWayBackForEachControl(const BodyWalk& t_walk) {
 /**
  * @brief Let go in one of three ways; false if a pose is missing or the robot does not come to stand.
  *
- * @param t_recentre whether Select, or Triangle, is pressed first
+ * @param t_recentre whether Triangle is pressed first
  * @param t_drive what L3 still says in that moment
+ * @param t_lean the tilt of the joypad, if the body follows it: that goes on
  */
-bool LeadsOut(BodyWalk t_walk, const bool t_recentre, const Drive& t_drive) {
+bool LeadsOut(BodyWalk t_walk, const bool t_recentre, const Drive& t_drive,
+              const std::optional<Tilt>& t_lean = std::nullopt) {
   // The slowest gait takes 2.5 s to stand and the body 0.7 s to its rest, at speed 1.
   const int most = static_cast<int>(5.0 / (t_walk.engine().pace() * kTickS));
-  t_walk.Advance(t_drive, {.recentre = t_recentre}, kTickS);
+  t_walk.Advance(t_drive, {.recentre = t_recentre, .lean = t_lean}, kTickS);
   for (int tick = 0; tick < most && t_walk.engine().walking(); ++tick) {
     if (!HasAPose(t_walk.engine(), t_walk.body().move())) {
       return false;
     }
-    t_walk.Advance({}, {}, kTickS);
+    t_walk.Advance({}, {.lean = t_lean}, kTickS);
   }
   return !t_walk.engine().walking() && !t_walk.frozen_by() && HasAPose(t_walk.engine(), t_walk.body().move());
 }
@@ -324,7 +328,7 @@ Counted WalkFor(const int t_ticks, const int t_ticks_held) {
     }
     if (walk.frozen_by() && counted.frozen++ % 20 == 0) {
       EXPECT_TRUE(LeadsOut(walk, false, {})) << "letting go of everything, from " << Say(move);
-      EXPECT_TRUE(LeadsOut(walk, true, wanted)) << "Select, from " << Say(move);
+      EXPECT_TRUE(LeadsOut(walk, true, wanted)) << "Triangle with L3 held, from " << Say(move);
       EXPECT_TRUE(LeadsOut(walk, true, {})) << "Triangle, from " << Say(move);
     }
   }
@@ -339,6 +343,40 @@ TEST(WalkReach, WhateverAPersonDoesTheRobotHasAPoseAndAWayOut) {
     EXPECT_GT(counted.gone_on, 10) << "held for " << held;
     EXPECT_GT(counted.walked, 10000) << "held for " << held;
   }
+}
+
+/** @brief A joypad waved about in the hand, further than the body goes and at times faster. */
+Tilt Waved(const int t_tick) {
+  const double seconds = t_tick * kTickS;
+  return {.roll = 0.35 * std::sin(1.9 * seconds) * std::sin(0.13 * seconds),
+          .pitch = 0.35 * std::sin(2.7 * seconds) * std::cos(0.11 * seconds)};
+}
+
+TEST(WalkReach, FollowingTheTiltOfTheJoypadTheRobotHasAPoseAndAWayOut) {
+  const double most = ShippedBody().tilt_most;
+  BodyWalk walk{GaitEngine{FactoryStep()}, Body()};
+  Fickle person;
+  Drive drive{};
+  BodyDrive body{};
+  int frozen = 0;
+  double furthest = 0.0;
+  for (int tick = 0; tick < 20000 && !HasFailure(); ++tick) {
+    if (tick % 25 == 0) {
+      drive = person.Change(&walk, walk.engine());
+      body = person.MoveBody();
+    }
+    body.lean = tick % 5000 < 4000 ? std::optional{Waved(tick)} : std::nullopt;
+    walk.Advance(drive, body, kTickS);
+    const BodyMove& move = walk.body().move();
+    ASSERT_TRUE(HasAPose(walk.engine(), move)) << Say(move);
+    ASSERT_LE(std::max(std::abs(move.roll), std::abs(move.pitch)), most + 1e-12);
+    furthest = std::max(furthest, std::abs(move.roll));
+    if (walk.frozen_by() && frozen++ % 20 == 0) {
+      EXPECT_TRUE(LeadsOut(walk, false, {}, body.lean)) << "letting go of everything but the joypad, " << Say(move);
+    }
+  }
+  EXPECT_GT(frozen, 200) << "nothing ever froze";
+  EXPECT_GT(furthest, 0.9 * most) << "a body that hardly tilts would prove nothing";
 }
 
 /** @brief What a drag of the length did to a walk that was frozen. */

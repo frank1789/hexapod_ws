@@ -25,6 +25,12 @@ struct BodyMove {
   double yaw{0.0};   /**< Positive to the left. */
 };
 
+/** @brief Where the body is to lean to, with the signs of @ref BodyMove. Radians. */
+struct Tilt {
+  double roll{0.0};
+  double pitch{0.0};
+};
+
 /** @brief How much of the full speed is asked of each move, from -1 to 1. */
 struct BodyDrive {
   double up{0.0};
@@ -32,9 +38,11 @@ struct BodyDrive {
   double pitch{0.0};
   double yaw{0.0};
   bool recentre{false}; /**< Back to the rest at once, whatever else is asked for. */
+  /** @brief The tilt to follow, that of the joypad in the hand; the roll and the pitch above then count for nothing. */
+  std::optional<Tilt> lean{};
 };
 
-/** @brief Whether nothing at all is asked for. */
+/** @brief Whether nothing at all is asked for. A tilt to follow is nothing: nobody can let go of it. */
 [[nodiscard]] constexpr bool IsNothing(const BodyDrive& t_drive) noexcept {
   return t_drive.up == 0.0 && t_drive.roll == 0.0 && t_drive.pitch == 0.0 && t_drive.yaw == 0.0 && !t_drive.recentre;
 }
@@ -60,6 +68,12 @@ struct BodySettings {
  * One thing is not the panel's: **a move towards the rest is never refused.** On the way from one place
  * within reach to the rest there may be one that is not. The body then goes past it, closer to its rest
  * in every direction, by as little as it takes.
+ *
+ * And one thing the panel does not have: **a tilt to follow**, @ref BodyDrive::lean. The body goes there at
+ * the speed of its tilts and within their limits, never at once. When there is none any more it goes back
+ * the same way to the tilt it had before, unless a control of the tilt takes over from where it is. Nobody
+ * can let go of a tilt as of a stick, so it holds up nothing else: height and yaw are asked for first and
+ * alone, and where both tilts together have no pose, one of them may.
  */
 class BodyMoves {
  public:
@@ -85,6 +99,9 @@ class BodyMoves {
   /** @brief Go towards the rest for a while, all moves at once and each at its own speed. As @ref Advance otherwise. */
   void Yield(double t_pace, double t_seconds, const FootPlaces& t_feet);
 
+  /** @brief Stay as it is for this call, whatever tilt there is to follow or to go back to. */
+  void Stay() noexcept { held_by_.reset(); }
+
   /** @brief The first leg that does not reach one of these feet with the body where it is. */
   [[nodiscard]] std::optional<std::size_t> LegOutFor(const FootPlaces& t_feet) const { return leg_out_(move_, t_feet); }
 
@@ -94,10 +111,13 @@ class BodyMoves {
 
  private:
   void Take(const BodyMove& t_next, const FootPlaces& t_feet);
+  /** @brief Tilt towards a place, each way by so much at most. */
+  void LeanTo(const Tilt& t_goal, double t_most, const FootPlaces& t_feet);
 
   BodySettings settings_;
   LegOut leg_out_;
   BodyMove move_{};
+  std::optional<Tilt> before_lean_; /**< Where to go back to: from the first lean until the body is there again. */
   std::optional<std::size_t> held_by_;
 };
 

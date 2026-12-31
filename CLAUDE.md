@@ -264,7 +264,8 @@ simulated boards; run it after any change to either.
   every consumer.
 - **`hexapod_joypad`** — the `Joypad` node subscribes `/joy` and republishes. Raw PS3 axis/button
   indices live in `buttonsmap_ps3joy.h`, human names in `buttonsname.h`; the remap normalizes
-  triggers to 0..1 and thumbsticks to Cartesian −1..1, adding magnitude/angle. The ROS 1
+  triggers to 0..1 and thumbsticks to Cartesian −1..1, adding magnitude/angle. It also reads the accelerometer of the joypad, an evdev device
+  found **by name**, and sends its roll and pitch in `joypad/state` (`NamedSensor`, `TiltFilter`, free of ROS; `config/joypad.yaml`). The signs are unverified. The ROS 1
   `ps3joy` driver has no ROS 2 release — the generic `joy` node is used instead, reading the
   controller from `/dev/input/js<N>` once it is paired over Bluetooth.
 - **`hexapod_bridge`** — `BridgeNode` receives JSON poses over a ZeroMQ `SUB` socket opened with
@@ -287,7 +288,8 @@ simulated boards; run it after any change to either.
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
-  `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3; Select and Triangle recentre it), and
+  `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3; Triangle recentres it, **Select does so in the panel only**). Here Select is `TiltMode`: the body follows the tilt of the joypad (`BodyDrive::lean`) until a second press, Triangle,
+  a stop (`motion_enabled`, read for that alone) or a silent sensor. And
   `WalkReach` asks the kinematics of `hexapod_model` whether the legs reach. `BodyWalk` joins the two **by the pose of the moment, as the
   panel does (owner, 30 December 2026)**: a walk whose next moment is out of reach **freezes, perhaps with a foot in the air**, goes on being
   published, says the leg in `frozen_by`, and goes on by itself; with everything let go the body gives way until the feet are down. A move towards

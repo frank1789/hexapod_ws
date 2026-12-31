@@ -33,7 +33,7 @@ them into something with names and units:
 | `joypad/button` | `JoypadButton` | Button name and pressed state |
 | `joypad/thumbstick` | `JoypadThumbstick` | Cartesian axes, magnitude, angle |
 | `joypad/trigger` | `JoypadTrigger` | Trigger name and travel, 0 to 1 |
-| `joypad/state` | `JoypadState` | The whole joypad in one message, releases included |
+| `joypad/state` | `JoypadState` | The whole joypad in one message, releases and [how it is held](gait.md#the-tilt-of-the-joypad) included |
 
 The remap normalises triggers to 0…1 and thumbsticks to −1…1 with the usual
 Cartesian sign convention, and adds the magnitude and angle of the stick vector
@@ -55,6 +55,12 @@ The PS3 axis and button indices live in `buttonsmap_ps3joy.h`, the human names
 in `buttonsname.h`. The ROS 1 `ps3joy` driver has no ROS 2 release, so the
 generic `joy` node reads the controller from `/dev/input/js<N>` once it is
 paired over Bluetooth; the layout is unchanged.
+
+**The accelerometer of the joypad is another device**, `/dev/input/event<N>`, which `joy` does not read: the kernel gives it no
+`js<N>`. So `controller_node` reads it itself, and finds it by its name, `motion_sensor_name` in `config/joypad.yaml`,
+never by its number. It looks again once a second while there is none. `MotionSensor` is the interface, `InputSensor` the device,
+`NamedSensor` the search, and `TiltFilter` turns the samples into a roll and a pitch; none of them knows ROS. The parameters are the
+same however the node is started, since both launch files include `controller_node.launch.py`.
 
 A `Joy` message carrying fewer axes than the remap indexes is rejected with an
 error rather than read out of bounds — a different controller, or one that is

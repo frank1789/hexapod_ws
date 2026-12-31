@@ -179,6 +179,7 @@ Json GaitToJson(const GaitState& t_gait) {
           {"frozen_by", t_gait.frozen_by},
           {"base", {walk(t_gait.base_x), walk(t_gait.base_y), walk(t_gait.base_yaw)}},
           {"body", {walk(t_gait.body_z), walk(t_gait.body_roll), walk(t_gait.body_pitch), walk(t_gait.body_yaw)}},
+          {"tilt_from_joypad", t_gait.tilt_from_joypad},
           {"foot_x", RoundedList(t_gait.foot_x, kWalkDecimals)},
           {"foot_y", RoundedList(t_gait.foot_y, kWalkDecimals)},
           {"foot_z", RoundedList(t_gait.foot_z, kWalkDecimals)}};
@@ -191,6 +192,10 @@ Buttons ButtonsOf(const JoypadState& t_joypad) {
           t_joypad.r3,    t_joypad.up,     t_joypad.down,     t_joypad.left,   t_joypad.right};
 }
 
+/**
+ * Without the tilt: a hand never holds still, so there would be a new line ten times a second for as long
+ * as the joypad is on. What the robot makes of it is the roll and the pitch of the body in gait/state.
+ */
 Json JoypadToJson(const JoypadState& t_joypad) {
   const auto stick = [](const double t_value) { return Rounded(t_value, kStickDecimals); };
   Json held = Json::array();
@@ -230,6 +235,7 @@ WalkReading ReadWalk(const GaitState& t_gait) {
           .base_y = t_gait.base_y,
           .body_at_rest =
               t_gait.body_z == 0.0 && t_gait.body_roll == 0.0 && t_gait.body_pitch == 0.0 && t_gait.body_yaw == 0.0,
+          .tilt_from_joypad = t_gait.tilt_from_joypad,
           .frozen_by = t_gait.frozen_by};
 }
 

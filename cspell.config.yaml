@@ -58,6 +58,9 @@ words:
   - adafruit
   - smbus
   - ioctl
+  - evdev
+  - absinfo
+  - EVIOCGABS
   - prescale
   - prescaleval
   - oldmode

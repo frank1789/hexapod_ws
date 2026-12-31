@@ -99,6 +99,7 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitState& t_message) {
           {"body_roll", Rounded(t_message.body_roll)},
           {"body_pitch", Rounded(t_message.body_pitch)},
           {"body_yaw", Rounded(t_message.body_yaw)},
+          {"tilt_from_joypad", t_message.tilt_from_joypad},
           {"frozen_by", t_message.frozen_by}};
 }
 
@@ -155,7 +156,10 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::JoypadState& t_message) {
           {"up", t_message.up},
           {"down", t_message.down},
           {"left", t_message.left},
-          {"right", t_message.right}};
+          {"right", t_message.right},
+          {"tilt_known", t_message.tilt_known},
+          {"tilt_roll", Rounded(t_message.tilt_roll)},
+          {"tilt_pitch", Rounded(t_message.tilt_pitch)}};
 }
 
 nlohmann::ordered_json ToJson(const hexapod_msgs::msg::DashboardLog& t_message) {

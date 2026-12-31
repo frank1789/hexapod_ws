@@ -106,19 +106,64 @@ void BodyMoves::Take(const BodyMove& t_next, const FootPlaces& t_feet) {
 void BodyMoves::Advance(const BodyDrive& t_wanted, const double t_pace, const double t_seconds,
                         const FootPlaces& t_feet) {
   if (t_wanted.recentre) {
+    before_lean_.reset();
     Take({}, t_feet);
     return;
   }
-  const auto along = [passed = Passed(t_pace, t_seconds)](const double t_from, const double t_drive,
-                                                          const double t_rate, const Range& t_range) {
+  const double passed = Passed(t_pace, t_seconds);
+  if (t_wanted.lean && !before_lean_) {
+    before_lean_ = {.roll = move_.roll, .pitch = move_.pitch};
+  } else if (!t_wanted.lean && (t_wanted.roll != 0.0 || t_wanted.pitch != 0.0)) {
+    before_lean_.reset();
+  }
+  // Following a tilt or on the way back from one, the controls of the tilt have no part in it.
+  const bool is_leaning = before_lean_.has_value();
+  const auto along = [passed](const double t_from, const double t_drive, const double t_rate, const Range& t_range) {
     return std::clamp(t_from + (std::clamp(t_drive, -1.0, 1.0) * t_rate * passed), t_range.least, t_range.most);
   };
   const Range tilt = Around(settings_.tilt_most);
   Take({.up = along(move_.up, t_wanted.up, settings_.up_rate, settings_.up),
-        .roll = along(move_.roll, t_wanted.roll, settings_.tilt_rate, tilt),
-        .pitch = along(move_.pitch, t_wanted.pitch, settings_.tilt_rate, tilt),
+        .roll = along(move_.roll, is_leaning ? 0.0 : t_wanted.roll, settings_.tilt_rate, tilt),
+        .pitch = along(move_.pitch, is_leaning ? 0.0 : t_wanted.pitch, settings_.tilt_rate, tilt),
         .yaw = along(move_.yaw, t_wanted.yaw, settings_.yaw_rate, Around(settings_.yaw_most))},
        t_feet);
+  if (!is_leaning) {
+    return;
+  }
+  const Tilt goal = t_wanted.lean.value_or(*before_lean_);
+  const auto held_by = held_by_;
+  LeanTo({.roll = std::clamp(goal.roll, tilt.least, tilt.most), .pitch = std::clamp(goal.pitch, tilt.least, tilt.most)},
+         settings_.tilt_rate * passed, t_feet);
+  if (held_by) {
+    held_by_ = held_by;
+  }
+  if (!t_wanted.lean && move_.roll == before_lean_->roll && move_.pitch == before_lean_->pitch) {
+    before_lean_.reset();
+  }
+}
+
+void BodyMoves::LeanTo(const Tilt& t_goal, const double t_most, const FootPlaces& t_feet) {
+  const auto towards = [t_most](const double t_from, const double t_to) {
+    return std::abs(t_to - t_from) <= t_most ? t_to : t_from + std::copysign(t_most, t_to - t_from);
+  };
+  const BodyMove from = move_;
+  BodyMove both = from;
+  both.roll = towards(from.roll, t_goal.roll);
+  both.pitch = towards(from.pitch, t_goal.pitch);
+  Take(both, t_feet);
+  const auto leg = held_by_;
+  if (!leg) {
+    return;
+  }
+  BodyMove rolled = from;
+  rolled.roll = both.roll;
+  Take(rolled, t_feet);
+  if (AreSame(move_, from)) {
+    BodyMove pitched = from;
+    pitched.pitch = both.pitch;
+    Take(pitched, t_feet);
+  }
+  held_by_ = leg;
 }
 
 void BodyMoves::Yield(const double t_pace, const double t_seconds, const FootPlaces& t_feet) {

@@ -20,6 +20,9 @@ const LEAN := 9.0
 const CAP_RADIUS := 11.0
 ## Of the ring around the mark of a stick that is pressed in.
 const PRESS_RADIUS := 14.0
+## Half the horizon of the tilt, and how far it goes for a joypad that stands upright.
+const HORIZON_HALF := 12.0
+const HORIZON_FALL := 12.0
 ## Less than this is a trigger or a stick at rest.
 const LEAST := 0.05
 
@@ -51,14 +54,28 @@ func show_values(values: Dictionary) -> void:
 		queue_redraw()
 
 
-## The fields that are drawn as pressed or leaning.
+## The fields that are drawn as pressed or leaning. That there is a motion sensor is neither.
 func lit() -> Array:
+	if _shape == Shape.TILT:
+		var known := _of(_fields[0]) > 0.0
+		return _fields.slice(1).filter(func(field: String) -> bool: return known and absf(_of(field)) >= LEAST)
 	return _fields.filter(func(field: String) -> bool: return absf(_of(field)) >= LEAST)
 
 
 ## Where the cap of the stick goes, on the screen: y of the joypad is away from the person, so up.
 func lean() -> Vector2:
 	return Vector2(_of(_fields[0]), -_of(_fields[1])).limit_length() if _shape == Shape.STICK else Vector2.ZERO
+
+
+## The two ends of the horizon on the screen, for a joypad seen from behind: its left side up is up on the
+## left, and its far side down brings the whole line down.
+func horizon() -> PackedVector2Array:
+	var known := _shape == Shape.TILT and _of(_fields[0]) > 0.0
+	var roll := _of(_fields[1]) if known else 0.0
+	var pitch := _of(_fields[2]) if known else 0.0
+	var middle := Vector2(SIDE, SIDE) / 2 + Vector2(0, sin(pitch) * HORIZON_FALL)
+	var along := Vector2.RIGHT.rotated(roll) * HORIZON_HALF
+	return PackedVector2Array([middle - along, middle + along])
 
 
 func _of(field: String) -> float:
@@ -118,6 +135,11 @@ func _draw() -> void:
 			_round(20.0, Palette.BACKGROUND, line)
 			_round(PRESS_RADIUS, fill, line)
 			_write(line)
+		Shape.TILT:
+			_round(20.0, fill, line)
+			var ends := horizon()
+			draw_line(ends[0], ends[1], line, LINE_WIDTH * 1.5, true)
+			_round(2.0, line, line)
 		Shape.ARROWS:
 			for i in 4:
 				# The fields go round from up, clockwise.

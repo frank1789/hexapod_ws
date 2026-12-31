@@ -17,9 +17,6 @@ const BERTH := 24.0
 ## `at` is the middle, `width` that of what is drawn, `side` where its label goes. `exit` is where
 ## the line leaves the pad, a y at the left and the right and an x above and below; without it, as
 ## the middle. The entries of one side stand in the order of their exits.
-##
-## Between the handles, below y 655, there is room for what is no button but the whole pad, such as
-## its tilt: a place at (400, 705) and Side.LEFT fits.
 const PLACES := {
 	"l2": {"at": Vector2(250, 50), "width": 86.0, "side": Side.ABOVE},
 	"r2": {"at": Vector2(750, 50), "width": 86.0, "side": Side.ABOVE},
@@ -29,6 +26,8 @@ const PLACES := {
 	"arrows": {"at": Vector2(205, 350), "width": 136.0, "side": Side.LEFT},
 	"l3": {"at": Vector2(238, 546), "width": 80.0, "side": Side.LEFT},
 	"left_stick": {"at": Vector2(365, 500), "width": 114.0, "side": Side.LEFT, "exit": 612.0},
+	# No button but the whole pad, so between the handles.
+	"tilt": {"at": Vector2(400, 705), "width": 86.0, "side": Side.LEFT},
 	"r1": {"at": Vector2(770, 141), "width": 134.0, "side": Side.RIGHT},
 	"start": {"at": Vector2(588, 340), "width": 76.0, "side": Side.RIGHT, "exit": 218.0},
 	"triangle": {"at": Vector2(795, 281), "width": 68.0, "side": Side.RIGHT},

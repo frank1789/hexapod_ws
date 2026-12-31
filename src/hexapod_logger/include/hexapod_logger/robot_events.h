@@ -39,6 +39,7 @@ struct WalkReading {
   double base_x{};
   double base_y{};
   bool body_at_rest{};
+  bool tilt_from_joypad{};
   std::string frozen_by;
 };
 
@@ -109,6 +110,7 @@ class RobotEvents {
   void FollowWay(const WalkReading& t_walk, const Moment& t_now, Events& t_events);
   void FollowFreeze(const WalkReading& t_walk, const Moment& t_now, Events& t_events);
   void FollowBody(const WalkReading& t_walk, const Moment& t_now, Events& t_events);
+  void FollowTilt(const WalkReading& t_walk, Events& t_events) const;
 
   struct Reason {
     std::string text;
