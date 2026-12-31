@@ -249,8 +249,8 @@ func show_pose(state: int, degrees: Dictionary) -> void:
 	_draw_again()
 
 
-## Put the robot where a place of WalkPlace has it, and the camera some of the way there. A count that
-## began again, one jump more, takes both there at once.
+## Put the robot where a place of WalkPlace has it, and the camera some of the way there. One jump more, a count
+## that began again or a long way, takes both there at once.
 func show_place(place: Dictionary, jumps: int, seconds: float) -> void:
 	if _model == null:
 		return

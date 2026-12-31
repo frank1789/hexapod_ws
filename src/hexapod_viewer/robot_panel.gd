@@ -152,7 +152,7 @@ func move(now_ms: int, seconds: float) -> void:
 	if frame.is_empty():
 		return
 	var state := _pose.state()
-	_view.show_pose(CommandedPose.NOT_LIVE if state == CommandedPose.LIVE and _motion.is_waiting(now_ms) else state, frame["degrees"])
+	_view.show_pose(CommandedPose.NOT_LIVE if state == CommandedPose.LIVE and _motion.is_old(now_ms) else state, frame["degrees"])
 	_view.show_place(frame["place"], frame["jumps"], seconds)
 	_view.show_feet(_motion.walk(now_ms) if _motion.is_apart() else frame["place"], _motion.is_walk_silent(now_ms))
 

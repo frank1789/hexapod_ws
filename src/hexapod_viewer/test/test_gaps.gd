@@ -76,8 +76,9 @@ func test_no_foot_slides_when_everything_is_lost() -> void:
 
 
 func test_no_foot_slides_after_messages_that_come_in_a_burst() -> void:
-	for of: String in ["both", "the walk", "the angles"]:
-		_check_gaps(GAITS, of, true)
+	for file: String in [RIPPLE, PUSHED, GAITS]:
+		for of: String in ["both", "the walk", "the angles"]:
+			_check_gaps(file, of, true)
 
 
 ## Her rig follows the steps of the walk, and the body is worked out.
@@ -129,51 +130,120 @@ func test_the_gaps_are_cut_where_they_should_be() -> void:
 	check_equal(at, sorted, "and none comes before its time")
 
 
-## A gap in the middle of a walk, told picture by picture: {at_ms, words over the model, line, place of the robot,
-## of the camera}.
-func _pictures(of: String, from_ms: int, gap_ms: int) -> Array[Dictionary]:
-	var messages := LinkWithGaps.cut(LinkWithGaps.recorded(RIPPLE), _feeds(of), gap_ms, from_ms, 1 << 30)
+## Told picture by picture until `end_ms`, one every `picture_ms`: {at_ms, words over the model, line, place of the
+## robot, of the camera, angles}.
+func _pictures(messages: Array, end_ms: int, picture_ms := 20) -> Array[Dictionary]:
 	var panel := RobotPanel.new()
 	var pictures: Array[Dictionary] = []
 	var next := 0
-	for now_ms in range(20, from_ms + gap_ms + 1000, 20):
-		while messages[next]["at_ms"] <= now_ms:
+	for now_ms in range(picture_ms, end_ms, picture_ms):
+		while next < messages.size() and messages[next]["at_ms"] <= now_ms:
 			LinkWithGaps.give(panel, messages[next]["topic"], messages[next]["data"], now_ms)
 			next += 1
-		if now_ms % 100 == 0:
+		if now_ms % 100 < picture_ms:
 			panel.take_status({"joint_command_age_s": 0.0}, now_ms)
 			panel.refresh(now_ms)
-		panel.move(now_ms, 0.02)
+		panel.move(now_ms, picture_ms / 1000.0)
 		pictures.append({"at_ms": now_ms, "model": panel.shown()["model"], "line": panel.shown()["place"]["said"],
 				"robot": panel._view._place, "camera": panel._view._orbit.centre, "degrees": panel._view._shown_degrees})
 	panel.free()
 	return pictures
 
 
+func _one_gap(of: String, gap_ms: int) -> Array[Dictionary]:
+	return _pictures(LinkWithGaps.cut(LinkWithGaps.recorded(RIPPLE), _feeds(of), gap_ms, 4000, 1 << 30), 4000 + gap_ms + 800)
+
+
+## The line says it after 0.3 s, and the words over the model come after a second, as over a camera picture.
 func test_what_the_panel_shows_and_says_in_a_gap() -> void:
 	for of: String in ["both", "the walk", "the angles"]:
-		var pictures := _pictures(of, 4000, 1000)
-		var at := func(ms: int) -> Dictionary: return pictures[ms / 20 - 1]
-		for ms: int in [3900, 4200]:
-			check_equal([at.call(ms)["model"], at.call(ms)["line"]], ["", Labels.PLACE_COUNTED], "%s, at %d: no silence yet" % [of, ms])
-		# From 4400 on: the first walk after the last angles may still move that pair by a millimetre, drawn 150 ms later.
-		for ms: int in [4500, 4980]:
-			check_equal([at.call(ms)["model"], at.call(ms)["line"]], [Labels.NOT_LIVE, Labels.NO_DATA], "%s, at %d: it says so" % [of, ms])
-			check_equal([at.call(ms)["robot"], at.call(ms)["degrees"]], [at.call(4400)["robot"], at.call(4400)["degrees"]], "%s, at %d: the robot stays as a whole" % [of, ms])
-		check_equal([at.call(5400)["model"], at.call(5400)["line"]], ["", Labels.PLACE_COUNTED], "%s: and it is over" % of)
-		var leaps := 0
-		for i in range(4900 / 20, 5400 / 20):
-			var way: float = pictures[i]["robot"].distance_to(pictures[i - 1]["robot"])
-			leaps += int(way > 0.03)
-			check(way < 0.005 or way > 0.03, "%s, at %d: it neither glides nor runs, %.1f mm" % [of, pictures[i]["at_ms"], way * 1000])
-			# As without gaps: some of what is left, or along with a robot that went too far for that.
-			var left: float = pictures[i]["robot"].distance_to(pictures[i - 1]["camera"])
-			var went: float = pictures[i]["camera"].distance_to(pictures[i - 1]["camera"])
-			if way > RobotMotion.JUMP_M:
-				check_equal(pictures[i]["camera"], pictures[i]["robot"], "%s, at %d: the camera is there too" % [of, pictures[i]["at_ms"]])
-			else:
-				check(went < 0.1 * left + 0.0003, "%s, at %d: the camera went %.1f of %.1f mm" % [of, pictures[i]["at_ms"], went * 1000, left * 1000])
-		check_equal(leaps, 1, "%s: one leap to the newest moment" % of)
+		for gap_ms: int in [1000, 2000]:
+			var pictures := _one_gap(of, gap_ms)
+			var end_ms := 4000 + gap_ms
+			var what := "%s, %d ms" % [of, gap_ms]
+			var at := func(ms: int) -> Dictionary: return pictures[ms / 20 - 1]
+			for ms: int in [3900, 4200]:
+				check_equal([at.call(ms)["model"], at.call(ms)["line"]], ["", Labels.PLACE_COUNTED], "%s, at %d: no silence yet" % [what, ms])
+			# From 4400 on: the first walk after the last angles may still move that pair by a millimetre, drawn 150 ms later.
+			for ms: int in [4500, 4800, end_ms - 200, end_ms - 100]:
+				check_equal([at.call(ms)["model"], at.call(ms)["line"]], ["" if ms < 5000 else Labels.NOT_LIVE, Labels.NO_DATA], "%s, at %d: it says so" % [what, ms])
+				check_equal([at.call(ms)["robot"], at.call(ms)["degrees"]], [at.call(4400)["robot"], at.call(4400)["degrees"]], "%s, at %d: the robot stays as a whole" % [what, ms])
+			check_equal([at.call(end_ms + 400)["model"], at.call(end_ms + 400)["line"]], ["", Labels.PLACE_COUNTED], "%s: and it is over" % what)
+			var leaps := 0
+			for i in range((end_ms - 100) / 20, (end_ms + 400) / 20):
+				var way: float = pictures[i]["robot"].distance_to(pictures[i - 1]["robot"])
+				leaps += int(way > 0.03)
+				check(way < 0.005 or way > 0.03, "%s, at %d: it neither glides nor runs, %.1f mm" % [what, pictures[i]["at_ms"], way * 1000])
+			check_equal(leaps, 1, "%s: one leap to the newest moment" % what)
+
+
+## A phone with gaps like these would have words blinking in the middle of the model all the time.
+func test_no_words_blink_over_the_model_in_short_gaps() -> void:
+	for file: String in [RIPPLE, PUSHED, GAITS]:
+		for of: String in ["both", "the walk", "the angles"]:
+			for gap_ms: int in [250, 400, 550]:
+				var messages := LinkWithGaps.cut(LinkWithGaps.recorded(file), _feeds(of), gap_ms, FIRST_MS, 1370)
+				var blinks := _pictures(messages, 8000, 16).filter(func(picture: Dictionary) -> bool: return picture["at_ms"] > 200 and not picture["model"].is_empty())
+				check(blinks.is_empty(), "%s, %d ms of %s: words in %d pictures" % [file.get_file(), gap_ms, of, blinks.size()])
+
+
+## It eases after a robot that went on in the gap, and goes along at once only when that was a long way.
+func test_the_camera_eases_after_a_gap() -> void:
+	var has_eased := false
+	var has_leapt := false
+	for of: String in ["both", "the walk", "the angles"]:
+		for gap_ms: int in [550, 1000, 2600]:
+			var pictures := _one_gap(of, gap_ms)
+			for i in range(4000 / 20, pictures.size()):
+				var way: float = pictures[i]["robot"].distance_to(pictures[i - 1]["robot"])
+				var left: float = pictures[i]["robot"].distance_to(pictures[i - 1]["camera"])
+				var went: float = pictures[i]["camera"].distance_to(pictures[i - 1]["camera"])
+				var what := "%d ms of %s, at %d: the camera went %.1f of %.1f mm" % [gap_ms, of, pictures[i]["at_ms"], went * 1000, left * 1000]
+				if way > 0.25:
+					has_leapt = true
+					check(pictures[i]["camera"] == pictures[i]["robot"], what)
+				else:
+					has_eased = has_eased or way > 0.12
+					check(went < 0.1 * left + 0.0003, what)
+	check(has_eased and has_leapt, "both were tried: %s, %s" % [has_eased, has_leapt])
+
+
+## A walk that was started again near where it was is no way that the robot went, but one that is as far on after a
+## gap can be.
+func test_the_camera_goes_along_at_once_when_the_count_starts_again() -> void:
+	var first: Dictionary = LinkWithGaps.recorded(RIPPLE).filter(func(m: Dictionary) -> bool: return m["topic"] == "gait")[0]["data"]
+	for then: Array in [[66, 1], [700, 0]]:
+		var motion := RobotMotion.new()
+		motion.take_gait(first.merged({"base_x": 0.15}, true), NOW_MS)
+		motion.step({}, NOW_MS)
+		motion.take_gait(first.merged({"base_x": 0.0}, true), NOW_MS + then[0])
+		motion.step({}, NOW_MS + then[0])
+		check_equal(motion.frame(NOW_MS + 2000)["place"]["base"], Vector2.ZERO, "it is there")
+		check_equal(motion.frame(NOW_MS + 2000)["jumps"], then[1], "after %d ms" % then[0])
+		check_equal(motion.frame(NOW_MS + then[0] + RobotMotion.DELAY_MS - 1)["place"]["base"], Vector2(0.15, 0.0), "and not on the way, after %d ms" % then[0])
+
+
+## Whoever stops the robot on a bad link wants to see that it stopped. The joypad still walks, and the bridge says "walk".
+func test_a_robot_stopped_in_a_gap_is_shown_when_the_gap_ends() -> void:
+	const STOP_MS := 4300
+	const END_MS := 4600
+	var messages := []
+	var last := {}
+	for message: Dictionary in LinkWithGaps.recorded(RIPPLE):
+		var data: Dictionary = message["data"]
+		if message["topic"] == "joints":
+			last = data if message["at_ms"] < STOP_MS or last.is_empty() else last
+			data = last
+		elif message["topic"] == "motion" and message["at_ms"] >= STOP_MS:
+			data = {"enabled": false}
+		messages.append(message.merged({"data": data}, true))
+	var stopped := CommandedPose.pose_of(last["name"], last["position"])
+	var pictures := _pictures(LinkWithGaps.cut(messages, _feeds("everything"), END_MS - 4000, 4000, 1 << 30), 8000)
+	var held: Vector3 = pictures[4500 / 20 - 1]["robot"]
+	for picture in pictures.slice((END_MS + 400) / 20):
+		check_equal([picture["model"], picture["line"]], ["", Labels.PLACE_APART], "at %d" % picture["at_ms"])
+		check_equal(picture["degrees"], stopped, "at %d: the legs as they were stopped" % picture["at_ms"])
+		check_equal(picture["robot"], held, "at %d: on the last place that is known" % picture["at_ms"])
 
 
 func test_a_whole_recording_is_never_said_to_be_silent() -> void:
@@ -447,3 +517,23 @@ func test_a_foot_that_stays_in_the_air_has_no_way_on_the_ground() -> void:
 	check_equal(RobotMotion._share_on_ground(0.0, 0.0), 1.0, "standing")
 	check(is_equal_approx(RobotMotion._share_on_ground(0.0, 0.01), RobotMotion.GROUND_M / 0.01), "lifting")
 	check(is_equal_approx(RobotMotion._share_on_ground(0.01, 0.0), RobotMotion.GROUND_M / 0.01), "landing")
+
+
+## The moment of a new pair is already up to 150 ms old. That is no silence, or a gap of 150 ms would be one.
+func test_the_silence_is_counted_from_the_messages_and_not_from_their_moment() -> void:
+	var panel := RobotPanel.new()
+	var tried := 0
+	for message: Dictionary in LinkWithGaps.recorded(GAITS):
+		var now_ms := int(message["at_ms"])
+		LinkWithGaps.give(panel, message["topic"], message["data"], now_ms)
+		panel.take_status({"joint_command_age_s": 0.0}, now_ms)
+		panel.move(now_ms, 0.0)
+		var pair: Dictionary = {} if panel._motion._frames.is_empty() else panel._motion._frames.back()
+		if pair.is_empty() or pair["at_ms"] != now_ms or now_ms - pair["of_ms"] < 60:
+			continue
+		tried += 1
+		var heard_ms: int = mini(now_ms, panel._motion._angles_ms)
+		check(not panel._motion.is_waiting(heard_ms + 299), "at %d, of %d: not yet" % [now_ms, pair["of_ms"]])
+		check(panel._motion.is_waiting(heard_ms + 300), "at %d: now" % now_ms)
+	check(tried > 5, "%d pairs" % tried)
+	panel.free()

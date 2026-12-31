@@ -109,7 +109,7 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
       and the horizon over the picture
 - [x] The robot in 3D, moved by the commanded angles, and four layouts to choose from
 - [x] The feet of the 3D robot do not slide after a gap in the messages, up to 1000 ms of either feed or both: see [the place of the robot](doc/dashboard.md#the-robot-in-3d)
-- [ ] Look at the 3D robot on a real phone over Tailscale while the robot walks: it should stand still in a gap, say `NOT LIVE` after 0.3 s, and then be further on at
+- [ ] Look at the 3D robot on a real phone over Tailscale while the robot walks: it should stand still in a gap, say `place: NO DATA` after 0.3 s and `NOT LIVE` after 1 s, and then be further on at
       once. Tried only with gaps cut into recordings. At a speed of the walk near 2 a tripod step repeats within the messages that are searched, so a place one cycle old is possible: not tried
 - [x] Take the new export of the model, of 29 December 2026, with its four pictures: see
       [the model](doc/dashboard.md#the-model-and-its-pictures)

@@ -16,6 +16,7 @@ extends RefCounted
 
 const AgedValue := preload("res://aged_value.gd")
 const BodyFit := preload("res://body_fit.gd")
+const PictureState := preload("res://picture_state.gd")
 const RobotModel := preload("res://robot_model.gd")
 const ServoActivation := preload("res://servo_activation.gd")
 const WalkPlace := preload("res://walk_place.gd")
@@ -34,7 +35,7 @@ const LATEST := 5
 ## Those of Maya went to her and back, and can be further behind: as many as HISTORY_MS has without a burst.
 const LATEST_FOR_MAYA := 9
 ## The one rule for a gap. The walk comes 15 times a second: after this it is silent, nothing is made up
-## between two moments further apart, and a pair this old is not said to be of now.
+## between two moments further apart, and the place of a pair this old is not said to be known.
 const SILENCE_MS := 300
 ## A walk that is silent for longer is no walk any more, and the legs are drawn without it. The angles of the walk that
 ## fit nowhere for as long are drawn as they come, too.
@@ -58,6 +59,9 @@ const GROUND_M := 0.0005
 ## walk was started again. The first as track_jump_m of the dashboard node.
 const JUMP_M := 0.1
 const JUMP_RAD := 0.5
+## After a gap it can have walked that far. The camera eases after it, but not over more than this: the robot
+## would be at the edge of the view, or out of it.
+const EASED_M := 0.25
 ## Of motion_enabled and pose_source, which the bridge repeats ten times a second.
 const BRIDGE_LIMIT_MS := 1000
 const APART_M := 0.01
@@ -78,6 +82,8 @@ var _has_place := false
 var _known_degrees := {}
 var _known_place := WalkPlace.HOME
 var _jumps := 0
+# Whether the count of the steps began again and no pair was made since.
+var _began_again := false
 var _is_apart := false
 var _is_held := false
 # Whether the walk is silent and there are angles it says nothing of.
@@ -117,6 +123,8 @@ func take_gait(data: Dictionary, now_ms: int) -> void:
 		return
 	place["at_ms"] = now_ms
 	if not _history.is_empty() and WalkPlace.is_far(_history.back(), place, JUMP_M, JUMP_RAD):
+		# After a gap it may have walked there.
+		_began_again = _began_again or _is_next(_history.back(), place)
 		_history.clear()
 	if _history.is_empty() or not _is_next(_history.back(), place):
 		_whole_since_ms = now_ms
@@ -164,8 +172,9 @@ func step(degrees: Dictionary, now_ms: int) -> void:
 	if degrees.is_empty():
 		place = WalkPlace.with_body_of(place, WalkPlace.HOME)
 		_fit.forget()
-	if WalkPlace.is_far(held, place, JUMP_M, JUMP_RAD):
+	if WalkPlace.is_far(held, place, JUMP_M, JUMP_RAD) and (_began_again or WalkPlace.is_far(held, place, EASED_M, TAU)):
 		_jumps += 1
+	_began_again = false
 	# A model that gets a pose, or loses it, does not go there gradually.
 	if not _frames.is_empty() and last["degrees"].is_empty() != degrees.is_empty():
 		_frames.clear()
@@ -236,6 +245,9 @@ func _place_for(degrees: Dictionary, held: Dictionary, now_ms: int, can_stay: bo
 func _is_worth_waiting(source: Variant, is_armed: bool, is_other: bool, now_ms: int) -> bool:
 	# The bridge falls silent with the rest, so nobody may have said yet that they are the walk's.
 	var is_from_walk: bool = source == FROM_THE_WALK or source == null
+	if _armed.fresh(now_ms, BRIDGE_LIMIT_MS) == false:
+		# A robot that was stopped sends no other angles, and whoever stopped it wants to see that.
+		return false
 	if not is_other:
 		# The same legs as before: it is the angles that do not come, or no others were commanded.
 		return is_from_walk and is_armed
@@ -336,7 +348,9 @@ func _moment_of(degrees: Dictionary, moments: Array[Dictionary], fit_m := FIT_M)
 
 ## Whether the robot is at `to` all at once: the way there was not seen, or a foot that stands would slide on it.
 static func _is_leap(from: Dictionary, to: Dictionary) -> bool:
-	if from["jumps"] != to["jumps"] or from["fits"] != to["fits"] or to["of_ms"] - from["of_ms"] > SILENCE_MS:
+	if from["fits"] != to["fits"] or to["of_ms"] - from["of_ms"] > SILENCE_MS:
+		return true
+	if WalkPlace.is_far(from["place"], to["place"], JUMP_M, JUMP_RAD):
 		return true
 	if to["degrees"].is_empty() or not from["place"].has("feet") or not to["place"].has("feet"):
 		return false
@@ -409,9 +423,23 @@ func is_held() -> bool:
 	return _is_held and _is_apart
 
 
-## Whether what is drawn is a moment that has passed, because no pair came since.
+## For how long a robot with a walk has had no new pair, or one of the two feeds was not heard. It is the time since
+## it came and not the age of its moment, which is up to 150 ms more on the best link.
+func _waited_ms(now_ms: int) -> int:
+	if not _is_walk_expected(now_ms) or _frames.is_empty():
+		return 0
+	var heard_ms: int = mini(_frames.back()["at_ms"], _history.back()["at_ms"])
+	return now_ms - (heard_ms if _angles_ms < 0 else mini(heard_ms, _angles_ms))
+
+
+## Whether where the robot is now is not known, because no pair came for a while.
 func is_waiting(now_ms: int) -> bool:
-	return _is_walk_expected(now_ms) and (is_walk_silent(now_ms) or _are_angles_silent(now_ms) or now_ms - _drawn_ms >= SILENCE_MS)
+	return _waited_ms(now_ms) >= SILENCE_MS
+
+
+## Whether what is drawn is as old as a picture that may not look live.
+func is_old(now_ms: int) -> bool:
+	return _waited_ms(now_ms) > PictureState.LIVE_LIMIT_MS
 
 
 ## The newest place of the walk, or empty when it is silent.
@@ -420,7 +448,7 @@ func walk(now_ms: int) -> Dictionary:
 
 
 ## What to draw now: {degrees, place, jumps}. `jumps` counts the times the robot went somewhere without
-## walking there. Empty before the first step().
+## walking there, or too far for the camera to ease. Empty before the first step().
 func frame(now_ms: int) -> Dictionary:
 	if _frames.is_empty():
 		return {}
