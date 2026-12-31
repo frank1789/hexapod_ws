@@ -147,7 +147,7 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   second press ends it, and so do every stop, a joypad that is out of range for 3 s, and Maya when it takes over. **A joypad that is put down may leave it on**: lying still
   should end it after 3 s, which was not tried, and until then whoever picks it up moves the robot. Press Select, or stop the robot, before putting it down. A change of source never switches it on:
   it goes on only while the armed robot follows the walk. See [the tilt of the joypad](doc/gait.md#the-tilt-of-the-joypad).
-- **Walking with the body pushed by the arrows can tip the robot over, and how far it may go is not decided.** The reach of the legs is checked, the
+- **Walking with the body pushed by the arrows can tip the robot over: do it only on the 3D robot, or with the real body supported** (the owner, 31 December 2026). The reach of the legs is checked, the
   balance is not. Least distance of the centre of the body from the edge of the standing feet, in the worst direction found; below zero it is outside:
 
   | Gait | Not pushed | One arrow, 3 cm | Two arrows |
@@ -158,7 +158,8 @@ that runs `streaming` and `dashboard`; one machine may be both. See
 
   This takes the centre of mass to be the centre of the body, the body to be level, and leaves out all dynamics. **Nobody measured the centre of mass.**
   **A walk that freezes is not a safe state**: with two arrows 8 to 10 of 27 walks froze, in the tripod on three feet. Arrows pressed while the robot is not
-  armed count too: the real body goes there at the next arm. Press Triangle first. The owner has yet to choose between:
+  armed count too: the real body goes there at the next arm. Press Triangle first. Of these the owner chose the first, on 31 December 2026; nothing in the
+  software enforces it, and the others stay open should the real robot ever walk pushed without support:
   1. 3 cm as now, and walking with the body pushed only on the 3D robot or with the real body supported
   2. a smaller limit everywhere, in `gait.yaml` and `link_config.json`: by a straight-line estimate 1 cm leaves about 1.6 cm with one arrow and 1.2 cm with
      two, in the ripple
@@ -186,8 +187,8 @@ Arming and stopping are described in
 
 - [ ] Keep the robot and the station on a network where you trust every device
 - [ ] Leave `HEXAPOD_WALK_FROM_GAIT` off on a robot with its servos on until the walk was tried on the bench
-- [ ] Before the servos and the walk are on together, settle how far the arrows may push the body of a walking robot, see
-      [physical safety](#physical-safety). Until then support the body
+- [ ] With the servos and the walk on together, walk with the body pushed by the arrows only while the body is supported: the owner's rule of
+      31 December 2026, see [physical safety](#physical-safety). Nothing in the software enforces it
 - [ ] Leave `HEXAPOD_ROS_PEERS` empty and the discovery range at `LOCALHOST` unless a second
       machine needs the topics
 - [ ] Before the servos are switched on at the Pi, look at who can reach its address: the

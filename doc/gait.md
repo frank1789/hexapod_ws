@@ -58,7 +58,7 @@ long as the control is held, is kept when it is let go, and Triangle takes it ba
 - **Ahead is where the robot walks to**, turned or not: the arrows go by the base, not by the body that L1 or R1 has twisted.
 - **Arrows pressed while the robot is not armed count as well**, as the other four moves do. The walk keeps the body where it was put through
   every stop, and the real body takes that place up at the next arm. Triangle first brings it back.
-- **How far a real robot may walk with its body pushed is not decided**: read [physical safety](../SECURITY.md#physical-safety) before the servos are powered.
+- **A real robot walks with its body pushed only while the body is supported** (the owner, 31 December 2026; nothing enforces it): read [physical safety](../SECURITY.md#physical-safety) before the servos are powered.
 - **Two controls that are held together are one move.** Where a leg cannot follow it, both wait, as in the panel; one of them alone may still go.
 
 ### The tilt of the joypad

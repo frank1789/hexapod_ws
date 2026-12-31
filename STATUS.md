@@ -94,7 +94,7 @@ outside the dev container, on the image of the services. The other cases of `hex
 | `hexapod_dashboard` | 39 |
 | `hexapod_gateway` | 124 |
 | `hexapod_logger` | 137 |
-| `hexapod_viewer`, outside `colcon test` | 342 |
+| `hexapod_viewer`, outside `colcon test` | 344 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |

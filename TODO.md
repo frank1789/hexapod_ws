@@ -656,7 +656,8 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
       bridge has to send `tilt_known`, `tilt_roll` and `tilt_pitch` on port 5557, and the rig has to follow them
 - [x] Carry the arrows into the walk as well, which pushed the body to a side in the Maya panel alone
 - [ ] Try the arrows with the real joypad on the 3D robot, and with the servos on only with the body supported
-- [ ] **The owner decides, before the servos and the walk are on together: how far may the body be pushed while the robot walks?** Least distance of the
+- [ ] **The body pushed while the robot walks: 3 cm stays, and that is walked only on the 3D robot or with the real body supported** (the owner,
+      31 December 2026: the first option below). Nothing in the software enforces it; the others stay open for a robot that walks pushed without support. Least distance of the
       centre of the body from the edge of the standing feet, in the worst direction found, in cm; below zero it is outside:
 
       | Gait | Not pushed | One arrow, 3 cm | Two arrows |
@@ -666,7 +667,7 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
       | wave | 3.1 | 0.5 | -0.9 |
 
       This takes the centre of mass to be the centre of the body, the body to be level, and leaves out all dynamics. **Nobody measured the centre of mass.**
-      A freeze is no safe state either: with two arrows 8 to 10 of 27 walks froze, in the tripod on three feet. The options, none chosen:
+      A freeze is no safe state either: with two arrows 8 to 10 of 27 walks froze, in the tripod on three feet. The options:
       1. keep 3 cm, and walk with the body pushed only on the 3D robot or with the real body supported
       2. a smaller limit everywhere, in `gait.yaml` and `link_config.json`. By a straight-line estimate 1 cm leaves about 1.6 cm with one arrow and
          1.2 cm with two, in the ripple

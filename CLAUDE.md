@@ -289,7 +289,7 @@ simulated boards; run it after any change to either.
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
-  `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3; Triangle recentres it, **Select does so in the panel only**). Here Select is `TiltMode`: the body follows the tilt of the joypad (`BodyDrive::lean`) until a second press, Triangle or a silent sensor, and
+  `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3, the arrows; Triangle recentres it, **Select does so in the panel only**). Here Select is `TiltMode`: the body follows the tilt of the joypad (`BodyDrive::lean`) until a second press, Triangle or a silent sensor, and
   **only while the armed robot follows the walk** (`motion_enabled` and `pose_source`, read for that alone; silence counts as no). And
   `WalkReach` asks the kinematics of `hexapod_model` whether the legs reach. `BodyWalk` joins the two **by the pose of the moment, as the
   panel does (owner, 30 December 2026)**: a walk whose next moment is out of reach **freezes, perhaps with a foot in the air**, goes on being
@@ -304,7 +304,7 @@ simulated boards; run it after any change to either.
   is where the robot walks to; which motors that end has is still unsettled, see `TODO.md`.
 - **`hexapod_model`** — the kinematics of the legs, lengths in `config/legs.lua`, and `WalkNode`, which turns each
   `gait/state` into eighteen angles on `gait/joint_angles`. Feet without a solution give **no message**, never a clamped
-  one; the silence closes the gate. At rest the body is level at the height of the zero pose; `body_z` to `body_yaw` move it over the feet. The arrows are ignored.
+  one; the silence closes the gate. At rest the body is level at the height of the zero pose; `body_x` to `body_yaw` move it over the feet.
   **The one table of motors and URDF joints is `kModelJoints` in `joint_map.cc`, the one list of signs
   `config/joints.yaml`**: who commands and who shows a pose link and read the same. So a wrong sign, or a wrong A, B, C, cancels out
   on the 3D robot of a walk: only Maya's poses or the real robot show it. `test_walk_loop`, in `hexapod_gait`, goes from `GaitEngine` through the
