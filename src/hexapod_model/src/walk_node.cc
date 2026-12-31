@@ -52,9 +52,12 @@ void WalkNode::OnGaitState(const hexapod_msgs::msg::GaitState& t_message) {
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {
     feet.at(leg) = {t_message.foot_x.at(leg), t_message.foot_y.at(leg), t_message.foot_z.at(leg)};
   }
-  const WalkPose pose = solver_.Solve(
-      feet,
-      {.up = t_message.body_z, .roll = t_message.body_roll, .pitch = t_message.body_pitch, .yaw = t_message.body_yaw});
+  const WalkPose pose = solver_.Solve(feet, {.ahead = t_message.body_x,
+                                             .left = t_message.body_y,
+                                             .up = t_message.body_z,
+                                             .roll = t_message.body_roll,
+                                             .pitch = t_message.body_pitch,
+                                             .yaw = t_message.body_yaw});
   if (!pose.radians) {
     RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), kLogThrottleMs, "no pose for this step: %s",
                           pose.problem.c_str());

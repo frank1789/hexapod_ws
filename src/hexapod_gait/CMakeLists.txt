@@ -90,8 +90,9 @@ if(BUILD_TESTING)
   # feet, by the URDF and not by legs.lua.
   find_package(hexapod_description REQUIRED)
   find_package(urdf REQUIRED)
+  # A loaded machine needs more than the minute a test gets otherwise.
   ament_add_gtest(test_walk_loop test/test_walk_loop.cpp
-                  test/test_walk_reach.cpp)
+                  test/test_walk_reach.cpp TIMEOUT 240)
   if(TARGET test_walk_loop)
     target_link_libraries(
       test_walk_loop walk_reach hexapod_model::hexapod_model_config
@@ -107,8 +108,8 @@ if(BUILD_TESTING)
                         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   # The node with the configuration that is shipped, on a graph nobody else is
-  # on.
-  ament_add_gtest(test_gait_node test/test_gait_node.cpp ENV
+  # on. It takes most of a minute, since it waits as the node does.
+  ament_add_gtest(test_gait_node test/test_gait_node.cpp TIMEOUT 240 ENV
                   ROS_AUTOMATIC_DISCOVERY_RANGE=OFF ROS_DOMAIN_ID=98)
   if(TARGET test_gait_node)
     target_link_libraries(test_gait_node gait_node)

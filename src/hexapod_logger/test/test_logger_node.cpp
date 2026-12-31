@@ -247,6 +247,9 @@ TEST_F(LoggerNodeTest, WritesTheDataAndTheSilence) {
   hexapod_msgs::msg::GaitState walk;
   walk.gait = "tripod";
   walk.tilt_from_joypad = true;
+  walk.body_x = 0.012;
+  walk.body_y = -0.03;
+  walk.body_z = 0.02;
   const auto begun = std::chrono::steady_clock::now();
   for (int i = 0; i < 50; ++i) {
     // One pose of the fifty is far off, between two samples or not.
@@ -277,7 +280,28 @@ TEST_F(LoggerNodeTest, WritesTheDataAndTheSilence) {
   EXPECT_LE(static_cast<double>(steps.size()), (10.0 * took.count()) + 3.0) << "ten a second of the fifty";
   EXPECT_EQ(steps.back()["data"]["base"][0], 0.049) << "the last one is there";
   EXPECT_EQ(steps.back()["data"]["tilt_from_joypad"], true);
+  EXPECT_EQ(steps.back()["data"]["body_shift"], Json::array({0.012, -0.03})) << "ahead, then to the left";
+  EXPECT_EQ(steps.back()["data"]["body"], Json::array({0.02, 0.0, 0.0, 0.0})) << "as in the files from before";
   EXPECT_EQ(Lines("event", "event", "tilt_on").size(), 1U);
+}
+
+TEST_F(LoggerNodeTest, ABodyPushedByTheArrowsIsNotAtItsRest) {
+  const auto gait = Offer<hexapod_msgs::msg::GaitState>("gait/state");
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return gait->get_subscription_count() > 0; }));
+  int recentred = 0;
+  for (double hexapod_msgs::msg::GaitState::* const shift :
+       {&hexapod_msgs::msg::GaitState::body_x, &hexapod_msgs::msg::GaitState::body_y}) {
+    hexapod_msgs::msg::GaitState walk;
+    walk.*shift = -0.01;
+    gait->publish(walk);
+    // Longer than the time between two fetches, so that a wrong line would be here.
+    SpinFor(300ms);
+    EXPECT_EQ(Lines("event", "event", "body_recentred").size(), recentred);
+    gait->publish(hexapod_msgs::msg::GaitState{});
+    ++recentred;
+    EXPECT_TRUE(SpinUntil([&] { return Lines("event", "event", "body_recentred").size() == recentred; }));
+  }
 }
 
 // The camera sends these for whoever reads them, so the logger would be what makes it work.

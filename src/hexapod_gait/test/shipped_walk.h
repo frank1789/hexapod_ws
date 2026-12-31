@@ -62,7 +62,9 @@ inline BodySettings ShippedBody() {
   const auto given = Shipped();
   const auto number = [&given](const std::string& t_name) { return given.at(t_name).as_double(); };
   constexpr double kDegree{std::numbers::pi / 180.0};
-  return {.up_rate = number("body_height_rate"),
+  return {.shift_rate = number("body_shift_rate"),
+          .shift_most = number("body_shift_max"),
+          .up_rate = number("body_height_rate"),
           .up = {.least = number("body_height_min"), .most = number("body_height_max")},
           .yaw_rate = number("body_yaw_rate_deg_s") * kDegree,
           .yaw_most = number("body_yaw_max_deg") * kDegree,
@@ -103,17 +105,36 @@ inline model::FootArray Feet(const GaitEngine& t_engine) {
 
 /** @brief The same move for the kinematics. */
 inline model::BodyMove ForTheModel(const BodyMove& t_move) {
-  return {.up = t_move.up, .roll = t_move.roll, .pitch = t_move.pitch, .yaw = t_move.yaw};
+  return {.ahead = t_move.ahead,
+          .left = t_move.left,
+          .up = t_move.up,
+          .roll = t_move.roll,
+          .pitch = t_move.pitch,
+          .yaw = t_move.yaw};
 }
 
-/** @brief Every way to hold the four pairs of controls at once: 81. */
+/**
+ * @brief Every way to hold the four pairs of controls beside the arrows at once: 81.
+ *
+ * Each comes with one of the nine ways to hold the arrows, so that every pair of moves is seen together; all
+ * 729 take minutes.
+ */
 template <typename Visitor>
 void ForEveryCombination(const Visitor& t_visit) {
-  for (const double up : {0.0, 1.0, -1.0}) {
-    for (const double roll : {0.0, 1.0, -1.0}) {
-      for (const double pitch : {0.0, 1.0, -1.0}) {
-        for (const double yaw : {0.0, 1.0, -1.0}) {
-          t_visit(BodyDrive{.up = up, .roll = roll, .pitch = pitch, .yaw = yaw});
+  constexpr std::array<double, 3> kWays{0.0, 1.0, -1.0};
+  std::size_t turn = 0;
+  for (const double up : kWays) {
+    for (const double roll : kWays) {
+      for (const double pitch : kWays) {
+        for (const double yaw : kWays) {
+          const std::size_t arrows = (turn + (turn / 9)) % 9;
+          t_visit(BodyDrive{.ahead = kWays.at(arrows / 3),
+                            .left = kWays.at(arrows % 3),
+                            .up = up,
+                            .roll = roll,
+                            .pitch = pitch,
+                            .yaw = yaw});
+          ++turn;
         }
       }
     }

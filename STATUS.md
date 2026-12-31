@@ -69,7 +69,7 @@ flowchart LR
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on. The camera is on it since 29 December 2026 |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs for every step of the walk, and gives the bridge the angles when `HEXAPOD_WALK_FROM_GAIT` is on; the mapping to the servos is unverified on the robot |
-| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, without a stop since 31 December 2026 and so during a drag of the slider as well, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services. Triangle brings it back to rest: tests only, not tried with the joypad or in Maya. R2, L2, L1, R1 and R3 move its body as they move that of the rig, and a walk that a leg cannot follow freezes as it does in Maya, which the dashboard says: tests only, the directions seen by nobody. Since 31 December 2026 Select makes the body follow the tilt of the joypad: tests with made-up samples only |
+| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, without a stop since 31 December 2026 and so during a drag of the slider as well, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services. Triangle brings it back to rest: tests only, not tried with the joypad or in Maya. R2, L2, L1, R1, R3 and, since 31 December 2026, the arrows move its body as they move that of the rig, and a walk that a leg cannot follow freezes as it does in Maya, which the dashboard says: tests only, the directions seen by nobody. Since 31 December 2026 Select makes the body follow the tilt of the joypad: tests with made-up samples only |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
@@ -85,15 +85,15 @@ outside the dev container, on the image of the services. The other cases of `hex
 | Package | Cases |
 | --- | --- |
 | `hexapod_bridge` | 139 |
-| `hexapod_gait` | 142 |
+| `hexapod_gait` | 149 |
 | `hexapod_joypad` | 67 |
-| `hexapod_model` | 50 |
+| `hexapod_model` | 51 |
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 13 |
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 39 |
 | `hexapod_gateway` | 124 |
-| `hexapod_logger` | 135 |
+| `hexapod_logger` | 137 |
 | `hexapod_viewer`, outside `colcon test` | 342 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
@@ -293,6 +293,13 @@ With poses of Maya the 3D robot now moves its body over standing feet. The viewe
 in which the body was moved in the rig, and 49 in which one foot was: with the first no foot is more than 0.4 mm from its place, up to 93 mm before. 39 faults put in on purpose were each found,
 some only after a test was added or sharpened. Feet lifted straight up, one, two or three that stand apart, leave the body within 1.5 mm; with a whole side or four feet up it ends level and says that feet can slide.
 Two poses were looked at in rendered pictures, one with three feet up. **Not tried: Maya itself, the running services, a browser and a phone**; `scripts/check-viewer.sh` was not run.
+
+On 31 December the arrows learnt to push the body of the walk. `colcon test` for `hexapod_msgs`, `hexapod_model`, `hexapod_gait`, `hexapod_dashboard`, `hexapod_logger`,
+`hexapod_bridge`, `hexapod_joypad` and `hexapod_gateway`, in a container with the dependencies of the system: **710 tests, 0 errors, 0 failures**, 690 of them cases. The viewer: 316 tests, 0 failed, and
+`check.sh` passed. The tools for Maya: 183 tests, OK. 28 faults put in on purpose were each found.
+The real gateway, bridge, gait and model nodes walked under a pushed body with a made-up joypad and no servo node; the test of the viewer that no foot slides draws that recording.
+**Not tried: a real joypad, the way of the arrows seen by eye in the viewer or in Maya, the running services, the robot and its servos.** A body pushed that far comes to the edge of its
+standing feet, see [doc/gait.md](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet).
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

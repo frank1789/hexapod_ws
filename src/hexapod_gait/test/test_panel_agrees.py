@@ -20,7 +20,21 @@ AXES = {axis["attribute"]: axis for axis in CONFIG["layout"]["axes"]}
 @pytest.mark.parametrize(
     "attribute, terms, rate, least, most",
     [
-        # The rig counts in cm.
+        # The rig counts in cm. Its +X is ahead and its +Z the right, the y of the walk the left.
+        (
+            "translateX",
+            {"Up": 1.0, "Down": -1.0},
+            100 * GAIT["body_shift_rate"],
+            -100 * GAIT["body_shift_max"],
+            100 * GAIT["body_shift_max"],
+        ),
+        (
+            "translateZ",
+            {"Right": 1.0, "Left": -1.0},
+            100 * GAIT["body_shift_rate"],
+            -100 * GAIT["body_shift_max"],
+            100 * GAIT["body_shift_max"],
+        ),
         (
             "translateY",
             {"R2": 1.0, "L2": -1.0},

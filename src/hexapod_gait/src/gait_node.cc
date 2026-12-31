@@ -105,8 +105,8 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
 
   RCLCPP_INFO(get_logger(),
               "gait %s: L3 walks and turns, Square and Circle go sideways, L3 pressed in changes gait, "
-              "R2 and L2 raise and lower the body, L1 and R1 twist it, R3 tilts it, Select makes it "
-              "follow the tilt of the joypad, Triangle comes to rest",
+              "R2 and L2 raise and lower the body, L1 and R1 twist it, R3 tilts it, the arrows push it, "
+              "Select makes it follow the tilt of the joypad, Triangle comes to rest",
               name.c_str());
 }
 
@@ -133,7 +133,9 @@ BodyMoves GaitNode::ReadBodyMoves() {
   const auto radians = [this](const std::string& t_name) {
     return declare_parameter<double>(t_name) * kRadiansPerDegree;
   };
-  const BodySettings settings{.up_rate = declare_parameter<double>("body_height_rate"),
+  const BodySettings settings{.shift_rate = declare_parameter<double>("body_shift_rate"),
+                              .shift_most = declare_parameter<double>("body_shift_max"),
+                              .up_rate = declare_parameter<double>("body_height_rate"),
                               .up = {.least = declare_parameter<double>("body_height_min"),
                                      .most = declare_parameter<double>("body_height_max")},
                               .yaw_rate = radians("body_yaw_rate_deg_s"),
@@ -173,6 +175,10 @@ void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
                                    .r2 = t_message.r2,
                                    .l1 = t_message.l1,
                                    .r1 = t_message.r1,
+                                   .arrow_up = t_message.up,
+                                   .arrow_down = t_message.down,
+                                   .arrow_left = t_message.left,
+                                   .arrow_right = t_message.right,
                                    .triangle = t_message.triangle});
   tilt_.Update({.select = t_message.select,
                 .triangle = t_message.triangle,
@@ -302,6 +308,8 @@ void GaitNode::Publish() {
     message.foot_y.at(leg) = foot.y;
     message.foot_z.at(leg) = foot.z;
   }
+  message.body_x = body.ahead;
+  message.body_y = body.left;
   message.body_z = body.up;
   message.body_roll = body.roll;
   message.body_pitch = body.pitch;

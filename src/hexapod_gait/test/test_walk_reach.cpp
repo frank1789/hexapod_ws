@@ -48,8 +48,9 @@ using hexapod::gait::test::Solver;
 constexpr double kTickS{0.02};
 
 std::string Say(const BodyMove& t_move) {
-  return "up " + std::to_string(t_move.up) + " roll " + std::to_string(t_move.roll) + " pitch " +
-         std::to_string(t_move.pitch) + " yaw " + std::to_string(t_move.yaw);
+  return "ahead " + std::to_string(t_move.ahead) + " left " + std::to_string(t_move.left) + " up " +
+         std::to_string(t_move.up) + " roll " + std::to_string(t_move.roll) + " pitch " + std::to_string(t_move.pitch) +
+         " yaw " + std::to_string(t_move.yaw);
 }
 
 bool HasAPose(const GaitEngine& t_engine, const BodyMove& t_move) {
@@ -77,6 +78,10 @@ TEST(WalkReach, TheLimitsOfThePanelAloneAreTooWideForTheLegs) {
 
 TEST(WalkReach, StandingTheBodyHasTheRangeOfThePanel) {
   const GaitEngine standing{LargestStep()};
+  EXPECT_NEAR(HeldFor({.ahead = 1.0}, 100, standing).ahead, ShippedBody().shift_most, 1e-9);
+  EXPECT_NEAR(HeldFor({.ahead = -1.0}, 100, standing).ahead, -ShippedBody().shift_most, 1e-9);
+  EXPECT_NEAR(HeldFor({.left = 1.0}, 100, standing).left, ShippedBody().shift_most, 1e-9);
+  EXPECT_NEAR(HeldFor({.left = -1.0}, 100, standing).left, -ShippedBody().shift_most, 1e-9);
   EXPECT_NEAR(HeldFor({.up = 1.0}, 100, standing).up, ShippedBody().up.most, 1e-9);
   EXPECT_NEAR(HeldFor({.up = -1.0}, 100, standing).up, ShippedBody().up.least, 1e-9);
   ForEveryCombination([&](const BodyDrive& t_drive) {
@@ -125,7 +130,9 @@ class Fickle {
   /** @brief All the way or not at all, so that the body gets out to where the legs end. */
   BodyDrive MoveBody() {
     const auto held = [this]() { return std::round(1.5 * Any()); };
-    return {.up = std::clamp(held(), -1.0, 1.0),
+    return {.ahead = std::clamp(held(), -1.0, 1.0),
+            .left = std::clamp(held(), -1.0, 1.0),
+            .up = std::clamp(held(), -1.0, 1.0),
             .roll = std::clamp(held(), -1.0, 1.0),
             .pitch = std::clamp(held(), -1.0, 1.0),
             .yaw = std::clamp(held(), -1.0, 1.0),
@@ -196,7 +203,9 @@ BodyMove ByThePanel(const BodyMove& t_from, const BodyDrive& t_drive, const doub
   if (t_drive.recentre) {
     return {};
   }
-  return {.up = Along(t_from.up, t_drive.up, body.up_rate * passed, body.up.least, body.up.most),
+  return {.ahead = Along(t_from.ahead, t_drive.ahead, body.shift_rate * passed, -body.shift_most, body.shift_most),
+          .left = Along(t_from.left, t_drive.left, body.shift_rate * passed, -body.shift_most, body.shift_most),
+          .up = Along(t_from.up, t_drive.up, body.up_rate * passed, body.up.least, body.up.most),
           .roll = Along(t_from.roll, t_drive.roll, body.tilt_rate * passed, -body.tilt_most, body.tilt_most),
           .pitch = Along(t_from.pitch, t_drive.pitch, body.tilt_rate * passed, -body.tilt_most, body.tilt_most),
           .yaw = Along(t_from.yaw, t_drive.yaw, body.yaw_rate * passed, -body.yaw_most, body.yaw_most)};
@@ -207,22 +216,24 @@ bool IsCloser(const double t_is, const double t_was) {
 }
 
 bool IsCloser(const BodyMove& t_is, const BodyMove& t_was) {
-  return IsCloser(t_is.up, t_was.up) && IsCloser(t_is.roll, t_was.roll) && IsCloser(t_is.pitch, t_was.pitch) &&
-         IsCloser(t_is.yaw, t_was.yaw);
+  return IsCloser(t_is.ahead, t_was.ahead) && IsCloser(t_is.left, t_was.left) && IsCloser(t_is.up, t_was.up) &&
+         IsCloser(t_is.roll, t_was.roll) && IsCloser(t_is.pitch, t_was.pitch) && IsCloser(t_is.yaw, t_was.yaw);
 }
 
 /** @brief A tick that would take the body past its rest ends there when a leg does not reach the other side. */
 BodyMove UpToTheRest(const BodyMove& t_from, const BodyMove& t_to) {
   const auto end = [](const double t_was, const double t_is) { return t_was * t_is < 0.0 ? 0.0 : t_is; };
-  return {.up = end(t_from.up, t_to.up),
+  return {.ahead = end(t_from.ahead, t_to.ahead),
+          .left = end(t_from.left, t_to.left),
+          .up = end(t_from.up, t_to.up),
           .roll = end(t_from.roll, t_to.roll),
           .pitch = end(t_from.pitch, t_to.pitch),
           .yaw = end(t_from.yaw, t_to.yaw)};
 }
 
 bool AreSame(const BodyMove& t_one, const BodyMove& t_other) {
-  return t_one.up == t_other.up && t_one.roll == t_other.roll && t_one.pitch == t_other.pitch &&
-         t_one.yaw == t_other.yaw;
+  return t_one.ahead == t_other.ahead && t_one.left == t_other.left && t_one.up == t_other.up &&
+         t_one.roll == t_other.roll && t_one.pitch == t_other.pitch && t_one.yaw == t_other.yaw;
 }
 
 /** @brief One tick of the body against the rule of the panel, worked out again. */
@@ -230,6 +241,8 @@ void ExpectMovedAsInThePanel(const BodyWalk& t_before, const BodyDrive& t_drive,
   const BodyMove& from = t_before.body().move();
   const BodyMove asked = ByThePanel(from, t_drive, t_before.engine().pace());
   if (HasAPose(t_before.engine(), asked)) {
+    EXPECT_NEAR(t_after.ahead, asked.ahead, 1e-12);
+    EXPECT_NEAR(t_after.left, asked.left, 1e-12);
     EXPECT_NEAR(t_after.up, asked.up, 1e-12);
     EXPECT_NEAR(t_after.roll, asked.roll, 1e-12);
     EXPECT_NEAR(t_after.pitch, asked.pitch, 1e-12);
@@ -260,6 +273,8 @@ void ExpectAWayBackForEachControl(const BodyWalk& t_walk) {
     EXPECT_TRUE(HasAPose(t_walk.engine(), body.move())) << Say(from);
   };
   const auto body = ShippedBody();
+  back(&BodyDrive::ahead, &BodyMove::ahead, body.shift_rate);
+  back(&BodyDrive::left, &BodyMove::left, body.shift_rate);
   back(&BodyDrive::up, &BodyMove::up, body.up_rate);
   back(&BodyDrive::roll, &BodyMove::roll, body.tilt_rate);
   back(&BodyDrive::pitch, &BodyMove::pitch, body.tilt_rate);
@@ -474,6 +489,37 @@ TEST(WalkReach, AWalkBeginsWhereverTheBodyCanStand) {
     EXPECT_TRUE(walk.engine().walking()) << Say(walk.body().move());
     EXPECT_GT(walk.engine().base().x, 0.0) << Say(walk.body().move());
   }
+}
+
+// Why an arrow is asked about at all: pushed this far, some step of each gait is out of reach on the shipped legs.
+TEST(WalkReach, UnderABodyPushedToItsLimitAWalkGoesOnOrSaysWhichLegHoldsIt) {
+  int frozen = 0;
+  for (std::size_t gait = 0; gait < kGaits.size(); ++gait) {
+    for (const BodyDrive& pushed :
+         {BodyDrive{.ahead = 1.0}, BodyDrive{.ahead = -1.0}, BodyDrive{.left = 1.0}, BodyDrive{.left = -1.0},
+          BodyDrive{.ahead = 1.0, .left = 1.0, .up = 1.0}, BodyDrive{.ahead = -1.0, .left = -1.0, .up = -1.0}}) {
+      for (const Drive& way : {Drive{.ahead = 1.0}, Drive{.left = 1.0}, Drive{.turn = 1.0}}) {
+        BodyWalk walk{GaitEngine{FactoryStep()}, Body()};
+        walk.Select(gait);
+        for (int tick = 0; tick < 500; ++tick) {
+          const auto before = walk.engine().base();
+          walk.Advance(way, pushed, kTickS);
+          const auto now = walk.engine().base();
+          ASSERT_TRUE(HasAPose(walk.engine(), walk.body().move())) << Say(walk.body().move());
+          if (walk.frozen_by()) {
+            ++frozen;
+            ASSERT_EQ(std::hypot(now.x - before.x, now.y - before.y, now.yaw - before.yaw), 0.0);
+          }
+        }
+        if (!walk.frozen_by()) {
+          const auto to = walk.engine().base();
+          EXPECT_GT(std::hypot(to.x, to.y, to.yaw), 0.2) << kGaits.at(gait).name << ", " << Say(walk.body().move());
+        }
+        EXPECT_TRUE(LeadsOut(walk, false, {})) << Say(walk.body().move());
+      }
+    }
+  }
+  EXPECT_GT(frozen, 0) << "nothing here ever reached the end of a leg";
 }
 
 }  // namespace

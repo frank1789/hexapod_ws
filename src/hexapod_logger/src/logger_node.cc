@@ -183,6 +183,7 @@ Json GaitToJson(const GaitState& t_gait) {
           {"frozen_by", t_gait.frozen_by},
           {"base", {walk(t_gait.base_x), walk(t_gait.base_y), walk(t_gait.base_yaw)}},
           {"body", {walk(t_gait.body_z), walk(t_gait.body_roll), walk(t_gait.body_pitch), walk(t_gait.body_yaw)}},
+          {"body_shift", {walk(t_gait.body_x), walk(t_gait.body_y)}},
           {"tilt_from_joypad", t_gait.tilt_from_joypad},
           {"foot_x", RoundedList(t_gait.foot_x, kWalkDecimals)},
           {"foot_y", RoundedList(t_gait.foot_y, kWalkDecimals)},
@@ -237,8 +238,8 @@ WalkReading ReadWalk(const GaitState& t_gait) {
           .walking = t_gait.walking,
           .base_x = t_gait.base_x,
           .base_y = t_gait.base_y,
-          .body_at_rest =
-              t_gait.body_z == 0.0 && t_gait.body_roll == 0.0 && t_gait.body_pitch == 0.0 && t_gait.body_yaw == 0.0,
+          .body_at_rest = t_gait.body_x == 0.0 && t_gait.body_y == 0.0 && t_gait.body_z == 0.0 &&
+                          t_gait.body_roll == 0.0 && t_gait.body_pitch == 0.0 && t_gait.body_yaw == 0.0,
           .tilt_from_joypad = t_gait.tilt_from_joypad,
           .frozen_by = t_gait.frozen_by};
 }

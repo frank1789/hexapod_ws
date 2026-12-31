@@ -29,6 +29,10 @@ struct BodyControls {
   double r2{0.0};
   bool l1{false};
   bool r1{false};
+  bool arrow_up{false};
+  bool arrow_down{false};
+  bool arrow_left{false};
+  bool arrow_right{false};
   bool triangle{false};
 };
 
@@ -39,7 +43,7 @@ struct BodyControls {
  * and Circle to the right.
  *
  * R2 raises the body and L2 lowers it, L1 twists it to the left and R1 to the right, R3 tilts
- * it, Triangle recentres it. These are the lines of `Body_01_ctrl` in
+ * it, the arrows push it ahead, back and to the sides, Triangle recentres it. These are the lines of `Body_01_ctrl` in
  * `tools/maya/link_config.json`, in the axes of the walk: its x is the X of the rig, its y is -Z
  * and its z is Y. So rotateX is the roll, rotateY the yaw and rotateZ **the pitch the other way round**.
  *

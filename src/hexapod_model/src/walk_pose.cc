@@ -59,13 +59,13 @@ BodyPose WalkPoseSolver::Moved(const BodyMove& t_move) const {
                                     Eigen::AngleAxisd{t_move.yaw, Eigen::Vector3d::UnitZ()} *
                                     Eigen::AngleAxisd{t_move.roll, Eigen::Vector3d::UnitX()};
   const Eigen::Vector3d pivot{0.0, 0.0, pivot_};
-  const Eigen::Vector3d raised{0.0, 0.0, t_move.up};
-  return BodyPose{body_.position() + raised + pivot - (turned * pivot), turned};
+  const Eigen::Vector3d moved{t_move.ahead, t_move.left, t_move.up};
+  return BodyPose{body_.position() + moved + pivot - (turned * pivot), turned};
 }
 
 WalkPose WalkPoseSolver::Solve(const FootArray& t_feet, const BodyMove& t_move) const {
-  if (!std::isfinite(t_move.up) || !std::isfinite(t_move.roll) || !std::isfinite(t_move.pitch) ||
-      !std::isfinite(t_move.yaw)) {
+  if (!std::isfinite(t_move.ahead) || !std::isfinite(t_move.left) || !std::isfinite(t_move.up) ||
+      !std::isfinite(t_move.roll) || !std::isfinite(t_move.pitch) || !std::isfinite(t_move.yaw)) {
     return {.radians = std::nullopt, .problem = "the place of the body is no number", .leg = std::nullopt};
   }
   for (std::size_t leg = 0; leg < kLegCount; ++leg) {

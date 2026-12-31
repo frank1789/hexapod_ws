@@ -48,8 +48,12 @@ std::optional<std::size_t> WalkReach::operator()(const BodyMove& t_move, const F
   model::FootArray feet;
   std::ranges::transform(t_feet, feet.begin(),
                          [](const FootOffset& t_foot) { return Eigen::Vector3d{t_foot.x, t_foot.y, t_foot.z}; });
-  const model::WalkPose pose =
-      solver_.Solve(feet, {.up = t_move.up, .roll = t_move.roll, .pitch = t_move.pitch, .yaw = t_move.yaw});
+  const model::WalkPose pose = solver_.Solve(feet, {.ahead = t_move.ahead,
+                                                    .left = t_move.left,
+                                                    .up = t_move.up,
+                                                    .roll = t_move.roll,
+                                                    .pitch = t_move.pitch,
+                                                    .yaw = t_move.yaw});
   if (pose.radians) {
     return std::nullopt;
   }

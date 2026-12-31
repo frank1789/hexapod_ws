@@ -43,7 +43,9 @@ constexpr double kTickS{0.02};
 constexpr double kSame{1e-9};
 
 BodySettings Settings() {
-  return {.up_rate = 0.09,
+  return {.shift_rate = 0.12,
+          .shift_most = 0.03,
+          .up_rate = 0.09,
           .up = {.least = -0.06, .most = 0.05},
           .yaw_rate = 60.0 * kDegree,
           .yaw_most = 15.0 * kDegree,
@@ -67,6 +69,8 @@ void Hold(BodyMoves* t_body, const BodyControls& t_controls, const int t_ticks, 
 }
 
 void ExpectAt(const BodyMove& t_move, const BodyMove& t_expected, const std::string& t_what) {
+  EXPECT_NEAR(t_move.ahead, t_expected.ahead, kSame) << t_what;
+  EXPECT_NEAR(t_move.left, t_expected.left, kSame) << t_what;
   EXPECT_NEAR(t_move.up, t_expected.up, kSame) << t_what;
   EXPECT_NEAR(t_move.roll, t_expected.roll, kSame) << t_what;
   EXPECT_NEAR(t_move.pitch, t_expected.pitch, kSame) << t_what;
@@ -80,9 +84,13 @@ struct Control {
   BodyMove at_the_end;
 };
 
-// In the rig: R2 is +translateY, L1 +rotateY, R3.y +rotateZ and R3.x -rotateX.
+// In the rig: Up is +translateX, Right +translateZ, R2 +translateY, L1 +rotateY, R3.y +rotateZ and R3.x -rotateX.
 const std::vector<Control>& Controls() {
   static const std::vector<Control> kControls{
+      {"up arrow, ahead", {.arrow_up = true}, {.ahead = 0.012}, {.ahead = 0.03}},
+      {"down arrow, back", {.arrow_down = true}, {.ahead = -0.012}, {.ahead = -0.03}},
+      {"left arrow, to the left", {.arrow_left = true}, {.left = 0.012}, {.left = 0.03}},
+      {"right arrow, to the right", {.arrow_right = true}, {.left = -0.012}, {.left = -0.03}},
       {"R2 up", {.r2 = 1.0}, {.up = 0.009}, {.up = 0.05}},
       {"L2 down", {.l2 = 1.0}, {.up = -0.009}, {.up = -0.06}},
       {"L1 to the left", {.l1 = true}, {.yaw = 6.0 * kDegree}, {.yaw = 15.0 * kDegree}},
@@ -122,8 +130,10 @@ TEST(BodyMoves, EachMoveEndsAtItsLimit) {
 
 TEST(BodyMoves, TriangleRecentresAtOnceWhateverIsHeld) {
   auto body = Body();
-  const BodyControls all{.right_x = 0.7, .right_y = 0.7, .r2 = 1.0, .l1 = true};
+  const BodyControls all{.right_x = 0.7, .right_y = 0.7, .r2 = 1.0, .l1 = true, .arrow_up = true, .arrow_right = true};
   Hold(&body, all, 10);
+  ASSERT_GT(body.move().ahead, 0.0);
+  ASSERT_LT(body.move().left, 0.0);
   ASSERT_GT(body.move().up, 0.0);
   ASSERT_GT(body.move().yaw, 0.0);
   ASSERT_LT(body.move().pitch, 0.0);
@@ -232,12 +242,14 @@ TEST(BodyMoves, R3TakesOverOnTheWayBack) {
   EXPECT_NEAR(body.move().roll, roll, kSame) << "it stays where the person put it";
 }
 
-TEST(BodyMoves, HeightAndYawGoOnBesideATilt) {
+TEST(BodyMoves, TheOtherMovesGoOnBesideATilt) {
   auto body = Body();
-  Lean(&body, {.up = 1.0, .yaw = -1.0, .lean = Tilt{.pitch = 0.05}}, 5);
-  ExpectAt(body.move(), {.up = 0.009, .pitch = 0.05, .yaw = -6.0 * kDegree}, "all of them");
+  Lean(&body, {.ahead = 1.0, .left = -1.0, .up = 1.0, .yaw = -1.0, .lean = Tilt{.pitch = 0.05}}, 5);
+  ExpectAt(body.move(), {.ahead = 0.012, .left = -0.012, .up = 0.009, .pitch = 0.05, .yaw = -6.0 * kDegree},
+           "all of them");
   Lean(&body, {}, 50);
-  ExpectAt(body.move(), {.up = 0.009, .yaw = -6.0 * kDegree}, "only the tilt goes back");
+  ExpectAt(body.move(), {.ahead = 0.012, .left = -0.012, .up = 0.009, .yaw = -6.0 * kDegree},
+           "only the tilt goes back");
 }
 
 TEST(BodyMoves, TriangleForgetsWhatR3HadSet) {
@@ -286,9 +298,49 @@ TEST(BodyMoves, ATriggerCountsEvenly) {
   EXPECT_NEAR(body.move().up, 0.0009, kSame) << "both cancel out";
 }
 
+TEST(BodyMoves, OppositeArrowsCancelAndTwoThatDoNotGoAslant) {
+  auto body = Body();
+  Hold(&body, {.arrow_up = true, .arrow_down = true, .arrow_left = true, .arrow_right = true}, 5);
+  ExpectAt(body.move(), {}, "all four");
+  Hold(&body, {.arrow_up = true, .arrow_left = true, .arrow_right = true}, 5);
+  ExpectAt(body.move(), {.ahead = 0.012}, "left against right, and ahead goes on");
+  Hold(&body, {.arrow_down = true, .arrow_left = true}, 5);
+  ExpectAt(body.move(), {.left = 0.012}, "each axis at its own full speed, as in the panel");
+}
+
+TEST(BodyMoves, AnArrowALegCannotFollowIsRefusedAndTheOtherAxisIsFree) {
+  BodyMoves body{Settings(), [](const BodyMove& t_move, const auto& /*t_feet*/) {
+                   return t_move.ahead <= 0.0101 ? Out{} : Out{2};
+                 }};
+  Hold(&body, {.arrow_up = true}, 50);
+  const BodyMove stopped = body.move();
+  EXPECT_NEAR(stopped.ahead, 0.0096, kSame) << "the last whole tick within reach";
+  EXPECT_EQ(body.held_by(), 2U);
+  Hold(&body, {.arrow_up = true, .arrow_right = true}, 5);
+  ExpectAt(body.move(), stopped, "held together they are one move, left out whole as in the panel");
+  Hold(&body, {.arrow_right = true}, 5);
+  ExpectAt(body.move(), {.ahead = 0.0096, .left = -0.012}, "to the side it still goes");
+  EXPECT_FALSE(body.held_by());
+  Hold(&body, {.arrow_down = true}, 2);
+  EXPECT_NEAR(body.move().ahead, 0.0048, kSame) << "and back";
+}
+
+TEST(BodyMoves, YieldingTakesAPushedBodyBackAtItsOwnSpeed) {
+  auto body = Body();
+  Hold(&body, {.arrow_up = true, .arrow_right = true}, 10);
+  ExpectAt(body.move(), {.ahead = 0.024, .left = -0.024}, "pushed");
+  body.Yield(1.0, kTickS, {});
+  ExpectAt(body.move(), {.ahead = 0.0216, .left = -0.0216}, "a tick of the arrows");
+  for (int tick = 0; tick < 20; ++tick) {
+    body.Yield(1.0, kTickS, {});
+  }
+  ExpectAt(body.move(), {}, "at its rest and not past it");
+}
+
 TEST(BodyMoves, ThePaceOfTheStepsIsAlsoThatOfTheBody) {
   auto body = Body();
-  Hold(&body, {.r2 = 1.0}, 5, 0.5);
+  Hold(&body, {.r2 = 1.0, .arrow_up = true}, 5, 0.5);
+  EXPECT_NEAR(body.move().ahead, 0.006, kSame);
   EXPECT_NEAR(body.move().up, 0.0045, kSame);
 }
 
@@ -492,10 +544,13 @@ TEST(BodyWalk, LettingGoLeadsOutWithTheBodyGoingBackOnlyAsFarAsItMust) {
 }
 
 TEST(BodyWalk, HeldAControlOfTheBodyKeepsItFromGoingByItself) {
-  auto walk = Frozen();
-  Go(&walk, {}, {.up = 0.001}, 50);
-  EXPECT_TRUE(walk.frozen_by());
-  EXPECT_GE(walk.body().move().up, 0.025);
+  for (const BodyDrive& held : {BodyDrive{.up = 0.001}, BodyDrive{.ahead = 1.0}, BodyDrive{.left = -1.0}}) {
+    auto walk = Frozen();
+    const double lifted = walk.body().move().up;
+    Go(&walk, {}, held, 50);
+    EXPECT_TRUE(walk.frozen_by());
+    EXPECT_GE(walk.body().move().up, lifted);
+  }
 }
 
 TEST(BodyWalk, TriangleLeadsOutAtOnceWithL3Held) {
@@ -560,10 +615,11 @@ TEST(BodyMoves, RefusesSettingsThatMakeNoSense) {
   };
   EXPECT_NO_THROW((BodyMoves{Settings(), Never}));
   for (const auto& wrong :
-       {with([](BodySettings* t_s) { t_s->up_rate = 0.0; }), with([](BodySettings* t_s) { t_s->yaw_rate = -1.0; }),
-        with([nan](BodySettings* t_s) { t_s->tilt_rate = nan; }), with([](BodySettings* t_s) { t_s->up.least = 0.01; }),
-        with([](BodySettings* t_s) { t_s->up.most = -0.01; }), with([nan](BodySettings* t_s) { t_s->up.most = nan; }),
-        with([](BodySettings* t_s) { t_s->yaw_most = -0.1; }),
+       {with([](BodySettings* t_s) { t_s->shift_rate = 0.0; }),
+        with([](BodySettings* t_s) { t_s->shift_most = -0.01; }), with([](BodySettings* t_s) { t_s->up_rate = 0.0; }),
+        with([](BodySettings* t_s) { t_s->yaw_rate = -1.0; }), with([nan](BodySettings* t_s) { t_s->tilt_rate = nan; }),
+        with([](BodySettings* t_s) { t_s->up.least = 0.01; }), with([](BodySettings* t_s) { t_s->up.most = -0.01; }),
+        with([nan](BodySettings* t_s) { t_s->up.most = nan; }), with([](BodySettings* t_s) { t_s->yaw_most = -0.1; }),
         with([](BodySettings* t_s) { t_s->tilt_most = std::numeric_limits<double>::infinity(); })}) {
     EXPECT_THROW((BodyMoves{wrong, Never}), std::invalid_argument);
   }

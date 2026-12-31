@@ -17,7 +17,9 @@
 #include <thread>
 #include <vector>
 
+#include "configuration_loader.h"
 #include "hexapod_model/walk_node.h"
+#include "hexapod_model/walk_pose.h"
 
 namespace {
 
@@ -150,6 +152,43 @@ TEST_F(WalkNodeTest, TakesTheMoveOfTheBody) {
   steps_->publish(step);
   Spin(300ms, 1);
   EXPECT_TRUE(heard_.empty()) << "a body out of reach gives no pose either";
+}
+
+// Each move has another size, so that none can be taken for another.
+TEST_F(WalkNodeTest, HandsEveryMoveOfTheBodyToTheSolver) {
+  using hexapod::model::ConfigurationPath;
+  const auto legs = ConfigurationPath("legs.lua");
+  const hexapod::model::WalkPoseSolver solver{
+      hexapod::model::HexapodModel{hexapod::model::LoadRobotConfiguration(legs)},
+      hexapod::model::JointConvention{walk_->get_parameter("joint_signs").as_double_array()},
+      hexapod::model::LoadBodyPivot(legs)};
+  auto step = Standing();
+  step.body_x = 0.02;
+  step.body_y = -0.015;
+  step.body_z = -0.01;
+  step.body_roll = 0.03;
+  step.body_pitch = -0.05;
+  step.body_yaw = 0.07;
+  hexapod::model::FootArray feet;
+  for (std::size_t leg = 0; leg < feet.size(); ++leg) {
+    feet.at(leg) = {step.foot_x.at(leg), step.foot_y.at(leg), step.foot_z.at(leg)};
+  }
+  const auto expected =
+      solver.Solve(feet, {.ahead = 0.02, .left = -0.015, .up = -0.01, .roll = 0.03, .pitch = -0.05, .yaw = 0.07});
+  ASSERT_TRUE(expected.radians) << expected.problem;
+  steps_->publish(step);
+  Spin(10s, 1);
+  ASSERT_EQ(heard_.size(), 1U);
+  for (std::size_t joint = 0; joint < kJointCount; ++joint) {
+    EXPECT_NEAR(heard_.front().position.at(joint), expected.radians->at(joint), 1e-12) << kModelJoints.at(joint).motor;
+  }
+
+  step = Standing();
+  step.body_x = 0.3;
+  heard_.clear();
+  steps_->publish(step);
+  Spin(300ms, 1);
+  EXPECT_TRUE(heard_.empty()) << "pushed out of reach there is no pose";
 }
 
 TEST_F(WalkNodeTest, DoesNotStartWithoutTheSigns) {

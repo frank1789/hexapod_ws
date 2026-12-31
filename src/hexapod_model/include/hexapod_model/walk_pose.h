@@ -30,6 +30,8 @@ struct WalkPose {
 
 /** @brief How far the body is from its rest, as `gait/state` says it. Metres and radians. */
 struct BodyMove {
+  double ahead{0.0};
+  double left{0.0};
   double up{0.0};
   double roll{0.0};  /**< About x, ahead: positive lifts the left side. */
   double pitch{0.0}; /**< About y, to the left: positive lowers the front. */

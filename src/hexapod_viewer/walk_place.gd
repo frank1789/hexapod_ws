@@ -14,8 +14,8 @@ const PIVOT_BELOW_HIPS_M := 0.008005
 const PIVOT := RobotModel.HIPS + Vector3.DOWN * PIVOT_BELOW_HIPS_M
 
 ## At the origin, looking ahead, the body at its rest.
-const HOME := {"base": Vector2.ZERO, "yaw": 0.0, "up": 0.0, "roll": 0.0, "pitch": 0.0, "twist": 0.0}
-const BODY := {"up": "body_z", "roll": "body_roll", "pitch": "body_pitch", "twist": "body_yaw"}
+const HOME := {"base": Vector2.ZERO, "yaw": 0.0, "ahead": 0.0, "left": 0.0, "up": 0.0, "roll": 0.0, "pitch": 0.0, "twist": 0.0}
+const BODY := {"ahead": "body_x", "left": "body_y", "up": "body_z", "roll": "body_roll", "pitch": "body_pitch", "twist": "body_yaw"}
 ## A place may have its whole body here instead, as a Transform3D: one that was worked out from the
 ## angles of the legs, see body_fit.gd.
 const WORKED_OUT := "worked_out"
@@ -50,12 +50,13 @@ static func ground(place: Dictionary) -> Transform3D:
 
 
 ## The body over the base, for the model as it was exported. The order is that of WalkPoseSolver of
-## hexapod_model: roll, then yaw, then pitch, each about an axis that stays put.
+## hexapod_model: roll, then yaw, then pitch, each about an axis that stays put, and then the way it is moved.
 static func body(place: Dictionary) -> Transform3D:
 	if place.has(WORKED_OUT):
 		return place[WORKED_OUT]
 	var turned := Basis(Vector3.FORWARD, place["pitch"]) * Basis(Vector3.UP, place["twist"]) * Basis(Vector3.RIGHT, place["roll"])
-	return Transform3D(turned, PIVOT + Vector3.UP * place["up"] - turned * PIVOT)
+	var moved := Vector3(place["ahead"], place["up"], -place["left"])
+	return Transform3D(turned, PIVOT + moved - turned * PIVOT)
 
 
 ## Between two places, `share` of the way from the first.

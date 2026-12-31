@@ -47,7 +47,9 @@ Vector2 JoypadDrive::Shape(const double t_x, const double t_y) const noexcept {
 
 BodyDrive JoypadDrive::ReadBody(const BodyControls& t_controls) const noexcept {
   const Vector2 stick = Shape(t_controls.right_x, t_controls.right_y);
-  return {.up = Pressed(t_controls.r2) - Pressed(t_controls.l2),
+  return {.ahead = Between(t_controls.arrow_up, t_controls.arrow_down),
+          .left = Between(t_controls.arrow_left, t_controls.arrow_right),  // -translateZ of the rig
+          .up = Pressed(t_controls.r2) - Pressed(t_controls.l2),
           .roll = -stick.x,   // -rotateX of the rig
           .pitch = -stick.y,  // +rotateZ of the rig, which turns about the right side and not the left
           .yaw = Between(t_controls.l1, t_controls.r1),

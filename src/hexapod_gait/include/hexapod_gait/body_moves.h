@@ -19,6 +19,8 @@ namespace hexapod::gait {
 
 /** @brief How far the body is from its rest. Metres and radians, the axes of `GaitState.msg`. */
 struct BodyMove {
+  double ahead{0.0};
+  double left{0.0};
   double up{0.0};
   double roll{0.0};  /**< Positive lifts the left side. */
   double pitch{0.0}; /**< Positive lowers the front. */
@@ -33,6 +35,8 @@ struct Tilt {
 
 /** @brief How much of the full speed is asked of each move, from -1 to 1. */
 struct BodyDrive {
+  double ahead{0.0};
+  double left{0.0};
   double up{0.0};
   double roll{0.0};
   double pitch{0.0};
@@ -44,11 +48,14 @@ struct BodyDrive {
 
 /** @brief Whether nothing at all is asked for. A tilt to follow is nothing: nobody can let go of it. */
 [[nodiscard]] constexpr bool IsNothing(const BodyDrive& t_drive) noexcept {
-  return t_drive.up == 0.0 && t_drive.roll == 0.0 && t_drive.pitch == 0.0 && t_drive.yaw == 0.0 && !t_drive.recentre;
+  return t_drive.ahead == 0.0 && t_drive.left == 0.0 && t_drive.up == 0.0 && t_drive.roll == 0.0 &&
+         t_drive.pitch == 0.0 && t_drive.yaw == 0.0 && !t_drive.recentre;
 }
 
 /** @brief How fast and how far the body goes. Metres, radians and seconds. */
 struct BodySettings {
+  double shift_rate{}; /**< Ahead, back and to the sides. */
+  double shift_most{};
   double up_rate{};
   Range up; /**< Below the rest and above it, so from a negative number to a positive one. */
   double yaw_rate{};
@@ -72,7 +79,7 @@ struct BodySettings {
  * And one thing the panel does not have: **a tilt to follow**, @ref BodyDrive::lean. The body goes there at
  * the speed of its tilts and within their limits, never at once. When there is none any more it goes back
  * the same way to the tilt it had before, unless a control of the tilt takes over from where it is. Nobody
- * can let go of a tilt as of a stick, so it holds up nothing else: height and yaw are asked for first and
+ * can let go of a tilt as of a stick, so it holds up nothing else: the other moves are asked for first and
  * alone, and where both tilts together have no pose, one of them may.
  */
 class BodyMoves {

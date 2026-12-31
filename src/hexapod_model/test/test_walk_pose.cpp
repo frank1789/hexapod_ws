@@ -180,16 +180,23 @@ Eigen::Vector3d TurnedByMaya(const Eigen::Vector3d& t_rotate, const Eigen::Vecto
   return point;
 }
 
-TEST(WalkPose, TheBodyTurnsAsTheRigTurnsIt) {
+// Maya turns a control first and then moves it, along axes that did not turn with it.
+TEST(WalkPose, TheBodyTurnsAndMovesAsTheRigDoes) {
   const Eigen::Vector3d rotate{0.17, 0.26, -0.13};
-  const BodyMove move{.roll = rotate.x(), .pitch = -rotate.z(), .yaw = rotate.y()};
+  const Eigen::Vector3d translate{0.02, -0.03, 0.01};
+  const BodyMove move{.ahead = translate.x(),
+                      .left = -translate.z(),
+                      .up = translate.y(),
+                      .roll = rotate.x(),
+                      .pitch = -rotate.z(),
+                      .yaw = rotate.y()};
   const BodyPose body = Solver().Moved(move);
   const Eigen::Vector3d pivot{0.0, 0.0, Pivot()};
   const Eigen::Vector3d at_rest{0.0, 0.0, Solver().hip_height()};
   for (const Eigen::Vector3d& on_the_rig :
        {Eigen::Vector3d{0.0876, 0.0, 0.0}, Eigen::Vector3d{0.0, 0.03, 0.0}, Eigen::Vector3d{0.0, 0.0, 0.0699}}) {
     // The point as the control carries it, seen from what it turns about.
-    const Eigen::Vector3d expected = at_rest + pivot + FromRig(TurnedByMaya(rotate, on_the_rig));
+    const Eigen::Vector3d expected = at_rest + pivot + FromRig(TurnedByMaya(rotate, on_the_rig) + translate);
     const Eigen::Vector3d reached = body.position() + body.orientation() * (pivot + FromRig(on_the_rig));
     EXPECT_LT((reached - expected).norm(), 1e-9) << on_the_rig.transpose();
   }
@@ -197,12 +204,15 @@ TEST(WalkPose, TheBodyTurnsAsTheRigTurnsIt) {
 
 TEST(WalkPose, EachMoveOfTheBodyGoesTheWayItSays) {
   const auto solver = Solver();
+  const Eigen::Vector3d hips{0.0, 0.0, 0.0};
   const Eigen::Vector3d ahead{0.1, 0.0, 0.0};
   const Eigen::Vector3d left{0.0, 0.1, 0.0};
   const auto place = [&solver](const BodyMove& t_move, const Eigen::Vector3d& t_point) -> Eigen::Vector3d {
     const BodyPose body = solver.Moved(t_move);
     return body.position() + body.orientation() * t_point;
   };
+  EXPECT_NEAR(place({.ahead = 0.02}, hips).x(), 0.02, 1e-9);
+  EXPECT_NEAR(place({.left = 0.02}, hips).y(), 0.02, 1e-9) << "the left is +y";
   EXPECT_NEAR(place({.up = 0.02}, ahead).z(), solver.hip_height() + 0.02, 1e-9);
   EXPECT_GT(place({.roll = 0.1}, left).z(), solver.hip_height() + 0.009) << "the left side up";
   EXPECT_LT(place({.pitch = 0.1}, ahead).z(), solver.hip_height() - 0.009) << "the front down";
@@ -212,8 +222,10 @@ TEST(WalkPose, EachMoveOfTheBodyGoesTheWayItSays) {
 TEST(WalkPose, TheFeetStayWhereTheyAreWhateverTheBodyDoes) {
   const FootArray feet = FeetOf(Rest());
   for (const BodyMove& move :
-       {BodyMove{.up = 0.03}, BodyMove{.up = -0.05}, BodyMove{.roll = 0.15}, BodyMove{.pitch = -0.15},
-        BodyMove{.yaw = 0.26}, BodyMove{.up = 0.01, .roll = -0.1, .pitch = 0.1, .yaw = -0.2}}) {
+       {BodyMove{.ahead = 0.03}, BodyMove{.ahead = -0.03}, BodyMove{.left = 0.03}, BodyMove{.left = -0.03},
+        BodyMove{.up = 0.03}, BodyMove{.up = -0.05}, BodyMove{.roll = 0.15}, BodyMove{.pitch = -0.15},
+        BodyMove{.yaw = 0.26},
+        BodyMove{.ahead = 0.01, .left = -0.01, .up = 0.01, .roll = -0.1, .pitch = 0.1, .yaw = -0.2}}) {
     const WalkPose pose = Solver().Solve(feet, move);
     ASSERT_TRUE(pose.radians) << pose.problem;
     JointArray joints;
@@ -234,13 +246,16 @@ TEST(WalkPose, TheFeetStayWhereTheyAreWhateverTheBodyDoes) {
 
 TEST(WalkPose, ABodyThatIsNowhereGivesNoPose) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
-  for (const BodyMove& move : {BodyMove{.up = nan}, BodyMove{.roll = nan}, BodyMove{.pitch = nan}, BodyMove{.yaw = nan},
-                               BodyMove{.up = std::numeric_limits<double>::infinity()}}) {
+  for (const BodyMove& move :
+       {BodyMove{.ahead = nan}, BodyMove{.left = nan}, BodyMove{.up = nan}, BodyMove{.roll = nan},
+        BodyMove{.pitch = nan}, BodyMove{.yaw = nan}, BodyMove{.up = std::numeric_limits<double>::infinity()}}) {
     const WalkPose pose = Solver().Solve(FeetOf(Rest()), move);
     EXPECT_FALSE(pose.radians);
     EXPECT_NE(pose.problem.find("body"), std::string::npos) << pose.problem;
   }
-  EXPECT_FALSE(Solver().Solve(FeetOf(Rest()), {.up = 0.2}).radians) << "nor one out of reach, clamped";
+  for (const BodyMove& move : {BodyMove{.ahead = 0.2}, BodyMove{.left = -0.2}, BodyMove{.up = 0.2}}) {
+    EXPECT_FALSE(Solver().Solve(FeetOf(Rest()), move).radians) << "nor one out of reach, clamped";
+  }
 }
 
 }  // namespace

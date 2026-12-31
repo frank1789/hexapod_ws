@@ -79,7 +79,7 @@ const JOYPAD_CONTROLS := {
 	"right_stick": ["Right stick", "Tilts the body: up lifts the front, down the back, right the right side, left the left side."],
 	"select": ["Select", "The body follows the tilt of the joypad, while the robot is armed and its poses come from the walk. Press it again before you put the joypad down: one that lies still may stay followed. A stop, Triangle, or Maya taking over ends it too. In the Maya panel it recentres the rig."],
 	"tilt": ["Tilt of the joypad", "How it is held, from its motion sensor. It counts only after Select: the body then leans the same way, up to the limits of the right stick, which tilts nothing meanwhile."],
-	"arrows": ["Arrows", "Nothing on the robot. In the Maya panel they push the body ahead, back and sideways."],
+	"arrows": ["Arrows", "Push the body over the feet while they are held: up ahead, to where the robot walks, down back, left and right to the sides. In the Maya panel they do the same to the rig."],
 	"cross": ["Cross", "Nothing."],
 	"r3": ["R3, the right stick pressed in", "Nothing."],
 }

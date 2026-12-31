@@ -276,7 +276,11 @@ TEST_F(GaitNodeTest, SaysWhereTheJoypadPutTheBody) {
   JoypadState held;
   held.l2 = 1.0;
   held.r1 = true;
+  held.up = true;
+  held.right = true;
   Hold(held, 20);
+  EXPECT_GT(state_.body_x, 0.01) << "up is ahead";
+  EXPECT_LT(state_.body_y, -0.01) << "right is not left";
   EXPECT_LT(state_.body_z, -0.01);
   EXPECT_LT(state_.body_yaw, -0.05);
   EXPECT_EQ(state_.body_roll, 0.0);
@@ -293,6 +297,8 @@ TEST_F(GaitNodeTest, SaysWhereTheJoypadPutTheBody) {
   Hold(JoypadState{}, 5);
   const GaitState kept = state_;
   Hold(JoypadState{}, 20);
+  EXPECT_EQ(state_.body_x, kept.body_x);
+  EXPECT_EQ(state_.body_y, kept.body_y);
   EXPECT_EQ(state_.body_z, kept.body_z);
   EXPECT_EQ(state_.body_roll, kept.body_roll);
   EXPECT_EQ(state_.body_pitch, kept.body_pitch);
@@ -301,7 +307,18 @@ TEST_F(GaitNodeTest, SaysWhereTheJoypadPutTheBody) {
   JoypadState triangle;
   triangle.triangle = true;
   Hold(triangle, 5);
+  EXPECT_EQ(state_.body_x, 0.0);
+  EXPECT_EQ(state_.body_y, 0.0);
   EXPECT_EQ(state_.body_z, 0.0);
+
+  JoypadState back;
+  back.down = true;
+  back.left = true;
+  Hold(back, 20);
+  EXPECT_LT(state_.body_x, -0.01);
+  EXPECT_GT(state_.body_y, 0.01);
+  Hold(triangle, 5);
+  EXPECT_EQ(state_.body_x, 0.0);
   EXPECT_EQ(state_.body_roll, 0.0);
   EXPECT_EQ(state_.body_pitch, 0.0);
   EXPECT_EQ(state_.body_yaw, 0.0);

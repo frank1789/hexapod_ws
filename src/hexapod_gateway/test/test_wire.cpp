@@ -133,6 +133,8 @@ TEST(Wire, GaitIsTheRecordedOne) {
   message.foot_x = {0.1386, 0.0, -0.1386, 0.1386, 0.0, -0.1386};
   message.foot_y = {0.1389, 0.1718, 0.1389, -0.1389, -0.1718, -0.1389};
   message.foot_z = {0.03, 0.0, 0.0, 0.0, 0.0, 0.0};
+  message.body_x = 0.0123;
+  message.body_y = -0.03;
   message.body_z = -0.0204;
   message.body_roll = 0.05;
   message.body_pitch = -0.1;

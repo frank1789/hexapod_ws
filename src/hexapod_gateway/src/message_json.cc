@@ -95,6 +95,8 @@ nlohmann::ordered_json ToJson(const hexapod_msgs::msg::GaitState& t_message) {
           {"foot_x", RoundedList(t_message.foot_x)},
           {"foot_y", RoundedList(t_message.foot_y)},
           {"foot_z", RoundedList(t_message.foot_z)},
+          {"body_x", Rounded(t_message.body_x)},
+          {"body_y", Rounded(t_message.body_y)},
           {"body_z", Rounded(t_message.body_z)},
           {"body_roll", Rounded(t_message.body_roll)},
           {"body_pitch", Rounded(t_message.body_pitch)},

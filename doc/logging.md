@@ -102,7 +102,7 @@ was looked at.
 | `topic` | `data` |
 |---|---|
 | `/joint_command` | `deg`: degrees by the name of the motor, 90 at rest, as on the wire. `jump`: the largest step of a joint between two messages since the last line, over all of them, with the seconds between the two |
-| `/gait/state` | the gait and its settings, `walking`, `frozen_by`; `base`: x, y in metres and the heading in radians; `body`: z in metres, roll, pitch, yaw in radians; the six feet. The fields are those of `GaitState.msg` |
+| `/gait/state` | the gait and its settings, `walking`, `frozen_by`; `base`: x, y in metres and the heading in radians; `body`: z in metres, roll, pitch, yaw in radians; `body_shift`: how far the arrows pushed it, ahead and to the left, in metres, in the files since 31 December 2026; the six feet. The fields are those of `GaitState.msg` |
 | `/joypad/state` | `left` and `right`, the sticks; `l2` and `r2`; `held`, the names of the buttons that are down |
 | `/motion_enabled` | `armed` |
 | the IMU of the camera, **only with `imu_rate_hz` above 0** | `gyro` in rad/s, `accel` in m/s²: with 1, one sample a second of two hundred, to see whether it lives and how the camera hangs, not to see a movement |

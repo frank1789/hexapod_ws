@@ -427,7 +427,7 @@ guide open too. It shows the joypad from above, a plain pad drawn by the viewer:
 - **`tilt of the joypad:` has its roll and its pitch in degrees, live**, `not measured` without a sensor or when its values stand still, or `NO DATA`, and beside it whether
   the body of the robot [follows it](gait.md#the-tilt-of-the-joypad), from `tilt_from_joypad` of `gait` and `pose_source`: `yes` only while the poses come from the walk. Its symbol, between the handles of the drawing and in the list, has a horizon that leans the same
   way, for a joypad seen from behind, and none while no tilt is measured. **It is lit only while the body follows**, not when the joypad leans.
-- What the guide says is what `hexapod_gait` and `hexapod_bridge` do. The arrows, Cross and R3 pressed in do nothing on the robot, and it says so.
+- What the guide says is what `hexapod_gait` and `hexapod_bridge` do. Cross and R3 pressed in do nothing on the robot, and it says so.
 - A control added to `JoypadState` needs its field in `joypad_controls.gd`, its words in `labels.gd` and one entry in `PLACES` of `joypad_layout.gd`:
   where it is on the pad, how wide, and on which side its words go. The tests fail until it has all three, and when anything then overlaps, two lines
   meet, or a line passes closer than 24 of the 1000 units of the pad by a control that is not its own. The tilt is no button but the whole pad, so its symbol stands between the handles.

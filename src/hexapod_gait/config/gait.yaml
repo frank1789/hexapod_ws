@@ -24,10 +24,12 @@
     rest_y: [0.1389, 0.1718, 0.1389, -0.1389, -0.1718, -0.1389]
 
     # How the joypad moves the body over the feet: R2 and L2 its height, L1 and R1 its yaw, R3
-    # its two tilts. The rates are those of a control held all the way, at speed 1. The Maya panel
+    # its two tilts, the arrows push it ahead, back and to the sides. The rates are those of a control held all the way, at speed 1. The Maya panel
     # has the same numbers in tools/maya/link_config.json, in cm: a test fails when they differ.
     # They are the ends of each move alone. The node stops the body before a leg cannot reach
     # any more, see "The body" in doc/gait.md. NOT MEASURED ON THE ROBOT.
+    body_shift_rate: 0.12
+    body_shift_max: 0.03
     body_height_rate: 0.09
     body_height_min: -0.06
     body_height_max: 0.05

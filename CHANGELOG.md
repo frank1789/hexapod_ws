@@ -23,6 +23,12 @@ subjects.
   lifted move alone. When nobody can tell which feet stand, as with a whole side lifted, the body is level as before, and the line says that feet can slide. While a walk steps
   under legs that stand still, the robot stays where it is. The station needs a new image, the
   robot nothing. **Tried with the recorded poses only, not with Maya, nor in a browser**
+
+- **The arrows of the joypad push the body of the walking robot**, ahead, back and to the sides, at 12 cm/s and up to 3 cm, as they do on the rig in the
+  Maya panel. The feet stay where they are, a leg out of reach holds the body or freezes the walk as with the other moves, and Triangle recentres it. `GaitState` has two
+  new fields, `body_x` and `body_y`, so **update the robot and the station together**; the log has them in `body_shift`. **With the servos on and
+  `HEXAPOD_WALK_FROM_GAIT=true` they move the real body, and the weight comes closer to the edge of the standing feet**, see
+  [how close](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet). Not tried with a joypad, nor on the robot
 - **Select makes the body lean as the joypad is held**, from the accelerometer of the PS3 controller, and a second press lets it go back to where R3 had it.
   The limits, the speed and the reach are those of R3. It works only while the armed robot follows the walk, and ends at Triangle, at a stop, when Maya takes over, and when the values of the sensor
   stand still for 3 s, as out of range. **A joypad put down on a table may leave it on, not tried: press Select, or stop the robot, first.**
@@ -74,7 +80,7 @@ subjects.
   body.** It stops where a leg does not reach. **A walk that comes to a place out of reach freezes in the middle of the step, as the rig does
   in Maya, perhaps with a foot in the air**, by the owner's decision: the robot stays armed and the walk goes on by itself once
   the leg reaches again. The dashboard says so: `FROZEN: R_FRONT OUT OF REACH`. New parameters `body_*` in `gait.yaml`, without which `hexapod_gait` does not start. `GaitState` and the feed `gait` say
-  `body_z`, `body_roll`, `body_pitch`, `body_yaw` and `frozen_by`: **update the robot and the station together**. The arrows still move only the rig. **Not
+  `body_z`, `body_roll`, `body_pitch`, `body_yaw` and `frozen_by`: **update the robot and the station together**. **Not
   tried on the robot, and nobody has checked the directions by eye**
 - **Triangle brings the walk back to its rest pose**: the feet in the air finish their step, all six step home,
   and a stick still pushed commands again only once it was released with the feet at rest. The way walked is kept;

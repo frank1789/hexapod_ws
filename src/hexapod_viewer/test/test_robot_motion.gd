@@ -1,6 +1,7 @@
 extends "res://test/suite.gd"
 ## The 3D robot goes over the ground as its walk does. walk_recorded.jsonl is what the gateway sent, and
-## when, while the real gait, model, bridge and dashboard nodes walked by a scripted joypad.
+## when, while the real gait, model, bridge and dashboard nodes walked by a scripted joypad. In
+## walk_pushed_recorded.jsonl the arrows push the body about, standing and walking.
 
 const Fixtures := preload("res://test/fixtures.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
@@ -16,6 +17,7 @@ const WalkPlace := preload("res://walk_place.gd")
 const WalkView := preload("res://walk_view.gd")
 
 const RECORDED := "res://test/walk_recorded.jsonl"
+const PUSHED := "res://test/walk_pushed_recorded.jsonl"
 const LEGS_LUA := "../hexapod_model/config/legs.lua"
 ## Of a foot that stands, from the first picture of its stand to the last.
 const MOST_SLIDE_M := 0.004
@@ -26,7 +28,7 @@ const NOW_MS := 5000
 
 func _gait(changes := {}) -> Dictionary:
 	var data: Dictionary = GatewayFrame.parse_text(Fixtures.text("gait.json"))["data"].duplicate()
-	data.merge({"base_x": 0.0, "base_y": 0.0, "base_yaw": 0.0, "body_z": 0.0, "body_roll": 0.0, "body_pitch": 0.0, "body_yaw": 0.0}, true)
+	data.merge({"base_x": 0.0, "base_y": 0.0, "base_yaw": 0.0, "body_x": 0.0, "body_y": 0.0, "body_z": 0.0, "body_roll": 0.0, "body_pitch": 0.0, "body_yaw": 0.0}, true)
 	data.merge(changes, true)
 	return data
 
@@ -38,9 +40,9 @@ func _rest() -> Dictionary:
 	return degrees
 
 
-static func _recorded() -> Array:
+static func _recorded(file: String) -> Array:
 	var messages := []
-	for line in FileAccess.get_file_as_string(RECORDED).split("\n", false):
+	for line in FileAccess.get_file_as_string(file).split("\n", false):
 		messages.append(JSON.parse_string(line))
 	return messages
 
@@ -59,6 +61,8 @@ func test_the_axes_of_the_body() -> void:
 	var body := func(changes: Dictionary) -> Transform3D: return WalkPlace.body(WalkPlace.of(_gait(changes)))
 	var hips := RobotModel.HIPS
 	check(body.call({}).is_equal_approx(Transform3D.IDENTITY), "at rest it stands as it was exported")
+	check((body.call({"body_x": 0.03}) * hips).is_equal_approx(hips + Vector3.RIGHT * 0.03), "ahead, where base_x goes")
+	check((body.call({"body_y": 0.03}) * hips).is_equal_approx(hips + Vector3.FORWARD * 0.03), "to the left, where base_y goes")
 	check((body.call({"body_z": 0.03}) * hips).is_equal_approx(hips + Vector3.UP * 0.03), "up")
 	var rolled: Transform3D = body.call({"body_roll": 0.1})
 	check((rolled * (hips + Vector3.FORWARD * 0.1)).y > hips.y + 0.005, "roll about ahead lifts the left side")
@@ -79,13 +83,24 @@ func test_the_pivot_is_that_of_the_solver() -> void:
 
 
 ## In the words of hexapod_msgs/GaitState: first by body_roll about x, then by body_yaw about z, then by
-## body_pitch about y, and the axes are those of the base throughout.
+## body_pitch about y, and the axes are those of the base throughout. Turned, it is moved.
 func test_the_order_of_the_turns_is_that_of_the_solver() -> void:
 	var out := Vector3(0.1, 0.02, 0.05)
 	var turned := out.rotated(Vector3.RIGHT, 0.3).rotated(Vector3.UP, 0.4).rotated(Vector3.FORWARD, 0.5)
-	var body := WalkPlace.body(WalkPlace.of(_gait({"body_roll": 0.3, "body_yaw": 0.4, "body_pitch": 0.5, "body_z": 0.01})))
-	var expected := WalkPlace.PIVOT + turned + Vector3.UP * 0.01
+	var body := WalkPlace.body(WalkPlace.of(_gait({"body_roll": 0.3, "body_yaw": 0.4, "body_pitch": 0.5, "body_x": 0.02, "body_y": -0.03, "body_z": 0.01})))
+	var expected := WalkPlace.PIVOT + turned + Vector3(0.02, 0.01, 0.03)
 	check((body * (WalkPlace.PIVOT + out)).is_equal_approx(expected), "%s, expected %s" % [body * (WalkPlace.PIVOT + out), expected])
+
+
+func test_the_recorded_push_is_read_by_its_names() -> void:
+	var recorded: Dictionary = GatewayFrame.parse_text(Fixtures.text("gait.json"))["data"]
+	var place := WalkPlace.of(recorded)
+	check_equal([place["ahead"], place["left"], place["up"]], [0.012, -0.03, -0.02], "ahead, left and up")
+	var old := recorded.duplicate()
+	old.erase("body_x")
+	old.erase("body_y")
+	place = WalkPlace.of(old)
+	check_equal([place["ahead"], place["left"], place["up"]], [0.0, 0.0, -0.02], "a robot from before the arrows is not pushed")
 
 
 func test_a_foot_is_where_the_urdf_has_it() -> void:
@@ -102,9 +117,22 @@ func test_a_foot_is_where_the_urdf_has_it() -> void:
 
 ## The one that matters: what is drawn, in the pictures between the messages too.
 func test_a_foot_that_stands_does_not_slide() -> void:
+	var seen := _watch(RECORDED)
+	check(seen["steps"] > 20 and seen["way"] > 0.3 and seen["turned"] > 0.1, "it walked, and moved its body")
+
+
+func test_nor_does_one_under_a_body_that_the_arrows_push() -> void:
+	var seen := _watch(PUSHED)
+	check(seen["steps"] > 20 and seen["way"] > 0.3, "it walked")
+	for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		check(seen["pushed"].any(func(at: Vector2) -> bool: return at.dot(way) > 0.02), "pushed %s" % way)
+
+
+## Draws a recording, and says how far the robot went and its body moved.
+func _watch(file: String) -> Dictionary:
 	var panel := RobotPanel.new()
 	var view: RobotView = panel._view
-	var messages := _recorded()
+	var messages := _recorded(file)
 	check(messages.size() > 200, "a recording")
 	var next := 0
 	var now_ms := 0
@@ -114,6 +142,7 @@ func test_a_foot_that_stands_does_not_slide() -> void:
 	var steps := 0
 	var way := 0.0
 	var furthest_body := 0.0
+	var pushed: Array[Vector2] = []
 	var last := Vector3.ZERO
 	while next < messages.size():
 		now_ms += PICTURE_MS
@@ -128,6 +157,7 @@ func test_a_foot_that_stands_does_not_slide() -> void:
 			continue
 		var place: Dictionary = panel._motion.frame(now_ms)["place"]
 		furthest_body = maxf(furthest_body, absf(place["roll"]) + absf(place["pitch"]) + absf(place["twist"]))
+		pushed.append(Vector2(place["ahead"], place["left"]))
 		way += last.distance_to(view._place)
 		last = view._place
 		for i in 6:
@@ -142,10 +172,10 @@ func test_a_foot_that_stands_does_not_slide() -> void:
 			slid = maxf(slid, Vector2(foot.x - stands[i]["at"].x, foot.z - stands[i]["at"].z).length())
 	print("test_robot_motion: %d stands on %.2f m, most slide %.1f mm, most off the ground %.1f mm, turns %.2f rad"
 			% [steps, way, slid * 1000, off_ground * 1000, furthest_body])
-	check(steps > 20 and way > 0.3 and furthest_body > 0.1, "it walked, and moved its body")
 	check(slid < MOST_SLIDE_M, "a foot slid %.1f mm" % (slid * 1000))
 	check(off_ground < MOST_ABOVE_GROUND_M, "a foot stood %.1f mm off the ground" % (off_ground * 1000))
 	panel.free()
+	return {"steps": steps, "way": way, "turned": furthest_body, "pushed": pushed}
 
 
 func _give(panel: RobotPanel, topic: String, data: Dictionary, now_ms: int) -> void:
@@ -176,10 +206,10 @@ func _motion(source: Variant, is_armed: bool, now_ms := NOW_MS) -> RobotMotion:
 func test_the_body_of_the_walk_is_only_for_the_poses_of_the_walk() -> void:
 	for source: Variant in ["maya", "none", null, "walk"]:
 		var motion := _motion(source, true)
-		motion.take_gait(_gait({"base_x": 0.05, "body_z": 0.03, "body_roll": 0.1}), NOW_MS)
+		motion.take_gait(_gait({"base_x": 0.05, "body_x": 0.02, "body_y": -0.01, "body_z": 0.03, "body_roll": 0.1}), NOW_MS)
 		motion.step(_rest(), NOW_MS)
 		var place: Dictionary = motion.frame(NOW_MS + RobotMotion.DELAY_MS)["place"]
-		check_equal([place["up"], place["roll"]], [0.03, 0.1] if source == "walk" else [0.0, 0.0], "body with poses from %s" % source)
+		check_equal([place["ahead"], place["left"], place["up"], place["roll"]], [0.02, -0.01, 0.03, 0.1] if source == "walk" else [0.0, 0.0, 0.0, 0.0], "body with poses from %s" % source)
 		check_equal(place["base"], Vector2(0.05, 0.0), "and the ground is that of the steps")
 	var old := _motion("walk", true, NOW_MS - RobotMotion.BRIDGE_LIMIT_MS)
 	old.take_gait(_gait({"body_z": 0.03}), NOW_MS)
@@ -284,7 +314,7 @@ func test_the_ground_goes_past() -> void:
 
 ## The legs hold their last angles, so whatever the joypad does with the body of the walk is not theirs.
 func test_the_body_of_a_stopped_robot_does_not_follow_the_joypad() -> void:
-	for move: Dictionary in [{"body_z": 0.006}, {"body_roll": 0.05}, {"body_pitch": 0.05}, {"body_yaw": 0.05}]:
+	for move: Dictionary in [{"body_x": 0.006}, {"body_y": 0.006}, {"body_z": 0.006}, {"body_roll": 0.05}, {"body_pitch": 0.05}, {"body_yaw": 0.05}]:
 		var motion := _motion("walk", true)
 		# Feet where those of the angles at rest are, so that they fit.
 		var feet := {"foot_x": [], "foot_y": [], "foot_z": [], "walking": false}

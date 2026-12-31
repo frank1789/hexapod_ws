@@ -91,6 +91,7 @@ class Scene:
                 turned(37.0 * len(self.controls), (100.0 * x, 0.0, -100.0 * y)) * turned(base)
             ).flat()
             self.switches[name + "_ik_fk_switch_ctrl.ik_fk_switch"] = 0.0
+        self.pushed = dict.fromkeys((axis["attribute"] for axis in LAYOUT["axes"]), 0.0)
         self.fixed[rig.BODY_JOINT + ".worldInverseMatrix[0]"] = self.body.inverse().flat()
 
     def foot(self, position):
@@ -105,7 +106,7 @@ class Scene:
         return "deg" if angle else "cm"
 
     def objExists(self, node):  # noqa: N802
-        everything = [*self.fixed, *self.controls, *self.switches, rig.WALK_CONTROL]
+        everything = [*self.fixed, *self.controls, *self.switches, *self.pushed, rig.WALK_CONTROL]
         tips = [name + "_tip_jnt" for name in self.names.values()]
         known = {each.split(".")[0] for each in everything + tips}
         return node.split(".")[0] in known
@@ -122,6 +123,8 @@ class Scene:
             return self.walk["." + channel]
         if channel == "translate":
             return [tuple(self.controls[node])]
+        if attribute in self.pushed:
+            return self.pushed[attribute]
         if attribute in self.switches:
             return self.switches[attribute]
         return self.fixed[attribute]
@@ -130,6 +133,8 @@ class Scene:
         node, channel = attribute.split(".")
         if node == rig.WALK_CONTROL:
             self.walk["." + channel] = value
+        elif attribute in self.pushed:
+            self.pushed[attribute] = value
         else:
             self.controls[node]["XYZ".index(channel[-1])] = value
 
@@ -138,6 +143,9 @@ class Scene:
 
     def undoInfo(self, **_):  # noqa: N802
         pass
+
+
+LAYOUT = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
 
 
 class InAScene(unittest.TestCase):
@@ -183,6 +191,32 @@ class Legs(InAScene):
                         if foot[1] > 1.0:
                             lifted.add(position)
                 self.assertEqual(lifted, set(core.LEG_PLACES), "the walk lifts every foot")
+
+    def test_the_body_goes_by_the_joypad_alone_and_only_once(self):
+        """The walk of the robot has a body of its own, moved by the same joypad. The panel follows
+        the base and the feet of it and no body, so an arrow counts once here."""
+        for button, channel, way in (
+            ("Up", "translateX", 1.0),
+            ("Down", "translateX", -1.0),
+            ("Right", "translateZ", 1.0),
+            ("Left", "translateZ", -1.0),
+        ):
+            scene = Scene()
+            model = self.use(scene)
+            self.step(model)
+            for tick in range(1, 6):
+                self.robot.advance(ahead=1.0, left=0.0, turn=0.0, elapsed=0.02)
+                # As much as the robot has moved its own by then, in metres, under its own names.
+                own = {name: 0.0024 * tick for name in ("body_x", "body_y", "body_z")}
+                message = self.robot.message()
+                walk = gait.decode_gait(json.dumps({**message, **own}))
+                self.assertEqual(walk, gait.decode_gait(json.dumps(message)))
+                self.assertEqual(model.move(LAYOUT, {button: 1.0}, 0.02), [])
+                self.assertEqual(model.follow(self.follower, walk, 0.02), [])
+            for attribute, value in scene.pushed.items():
+                expected = way * 5 * 0.24 if attribute.endswith("." + channel) else 0.0
+                self.assertAlmostEqual(value, expected, msg="%s, %s" % (button, attribute))
+            self.assertGreater(scene.walk[".translateX"], 0.0, "it walks meanwhile")
 
     def test_one_foot_moves_one_leg(self):
         for names in (core.LEG_NAMES, core.OLD_LEG_NAMES):

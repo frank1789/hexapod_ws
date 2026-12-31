@@ -20,6 +20,8 @@
 #include <Eigen/Geometry>
 #include <algorithm>
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -28,6 +30,7 @@
 #include <vector>
 
 #include "hexapod_gait/body_moves.h"
+#include "hexapod_gait/body_walk.h"
 #include "hexapod_gait/gait_engine.h"
 #include "hexapod_model/model_pose.h"
 #include "hexapod_model/walk_pose.h"
@@ -38,12 +41,14 @@ namespace {
 using hexapod::gait::BodyDrive;
 using hexapod::gait::BodyMove;
 using hexapod::gait::BodyMoves;
+using hexapod::gait::BodyWalk;
 using hexapod::gait::Drive;
 using hexapod::gait::GaitEngine;
 using hexapod::gait::kGaits;
 using hexapod::gait::kLegCount;
 using hexapod::gait::kLegNames;
 using hexapod::gait::test::Body;
+using hexapod::gait::test::FactoryStep;
 using hexapod::gait::test::Feet;
 using hexapod::gait::test::ForEveryCombination;
 using hexapod::gait::test::ForTheModel;
@@ -128,7 +133,7 @@ struct Shown {
  * @brief The body over the base as `Body_01_ctrl` of the rig puts it.
  *
  * rotateX, rotateY and rotateZ in this order about the X (ahead), the Y (up) and the Z (to the right) of
- * the rig, about a point 0.8005 cm below the hips.
+ * the rig, about a point 0.8005 cm below the hips. The translations are Maya's too: they move what is turned already.
  */
 Eigen::Isometry3d OnTheRig(const BodyMove& t_move, const double t_hip_height) {
   const double pivot = t_hip_height - 0.008005;
@@ -137,24 +142,47 @@ Eigen::Isometry3d OnTheRig(const BodyMove& t_move, const double t_hip_height) {
                                  Eigen::AngleAxisd{t_move.roll, Eigen::Vector3d::UnitX()}.toRotationMatrix();
   Eigen::Isometry3d body = Eigen::Isometry3d::Identity();
   body.linear() = turned;
-  body.translation() =
-      Eigen::Vector3d{0.0, 0.0, pivot + t_move.up} + turned * Eigen::Vector3d{0.0, 0.0, t_hip_height - pivot};
+  body.translation() = Eigen::Vector3d{t_move.ahead, t_move.left, pivot + t_move.up} +
+                       turned * Eigen::Vector3d{0.0, 0.0, t_hip_height - pivot};
   return body;
 }
 
+/** @brief The robot of a viewer, which gets the angles by the names of the motors. */
+class Viewer {
+ public:
+  explicit Viewer(const Signs& t_signs) : pose_{JointConvention{t_signs}} {
+    motors_.reserve(kJointCount);
+    for (const auto& joint : kModelJoints) {
+      motors_.emplace_back(joint.motor);
+    }
+  }
+
+  /** @brief Its feet for these angles, seen from the base of the walk. */
+  FootArray Feet(const std::array<double, kJointCount>& t_radians, const Eigen::Isometry3d& t_body) {
+    static const UrdfRobot kRobot;
+    pose_.Update(motors_, t_radians);
+    std::map<std::string, double> angles;
+    for (std::size_t joint = 0; joint < kJointCount; ++joint) {
+      angles[std::string{kModelJoints.at(joint).joint}] = pose_.angles().at(joint);
+    }
+    FootArray feet;
+    for (std::size_t leg = 0; leg < kLegCount; ++leg) {
+      feet.at(leg) = t_body * kRobot.Foot(std::string{kLegNames.at(leg)}, angles);
+    }
+    return feet;
+  }
+
+ private:
+  ModelPose pose_;
+  std::vector<std::string> motors_;
+};
+
 Shown Walk(const std::size_t t_gait, const Drive& t_drive, const Signs& t_signs, const BodyMove& t_move = {}) {
-  static const UrdfRobot kRobot;
   const WalkPoseSolver solver = Solver(t_signs);
-  ModelPose viewer{JointConvention{t_signs}};
+  Viewer viewer{t_signs};
   const Eigen::Isometry3d body = OnTheRig(t_move, solver.hip_height());
   GaitEngine engine{LargestStep()};
   engine.Select(t_gait);
-
-  std::vector<std::string> motors;
-  motors.reserve(kJointCount);
-  for (const auto& joint : kModelJoints) {
-    motors.emplace_back(joint.motor);
-  }
 
   Shown shown;
   for (int tick = 0; tick < kTicks; ++tick) {
@@ -166,17 +194,10 @@ Shown Walk(const std::size_t t_gait, const Drive& t_drive, const Signs& t_signs,
       return shown;
     }
     ++shown.poses;
-    viewer.Update(motors, *pose.radians);
-
-    std::map<std::string, double> angles;
-    for (std::size_t joint = 0; joint < kJointCount; ++joint) {
-      angles[std::string{kModelJoints.at(joint).joint}] = viewer.angles().at(joint);
-    }
+    const FootArray reached = viewer.Feet(*pose.radians, body);
     for (std::size_t leg = 0; leg < kLegCount; ++leg) {
-      const std::string name{kLegNames.at(leg)};
-      const Eigen::Vector3d foot = body * kRobot.Foot(name, angles);
-      shown.furthest_off = std::max(shown.furthest_off, (foot - feet.at(leg)).norm());
-      shown.feet[name].extend(foot);
+      shown.furthest_off = std::max(shown.furthest_off, (reached.at(leg) - feet.at(leg)).norm());
+      shown.feet[std::string{kLegNames.at(leg)}].extend(reached.at(leg));
     }
   }
   return shown;
@@ -226,22 +247,29 @@ TEST(WalkLoop, EachFootStaysOnItsSideAndInItsPlace) {
 
 TEST(WalkLoop, AMoveOfTheBodyLeavesTheFeetOnTheGroundWhereTheyWere) {
   // Standing: each move alone, as far as the legs let it, seen on the robot of the URDF.
-  for (const auto& [name, drive] :
-       std::map<std::string, BodyDrive>{{"up", {.up = 1.0}},
-                                        {"down", {.up = -1.0}},
-                                        {"twisted to the left", {.yaw = 1.0}},
-                                        {"twisted to the right", {.yaw = -1.0}},
-                                        {"left side up", {.roll = 1.0}},
-                                        {"right side up", {.roll = -1.0}},
-                                        {"front down", {.pitch = 1.0}},
-                                        {"front up", {.pitch = -1.0}},
-                                        {"all at once", {.up = -1.0, .roll = 1.0, .pitch = -1.0, .yaw = 1.0}}}) {
+  for (const auto& [name, drive] : std::map<std::string, BodyDrive>{
+           {"pushed ahead", {.ahead = 1.0}},
+           {"pushed back", {.ahead = -1.0}},
+           {"pushed to the left", {.left = 1.0}},
+           {"pushed to the right", {.left = -1.0}},
+           {"up", {.up = 1.0}},
+           {"down", {.up = -1.0}},
+           {"twisted to the left", {.yaw = 1.0}},
+           {"twisted to the right", {.yaw = -1.0}},
+           {"left side up", {.roll = 1.0}},
+           {"right side up", {.roll = -1.0}},
+           {"front down", {.pitch = 1.0}},
+           {"front up", {.pitch = -1.0}},
+           {"all at once", {.ahead = 1.0, .left = -1.0, .up = -1.0, .roll = 1.0, .pitch = -1.0, .yaw = 1.0}}}) {
     BodyMoves body = Body();
     for (int tick = 0; tick < 100; ++tick) {
       body.Advance(drive, 1.0, kTickS, GaitEngine{LargestStep()}.FeetInBase());
     }
     const BodyMove& move = body.move();
-    ASSERT_GT(std::abs(move.up) + std::abs(move.roll) + std::abs(move.pitch) + std::abs(move.yaw), 0.04) << name;
+    ASSERT_GT(std::abs(move.ahead) + std::abs(move.left) + std::abs(move.up) + std::abs(move.roll) +
+                  std::abs(move.pitch) + std::abs(move.yaw),
+              0.029)
+        << name;
     const Shown shown = Walk(0, {}, Same(), move);
     EXPECT_EQ(shown.poses, kTicks) << name << ": " << shown.problem;
     EXPECT_LT(shown.furthest_off, kToleranceM) << name;
@@ -253,7 +281,9 @@ TEST(WalkLoop, TheRobotWalksUnderABodyThatIsMoved) {
   // As far as every step of this walk reaches: half of the limits, tilted both ways and twisted.
   ForEveryCombination([](const BodyDrive& t_drive) {
     const auto most = ShippedBody();
-    const BodyMove move{.up = t_drive.up * 0.01,
+    const BodyMove move{.ahead = t_drive.ahead * 0.005,
+                        .left = t_drive.left * 0.005,
+                        .up = t_drive.up * 0.01,
                         .roll = t_drive.roll * most.tilt_most / 2.0,
                         .pitch = t_drive.pitch * most.tilt_most / 2.0,
                         .yaw = t_drive.yaw * most.yaw_most / 2.0};
@@ -261,6 +291,74 @@ TEST(WalkLoop, TheRobotWalksUnderABodyThatIsMoved) {
     EXPECT_EQ(shown.poses, kTicks) << shown.problem;
     EXPECT_LT(shown.furthest_off, kToleranceM);
   });
+}
+
+/** @brief What the robot shown does while its body is pushed: over the ground, not seen from the base. */
+struct Pushed {
+  double off{0.0};       /**< Between a foot of the walk and the same foot of the URDF. */
+  double slid{0.0};      /**< The furthest a standing foot of the URDF went in one tick. */
+  double hips_went{0.0}; /**< The way of the body in the direction it is pushed, over the base. */
+  int frozen{0};
+  std::string problem; /**< The first pose that is missing. */
+};
+
+/** @brief Hold an arrow for two seconds and let it go for one, walking or not. */
+Pushed Push(const std::size_t t_gait, const Drive& t_way, const BodyDrive& t_arrow) {
+  const WalkPoseSolver solver = Solver();
+  Viewer viewer{Same()};
+  BodyWalk walk{GaitEngine{FactoryStep()}, Body()};
+  walk.Select(t_gait);
+  Pushed seen;
+  std::array<std::optional<Eigen::Vector3d>, kLegCount> stood{};
+  for (int tick = 0; tick < 150; ++tick) {
+    walk.Advance(t_way, tick < 100 ? t_arrow : BodyDrive{}, kTickS);
+    seen.frozen += walk.frozen_by() ? 1 : 0;
+    const BodyMove& move = walk.body().move();
+    const FootArray feet = Feet(walk.engine());
+    const WalkPose pose = solver.Solve(feet, ForTheModel(move));
+    if (!pose.radians) {
+      seen.problem = pose.problem;
+      return seen;
+    }
+    const auto& base = walk.engine().base();
+    const Eigen::Isometry3d ground =
+        Eigen::Translation3d{base.x, base.y, 0.0} * Eigen::AngleAxisd{base.yaw, Eigen::Vector3d::UnitZ()};
+    const Eigen::Isometry3d body = OnTheRig(move, solver.hip_height());
+    const FootArray reached = viewer.Feet(*pose.radians, body);
+    for (std::size_t leg = 0; leg < kLegCount; ++leg) {
+      seen.off = std::max(seen.off, (reached.at(leg) - feet.at(leg)).norm());
+      const Eigen::Vector3d at = ground * reached.at(leg);
+      if (feet.at(leg).z() > 0.0) {
+        stood.at(leg).reset();
+        continue;
+      }
+      if (stood.at(leg)) {
+        seen.slid = std::max(seen.slid, (at - *stood.at(leg)).norm());
+      }
+      stood.at(leg) = at;
+    }
+    seen.hips_went = (body.translation().x() * t_arrow.ahead) + (body.translation().y() * t_arrow.left);
+  }
+  return seen;
+}
+
+TEST(WalkLoop, TheFeetStandStillWhileTheArrowsPushTheBody) {
+  const std::map<std::string, BodyDrive> arrows{
+      {"up", {.ahead = 1.0}}, {"down", {.ahead = -1.0}}, {"left", {.left = 1.0}}, {"right", {.left = -1.0}}};
+  for (std::size_t gait = 0; gait < kGaits.size(); ++gait) {
+    for (const auto& [arrow, drive] : arrows) {
+      for (const auto& [way, walked] : std::map<std::string, Drive>{
+               {"standing", {}}, {"ahead", {.ahead = 1.0}}, {"a curve", {.ahead = 1.0, .turn = 0.5}}}) {
+        const std::string what = std::string{kGaits.at(gait).name} + ", " + way + ", arrow " + arrow;
+        const Pushed seen = Push(gait, walked, drive);
+        EXPECT_TRUE(seen.problem.empty()) << what << ": " << seen.problem;
+        EXPECT_LT(seen.off, kToleranceM) << what;
+        EXPECT_LT(seen.slid, kToleranceM) << what << ": a standing foot slid";
+        // A walk may stop the body before its limit, never by much with a level body.
+        EXPECT_GT(seen.hips_went, way == "standing" ? 0.0299 : 0.02) << what;
+      }
+    }
+  }
 }
 
 TEST(WalkLoop, HoldsWhicheverWayTheServosTurn) {

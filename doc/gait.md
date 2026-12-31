@@ -28,16 +28,19 @@ flowchart LR
 | R2, L2 | raise, lower [the body](#the-body), its feet staying where they are |
 | L1, R1 | twist the body to the left, to the right |
 | R3 | tilts the body |
+| Arrows | push the body ahead, back, to the left, to the right |
 | Select | makes the body [follow the tilt of the joypad](#the-tilt-of-the-joypad), and a second press ends it. **It no longer recentres the body here; in the Maya panel it still does** |
 | Triangle | [brings the walk back to its rest pose](#back-to-the-rest-pose), and recentres the body |
 
 ## The body
 
-R2, L2, L1, R1 and R3 move the body over its feet, standing and walking, as they do in the Maya panel. A move goes on for as
+R2, L2, L1, R1, R3 and the arrows move the body over its feet, standing and walking, as they do in the Maya panel. A move goes on for as
 long as the control is held, is kept when it is let go, and Triangle takes it back at once.
 
 | Move | Control | Speed, all the way | From its rest | Field of `gait/state` |
 |---|---|---|---|---|
+| ahead, back | Up, Down | 12 cm/s | 3 cm each way | `body_x`, positive ahead, where L3 forward walks to |
+| to the sides | Left, Right | 12 cm/s | 3 cm each way | `body_y`, positive to the left |
 | height | R2 up, L2 down | 9 cm/s | 6 cm down to 5 cm up | `body_z` |
 | yaw | L1 to the left, R1 to the right | 60°/s | 15° each way | `body_yaw`, positive to the left |
 | tilt, front and back | R3 `y`: positive lifts the front | 45°/s | 10° each way | `body_pitch`, positive with the front **down** |
@@ -46,13 +49,14 @@ long as the control is held, is kept when it is let go, and Triangle takes it ba
 - **The numbers are in `gait.yaml`.** The panel has a copy in `link_config.json`, since it runs without this workspace;
   `test_panel_agrees` fails when the two differ. R3 has the dead zone and the curve of L3, the triggers
   count evenly, and the speed of the steps multiplies that of the body, as **Rig speed** does in the panel.
-- **How the axes of the rig became those of the walk.** The walk goes along +X of the rig with its left on -Z, so rotateX is the
-  roll, rotateY the yaw, and rotateZ the pitch the other way round. The body turns as Maya turns
-  `Body_01_ctrl`: first rotateX, then rotateY, then rotateZ, about a point 0.8 cm below the hips,
-  `Body.pivot_z` in `legs.lua`. That point is where the exported rig has the joint of the body; the order is
-  Maya's own unless the control was given another. **Neither was read from the control itself, and nobody has checked any
-  direction by eye or on the robot.**
-- **The arrows do not move it.** They push the body to a side in the panel alone.
+- **How the axes of the rig became those of the walk.** The walk goes along +X of the rig with its left on -Z. So translateX is
+  ahead and translateZ the left the other way round; rotateX is the roll, rotateY the yaw, and rotateZ the pitch the other way
+  round. The body turns as Maya turns `Body_01_ctrl`: first rotateX, then rotateY, then rotateZ, about a point 0.8 cm below the
+  hips, `Body.pivot_z` in `legs.lua`. Turned, it is moved ahead, to the side and up, along axes that did not turn with it.
+  That point is where the exported rig has the joint of the body; the order is Maya's own unless the control was given
+  another. **Neither was read from the control itself, and nobody has checked any direction by eye or on the robot.**
+- **Ahead is where the robot walks to**, turned or not: the arrows go by the base, not by the body that L1 or R1 has twisted.
+- **Two controls that are held together are one move.** Where a leg cannot follow it, both wait, as in the panel; one of them alone may still go.
 
 ### The tilt of the joypad
 
@@ -62,7 +66,7 @@ Triangle recentres**, by the owner's decision of 30 December 2026.
 
 - **It is the body of the walk that leans, by the rules of R3**: 10° each way, at 45°/s times the speed of the walk, only as far as
   every leg reaches. So it never jumps, whether it is switched on, switched off or held further than 10°. Where both tilts
-  together are out of reach, one of them goes on alone. R3 tilts nothing meanwhile; height and yaw go on working beside it.
+  together are out of reach, one of them goes on alone. R3 tilts nothing meanwhile; height, yaw and the arrows go on working beside it.
 - **There is no yaw in it.** Gravity does not tell a turn about itself.
 - **Select switches it on only while the robot is armed and follows the walk**, by `motion_enabled` and `pose_source` of the bridge. While
   Maya is followed Select is the button that recentres the rig, and prepares nothing here. A bridge that says nothing for half a second counts
@@ -112,7 +116,28 @@ log names the leg: the angles are never clamped. **Only the pose of the moment c
 will have to go next, so standing the body goes nearly everywhere its limits let it.
 
 **A move back towards the rest is never refused.** Where a pose on the way is out of reach the body goes past it, a little closer
-to its rest in every direction, height, yaw and tilts. This is not the panel's: there such a move is left out as well.
+to its rest in every direction. This is not the panel's: there such a move is left out as well.
+
+### How close the body comes to the edge of the feet
+
+**Pushed 3 cm by the arrows, the body of a walking robot comes to the edge of its standing feet, and in some directions over it.** The reach of the legs does
+not prevent that: it asks whether a leg gets to its foot, not whether the robot would fall. Least distance in cm from the centre of the body, seen from
+above, to the edge between the standing feet, with steps of 10 cm; below zero the centre is outside:
+
+| Body | Tripod, ahead / any way | Ripple, ahead / any way | Wave, ahead / any way |
+|---|---|---|---|
+| at rest | 3.4 / 3.1 | 4.3 / 2.5 | 6.2 / 3.1 |
+| pushed ahead | 0.7 / 0.4 | 1.5 / **-0.2** | 4.7 / 0.5 |
+| pushed back | 0.8 / 0.4 | 2.6 / 0.7 | 3.4 / 1.2 |
+| pushed to one side | 2.2 / 1.9 | 3.0 / 1.2 | 5.1 / 1.7 |
+| pushed ahead or back and to a side | **-0.5 / -0.8** | 0.3 / **-1.5** | 2.3 / **-0.9** |
+
+Standing on all six it is 10.9 cm at least. "Any way" is the least of 24 directions, both turns on the spot and one curve, 30 s each from the first step on. These are the
+least values found and no bounds, for a level body, and geometry alone: the centre of the body and not that of its mass, which nobody measured, and no
+dynamics. **Before anybody walks a real robot with the body pushed, support it**, or make `body_shift_max` smaller, in `gait.yaml` and in
+`link_config.json` together.
+
+A push along one axis alone froze none of these walks. Pushed along both, 10 of the 27 froze in the tripod and in the ripple, and 8 in the wave.
 
 ### When the walk freezes
 
@@ -136,7 +161,7 @@ How high the body can be for a whole walk without a freeze, in cm from its rest,
 | both tilts, 10° each | -6.0 to +3.4 | -2.6 to +1.5 |
 | both tilts and the yaw, all the way | -6.0 to +2.4 | -2.6 to +0.5 |
 
-Sideways a level body goes up to 3.5 cm. Of the places where the body can stand, spread evenly over the limits, 32 % freeze a walk ahead, 48 %
+Sideways a level body goes up to 3.5 cm. Of the places where a body that is not pushed can stand, spread evenly over the limits, 32 % freeze a walk ahead, 48 %
 one to the left and 27 % one on the spot. A shorter step needs less room. All of this is worked out with the legs of the model, not
 measured on the rig or on the robot.
 
@@ -356,7 +381,7 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
   `stream_timeout_ms`, 0.5 s, the robot stops and has to be armed again. The walk
   of the joypad does not come to that: it [freezes](#when-the-walk-freezes) in the last pose there is, and goes on publishing it.
 - **At rest the body is level, its hips 11.7 cm above the ground**, as with every joint of the model at rest, and
-  [the joypad moves it from there](#the-body). The arrows are ignored.
+  [the joypad moves it from there](#the-body).
 - **With the servos on that moves the real body, and not as the 3D robot shows it**, which lifts and tilts over standing feet. Support it the first time. The
   servos turn at 30°/s at most and are written one at a time, 0.9 s for all eighteen, so the legs do not move together: **the feet are
   dragged over the ground, and the body goes on moving after the control is let go**, or after Triangle, until the servos have caught up.

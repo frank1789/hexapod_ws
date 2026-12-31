@@ -640,13 +640,15 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
       tilt at the press of Select as level, or calibrate
 - [ ] Decide what Select does in the Maya panel: there it recentres the body, on the robot it switches the tilt. For the same in both the
       bridge has to send `tilt_known`, `tilt_roll` and `tilt_pitch` on port 5557, and the rig has to follow them
-- [ ] Carry the arrows into the walk as well, which push the body to a side in the Maya panel alone
-- [ ] Make the panel follow the body of the robot, `body_z` to `body_yaw` of `gait/state`, instead of working out its own. It needs
-      the four on port 5558, and `frozen_by` beside them: the bridge sends none of the five, so the panel cannot say why the walk
+- [x] Carry the arrows into the walk as well, which pushed the body to a side in the Maya panel alone
+- [ ] Try the arrows with the real joypad on the 3D robot, and with the servos on only with the body supported: 3 cm to a side bring the body
+      [close to the edge of the standing feet](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet). Is that limit right for walking?
+- [ ] Make the panel follow the body of the robot, `body_x` to `body_yaw` of `gait/state`, instead of working out its own. It needs
+      the six on port 5558, and `frozen_by` beside them: the bridge sends none of the seven, so the panel cannot say why the walk
       of the robot stands still. Until then a change of source is a jump when the two differ
 - [ ] **Try a freeze with the servos on and the body supported**: does the robot keep its balance on three feet with the body far out,
       and is it right that the body goes back by itself once everything is let go
-- [x] Move the body of the 3D robot by the same four fields, and the robot over the ground
+- [x] Move the body of the 3D robot by the same fields, and the robot over the ground
 - [ ] Look at the 3D robot walking in the running services, on a phone too: is it smooth, and what does drawing it at every picture cost
 - [x] Keep the feet in place when the steps get slower in the middle of a walk. A foot in the air was thrown 7 cm from its rest by going from
       speed 1 to 0.5, and metres at 0.05; the pace is now how fast time passes for the walk, so no foot takes another way

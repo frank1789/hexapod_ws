@@ -178,9 +178,9 @@ Triangle does two things in two places: the Raspberry Pi brings the feet of the 
 follows, and the panel recentres the body of the rig, only with **Joypad → rig** ticked.
 *Not tried in Maya yet.*
 
-**The Raspberry Pi moves a body of its own by the same controls**, but for the arrows, for the
-[robot that walks without Maya](../../doc/gait.md#the-body). The panel neither reads nor sets it. Its speeds and limits
-are in [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml): a change to the last four lines of `Body_01_ctrl` in `link_config.json`, to
+**The Raspberry Pi moves a body of its own by the same controls**, the arrows among them, for the
+[robot that walks without Maya](../../doc/gait.md#the-body). The panel neither reads nor sets it, so a control counts once on the rig and once on the robot. Its speeds and limits
+are in [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml): a change to any line of `Body_01_ctrl` in `link_config.json`, to
 `dead_zone` or to `stick_curve` belongs there too, and a test of `hexapod_gait` fails until it is made.
 
 ## Walk
