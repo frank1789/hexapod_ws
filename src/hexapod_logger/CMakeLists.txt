@@ -88,7 +88,7 @@ if(BUILD_TESTING)
     test/test_topic_watch.cpp)
   if(TARGET test_logger)
     target_link_libraries(test_logger logger_core)
-    # The sample is read by the test of tools/robot_log as well, and the words of
+    # The sample is read by test_robot_log.py as well, and the words of
     # the bridge are looked for in its source.
     target_compile_definitions(
       test_logger
@@ -107,10 +107,11 @@ if(BUILD_TESTING)
     target_link_libraries(test_logger_node logger_node)
   endif()
 
-  # The script that reads the files.
+  # The script that reads the files. It is outside src, where the image has
+  # nothing: only the test may look for it, when it runs.
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(
-    test_robot_log ../../tools/robot_log/test_robot_log.py WORKING_DIRECTORY
+    test_robot_log test/test_robot_log.py WORKING_DIRECTORY
     ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 

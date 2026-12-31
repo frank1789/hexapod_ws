@@ -1,4 +1,8 @@
-"""What robot_log.py says of files whose content is known. No ROS."""
+"""What robot_log.py says of files whose content is known. No ROS.
+
+The script is in tools/, which the image is built without: only src/ is copied. So this file
+is here, and looks for the script when it runs, not when the package is configured.
+"""
 
 import json
 import math
@@ -8,12 +12,13 @@ import sys
 
 import pytest
 
-HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+PACKAGE = pathlib.Path(__file__).resolve().parents[1]
+TOOL = PACKAGE.parents[1] / "tools" / "robot_log"
+sys.path.insert(0, str(TOOL))
 
 import robot_log  # noqa: E402
 
-EACH_KIND = HERE.parents[1] / "src/hexapod_logger/test/fixtures/each_kind.jsonl"
+EACH_KIND = PACKAGE / "test" / "fixtures" / "each_kind.jsonl"
 
 
 def stamp(seconds):
@@ -54,7 +59,7 @@ def write(folder, lines, name="hexapod-20261230T140000000Z.jsonl"):
 
 
 def run(*arguments):
-    command = [sys.executable, str(HERE / "robot_log.py"), *map(str, arguments)]
+    command = [sys.executable, str(TOOL / "robot_log.py"), *map(str, arguments)]
     done = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
     return done.returncode, done.stdout, done.stderr
 

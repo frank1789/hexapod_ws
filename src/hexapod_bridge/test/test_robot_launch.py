@@ -215,6 +215,13 @@ def test_compose_mounts_the_folder_the_logger_writes_to():
     assert others == ["dashboard"], "one logger on the graph is enough"
 
 
+def test_no_package_is_configured_from_outside_src():
+    """The image is built from src/ alone, and a path that leaves it ends the build there."""
+    lists = {path.parent.name: path.read_text() for path in SOURCES.glob("*/CMakeLists.txt")}
+    assert "hexapod_logger" in lists
+    assert [package for package, text in lists.items() if "../../" in text] == []
+
+
 def test_the_preset_reaches_the_camera():
     camera = {**ALL_OFF, "with_camera": "true"}
     preset = "depth_module.visual_preset"

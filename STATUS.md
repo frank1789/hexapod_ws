@@ -79,12 +79,12 @@ container, and clang-tidy had nothing to say about the changed files. `hexapod_s
 ran on 24 December and the others on 22 December, and passed. `colcon test-result` also counts
 style checks and CTest entries in its totals. No test touches the hardware.
 On 31 December 2026 the cases of `hexapod_logger`, `hexapod_gateway`, `hexapod_gait`, `hexapod_model` and
-`hexapod_msgs`, the 50 launch tests of `hexapod_bridge` and those of the viewer ran for the log of the robot,
+`hexapod_msgs`, the 51 launch tests of `hexapod_bridge` and those of the viewer ran for the log of the robot,
 outside the dev container, on the image of the services. The other cases of `hexapod_bridge` did not run that day.
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 126 |
+| `hexapod_bridge` | 127 |
 | `hexapod_gait` | 107 |
 | `hexapod_joypad` | 33 |
 | `hexapod_model` | 50 |
