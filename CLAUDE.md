@@ -370,7 +370,8 @@ simulated boards; run it after any change to either.
   source is `n/a`, silence `NO DATA`, an old picture `NOT LIVE`. Every word is in `labels.gd`, and
   a new topic needs a recorded frame in the fixtures of the gateway. `robot_motion.gd` puts the angles and the walk
   together, so that the feet of the 3D robot stand still while it goes over the ground, counted from the steps; the body
-  moves only with poses of the walk. A new field of `JoypadState` needs a row in the guide (`joypad_controls.gd`).
+  moves only with poses of the walk. A new field of `JoypadState` needs a row in the guide (`joypad_controls.gd`)
+  and a place on its drawing of the joypad (`joypad_layout.gd`).
 - **`hexapod_voxel`** — `voxel_core`, from a Gaussian splat (`.ply`) to a collision mesh (`.glb`), and
   the program `hexapod_voxelise` around it. No ROS, no Godot, no GPU, only the standard library, and
   it must stay buildable with plain CMake, without ament, for the workstation. One file per
