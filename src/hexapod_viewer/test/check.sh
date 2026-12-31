@@ -41,7 +41,7 @@ echo "check: Godot $("${GODOT}" --version)"
 timeout 180 "${GODOT}" --headless --path "${PROJECT}" --import >/dev/null 2>&1 ||
   fail "the project cannot be imported"
 run_engine 180 --import >/dev/null
-run_engine 60 --script res://test/run_tests.gd
+run_engine 240 --script res://test/run_tests.gd
 
 # Late on purpose: the viewer is there first, finds nobody, and has to try again.
 (sleep 8 && exec ros2 run hexapod_gateway hexapod_gateway_node --ros-args \

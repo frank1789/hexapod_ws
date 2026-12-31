@@ -23,6 +23,8 @@ var _plot := WalkPlot.new()
 var _pose := CommandedPose.new()
 var _motion := RobotMotion.new()
 var _is_narrow := false
+# When the walk said something that no step was made for yet, or -1.
+var _walked_ms := -1
 
 
 func _init() -> void:
@@ -62,6 +64,7 @@ func tell_light(device: String) -> void:
 
 func take_joints(data: Dictionary, now_ms: int) -> void:
 	_pose.take_joints(data, now_ms)
+	_motion.hear_angles(now_ms)
 
 
 func take_status(data: Dictionary, now_ms: int) -> void:
@@ -70,9 +73,20 @@ func take_status(data: Dictionary, now_ms: int) -> void:
 
 func take_gait(data: Dictionary, now_ms: int) -> void:
 	_plot.take_gait(data, now_ms)
+	if now_ms != _walked_ms:
+		_step()
 	_motion.take_gait(data, now_ms)
-	_pose.refresh(now_ms)
-	_motion.step(_pose.degrees(), now_ms)
+	_walked_ms = now_ms
+
+
+## Once for all that came since the last picture: in a burst the first messages are of another moment than the
+## newest angles.
+func _step() -> void:
+	if _walked_ms < 0:
+		return
+	_pose.refresh(_walked_ms)
+	_motion.step(_pose.degrees(), _walked_ms)
+	_walked_ms = -1
 
 
 func take_motion(data: Dictionary, now_ms: int) -> void:
@@ -107,6 +121,7 @@ func toggle(layer: String, is_on: bool) -> void:
 
 
 func refresh(now_ms: int) -> void:
+	_step()
 	_pose.refresh(now_ms)
 	if _motion.is_walk_silent(now_ms):
 		_motion.step(_pose.degrees(), now_ms)
@@ -119,7 +134,7 @@ func refresh(now_ms: int) -> void:
 
 
 func _place_text(now_ms: int) -> String:
-	if not _plot.has_feet(now_ms):
+	if not _plot.has_feet(now_ms) or _motion.is_waiting(now_ms):
 		return Labels.NO_DATA
 	if _motion.is_held():
 		return Labels.PLACE_HELD
@@ -132,10 +147,12 @@ func _place_text(now_ms: int) -> String:
 
 ## Once for every picture on the screen: `seconds` have passed since the last.
 func move(now_ms: int, seconds: float) -> void:
+	_step()
 	var frame := _motion.frame(now_ms)
 	if frame.is_empty():
 		return
-	_view.show_pose(_pose.state(), frame["degrees"])
+	var state := _pose.state()
+	_view.show_pose(CommandedPose.NOT_LIVE if state == CommandedPose.LIVE and _motion.is_waiting(now_ms) else state, frame["degrees"])
 	_view.show_place(frame["place"], frame["jumps"], seconds)
 	_view.show_feet(_motion.walk(now_ms) if _motion.is_apart() else frame["place"], _motion.is_walk_silent(now_ms))
 
