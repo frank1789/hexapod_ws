@@ -382,6 +382,26 @@ class Sending(unittest.TestCase):
         self.assertEqual(len(self.lines("out of range")), 1, self.said)
         self.assertEqual(self.lines("out of range")[0][0], "error")
 
+    def test_the_order_of_steps_of_the_integration_test(self):
+        """integration_test.py needs Maya: what it relies on, in its order, without it."""
+        self.ready()  # the box is ticked
+        self.tick(0.3)  # its pump: without a pose sent there is none to hold
+        self.assertGreater(self.session.robot_stats.count, 0)
+        self.bend(self.FEMUR)
+        self.tick(0.4)
+        self.assertTrue(self.session.robot_enabled)
+        self.assertTrue(self.session.holding)
+        held = self.session.robot_stats.held
+        self.tick(0.4)
+        self.assertGreater(self.session.robot_stats.held, held)
+        self.straighten()
+        self.tick(0.4)
+        held, sent = self.session.robot_stats.held, self.session.robot_stats.count
+        self.tick(0.4)
+        self.assertGreater(self.session.robot_stats.count, sent)
+        self.assertEqual(self.session.robot_stats.held, held)
+        self.assertEqual(self.session.robot_status().tone, link_status.ACTIVE)
+
     def test_a_held_pose_keeps_the_flags(self):
         self.rest = dict(self.session.rig.angles)
         self.send()

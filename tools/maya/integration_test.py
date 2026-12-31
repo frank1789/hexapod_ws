@@ -794,7 +794,12 @@ def main(scene):
             cmds.setAttr(leg + "_ik_fk_switch_ctrl.ik_fk_switch", 0)
         zero_body()
         panel.robot_check.click()
-        check("sending again after the sweep", session.robot_enabled, panel.robot_box.text())
+        pump(0.3)  # a pose has to go out, or the refusal below has none to hold
+        check(
+            "sending again after the sweep",
+            session.robot_enabled and session.robot_stats.count > 0,
+            panel.robot_box.text(),
+        )
 
         # --- refusals: name the reason, stay off, keep it readable
         cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 1)
