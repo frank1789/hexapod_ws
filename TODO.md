@@ -108,6 +108,20 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [x] A bar for each servo, the gyroscope, the telemetry, the walk from above, and the obstacles
       and the horizon over the picture
 - [x] The robot in 3D, moved by the commanded angles, and four layouts to choose from
+- [ ] **The feet of the 3D robot slide after a gap in the messages**: a phone with gaps above about 250 ms shows sliding feet for some hundred
+      milliseconds. It is older than the arrows, and a recording without a push does the same. How far a standing foot slid, where the test allows 4 mm:
+
+      | Recording | Gaps | Slide |
+      |---|---|---|
+      | `walk_pushed_recorded.jsonl`, as it is | 180 ms at most | 1.9 mm |
+      | `walk_recorded.jsonl`, without a push | 250 ms lost every 2.5 s | 41 mm |
+      | the pushed one | 400 ms lost | 31 mm |
+      | the pushed one | 550 ms lost | 89 mm |
+      | another real take of the pushed walk | 349 and 506 ms | 26 mm |
+
+      Messages that came late in a burst, by 250 ms, stayed within 3.4 mm. The likely cause, from reading and not proven: in `robot_motion.gd`
+      `_moment_of` interpolates across any gap while `frame()` stops at 300 ms, and when nothing fits, older angles are put on the newest place.
+      Fix it as a task of its own, with a test that cuts gaps into a recording
 - [x] Take the new export of the model, of 29 December 2026, with its four pictures: see
       [the model](doc/dashboard.md#the-model-and-its-pictures)
 - [ ] Remove the code for a faulty export, `FAULTS` in `robot_model.gd` with `_hang()` in `robot_view.gd`, or decide to
@@ -641,8 +655,24 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [ ] Decide what Select does in the Maya panel: there it recentres the body, on the robot it switches the tilt. For the same in both the
       bridge has to send `tilt_known`, `tilt_roll` and `tilt_pitch` on port 5557, and the rig has to follow them
 - [x] Carry the arrows into the walk as well, which pushed the body to a side in the Maya panel alone
-- [ ] Try the arrows with the real joypad on the 3D robot, and with the servos on only with the body supported: 3 cm to a side bring the body
-      [close to the edge of the standing feet](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet). Is that limit right for walking?
+- [ ] Try the arrows with the real joypad on the 3D robot, and with the servos on only with the body supported
+- [ ] **The owner decides, before the servos and the walk are on together: how far may the body be pushed while the robot walks?** Least distance of the
+      centre of the body from the edge of the standing feet, in the worst direction found, in cm; below zero it is outside:
+
+      | Gait | Not pushed | One arrow, 3 cm | Two arrows |
+      |---|---|---|---|
+      | tripod | 3.1 | 0.4 | -0.8 |
+      | ripple | 2.5 | -0.2 | -1.5 |
+      | wave | 3.1 | 0.5 | -0.9 |
+
+      This takes the centre of mass to be the centre of the body, the body to be level, and leaves out all dynamics. **Nobody measured the centre of mass.**
+      A freeze is no safe state either: with two arrows 8 to 10 of 27 walks froze, in the tripod on three feet. The options, none chosen:
+      1. keep 3 cm, and walk with the body pushed only on the 3D robot or with the real body supported
+      2. a smaller limit everywhere, in `gait.yaml` and `link_config.json`. By a straight-line estimate 1 cm leaves about 1.6 cm with one arrow and
+         1.2 cm with two, in the ripple
+      3. 3 cm standing and less while walking, the body drawn in before the first foot lifts. That departs from "the same as in Maya"
+      4. limit the diagonal to a circle, which helps only with two arrows
+      5. refuse a push that leaves less than a chosen margin. The centre of mass has to be measured first
 - [ ] Make the panel follow the body of the robot, `body_x` to `body_yaw` of `gait/state`, instead of working out its own. It needs
       the six on port 5558, and `frozen_by` beside them: the bridge sends none of the seven, so the panel cannot say why the walk
       of the robot stands still. Until then a change of source is a jump when the two differ

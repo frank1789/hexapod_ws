@@ -56,6 +56,9 @@ long as the control is held, is kept when it is let go, and Triangle takes it ba
   That point is where the exported rig has the joint of the body; the order is Maya's own unless the control was given
   another. **Neither was read from the control itself, and nobody has checked any direction by eye or on the robot.**
 - **Ahead is where the robot walks to**, turned or not: the arrows go by the base, not by the body that L1 or R1 has twisted.
+- **Arrows pressed while the robot is not armed count as well**, as the other four moves do. The walk keeps the body where it was put through
+  every stop, and the real body takes that place up at the next arm. Triangle first brings it back.
+- **How far a real robot may walk with its body pushed is not decided**: read [physical safety](../SECURITY.md#physical-safety) before the servos are powered.
 - **Two controls that are held together are one move.** Where a leg cannot follow it, both wait, as in the panel; one of them alone may still go.
 
 ### The tilt of the joypad
@@ -115,8 +118,8 @@ Where a leg would not reach its foot. Such a move is left out whole, with the ot
 log names the leg: the angles are never clamped. **Only the pose of the moment counts, as in the Maya panel**, not where the feet
 will have to go next, so standing the body goes nearly everywhere its limits let it.
 
-**A move back towards the rest is never refused.** Where a pose on the way is out of reach the body goes past it, a little closer
-to its rest in every direction. This is not the panel's: there such a move is left out as well.
+**A move back towards the rest is never refused**, if it leads there on every axis: Down, towards the rest, held with Right, away from it and out of
+reach, is refused with it. Where a pose on the way is out of reach the body goes past it, a little closer to its rest in every direction. This is not the panel's: there such a move is left out as well.
 
 ### How close the body comes to the edge of the feet
 

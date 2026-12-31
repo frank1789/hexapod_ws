@@ -17,6 +17,8 @@ const WalkPlace := preload("res://walk_place.gd")
 const WalkView := preload("res://walk_view.gd")
 
 const RECORDED := "res://test/walk_recorded.jsonl"
+## Picked from 13 takes for its small gaps, 180 ms at most: after longer ones the viewer lets feet
+## slide, with or without a push, see TODO.md. So a pass says nothing about a link with gaps.
 const PUSHED := "res://test/walk_pushed_recorded.jsonl"
 const LEGS_LUA := "../hexapod_model/config/legs.lua"
 ## Of a foot that stands, from the first picture of its stand to the last.

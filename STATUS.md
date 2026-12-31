@@ -300,6 +300,8 @@ On 31 December the arrows learnt to push the body of the walk. `colcon test` for
 The real gateway, bridge, gait and model nodes walked under a pushed body with a made-up joypad and no servo node; the test of the viewer that no foot slides draws that recording.
 **Not tried: a real joypad, the way of the arrows seen by eye in the viewer or in Maya, the running services, the robot and its servos.** A body pushed that far comes to the edge of its
 standing feet, see [doc/gait.md](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet).
+Together with the logger that fetches its messages, `colcon test` for `hexapod_msgs`, `hexapod_description`, `hexapod_model`, `hexapod_gait`, `hexapod_logger` and `hexapod_gateway`:
+**501 tests, 0 errors, 0 failures**, 487 of them cases, and the viewer: 316 tests, 0 failed.
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

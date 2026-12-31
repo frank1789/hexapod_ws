@@ -278,7 +278,8 @@ TEST(WalkLoop, AMoveOfTheBodyLeavesTheFeetOnTheGroundWhereTheyWere) {
 }
 
 TEST(WalkLoop, TheRobotWalksUnderABodyThatIsMoved) {
-  // As far as every step of this walk reaches: half of the limits, tilted both ways and twisted.
+  // As far as every step of this walk reaches: tilted and twisted by half of the limits, but pushed by
+  // the arrows only 5 mm of their 30, and 1 cm up or down.
   ForEveryCombination([](const BodyDrive& t_drive) {
     const auto most = ShippedBody();
     const BodyMove move{.ahead = t_drive.ahead * 0.005,
