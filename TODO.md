@@ -671,8 +671,8 @@ with them off.
 - [ ] Measure the step the legs can reach on the robot, body supported, and set `step_length_min` to
       `step_height_max` in `gait.yaml` by it: today's range is worked out from the lengths of the leg
 - [ ] Arm and stop with the one button on a phone and in the browsers in use: tried only with made-up events in the desktop window.
-      Is the second it waits before it says `ARM` right by hand? Does a system gesture with a finger on `ARM` send nothing, in Safari above all? Only Chromium was tried
-- [ ] **Decision** (owner): when somebody else arms the robot and that word comes late, the button can say `ARM` for up to about 1 s while the robot
+      Is the second it waits before it says `START` right by hand? Does a system gesture with a finger on `START` send nothing, in Safari above all? Only Chromium was tried
+- [ ] **Decision** (owner): when somebody else arms the robot and that word comes late, the button can say `START` for up to about 1 s while the robot
       is armed, and a phone has no other stop. Is that acceptable, or does a phone need a second way to stop?
 - [ ] Drag the sliders of the walk on a phone and in the browsers in use, and press the reset: tried only with made-up events in the desktop window
 - [x] Decide whether dragging `step` should wait for the finger to lift. The owner, 31 December 2026: "no, I want it in real time". The walk takes

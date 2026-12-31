@@ -533,7 +533,7 @@ func test_the_button_says_what_a_press_does() -> void:
 			["STOP · space bar", Labels.CANNOT_ARM % Labels.STATE_UNKNOWN], "the robot never said what it is, and why")
 	_stay_stopped(panel, HEARD_MS + 5000)
 	check_equal([panel.shown()["button"], panel._button.theme_type_variation, panel.shown()["can_stop"]],
-			["ARM", &"Arm", true], "stopped, and the space bar still stops")
+			["START", &"Arm", true], "stopped, and the space bar still stops")
 	panel.take_motion({"enabled": true}, HEARD_MS + 5000, FRESH_MS)
 	check_equal([panel.shown()["button"], panel._button.theme_type_variation], ["STOP · space bar", &"Stop"],
 			"armed, without a refresh")
@@ -557,7 +557,7 @@ func test_an_arm_is_not_offered_on_a_state_nobody_measured() -> void:
 	for case: Array in [["fell silent", late], ["held up on the way", held_up], ["without a time", without_a_time],
 			["no state", odd], ["no connection", lost], ["the gateway takes no arm", only_stop]]:
 		var panel := _on()
-		check_equal(panel.shown()["button"], "ARM", "before: " + case[0])
+		check_equal(panel.shown()["button"], "START", "before: " + case[0])
 		case[1].call(panel)
 		check_equal([panel.shown()["button"], panel.shown()["can_arm"]], ["STOP · space bar", false], case[0])
 		check_equal(panel.shown()["can_stop"], case[0] != "no connection", "a stop goes as long as there is a link: " + case[0])
@@ -591,7 +591,7 @@ func test_the_button_lets_go_of_the_keyboard_when_it_turns_to_arm() -> void:
 	panel.stop()
 	check(panel._button.has_focus(), "after a stop Enter stops")
 	_stay_stopped(panel, HEARD_MS + 3000, "8")
-	check_equal([panel.shown()["button"], panel._button.has_focus()], ["ARM", false], "and does not arm")
+	check_equal([panel.shown()["button"], panel._button.has_focus()], ["START", false], "and does not arm")
 	panel.free()
 
 
@@ -733,7 +733,7 @@ func test_a_finger_beside_an_open_list_does_nothing_else() -> void:
 	var button := _lay_out(page, panel)
 	var beside := Vector2(850, 580)
 	var popup := panel._servo.get_popup()
-	check_equal(panel.shown()["button"], "ARM", "offered")
+	check_equal(panel.shown()["button"], "START", "offered")
 	_finger(0, beside, true)
 	panel._servo.show_popup()
 	_finger(1, button, true)
@@ -777,7 +777,7 @@ func test_a_finger_beside_an_open_list_does_nothing_else() -> void:
 	check_equal(asked, [["stop", {}]], "on STOP, with two lists opened in one frame")
 	asked.clear()
 	_stay_stopped(panel, HEARD_MS + 3000, "8")
-	check_equal(panel.shown()["button"], "ARM", "it changed under the finger")
+	check_equal(panel.shown()["button"], "START", "it changed under the finger")
 	popup.hide()
 	_finger(1, button, false)
 	check_equal(asked, [], "whose lift arms nothing")
@@ -996,7 +996,7 @@ func test_a_press_means_what_the_button_said_when_it_began() -> void:
 	panel._button.came_down.emit()
 	check_equal(asked, [["stop", {}]], "a stop does not wait for the finger to lift")
 	_stay_stopped(panel, HEARD_MS + 3000, "8")
-	check_equal(panel.shown()["button"], "ARM", "the word changed under the finger")
+	check_equal(panel.shown()["button"], "START", "the word changed under the finger")
 	_lift(panel)
 	check_equal(asked, [["stop", {}]], "and it lifts from what was a stop")
 	panel._button.came_down.emit()

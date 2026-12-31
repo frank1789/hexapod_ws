@@ -48,7 +48,7 @@ its own.
 
 | To | Joypad | Without a joypad |
 |---|---|---|
-| Arm | press `start` | the button of [the viewer](dashboard.md#commanding-the-robot) while it says `ARM`, or `ros2 service call /hexapod_bridge/arm std_srvs/srv/Trigger` |
+| Arm | press `start` | the button of [the viewer](dashboard.md#commanding-the-robot) while it says `START`, or `ros2 service call /hexapod_bridge/arm std_srvs/srv/Trigger` |
 | Stop | `playstation`, for as long as it is held | the same button while it says `STOP`, or the space bar, in the viewer, or `ros2 service call /hexapod_bridge/stop std_srvs/srv/Trigger` |
 
 Arming is refused, with the reason in the log and in the reply of the service, while STOP

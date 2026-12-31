@@ -53,7 +53,7 @@ func _steps_of_a_friend() -> Array:
 			return _asked == ["stop", "stop"] and said["stop"] == "stop: accepted" and _main._commands._button.get_global_rect() == _button_at],
 		# With the ticket that comes after the stop. Enter must not press what was STOP a moment ago.
 		[func() -> void: pass, func(said: Dictionary) -> bool:
-			return said["can_arm"] and said["button"] == "ARM" and root.gui_get_focus_owner() == null \
+			return said["can_arm"] and said["button"] == "START" and root.gui_get_focus_owner() == null \
 					and _main._commands._button.get_global_rect() == _button_at],
 		# A finger that slides off changes its mind; a window that loses the keyboard under it is no lift.
 		[func() -> void:
