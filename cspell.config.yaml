@@ -475,6 +475,7 @@ words:
   - rfind
   - tres
   - touchcancel
+  - unfocusable
   - tscn
   - usockets
   - optin

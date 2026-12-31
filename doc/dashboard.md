@@ -443,9 +443,13 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 - **Known limits of the button.** When somebody else arms the robot and that word comes late, **it can say `ARM` for up to about 1 s while the robot is armed**.
   A phone has no space bar, so for that time it has no stop here: use the joypad. In a browser the engine does not tell a cancelled touch from a lifted finger, so the page
   listens for `touchcancel` itself; tried in Chromium only. A touch that a system ends without saying that it was cancelled is a lift, and arms.
-  A page that draws less than about one picture a second hears everything too late, and may never say `ARM`; `STOP` works there.
+  **A slow page says `ARM` later or never**, because it hears everything late; `STOP` works there. As found in one probe, not as bounds: after 1.2 s at 200 ms a picture,
+  1.5 s at 500 ms, 2.4 s at 800 ms, 2.9 s at 950 ms, and never from about 1200 ms. At one or two pictures a second the bridge may refuse the arm all the same, because a
+  ticket lasts 1000 ms; that is read from the code, not measured.
 - **Every finger that lands on `STOP` stops**, also with another one resting on the page, turning the robot or dragging a slider. An arm ends only with the finger, mouse button or
   key that began it, and of two on `ARM` the later one counts. `hold_button.gd` reads touches itself, because the engine makes clicks of one finger at a time only.
+  **An open list keeps no press on `STOP` back**, whichever list it is, nor does the menu of the address: the strip closes it before the engine hands out the press. Only where
+  a list covers the button does a finger pick the entry. With a second finger beside a list and `ARM` on the button, the list closes and nothing is sent.
 - **The strip never shows what was asked as if it were so.** A gait that was chosen appears only when `gait/state` has it. A slider goes with
   the hand, and beside it stand two numbers: that of the robot, and after an arrow, in amber, the one asked for, `60 mm → 80 mm`.
   The arrow goes when the robot says the same. When it does not within 3 s, or refuses, the slider goes back to the robot; a length

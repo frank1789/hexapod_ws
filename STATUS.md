@@ -94,7 +94,7 @@ outside the dev container, on the image of the services. The other cases of `hex
 | `hexapod_dashboard` | 38 |
 | `hexapod_gateway` | 124 |
 | `hexapod_logger` | 106 |
-| `hexapod_viewer`, outside `colcon test` | 293 |
+| `hexapod_viewer`, outside `colcon test` | 297 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -255,11 +255,12 @@ walks, where a new length waits for the feet. Nine or ten changes were sent for 
 the finger lifted at rest, and 0.15 to 0.42 s walking. **Not tried: a finger, a phone, a browser, a slow link, the robot and the running services**;
 `scripts/check-viewer.sh` was not run.
 
-On 31 December 2026 one button took the place of `STOP` and `Arm`. The viewer: 280 tests, 0 failed, and its window passed `check.sh` against the new gateway, the
-real bridge and the gait node, with presses on the button by made-up events: two in a hurry, one right after an arm, one that slid off, one the window lost, and a second finger beside a first. 60 faults put into the viewer
-on purpose were each found, four only after their test was made sharper. The drawn window, 1440×900 with a mouse and 375×720 with touch, both made up, armed and stopped a real bridge that
+On 31 December 2026 one button took the place of `STOP` and `Arm`. The viewer: 297 tests, 0 failed, with those of the log, and its window passed `check.sh` against the new gateway, the
+real bridge and the gait node, with presses on the button by made-up events: two in a hurry, one right after an arm, one that slid off, one the window lost, and a second finger beside a first,
+also with each list and the menu of the address open. 73 faults put into the viewer
+on purpose were each found, eight only after their test was made sharper. The drawn window, 1440×900 with a mouse and 375×720 with touch, both made up, armed and stopped a real bridge that
 followed the walk, without a servo node: the button kept its place and size. The page in Chromium, with made-up touches: a cancelled one sent nothing, a tap sent an arm, and a second finger on `STOP`
-stopped, which the version before did not do.
+stopped, also with the gait list open, which the versions before did not do.
 **Not tried: a finger, a phone, Safari, the robot and the running services**; `scripts/check-viewer.sh` was not run.
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of

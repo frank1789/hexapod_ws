@@ -69,8 +69,6 @@ func _ready() -> void:
 	_top_bar.layout_chosen.connect(_on_layout_chosen)
 	_top_bar.help_asked.connect(_toggle.bind(_guide, _log))
 	_top_bar.log_asked.connect(_toggle.bind(_log, _guide))
-	for list: OptionButton in [_top_bar.layouts()] + _log.lists():
-		_commands.stop_from(list)
 	_let_touches_through(self)
 	_layout = Layout.known(Settings.read("window", "layout", Layout.DEFAULT))
 	_top_bar.show_layout(_layout)

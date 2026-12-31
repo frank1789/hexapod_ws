@@ -139,9 +139,6 @@ func _init() -> void:
 	for interval in SERVO_INTERVALS_MS:
 		_servo.add_item(Labels.SERVO_SPEED_OWN if interval == 0 else Labels.SERVO_SPEED_STEP % interval)
 	_servo.item_selected.connect(func(index: int) -> void: asked.emit(SERVO, {"interval_ms": SERVO_INTERVALS_MS[index]}))
-	# A list that is open is a window of its own, and gets the keys instead of this one.
-	for list: OptionButton in [_gait, _servo]:
-		stop_from(list)
 	var said := VBoxContainer.new()
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	said.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -178,14 +175,20 @@ func _init() -> void:
 	refresh(0, false, {})
 
 
+## An open list or menu is a window inside this one. While it has the focus the engine hands it the
+## keys and the touches, those beside it too, and nobody else hears of them. The window itself hears
+## of everything, and first.
+func _enter_tree() -> void:
+	get_window().window_input.connect(_on_window_input)
+
+
+func _exit_tree() -> void:
+	get_window().window_input.disconnect(_on_window_input)
+
+
 func _input(event: InputEvent) -> void:
-	if _stop_on_key(event):
+	if _is_stop_key(event):
 		get_viewport().set_input_as_handled()
-
-
-## Let the space bar stop the robot while this list is open, too.
-func stop_from(list: OptionButton) -> void:
-	list.get_popup().window_input.connect(_stop_on_key)
 
 
 ## Always asks, whatever the robot is said to be doing.
@@ -380,13 +383,41 @@ static func _keep_stop_key_for_stop() -> void:
 				InputMap.action_erase_event(action, event)
 
 
-func _stop_on_key(event: InputEvent) -> bool:
+func _is_stop_key(event: InputEvent) -> bool:
 	var key := event as InputEventKey
-	if key == null or key.keycode != STOP_KEY or not _types.has(STOP):
-		return false
-	if key.pressed and not key.echo:
-		stop()
-	return true
+	return key != null and key.keycode == STOP_KEY and _types.has(STOP)
+
+
+func _on_window_input(event: InputEvent) -> void:
+	if _is_stop_key(event):
+		if event.is_pressed() and not event.is_echo():
+			stop()
+		return
+	var touch := event as InputEventScreenTouch
+	var click := event as InputEventMouseButton
+	if touch != null and touch.pressed:
+		_clear_the_way_to_stop(touch.position)
+	elif click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+		_clear_the_way_to_stop(click.position)
+
+
+## Close what is open before the engine hands out this press, so that the button gets it. Else a list
+## keeps the touch of a second finger, and the click of a mouse while a finger holds the list. Only for
+## STOP: an arm that a list swallows is no loss.
+func _clear_the_way_to_stop(at: Vector2) -> void:
+	if _button.disabled or _choice.shown != STOP or not _button.is_visible_in_tree():
+		return
+	var window := get_window()
+	at = window.get_final_transform().affine_inverse() * at
+	if not _button.get_global_rect().has_point(at):
+		return
+	# A tooltip takes nothing away.
+	var open := window.get_embedded_subwindows().filter(func(inner: Window) -> bool: return not inner.mouse_passthrough)
+	# The entry of a list that covers the button is what was meant.
+	if open.any(func(inner: Window) -> bool: return Rect2(inner.position, inner.size).has_point(at)):
+		return
+	for inner: Window in open:
+		inner.hide()
 
 
 ## A stop goes out here: it is the one that is in a hurry.

@@ -50,7 +50,7 @@ func _init() -> void:
 		_level.set_item_metadata(-1, level)
 	_source.tooltip_text = Labels.LOG_SOURCE_TOOLTIP
 	_list_sources()
-	for list: OptionButton in lists():
+	for list: OptionButton in [_level, _source]:
 		list.focus_mode = FOCUS_NONE
 		list.custom_minimum_size.y = JoypadGuide.BUTTON_SIZE.y
 		list.item_selected.connect(func(_index: int) -> void: _write())
@@ -69,11 +69,6 @@ func _init() -> void:
 	scroll.add_child(_text)
 	column.add_child(scroll)
 	add_child(column)
-
-
-## The lists of the filters: the space bar has to stop the robot while one is open, too.
-func lists() -> Array[OptionButton]:
-	return [_level, _source]
 
 
 func toggle() -> void:

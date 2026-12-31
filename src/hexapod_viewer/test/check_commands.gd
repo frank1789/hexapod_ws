@@ -129,12 +129,89 @@ func _steps_of_a_friend() -> Array:
 			return _main._top_bar.layouts().get_popup().visible],
 		[func() -> void: _press_space(), func(said: Dictionary) -> bool:
 			return _asked == ["stop"] and said["stop"] == "stop: accepted" and said["alarm"].is_empty()],
+		[func() -> void: _main._top_bar.layouts().get_popup().hide(), func(_said: Dictionary) -> bool:
+			return _open_windows().is_empty()],
+	] + _steps_with_a_window_open() + [
 		[func() -> void: _send("garbage"), func(_said: Dictionary) -> bool: return _was_refused("malformed")],
 		[func() -> void: _send('{"type":"joint_command","id":99}'), func(_said: Dictionary) -> bool:
 			return _was_refused("unknown_command")],
 		[func() -> void: _send('{"type":"goal","id":100}'), func(_said: Dictionary) -> bool:
 			return _was_refused("not_implemented")],
 	]
+
+
+## Whatever window of the viewer is open and has the focus, a second finger on STOP stops, and so do the
+## mouse and the space bar. The robot is not armed here, so each step ends before the button says ARM.
+func _steps_with_a_window_open() -> Array:
+	# The panels are there only once the window is ready, and this runs before.
+	var show_log := func() -> void:
+		if not _main._log.visible:
+			_main._top_bar.log_asked.emit()
+	var ways := {
+		"gait": func() -> void: _main._commands._gait.show_popup(),
+		"servos": func() -> void: _main._commands._servo.show_popup(),
+		"layouts": func() -> void: _main._top_bar.layouts().show_popup(),
+		"log level": func() -> void:
+			show_log.call()
+			_main._log._level.show_popup(),
+		"log source": func() -> void:
+			show_log.call()
+			_main._log._source.show_popup(),
+		"menu of the address": func() -> void: _main._top_bar._address.get_menu().popup(Rect2i(500, 300, 10, 10)),
+	}
+	var steps := []
+	for way: String in ways:
+		for by: String in ["finger", "mouse", "space"]:
+			steps.append([func() -> void:
+				_listen()
+				_press_space()
+				_asked.clear()
+				_finger(0, _main.size * 0.9, true)
+				ways[way].call()
+				var had_focus := not _open_windows().is_empty()
+				match by:
+					"finger":
+						_finger(1, _middle(), true)
+						_finger(1, _middle(), false)
+					"mouse":
+						_click()
+					"space":
+						_press_space()
+				_finger(0, _main.size * 0.9, false)
+				print("check_commands: %s, %s: %s" % [way, by, _asked])
+				if not had_focus or _asked != ["stop"]:
+					_finish("%s open: %s, %s sent %s" % [way, had_focus, by, _asked])
+				for window: Window in _open_windows():
+					window.hide(), func(said: Dictionary) -> bool:
+				return _asked == ["stop"] and said["stop"] == "stop: accepted" and _open_windows().is_empty()])
+	# These two are no windows, and a tooltip takes nothing away. They stand here so that it stays so.
+	steps.append([func() -> void:
+		_main._log.hide()
+		_main._top_bar.help_asked.emit()
+		_press_space()
+		_asked.clear()
+		_finger(0, _main._guide.get_global_rect().get_center(), true)
+		_finger(1, _middle(), true)
+		_finger(1, _middle(), false)
+		_finger(0, _main._guide.get_global_rect().get_center(), false), func(said: Dictionary) -> bool:
+		return _main._guide.visible and _asked == ["stop"] and said["stop"] == "stop: accepted"])
+	steps.append([func() -> void:
+		_main._guide.hide()
+		_press_space()
+		_asked.clear()
+		_move_to(_middle() + Vector2(3, 3)), func(_said: Dictionary) -> bool:
+		return root.get_embedded_subwindows().any(func(window: Window) -> bool: return window.visible and window.mouse_passthrough)])
+	steps.append([func() -> void:
+		_press_space()
+		_asked.clear()
+		_finger(1, _middle(), true)
+		_finger(1, _middle(), false), func(said: Dictionary) -> bool:
+		return _asked == ["stop"] and said["stop"] == "stop: accepted"])
+	return steps
+
+
+func _open_windows() -> Array:
+	return root.get_embedded_subwindows().filter(func(window: Window) -> bool: return window.visible and window.has_focus())
 
 
 func _steps_of_a_stranger() -> Array:
@@ -217,16 +294,26 @@ func _click() -> void:
 func _point(is_down: bool, beside := Vector2.ZERO) -> void:
 	_listen()
 	var at := _middle() + beside
-	var move := InputEventMouseMotion.new()
-	move.position = at
-	move.global_position = at
-	root.push_input(move)
+	_move_to(at)
 	var press := InputEventMouseButton.new()
 	press.position = at
 	press.global_position = at
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = is_down
-	root.push_input(press)
+	_hand_in(press)
+
+
+func _move_to(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	_hand_in(move)
+
+
+## Where the system does, so that it takes the whole way of the engine.
+func _hand_in(event: InputEvent) -> void:
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _middle() -> Vector2:
@@ -240,8 +327,7 @@ func _finger(index: int, at: Vector2, is_down: bool) -> void:
 	touch.index = index
 	touch.position = at
 	touch.pressed = is_down
-	Input.parse_input_event(touch)
-	Input.flush_buffered_events()
+	_hand_in(touch)
 
 
 ## Down, and never up.
@@ -250,7 +336,7 @@ func _press_enter() -> void:
 	var key := InputEventKey.new()
 	key.keycode = KEY_ENTER
 	key.pressed = true
-	root.push_input(key)
+	_hand_in(key)
 
 
 ## On the way a real key takes.
@@ -258,7 +344,7 @@ func _press_space() -> void:
 	var key := InputEventKey.new()
 	key.keycode = KEY_SPACE
 	key.pressed = true
-	root.push_input(key)
+	_hand_in(key)
 
 
 ## What the window itself never would.

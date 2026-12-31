@@ -330,15 +330,18 @@ func test_the_space_bar_stops() -> void:
 	var key := InputEventKey.new()
 	key.keycode = KEY_SPACE
 	key.pressed = true
-	check(panel._stop_on_key(key), "taken, so that it presses no button as well")
+	var hear := func() -> bool:
+		panel._on_window_input(key)
+		return panel._is_stop_key(key)
+	check(hear.call(), "taken, so that it presses no button as well")
 	key.echo = true
-	check(panel._stop_on_key(key), "held down: taken")
+	check(hear.call(), "held down: taken")
 	key.echo = false
 	key.pressed = false
-	check(panel._stop_on_key(key), "let go: taken")
+	check(hear.call(), "let go: taken")
 	key.pressed = true
 	key.keycode = KEY_ENTER
-	check(not panel._stop_on_key(key), "another key")
+	check(not hear.call(), "another key")
 	check_equal(asked, [["stop", {}]], "asked once")
 	panel.free()
 
@@ -650,6 +653,221 @@ func test_fingers_on_the_real_way_to_the_button() -> void:
 		_finger(index, button, false)
 	check_equal(asked, [["stop", {}]], "one held an arm that was overtaken, the other stops")
 	panel.free()
+
+
+# An open list has the focus, and the engine hands it every touch: the one on the button closes it and is gone.
+func test_a_finger_on_stop_stops_while_a_list_is_open() -> void:
+	var page := Control.new()
+	var before := OptionButton.new()
+	var panel := _on()
+	var after := OptionButton.new()
+	for list: OptionButton in [before, after]:
+		list.add_item("an entry")
+		list.position = Vector2(700, 400)
+	for child: Control in [before, panel, after]:
+		page.add_child(child)
+	var asked := _record(panel)
+	var button := _lay_out(page, panel)
+	var beside := Vector2(850, 580)
+	var root: Window = Engine.get_main_loop().root
+	check(root.gui_embed_subwindows, "as the project has it: a list is a window inside this one")
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	for list: OptionButton in [before, panel._gait, panel._servo, after]:
+		var name := "list %d" % [before, panel._gait, panel._servo, after].find(list)
+		if list == panel._gait and list.item_count == 0:
+			list.add_item("ripple")
+		# One thumb on the page, and the finger that opened the list comes back for STOP.
+		_finger(0, beside, true)
+		list.show_popup()
+		var popup := list.get_popup()
+		check(popup.is_embedded() and popup.has_focus(), name + " has the focus")
+		check(not Rect2(popup.position, popup.size).has_point(button), name + " leaves the button in sight")
+		_finger(1, button, true)
+		check_equal(asked, [["stop", {}]], name + ", a thumb on the page: once, as it comes down")
+		_finger(1, button, false)
+		_finger(0, beside, false)
+		check_equal(asked.size(), 1, name + ": nothing as they lift")
+		popup.hide()
+		asked.clear()
+		# The first finger still holds the list itself.
+		list.show_popup()
+		_finger(0, Vector2(popup.position) + Vector2(popup.size) / 2, true)
+		asked.clear()
+		_finger(1, button, true)
+		check_equal(asked, [["stop", {}]], name + ", a finger on the list: once")
+		_finger(1, button, false)
+		popup.hide()
+		_finger(0, beside, false)
+		check_equal(asked.size(), 1, name + ": nothing more")
+		asked.clear()
+		# These two take the focus from the list by themselves. They must not count twice.
+		for by_mouse: bool in [true, false]:
+			list.show_popup()
+			if by_mouse:
+				_mouse(button, true)
+				_mouse(button, false)
+			else:
+				_finger(0, button, true)
+				_finger(0, button, false)
+			check_equal(asked, [["stop", {}]], "%s, %s: once" % [name, "the mouse" if by_mouse else "a single finger"])
+			popup.hide()
+			asked.clear()
+		# The mouse, with a finger on the list.
+		list.show_popup()
+		_finger(0, Vector2(popup.position) + Vector2(popup.size) / 2, true)
+		_mouse(button, true)
+		_mouse(button, false)
+		check_equal(asked, [["stop", {}]], name + ", the mouse with a finger on the list: once")
+		popup.hide()
+		_finger(0, beside, false)
+		asked.clear()
+	page.free()
+
+
+func test_a_finger_beside_an_open_list_does_nothing_else() -> void:
+	var page := Control.new()
+	var panel := _on()
+	page.add_child(panel)
+	var asked := _record(panel)
+	var button := _lay_out(page, panel)
+	var beside := Vector2(850, 580)
+	var popup := panel._servo.get_popup()
+	check_equal(panel.shown()["button"], "ARM", "offered")
+	_finger(0, beside, true)
+	panel._servo.show_popup()
+	_finger(1, button, true)
+	popup.hide()
+	_finger(1, button, false)
+	check_equal(asked, [], "on ARM: it closed the list, and arms nothing")
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	panel._servo.show_popup()
+	_finger(1, Vector2(600, 550), true)
+	_finger(1, Vector2(600, 550), false)
+	check_equal(asked, [], "beside STOP")
+	check(popup.visible, "where the engine deals with it, after this")
+	_finger(1, button, true)
+	check_equal(asked, [["stop", {}]], "on STOP")
+	_finger(1, button, false)
+	asked.clear()
+	# What the engine makes for a tooltip.
+	var tooltip := PopupPanel.new()
+	tooltip.unfocusable = true
+	tooltip.popup_window = false
+	tooltip.mouse_passthrough = true
+	var words := Control.new()
+	words.custom_minimum_size = Vector2(40, 20)
+	tooltip.add_child(words)
+	page.add_child(tooltip)
+	tooltip.popup(Rect2i(Vector2i(button) - Vector2i(20, 10), Vector2i(40, 20)))
+	check(Rect2(tooltip.position, tooltip.size).has_point(button), "it lies over the button")
+	_rest_anew(beside)
+	panel._servo.show_popup()
+	_finger(1, button, true)
+	check_equal(asked, [["stop", {}]], "on STOP, under its tooltip")
+	tooltip.hide()
+	_finger(1, button, false)
+	asked.clear()
+	# The engine hides the first one only at the end of the frame.
+	_rest_anew(beside)
+	panel._servo.show_popup()
+	panel._gait.add_item("ripple")
+	panel._gait.show_popup()
+	_finger(1, button, true)
+	check_equal(asked, [["stop", {}]], "on STOP, with two lists opened in one frame")
+	asked.clear()
+	_stay_stopped(panel, HEARD_MS + 3000, "8")
+	check_equal(panel.shown()["button"], "ARM", "it changed under the finger")
+	popup.hide()
+	_finger(1, button, false)
+	check_equal(asked, [], "whose lift arms nothing")
+	panel.take_motion({"enabled": true}, HEARD_MS + 3000, FRESH_MS)
+	_rest_anew(beside)
+	panel._servo.show_popup()
+	popup.position = Vector2i(button) - popup.size / 2
+	_finger(1, button, true)
+	_finger(1, button, false)
+	check_equal(asked, [], "an entry that covers the button is what was meant")
+	popup.hide()
+	_rest_anew(beside)
+	panel._servo.show_popup()
+	panel.refresh(HEARD_MS + 3000, false, {})
+	_finger(1, button, true)
+	_finger(1, button, false)
+	check_equal(asked, [], "a button that is off")
+	check(popup.visible, "and closes nothing")
+	popup.hide()
+	_finger(0, beside, false)
+	page.free()
+
+
+# The menu of the address is made when somebody asks for it, long after the strip.
+func test_a_menu_that_is_made_later_keeps_no_stop_back() -> void:
+	var page := Control.new()
+	var panel := _on()
+	page.add_child(panel)
+	var address := LineEdit.new()
+	address.position = Vector2(600, 400)
+	page.add_child(address)
+	var asked := _record(panel)
+	var button := _lay_out(page, panel)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	var menu := address.get_menu()
+	var windows := [menu]
+	for index in menu.item_count:
+		if menu.get_item_submenu_node(index) != null:
+			windows.append(menu.get_item_submenu_node(index))
+	check(windows.size() > 1, "it has menus of its own")
+	_finger(0, Vector2(850, 580), true)
+	for window: PopupMenu in windows:
+		_rest_anew(Vector2(850, 580))
+		menu.popup(Rect2i(600, 400, 10, 10))
+		if window != menu:
+			window.popup(Rect2i(700, 400, 10, 10))
+		check(window.has_focus(), "it has the focus")
+		_finger(1, button, true)
+		_finger(1, button, false)
+		check_equal(asked, [["stop", {}]], "a finger on STOP: once")
+		_space()
+		check_equal(asked, [["stop", {}], ["stop", {}]], "the space bar: once")
+		asked.clear()
+		window.hide()
+		menu.hide()
+	_finger(0, Vector2(850, 580), false)
+	page.free()
+
+
+# A sharp screen packs two of its pixels into one of the page, and a panel may move to another place.
+func test_the_place_of_a_finger_beside_a_list_is_that_of_the_page() -> void:
+	var page := Control.new()
+	var panel := _on()
+	page.add_child(panel)
+	var asked := _record(panel)
+	var button := _lay_out(page, panel)
+	page.remove_child(panel)
+	_space()
+	check_equal(asked, [], "a strip that is not in the window hears nothing")
+	page.add_child(panel)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	var root: Window = Engine.get_main_loop().root
+	root.size = Vector2i(1800, 1200)
+	root.content_scale_factor = 2.0
+	_finger(0, Vector2(1200, 1000), true)
+	panel._servo.show_popup()
+	check(panel._servo.get_popup().has_focus(), "open")
+	var above := Vector2(button.x, panel._button.get_global_rect().position.y + 3)
+	_finger(1, above, true)
+	_finger(1, above, false)
+	check_equal(asked, [], "where the button would be without it")
+	check(panel._servo.get_popup().visible, "and nothing closed")
+	var right := Vector2(panel._button.get_global_rect().end.x + 40, button.y * 2.0)
+	_finger(1, right, true)
+	_finger(1, right, false)
+	check_equal(asked, [["stop", {}]], "where it is, once also after it left the tree and came back")
+	panel._servo.get_popup().hide()
+	_finger(0, Vector2(1200, 1000), false)
+	root.content_scale_factor = 1.0
+	page.free()
 
 
 func test_no_second_arm_is_offered_while_the_first_is_not_answered() -> void:
@@ -979,6 +1197,39 @@ func _finger(index: int, at: Vector2, is_down: bool) -> void:
 	touch.pressed = is_down
 	Input.parse_input_event(touch)
 	Input.flush_buffered_events()
+
+
+## When a list closes the engine forgets which finger it makes clicks of, and the next one that comes
+## down would be that finger. It takes the focus from a list, which is not what these tests are about.
+func _rest_anew(at: Vector2) -> void:
+	_finger(0, at, false)
+	_finger(0, at, true)
+
+
+func _space() -> void:
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+
+
+func _mouse(at: Vector2, is_down: bool) -> void:
+	var click := _click(is_down, at)
+	click.global_position = at
+	Input.parse_input_event(click)
+	Input.flush_buffered_events()
+
+
+## In a page of 900 by 600, the strip in its upper half. Returns the middle of the button.
+func _lay_out(page: Control, panel: CommandPanel) -> Vector2:
+	page.size = Vector2(900, 600)
+	Engine.get_main_loop().root.add_child(page)
+	# The engine keeps a list inside its window, and that of a test is tiny.
+	Engine.get_main_loop().root.size = Vector2i(900, 600)
+	panel.size = Vector2(900, 300)
+	panel.propagate_notification(Container.NOTIFICATION_SORT_CHILDREN)
+	return panel._button.get_global_rect().get_center()
 
 
 func _enter(is_down: bool) -> InputEventKey:

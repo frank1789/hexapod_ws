@@ -70,7 +70,7 @@ func _init() -> void:
 	_servo.tooltip_text = Labels.SERVO_TOOLTIP
 
 
-## The list of the layouts, open or not: the space bar has to stop the robot there too.
+## The list of the layouts, for a test.
 func layouts() -> OptionButton:
 	return _layouts
 
