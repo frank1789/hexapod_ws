@@ -8,7 +8,8 @@ A window for Maya 2025 or 2026 that links the rig to the robot in both direction
 | Rig → robot | the 18 leg angles of the rig go to the bridge on port 5556, 20 times a second |
 
 Both start switched off, and an error switches a direction off until somebody ticks
-its box again. The message formats are in
+its box again. **A rig that goes further than a servo can is not such an error**:
+[the panel holds the last pose](#when-the-rig-goes-further-than-a-servo-can). The message formats are in
 [The ZeroMQ bridge](../../doc/zeromq-bridge.md).
 
 > **The mapping of the real robot is not measured yet.** `rig_mapping.json` holds no
@@ -97,6 +98,29 @@ The legs are found by where they stand on the body, as [everywhere in the panel]
 `make_worked_out_mapping.py` writes the file. It lists at its top the four files it reads: the
 exported model, the URDF, `joint_map.cc` and `joints.yaml`. Run it again after a change to one of them; a
 test fails until then.
+
+*Not tried in Maya yet.*
+
+## When the rig goes further than a servo can
+
+The rig lets some joints bend further than the servos turn, 0° to 180°. **Rig → robot** then stays
+ticked, and no angle is ever cut to the limit:
+
+- the panel goes on sending **the last pose that was in range**, unchanged, at the same pace, so the robot
+  holds still and does not fall back to [its own walk](#beside-a-robot-that-walks-by-itself);
+- **to see which joint**: the box of **Rig → robot** says `Holding the last pose: joint out of range` and names
+  each joint with the degrees it is past the limit, and its cell in the table of angles is red. **What happened**
+  gets one line when it begins, with the servo angle, and one when it ends;
+- **when the rig is back in range it sends that pose at once**, however far from the held one. Nothing is
+  interpolated: the 3D robot of the dashboard may step there, and the real robot goes there at
+  [the speed of its servo node](../../doc/servos.md#the-update-speed);
+- **if the first pose after ticking is out of range, nothing is sent** and the box says `Nothing sent`. The robot
+  goes on with whatever it followed, until the rig is in range;
+- the line of statistics says how many of the poses sent were held ones. They do not count as steps of the rig.
+
+Only this holds. Anything else still switches the box off with its reason: a joint missing from the scene, a
+mapping that cannot be used, a servo node in doubt, a socket error, another scene.
+`calibrate_mapping.py` does not use this: it still refuses a step that would leave 0° to 180°.
 
 *Not tried in Maya yet.*
 

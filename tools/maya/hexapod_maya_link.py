@@ -17,7 +17,7 @@ import logging.handlers
 import os
 import time
 
-from PySide6 import QtCore, QtWidgets  # Maya 2025 and 2026 ship PySide6 only
+from PySide6 import QtCore, QtGui, QtWidgets  # Maya 2025 and 2026 ship PySide6 only
 
 import hexapod_link_core as core
 import hexapod_link_gait as gait
@@ -453,8 +453,13 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         )
 
     def _show_robot(self, s):
-        if s.robot_enabled:
-            meaning = "Servo angles being sent"
+        # Without a pose in range since the box was ticked there is no servo angle to show.
+        if s.robot_enabled and (s.holding or not s.out_of_range):
+            meaning = (
+                "Servo angles held, sent again and again"
+                if s.holding
+                else ("Servo angles being sent")
+            )
             angles = {core.rig_name(s.mapping, motor): value for motor, value in s.pose.items()}
         else:
             meaning = "Joint angles of the rig, not sent"
@@ -463,20 +468,26 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             except core.LinkError as error:  # no rig in this scene, for example
                 meaning, angles = "No angles to show: %s" % error, {}
         self.angle_label.setText(meaning)
+        outside = {name for name, _ in s.out_of_range}
         for row, leg in enumerate(LEGS):
             for col, segment in enumerate(SEGMENTS):
-                value = angles.get("%s_%s_FS_jnt" % (leg, segment))
-                self.angle_table.item(row, col).setText(
-                    "\u2013" if value is None else "%.1f" % value
-                )
+                joint = "%s_%s_FS_jnt" % (leg, segment)
+                value, cell = angles.get(joint), self.angle_table.item(row, col)
+                cell.setText("\u2013" if value is None else "%.1f" % value)
+                # The joint out of range in red; Qt's own colours for the others.
+                for role, colour in zip(
+                    (QtCore.Qt.BackgroundRole, QtCore.Qt.ForegroundRole), COLOURS[status.ERROR]
+                ):
+                    cell.setData(role, QtGui.QColor(colour) if joint in outside else None)
         stats = s.robot_stats
         self.stats_label.setText(
             "No pose sent yet"
             if not stats.count
-            else "%s: %d poses, longest gap %.0f ms, largest step %.1f\u00b0%s"
+            else "%s: %d poses, %d of them held, longest gap %.0f ms, largest step %.1f\u00b0%s"
             % (
                 "This run" if s.robot_enabled else "Last run",
                 stats.count,
+                stats.held,
                 stats.longest_gap * 1000,
                 stats.largest_step,
                 " (%s)" % s.largest_step_joint() if stats.largest_step_name else "",

@@ -322,6 +322,12 @@ subjects.
 
 ### Changed
 
+- **The Maya panel no longer switches Rig → robot off when a joint of the rig goes further than its servo can.** It
+  [sends the last pose in range again](tools/maya/README.md#when-the-rig-goes-further-than-a-servo-can), so the robot
+  holds still, names the joint in the box and marks it red in the table, and resumes by itself. No angle is clamped.
+  Before, the robot fell back to the walk half a second later and the 3D robot snapped to it. Every other failure
+  still switches off. **The panel needs its new files. Not tried in Maya**
+
 - **One button in the viewer arms or stops**, in the place of `STOP` and `Arm`. It says `START`, in blue (the owner's word, as the button of the joypad that does the same; it was `ARM` for a few hours), only when the robot has said for a second that it is
   stopped, and `STOP`, in red, otherwise, also when nobody knows. A press does what the button said when it began. The space bar stops as before.
   Once an arm went out it says `STOP`, so that the next tap stops. A cancelled touch, or a window that loses the keyboard, does not arm. A second finger stops while the first rests on the page, also with a list open. The station needs a new image.

@@ -68,6 +68,56 @@ class Robot(unittest.TestCase):
         self.assertIn("L_femurB", got.detail)
 
 
+class OutOfRange(unittest.TestCase):
+    OUT = [("L_Front_Leg_tibia_FS_jnt", 3.68), ("R_Mid_Leg_femur_FS_jnt", 12.0)]
+
+    def robot(self, held=True, local=False, **more):
+        return status.robot_status(
+            True, True, local, 20.0, out_of_range=self.OUT, held=held, **more
+        )
+
+    def test_it_names_every_joint_and_how_far(self):
+        for held in (True, False):
+            got = self.robot(held)
+            self.assertEqual(got.tone, status.HELD)
+            self.assertIn("out of range", got.headline)
+            self.assertIn("L_Front_Leg_tibia_FS_jnt by 3.68\u00b0", got.detail)
+            self.assertIn("R_Mid_Leg_femur_FS_jnt by 12.00\u00b0", got.detail)
+
+    def test_it_says_whether_anything_is_sent(self):
+        holding, silent = self.robot(), self.robot(False)
+        self.assertIn("PHYSICAL ROBOT", holding.detail)
+        self.assertIn("Holding", holding.headline)
+        self.assertNotIn("PHYSICAL", silent.headline + silent.detail)
+        self.assertIn("Nothing has been sent", silent.detail)
+
+    def test_an_error_and_a_box_off_come_first(self):
+        self.assertEqual(self.robot(stopped="boom").tone, status.ERROR)
+        self.assertEqual(
+            status.robot_status(True, False, False, out_of_range=self.OUT).headline, "Not sending"
+        )
+
+    def test_the_top_does_not_say_that_the_rig_is_sent(self):
+        for joypad, held in itertools.product(
+            (
+                status.joypad_status(True, True, 0.1),
+                status.joypad_status(True, False, None),
+                status.joypad_status(True, True, 2.0),
+                status.joypad_status(True, False, 0.1, stopped="bad"),
+            ),
+            (True, False),
+        ):
+            top = status.overall_status(joypad, self.robot(held), False)
+            text = top.headline + " " + top.detail
+            self.assertIn("out of range", text)
+            self.assertNotIn("Nothing is being sent to the robot", text)
+            self.assertNotIn("rig moves the", text)
+            self.assertNotIn("still being sent", text)
+            self.assertNotEqual(top.tone, status.ACTIVE)
+            if joypad.tone == status.HELD:
+                self.assertIn("Joypad silent", text)
+
+
 class WorkedOut(unittest.TestCase):
     def test_a_robot_without_servos_is_not_called_the_physical_one(self):
         joypad = status.joypad_status(True, True, 0.1)

@@ -105,6 +105,15 @@ class LinkError(ValueError):
         self.joint = joint
 
 
+class OutOfRange(LinkError):
+    """Joints of the rig further than their servos go: a pose to hold back, not a fault."""
+
+    def __init__(self, message, joints):
+        super().__init__(message, joint=joints[0][0])
+        #: ``[(motor, rig name, degrees past the end of the servo's range)]``
+        self.joints = joints
+
+
 def number(value, what):
     """``value`` as a finite float, or a refusal that says what it was."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -380,6 +389,7 @@ def build_pose(mapping, rig_values):
 
     Never clamps. A missing value, a non-finite value or an angle outside
     0..180 raises :class:`LinkError` naming the motor, and nothing is returned.
+    Angles outside 0..180 alone raise :class:`OutOfRange`, which names all of them.
 
     :param rig_values: ``{rig attribute: degrees}``, from :func:`hinge_angle`
     """
@@ -391,7 +401,7 @@ def build_pose(mapping, rig_values):
             % (rig_name(mapping, motor), text, len(problems)),
             joint=motor,
         )
-    pose = {}
+    pose, outside, said = {}, [], []
     for motor in MOTORS:
         entry = mapping[motor]
         rig = rig_values.get(entry["attribute"])
@@ -399,18 +409,21 @@ def build_pose(mapping, rig_values):
             raise LinkError("rig value of %s is %r" % (entry["attribute"], rig), joint=motor)
         servo = rig_to_servo(entry, float(rig))
         if not MIN_SERVO <= servo <= MAX_SERVO:
-            raise LinkError(
+            name = rig_name(mapping, motor)
+            outside.append((motor, name, max(MIN_SERVO - servo, servo - MAX_SERVO)))
+            said.append(
                 "%s: servo angle %.2f deg is outside %g..%g (joint %.2f deg from its reference)"
                 % (
-                    rig_name(mapping, motor),
+                    name,
                     servo,
                     MIN_SERVO,
                     MAX_SERVO,
                     math.remainder(rig - entry["rig_reference"], 360.0),
-                ),
-                joint=motor,
+                )
             )
         pose[motor] = servo
+    if outside:  # after the loop: a missing value anywhere is a fault, and counts first
+        raise OutOfRange("; ".join(said), outside)
     return pose
 
 
@@ -694,20 +707,25 @@ class StreamStats:
     """How a stream of messages really went: rate, longest gap, largest step."""
 
     def __init__(self):
-        self.count = 0
+        self.count = self.held = 0
         self.first = self.last = None
         self.longest_gap = 0.0
         self.largest_step = 0.0
         self.largest_step_name = None
         self._values = {}
 
-    def add(self, now, values=None):
+    def add(self, now, values=None, held=False):
+        """:param held: a repeat of the last message, sent in place of what could not be: it
+        is no step of its source"""
         if self.last is None:
             self.first = now
         else:
             self.longest_gap = max(self.longest_gap, now - self.last)
         self.last = now
         self.count += 1
+        if held:
+            self.held += 1
+            return
         for name, value in (values or {}).items():
             step = abs(value - self._values.get(name, value))
             if step > self.largest_step:

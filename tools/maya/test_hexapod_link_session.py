@@ -59,6 +59,7 @@ sys.path.insert(0, os.path.dirname(HERE))  # hexapod_pose_sender.py is one folde
 
 import fake_gait  # noqa: E402
 import hexapod_link_core as core  # noqa: E402
+import hexapod_link_status as link_status  # noqa: E402
 
 if zmq:
     import hexapod_link_session as session  # noqa: E402
@@ -335,6 +336,205 @@ class Sending(unittest.TestCase):
         self.connect()
         self.assertFalse(self.switch_on(core.TEST_FILE))
         self.assertIn("from before the rig was built anew", self.session.robot_error)
+
+    TIBIA = "L_Front_Leg_tibia_FS_jnt"
+    FEMUR = "R_Mid_Leg_femur_FS_jnt"
+
+    def bend(self, joint, degrees=200.0):
+        """Turn a joint that far from rest: further than any servo goes."""
+        rig = self.session.rig
+        attribute = next(name for name in rig.angles if name.startswith(joint + "."))
+        rig.angles[attribute] = self.rest[attribute] + degrees
+
+    def straighten(self):
+        self.session.rig.angles = dict(self.rest)
+
+    def ready(self):
+        """On, sending the pose at rest, with a measured mapping and the panel heard."""
+        self.measure()
+        self.rest = dict(self.session.rig.angles)
+        self.connect()
+        self.hear()  # or the first poses are lost before the receiver lets the sender in
+        self.assertTrue(self.switch_on(), self.session.robot_error)
+
+    def lines(self, word):
+        return [(level, text) for level, text in self.said if word in text]
+
+    def test_a_joint_out_of_range_holds_the_last_pose(self):
+        self.ready()
+        self.tick(0.4)
+        before = self.received()
+        self.bend(self.TIBIA)
+        self.tick(0.5)
+        held = self.received()
+        self.assertTrue(self.session.robot_enabled, self.session.robot_error)
+        self.assertIsNone(self.session.robot_error)
+        self.assertGreater(len(held), 5)  # at the pace of 20 a second
+        self.assertEqual(
+            {json.dumps(p["joints"]) for p in held}, {json.dumps(before[-1]["joints"])}
+        )
+        numbers = [p["seq"] for p in before + held]
+        self.assertEqual(numbers, list(range(numbers[0], numbers[0] + len(numbers))))
+        self.assertEqual(self.session.pose, before[-1]["joints"])
+        shown = self.session.robot_status()
+        self.assertEqual(shown.tone, link_status.HELD)
+        self.assertIn(self.TIBIA, shown.detail)
+        self.assertEqual(len(self.lines("out of range")), 1, self.said)
+        self.assertEqual(self.lines("out of range")[0][0], "error")
+
+    def test_back_in_range_the_new_pose_goes_out(self):
+        self.ready()
+        self.tick(0.3)
+        self.bend(self.TIBIA)
+        self.tick(0.3)
+        self.straighten()
+        self.session.rig.angles[self.TIBIA + ".rotateZ"] += 7.0
+        self.received()
+        self.tick(0.3)
+        poses = self.received()
+        self.assertEqual(poses[-1]["joints"]["L_tibiaA"], 77.0)  # as it is, not on the way there
+        self.assertEqual({p["joints"]["L_tibiaA"] for p in poses} - {70.0}, {77.0})
+        self.assertEqual(self.session.robot_status().tone, link_status.ACTIVE)
+        self.assertEqual(len(self.lines("out of range")), 1, self.said)
+        self.assertEqual(len(self.lines("back in range")), 1, self.said)
+
+    def test_a_second_joint_changes_the_status_without_another_line(self):
+        self.ready()
+        self.tick(0.3)
+        self.bend(self.TIBIA)
+        self.tick(0.2)
+        self.bend(self.FEMUR)
+        self.tick(0.2)
+        detail = self.session.robot_status().detail
+        self.assertIn(self.TIBIA, detail)
+        self.assertIn(self.FEMUR, detail)
+        self.assertEqual(len(self.lines("out of range")), 1, self.said)
+        self.straighten()
+        self.bend(self.FEMUR)
+        self.tick(0.2)
+        self.assertNotIn(self.TIBIA, self.session.robot_status().detail)
+        self.assertEqual(self.lines("back in range"), [])
+        self.straighten()
+        self.tick(0.2)
+        self.bend(self.TIBIA)
+        self.tick(0.2)
+        self.assertEqual(len(self.lines("out of range")), 2, self.said)  # a new episode
+
+    def test_out_of_range_from_the_first_pose_sends_nothing(self):
+        self.ready()
+        self.tick(0.3)  # an earlier run, whose pose must not be taken for one of the next
+        self.session.set_robot(False)
+        self.received()
+        self.said.clear()
+        self.bend(self.TIBIA)
+        self.assertTrue(self.switch_on(), self.session.robot_error)
+        self.tick(0.4)
+        self.assertTrue(self.session.robot_enabled)
+        self.assertEqual(self.received(), [])
+        self.assertEqual(self.session.pose, {})
+        self.assertEqual(self.lines("sending to"), [])
+        self.assertEqual(self.session.robot_stats.count, 0)
+        shown = self.session.robot_status()
+        self.assertEqual(shown.tone, link_status.HELD)
+        self.assertIn("Nothing", shown.headline)
+        self.assertIn(self.TIBIA, shown.detail)
+        self.assertEqual(len(self.lines("out of range")), 1, self.said)
+        self.straighten()
+        self.tick(0.3)
+        self.assertTrue(self.received())
+        self.assertEqual(len(self.lines("back in range")), 1, self.said)
+
+    def test_a_new_run_forgets_the_joint_that_was_out(self):
+        self.ready()
+        self.tick(0.2)
+        self.bend(self.TIBIA)
+        self.tick(0.2)
+        self.session.set_robot(False)
+        self.straighten()
+        self.said.clear()
+        self.assertTrue(self.switch_on())
+        self.tick(0.2)
+        self.assertEqual(self.lines("back in range"), [])
+        self.assertEqual(self.session.robot_status().tone, link_status.ACTIVE)
+
+    def test_the_held_repeats_are_not_steps_of_the_rig(self):
+        self.ready()
+        self.tick(0.3)
+        self.session.rig.angles[self.TIBIA + ".rotateZ"] += 7.0
+        self.tick(0.3)
+        self.bend(self.TIBIA)
+        self.tick(0.5)
+        stats = self.session.robot_stats
+        self.assertEqual(stats.count, len(self.received()))
+        self.assertGreater(stats.held, 5)
+        self.assertLess(stats.held, stats.count - 5)
+        self.assertEqual((stats.largest_step, stats.largest_step_name), (7.0, "L_tibiaA"))
+        self.session.set_robot(False)
+        self.assertTrue(self.lines("%d of them held" % stats.held), self.said)
+
+    def holding(self):
+        self.ready()
+        self.tick(0.2)
+        self.bend(self.TIBIA)
+        self.tick(0.2)
+        self.assertTrue(self.session.robot_enabled, self.session.robot_error)
+
+    def stopped(self, reason):
+        self.assertFalse(self.session.robot_enabled)
+        self.assertIn(reason, self.session.robot_error)
+        self.assertEqual(self.session.robot_status().tone, link_status.ERROR)
+        self.received()
+        self.tick(0.2)
+        self.assertEqual(self.received(), [])
+
+    def fails(self, problem):
+        def fail(*_, **__):
+            raise problem
+
+        return fail
+
+    def test_a_joint_missing_from_the_rig_still_switches_off(self):
+        self.holding()
+        self.session.rig.read_pose = self.fails(core.LinkError("some_jnt is not in this scene"))
+        self.tick(0.2)
+        self.stopped("some_jnt is not in this scene")
+
+    def test_a_value_that_is_missing_beside_one_out_of_range_switches_off(self):
+        self.holding()
+        del self.session.rig.angles[self.FEMUR + ".rotateZ"]
+        self.tick(0.2)
+        self.stopped("is None")
+
+    def test_an_error_nobody_expected_still_switches_off(self):
+        for problem in (RuntimeError("the unexpected"), ValueError("the unexpected")):
+            self.holding()
+            self.session.rig.read_pose = self.fails(problem)
+            self.tick(0.2)
+            self.stopped("the unexpected")
+            del self.session.rig.read_pose
+            self.session.disconnect_links()
+
+    def test_a_socket_error_while_holding_still_switches_off(self):
+        self.holding()
+        self.session._sender.send = self.fails(zmq.ZMQError(msg="the socket broke"))
+        self.tick(0.2)
+        self.assertFalse(self.session.robot_enabled)
+        self.assertIn("the socket broke", self.session.robot_error)
+
+    def test_servos_in_doubt_still_switch_off_while_holding(self):
+        self.rest = dict(self.session.rig.angles)
+        self.send()
+        self.bend(self.TIBIA)
+        self.tick(0.2)
+        self.assertTrue(self.session.robot_enabled, self.session.robot_error)
+        self.gait.servos = "present"
+        self.tick(0.3)
+        self.stopped("has a servo node")
+
+    def test_another_scene_still_switches_off_while_holding(self):
+        self.holding()
+        self.session.scene_changed()
+        self.stopped("another scene")
 
     def test_a_scene_with_other_legs_is_refused(self):
         self.session.rig.places["L_Mid_Leg"] = (0.0, 0.0)

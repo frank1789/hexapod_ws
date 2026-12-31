@@ -328,6 +328,9 @@ the motion gate must be deployed together.
       run `integration_test.py`, changed for it and not run. The old scene should work too, and a turned one be refused
 - [x] A worked-out mapping, for the 3D robot alone: only while the robot says it has no servo node
 - [ ] Try the worked-out mapping in Maya, against the robot with the new image and its servos off
+- [ ] In Maya, [bend a tibia past its servo](tools/maya/README.md#when-the-rig-goes-further-than-a-servo-can) while sending:
+      the box stays ticked, the joint is named and its cell is red, the 3D robot stands still, and bringing the leg
+      back resumes. Tests only so far
 - [ ] **When there is a battery or a power supply**: measure the sign and the references of the 18 joints for
       `tools/maya/rig_mapping.json`, with `tools/maya/calibrate_mapping.py --from-worked-out` and
       [the checklist](tools/maya/README.md#the-first-time-with-the-servos-on). Until then

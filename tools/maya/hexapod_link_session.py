@@ -54,6 +54,10 @@ class LinkSession(QtCore.QObject):
         self._asked_step, self._asked_step_until = (None, None), 0.0
         self._walk_refused, self._followed = False, 0.0
         self._body_blocked, self._walk_blocked = [], []
+        #: ``[(rig name, degrees past)]`` of the joints no servo can follow now. While there is
+        #: one, the last pose sent goes out again, so that the robot holds still.
+        self.out_of_range = []
+        self._sent = None  # that pose, None until one went out since the box was ticked
         #: Milliseconds between two motors to ask the robot for; None leaves it to the robot.
         self.write_interval_ms = None
         #: Multiplies the speed at which the joypad moves the body, and that of the steps.
@@ -99,6 +103,11 @@ class LinkSession(QtCore.QObject):
             self.silence,
         )
 
+    @property
+    def holding(self):
+        """Whether the last pose in range is being sent in place of the rig's."""
+        return bool(self.out_of_range) and self._sent is not None
+
     def robot_status(self):
         return status.robot_status(
             self.connected,
@@ -107,6 +116,8 @@ class LinkSession(QtCore.QObject):
             self.robot_stats.mean_rate,
             self.robot_error,
             self.worked_out,
+            self.out_of_range,
+            self.holding,
         )
 
     def servos_doubt(self):
@@ -323,6 +334,7 @@ class LinkSession(QtCore.QObject):
     def set_robot(self, on, mapping_path=None, error=None):
         """Send the rig's pose, or stop. Refuses, naming the joint, if it cannot."""
         was_on = self.robot_enabled
+        outside = None
         if on and self.connected and not was_on:
             try:
                 self.mapping, missing = core.load_mapping(mapping_path)
@@ -348,17 +360,23 @@ class LinkSession(QtCore.QObject):
                     if core.validate_mapping(self.mapping):
                         raise core.LinkError("the worked-out mapping is not complete")
                 self.mapping = core.fit_legs(self.mapping, self.rig.read_leg_places())
-                self.pose = self.rig.read_pose(self.mapping)  # fails now, not on the first tick
+                try:
+                    self.pose = self.rig.read_pose(self.mapping)  # fails now, not on the first tick
+                except core.OutOfRange as problem:  # no fault: on, and nothing sent until it is in
+                    outside, self.pose = problem, {}
             except Exception as problem:  # noqa: BLE001
                 on, error = False, str(problem)
             else:
                 self.robot_stats, self._pacer = core.StreamStats(), core.Pacer(SEND_PERIOD)
         self.robot_enabled, self.robot_error = bool(on and self.connected), error
+        if not self.robot_enabled:
+            self.out_of_range, self._sent = [], None
         if self.robot_enabled and not was_on:
             self.message.emit(
                 "info",
-                "Rig \u2192 robot on: sending to the %s%s"
+                "Rig \u2192 robot on: %s the %s%s"
                 % (
+                    "nothing yet for" if outside else "sending to",
                     status.robot_name(self.robot_is_local, self.worked_out),
                     (
                         ", with the worked-out mapping. Nothing of it is measured"
@@ -367,6 +385,8 @@ class LinkSession(QtCore.QObject):
                     ),
                 ),
             )
+            if outside:
+                self._note_range(outside.joints, str(outside))
         elif was_on and not self.robot_enabled:
             self.message.emit(
                 "error" if error else "info",
@@ -375,11 +395,12 @@ class LinkSession(QtCore.QObject):
             s = self.robot_stats
             self.message.emit(
                 "info",
-                "Sent %d poses at %.1f per second. "
+                "Sent %d poses at %.1f per second, %d of them held. "
                 "Longest gap %.0f ms, largest step %.1f\u00b0 (%s)"
                 % (
                     s.count,
                     s.mean_rate,
+                    s.held,
                     s.longest_gap * 1000,
                     s.largest_step,
                     self.largest_step_joint() or "none",
@@ -388,6 +409,20 @@ class LinkSession(QtCore.QObject):
         elif error:
             self.message.emit("error", "Rig \u2192 robot refused: %s" % error)
         self.changed.emit()
+
+    def _note_range(self, joints, why=""):
+        """Keep which joints are out, and say when that begins and ends, once each."""
+        was_out = bool(self.out_of_range)
+        self.out_of_range = [(name, past) for _, name, past in joints]
+        if joints and not was_out:
+            then = (
+                "The last pose in range is sent again until it is back"
+                if self._sent is not None
+                else "Nothing is sent until it is back"
+            )
+            self.message.emit("error", "Rig out of range: %s. %s" % (why, then))
+        elif was_out and not joints:
+            self.message.emit("info", "Rig back in range: sending its pose again")
 
     def scene_changed(self):
         """Another scene may hold another rig: never carry on by itself."""
@@ -438,11 +473,21 @@ class LinkSession(QtCore.QObject):
                 )
         if self.robot_enabled and self._pacer.due(now):
             try:
-                self.pose = self.rig.read_pose(self.mapping)
-                # All 18, validated again by PoseSender.
-                flag = {"worked_out": True} if self.worked_out else {}  # the robot checks it too
-                self._sender.send(self.pose, write_interval_ms=self.write_interval_ms, **flag)
-                self.robot_stats.add(now, self.pose)
+                try:
+                    pose = self.rig.read_pose(self.mapping)
+                except core.OutOfRange as problem:  # this alone holds; the rest switches off
+                    self._note_range(problem.joints, str(problem))
+                    pose = self._sent
+                else:
+                    self._note_range([])
+                if pose is not None:
+                    self.pose = pose
+                    # All 18, validated again by PoseSender.
+                    # The robot checks the flag too.
+                    flag = {"worked_out": True} if self.worked_out else {}
+                    self._sender.send(pose, write_interval_ms=self.write_interval_ms, **flag)
+                    self._sent = pose
+                    self.robot_stats.add(now, pose, held=bool(self.out_of_range))
             except Exception as error:  # noqa: BLE001 - refuse, do not clamp
                 self.set_robot(False, error=str(error))
 

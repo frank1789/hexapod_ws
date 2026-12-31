@@ -88,8 +88,19 @@ def walk_text(connected, walk, age, waiting, silence=0.5):
     return "%s. Its steps are %.1f cm long and %.1f cm high" % ((doing,) + walk.step)
 
 
-def robot_status(connected, sending, local, rate=0.0, stopped=None, worked_out=False):
-    """:param worked_out: whether it sends with the mapping nobody measured"""
+def robot_status(
+    connected,
+    sending,
+    local,
+    rate=0.0,
+    stopped=None,
+    worked_out=False,
+    out_of_range=(),
+    held=False,
+):
+    """:param worked_out: whether it sends with the mapping nobody measured
+    :param out_of_range: ``[(joint, degrees past)]`` that no servo can follow
+    :param held: the last pose in range is being sent meanwhile; without one, nothing is"""
     if not connected:
         return Status(OFF, "Not connected", "Press Connect to reach the robot.")
     if stopped:
@@ -104,19 +115,30 @@ def robot_status(connected, sending, local, rate=0.0, stopped=None, worked_out=F
             "Not sending",
             "Tick the box to send the rig's pose to the %s." % robot_name(local),
         )
+    note = (
+        " The mapping is worked out, not measured: sending stops if the robot gets a " "servo node."
+        if worked_out
+        else ""
+    )
+    if out_of_range:
+        which = ", ".join("%s by %.2f\u00b0" % joint for joint in out_of_range)
+        then = (
+            "The last pose in range goes on being sent to the %s, which stays there."
+            % robot_name(local, worked_out)
+            if held
+            else "Nothing has been sent since the box was ticked: the robot goes on with what "
+            "it followed."
+        )
+        return Status(
+            HELD,
+            "%s: joint out of range" % ("Holding the last pose" if held else "Nothing sent"),
+            "Past what the servo can do: %s. %s Bring the rig back and sending resumes by "
+            "itself.%s" % (which, then, note),
+        )
     return Status(
         ACTIVE,
         "Sending to the %s" % robot_name(local, worked_out),
-        "%.0f poses per second. Nothing confirms that they arrive.%s"
-        % (
-            rate,
-            (
-                " The mapping is worked out, not measured: sending stops if the robot gets a "
-                "servo node."
-                if worked_out
-                else ""
-            ),
-        ),
+        "%.0f poses per second. Nothing confirms that they arrive.%s" % (rate, note),
     )
 
 
@@ -125,11 +147,12 @@ def overall_status(joypad, robot, local, worked_out=False):
     name = robot_name(local, worked_out)
     if joypad.tone == OFF and robot.tone == OFF:
         return Status(OFF, "Disconnected", "Nothing is being received or sent.")
-    still = (
-        "The rig is still being sent to the %s." % name
-        if robot.tone == ACTIVE
-        else "Nothing is being sent to the robot."
-    )
+    if robot.tone == ACTIVE:
+        still = "The rig is still being sent to the %s." % name
+    elif robot.tone == HELD:
+        still = robot.headline + "."
+    else:
+        still = "Nothing is being sent to the robot."
     if ERROR in (joypad.tone, robot.tone):
         which = [
             n
@@ -137,6 +160,11 @@ def overall_status(joypad, robot, local, worked_out=False):
             if s.tone == ERROR
         ]
         return Status(ERROR, "%s stopped" % " and ".join(which), still)
+    if robot.tone == HELD:  # before the joypad's: this one is about the robot
+        also = " %s." % joypad.headline if joypad.tone == HELD else ""
+        return Status(
+            HELD, robot.headline, "The box of Rig \u2192 robot names the joint, and how far." + also
+        )
     if joypad.tone == HELD:
         return Status(HELD, joypad.headline, "The joypad is not moving the rig. " + still)
     chain = (
