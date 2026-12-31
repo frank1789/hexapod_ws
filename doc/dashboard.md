@@ -392,17 +392,22 @@ camera, at every picture, and stays off.
 ### The guide of the joypad
 
 `?` opens it over the panels, and again, or `×`, closes it. The strip with `STOP` stays free, and the space bar stops the robot with the
-guide open too. The symbols are drawn by the viewer; no picture is copied from anywhere.
+guide open too. It shows the joypad from above, a plain pad drawn by the viewer: no picture is copied from anywhere.
 
+- **What a control does stands beside the drawing, joined to it by a line**, where the guide has about 930 pixels or more. In a narrower window, a
+  phone among them, the drawing has numbers, and the list below it has the words under the same numbers.
+- The guide is 1100 wide in a wide window. The log fits beside it from 1700 on; below that one takes the place of the other.
 - **It is about the joypad the robot reads, and no other.** One that is connected to the device with the window commands nothing, and
   is not looked for. `joypad of the robot: heard` comes from `joypad_state_age_s` of `status`; after a second without it, `NO DATA`. The
   name of the device is not shown, because nothing on the robot publishes it.
-- **A symbol is lit while its button is held**, a stick leans and a trigger fills as far as it is moved, from the topic `joypad`. After a second
+- **A symbol is lit while its button is held**, on the drawing with its line and in the list, a stick leans and a trigger fills as far as it is moved, from the topic `joypad`. After a second
   of silence all are plain. The gateway passes on 15 states a second at most, so **a very short press can be missed here, though not by the robot**.
 - **`poses:` says whether walking and moving the body move anything now**, from `pose_source`: `from the walk`, `from Maya`, or `from nobody`, as
   on a robot without Maya and without `HEXAPOD_WALK_FROM_GAIT=true`. `NO DATA` when the bridge says nothing.
 - What the guide says is what `hexapod_gait` and `hexapod_bridge` do. The arrows, Cross and R3 pressed in do nothing on the robot, and it says so.
-- A control added to `JoypadState` needs a row: its field in `joypad_controls.gd` and its words in `labels.gd`. The tests fail until it has both.
+- A control added to `JoypadState` needs its field in `joypad_controls.gd`, its words in `labels.gd` and one entry in `PLACES` of `joypad_layout.gd`:
+  where it is on the pad, how wide, and on which side its words go. The tests fail until it has all three, and when anything then overlaps or two lines
+  cross. Between the handles there is room for what is no button, such as the tilt of the whole pad.
 
 ### The log
 

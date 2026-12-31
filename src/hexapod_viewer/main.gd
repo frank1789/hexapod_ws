@@ -264,10 +264,10 @@ func _arrange() -> void:
 	_video.set_in_layout([Labels.LAYER_PATH, Labels.LAYER_FOOTHOLDS], _panels[Layout.ROBOT].visible)
 
 
-## In a narrow window each of the two has the whole width, so one takes the place of the other.
+## Where the two do not fit beside each other, one takes the place of the other.
 func _toggle(asked: Control, other: Control) -> void:
 	asked.toggle()
-	if asked.visible and size.x < NARROW_WIDTH:
+	if asked.visible and size.x < _guide.WIDTH + _log.WIDTH:
 		other.hide()
 
 

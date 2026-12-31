@@ -160,6 +160,10 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] Look at the servo bars while the robot is sent poses
 - [ ] Record how the camera sits on the body, so that roll and pitch are those of the robot
 - [x] The sticks and buttons of the joypad in the window: in the guide behind `?`
+- [x] Show the joypad itself in the guide, each control in its place
+- [ ] Let the page of the viewer fit a window 375 or 720 wide: the servo bars make it about 15 pixels wider, which cuts the edge of every
+      panel and of the guide
+- [ ] Give the guide more height on a phone held sideways: the strip with `STOP` leaves it 160 of 375 pixels
 - [ ] Open the guide of the joypad on an iPhone and in Opera, press every button of the real joypad and look at its symbol
 - [ ] Publish the name of the joypad on the robot, so that the guide can say which one is read: nothing does today
 - [ ] Start the Windows program on a Windows machine: it was only ever exported

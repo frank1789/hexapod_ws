@@ -1,9 +1,13 @@
 extends PanelContainer
-## What each control of the joypad does, with its picture, and what is pressed just now. It lies over
-## the panels and below the strip of the commands, so that STOP stays in sight and in reach.
+## The joypad, what each control of it does, and what is pressed just now. It lies over the panels and
+## below the strip of the commands, so that STOP stays in sight and in reach.
+##
+## What a control does stands beside the drawing where that is wide enough. Otherwise the drawing has
+## numbers, and a list below it has the words under the same ones.
 
 const AgedValue := preload("res://aged_value.gd")
 const Controls := preload("res://joypad_controls.gd")
+const JoypadDrawing := preload("res://joypad_drawing.gd")
 const JoypadIcon := preload("res://joypad_icon.gd")
 const JoypadState := preload("res://joypad_state.gd")
 const JsonValues := preload("res://json_values.gd")
@@ -11,7 +15,10 @@ const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
 const RobotMotion := preload("res://robot_motion.gd")
 
-const WIDTH := 480.0
+## In a wide window, which is never narrower than this.
+const WIDTH := 1100.0
+## For the number of a row: two digits.
+const NUMBER_WIDTH := 20.0
 ## For a finger.
 const BUTTON_SIZE := Vector2(44, 44)
 const BUTTON_FONT_SIZE := 22
@@ -21,6 +28,9 @@ var _heard := Label.new()
 var _live := Label.new()
 var _poses := Label.new()
 var _source := AgedValue.new()
+var _drawing := JoypadDrawing.new()
+var _rows := VBoxContainer.new()
+# Of the rows, by control.
 var _icons := {}
 # Control -> [name, what it does].
 var _words := {}
@@ -35,26 +45,38 @@ func _init() -> void:
 	var title := Label.new()
 	title.theme_type_variation = &"Heading"
 	title.text = Labels.JOYPAD
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	# Whether the lights below mean anything stays in sight however far one scrolls.
+	var said := VBoxContainer.new()
+	said.size_flags_horizontal = SIZE_EXPAND_FILL
+	said.add_theme_constant_override("separation", 0)
+	said.add_child(title)
+	said.add_child(_live)
 	heading.add_child(button(Labels.CLOSE, Labels.CLOSE_TOOLTIP, hide))
-	heading.add_child(title)
+	heading.add_child(said)
 	column.add_child(heading)
-	for label: Label in [_heard, _live, _poses]:
+	var page := VBoxContainer.new()
+	page.size_flags_horizontal = SIZE_EXPAND_FILL
+	page.add_theme_constant_override("separation", 10)
+	for label: Label in [_live, _heard, _poses]:
 		label.theme_type_variation = &"Small"
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		column.add_child(label)
-	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = SIZE_EXPAND_FILL
-	rows.add_theme_constant_override("separation", 10)
-	rows.add_child(_note(Labels.JOYPAD_NOTE))
-	rows.add_child(_note(Labels.JOYPAD_POSES_NOTE))
+	page.add_child(_heard)
+	page.add_child(_poses)
+	page.add_child(_drawing)
+	_rows.add_theme_constant_override("separation", 10)
 	for control: String in Controls.CONTROLS:
-		rows.add_child(_row(control))
-	rows.add_child(_note(Labels.JOYPAD_BODY_NOTE))
+		_rows.add_child(_row(control))
+	page.add_child(_rows)
+	for words: String in [Labels.JOYPAD_NOTE, Labels.JOYPAD_POSES_NOTE, Labels.JOYPAD_BODY_NOTE]:
+		page.add_child(_note(words))
+	_drawing.arranged.connect(func(has_words: bool) -> void:
+		_rows.visible = not has_words
+		# On a phone the drawing comes first, and what holds for the words stays above them.
+		page.move_child(_drawing, 2 if has_words else 0))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
-	scroll.add_child(rows)
+	scroll.add_child(page)
 	column.add_child(scroll)
 	add_child(column)
 
@@ -75,6 +97,13 @@ static func button(words: String, tooltip: String, pressed: Callable) -> Button:
 func _row(control: String) -> Control:
 	var icon := JoypadIcon.new(control)
 	_icons[control] = icon
+	var number := Label.new()
+	number.theme_type_variation = &"Small"
+	number.text = str(Controls.number(control))
+	number.custom_minimum_size = Vector2(NUMBER_WIDTH, JoypadIcon.SIDE)
+	number.size_flags_vertical = SIZE_SHRINK_BEGIN
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var name_label := Label.new()
 	name_label.text = Labels.JOYPAD_CONTROLS[control][0]
 	var words := _note(Labels.JOYPAD_CONTROLS[control][1])
@@ -86,6 +115,7 @@ func _row(control: String) -> Control:
 	said.add_child(words)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
+	row.add_child(number)
 	row.add_child(icon)
 	row.add_child(said)
 	return row
@@ -93,7 +123,7 @@ func _row(control: String) -> Control:
 
 static func _note(words: String) -> Label:
 	var label := Label.new()
-	label.theme_type_variation = &"Small"
+	label.theme_type_variation = &"Note"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = words
 	return label
@@ -140,13 +170,14 @@ static func _say(label: Label, words: String, is_so: bool, when_so: String) -> v
 
 func _show_buttons(now_ms: int) -> void:
 	var values := _joypad.values(now_ms)
+	_drawing.show_values(values)
 	for icon: JoypadIcon in _icons.values():
 		icon.show_values(values)
 
 
 ## What the guide says, for a test.
 func shown() -> Dictionary:
-	var lit := []
-	for icon: JoypadIcon in _icons.values():
-		lit.append_array(icon.lit())
-	return {"open": visible, "joypad": _heard.text, "buttons": _live.text, "poses": _poses.text, "lit": lit, "rows": _icons.keys()}
+	return {
+		"open": visible, "joypad": _heard.text, "buttons": _live.text, "poses": _poses.text,
+		"lit": _drawing.lit(), "rows": _icons.keys(),
+	}

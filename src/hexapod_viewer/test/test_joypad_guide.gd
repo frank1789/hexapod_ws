@@ -47,6 +47,7 @@ func test_each_button_lights_its_own_row() -> void:
 			guide.take_joypad(data, HEARD_MS)
 			check_equal(guide.shown()["lit"], [field], "only this one")
 			check_equal(guide._icons[control].lit(), [field], "in the row of %s" % control)
+			check_equal(guide._drawing._icons[control].lit(), [field], "and at its place on the drawing")
 			guide.free()
 
 
@@ -62,9 +63,10 @@ func test_the_recorded_joypad() -> void:
 	check_equal(guide.shown()["buttons"], Labels.JOYPAD_BUTTONS % Labels.JOYPAD_LIVE, "live")
 	check_equal(guide.shown()["lit"],
 			["start", "left_x", "left_y", "triangle", "r2", "l1", "right_x", "right_y", "r3"], "what was pressed")
-	var lean: Vector2 = guide._icons["left_stick"].lean()
-	check(lean.x < 0.0 and lean.y < 0.0, "left and away is left and up: %s" % lean)
-	check(lean.length() <= 1.0001, "and stays in the ring")
+	for icons: Dictionary in [guide._icons, guide._drawing._icons]:
+		var lean: Vector2 = icons["left_stick"].lean()
+		check(lean.x < 0.0 and lean.y < 0.0, "left and away is left and up: %s" % lean)
+		check(lean.length() <= 1.0001, "and stays in the ring")
 	guide.free()
 
 
@@ -74,6 +76,8 @@ func test_a_silent_joypad_presses_nothing() -> void:
 	guide.take_joypad(_data("joypad"), HEARD_MS)
 	guide.take_status(_data("status"), HEARD_MS)
 	guide.refresh(OLD_MS)
+	for icon: JoypadIcon in guide._icons.values() + guide._drawing._icons.values():
+		check_equal(icon.lit(), [], "nor is a symbol lit")
 	check_equal([guide.shown()["lit"], guide.shown()["buttons"]], [[], Labels.JOYPAD_BUTTONS % Labels.NO_DATA], "the feed went silent")
 	check_equal(guide.shown()["joypad"], Labels.JOYPAD_OF_ROBOT % Labels.NO_DATA, "and the status too")
 	for age_s: Variant in [-1.0, 1.0, 60.0, null, "0.1", NAN]:

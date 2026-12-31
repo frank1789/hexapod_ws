@@ -1,14 +1,19 @@
 extends Control
 ## One control of the joypad, drawn here with plain shapes, and lit while the robot hears it pressed.
+## It is as large as it is made: 44 in a row, and what its place on the drawing of the joypad asks.
 
 # The engine spells it so. cspell:ignore colored
 const Controls := preload("res://joypad_controls.gd")
 const Palette := preload("res://palette.gd")
 
 const Shape := Controls.Shape
-const SIDE := 44.0
+const SIDE := Controls.SIDE
 const LINE_WIDTH := 2.0
 const FONT_SIZE := 13
+## Smaller than this nobody reads it.
+const LEAST_FONT_SIZE := 6
+## A wide shoulder does not shout.
+const MOST_FONT_SIZE := 15
 const ROUND_POINTS := 40
 ## How far the cap of a stick goes from the middle when it leans all the way.
 const LEAN := 9.0
@@ -58,29 +63,40 @@ func _of(field: String) -> float:
 	return _values.get(field, 0.0)
 
 
+## How much larger than in a row it is drawn. The coordinates below are those of a row.
+func _zoom() -> float:
+	return minf(size.x, size.y) / SIDE
+
+
+func _line_width() -> float:
+	return clampf(LINE_WIDTH * _zoom(), 1.25, LINE_WIDTH)
+
+
 func _draw() -> void:
-	draw_set_transform((size - Vector2(SIDE, SIDE)) / 2)
+	var zoom := _zoom()
+	draw_set_transform((size - Vector2(SIDE, SIDE) * zoom) / 2)
 	var is_lit := not lit().is_empty()
 	var line := Palette.BRIGHT if is_lit else Palette.MUTED
 	var fill := Palette.BLUE if is_lit else Palette.BACKGROUND
+	var extent := Controls.extent(_shape)
 	match _shape:
 		Shape.TRIANGLE, Shape.CIRCLE, Shape.CROSS, Shape.SQUARE:
 			_round(18.0, fill, line)
 			_draw_face(line)
 		Shape.START:
-			_body(Rect2(6, 13, 32, 18), 9.0, fill, line)
-			draw_colored_polygon([Vector2(18, 17), Vector2(28, 22), Vector2(18, 27)], line)
+			_body(extent, 9.0, fill, line)
+			_polygon([Vector2(18, 17), Vector2(28, 22), Vector2(18, 27)], line)
 		Shape.SELECT:
-			_body(Rect2(6, 13, 32, 18), 9.0, fill, line)
-			draw_rect(Rect2(17, 19, 10, 6), line)
+			_body(extent, 9.0, fill, line)
+			draw_rect(Rect2(Vector2(17, 19) * zoom, Vector2(10, 6) * zoom), line)
 		Shape.HOME:
 			_round(18.0, fill, line)
 			_round(6.0, line, line)
 		Shape.SHOULDER:
-			_body(Rect2(3, 13, 38, 18), 6.0, fill, line)
+			_body(extent, 6.0, fill, line)
 			_write(line)
 		Shape.TRIGGER:
-			_body(Rect2(6, 4, 32, 36), 10.0, Palette.BACKGROUND, line)
+			_body(extent, 10.0, Palette.BACKGROUND, line)
 			# It fills from below as far as it is pulled.
 			var pull := clampf(_of(_fields[0]), 0.0, 1.0) * 32.0
 			if is_lit:
@@ -107,44 +123,56 @@ func _draw() -> void:
 
 
 func _draw_face(line: Color) -> void:
-	var middle := Vector2(SIDE, SIDE) / 2
+	var zoom := _zoom()
+	var middle := Vector2(SIDE, SIDE) / 2 * zoom
 	match _shape:
 		Shape.TRIANGLE:
 			var corners := PackedVector2Array()
 			for i in 4:
-				corners.append(middle + Vector2(0, 1.5) + Vector2.UP.rotated(i * TAU / 3) * 9.5)
-			draw_polyline(corners, line, LINE_WIDTH, true)
+				corners.append(middle + (Vector2(0, 1.5) + Vector2.UP.rotated(i * TAU / 3) * 9.5) * zoom)
+			draw_polyline(corners, line, _line_width(), true)
 		Shape.CIRCLE:
-			draw_arc(middle, 8.0, 0.0, TAU, ROUND_POINTS, line, LINE_WIDTH, true)
+			draw_arc(middle, 8.0 * zoom, 0.0, TAU, ROUND_POINTS, line, _line_width(), true)
 		Shape.CROSS:
-			draw_line(middle - Vector2(7, 7), middle + Vector2(7, 7), line, LINE_WIDTH, true)
-			draw_line(middle - Vector2(7, -7), middle + Vector2(7, -7), line, LINE_WIDTH, true)
+			draw_line(middle - Vector2(7, 7) * zoom, middle + Vector2(7, 7) * zoom, line, _line_width(), true)
+			draw_line(middle - Vector2(7, -7) * zoom, middle + Vector2(7, -7) * zoom, line, _line_width(), true)
 		Shape.SQUARE:
-			draw_rect(Rect2(middle - Vector2(7, 7), Vector2(14, 14)), line, false, LINE_WIDTH)
+			draw_rect(Rect2(middle - Vector2(7, 7) * zoom, Vector2(14, 14) * zoom), line, false, _line_width())
 
 
 func _round(radius: float, fill: Color, line: Color, off := Vector2.ZERO) -> void:
-	var middle := Vector2(SIDE, SIDE) / 2 + off
-	draw_circle(middle, radius, fill, true, -1.0, true)
-	draw_arc(middle, radius, 0.0, TAU, ROUND_POINTS, line, LINE_WIDTH, true)
+	var middle := (Vector2(SIDE, SIDE) / 2 + off) * _zoom()
+	draw_circle(middle, radius * _zoom(), fill, true, -1.0, true)
+	draw_arc(middle, radius * _zoom(), 0.0, TAU, ROUND_POINTS, line, _line_width(), true)
 
 
 func _body(place: Rect2, corner: float, fill: Color, line: Color) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
 	box.border_color = line
-	box.set_border_width_all(int(LINE_WIDTH))
-	box.set_corner_radius_all(int(corner))
-	draw_style_box(box, place)
+	box.set_border_width_all(roundi(_line_width()))
+	box.set_corner_radius_all(roundi(corner * _zoom()))
+	draw_style_box(box, Rect2(place.position * _zoom(), place.size * _zoom()))
+
+
+func _polygon(corners: Array[Vector2], colour: Color) -> void:
+	var points := PackedVector2Array()
+	for corner in corners:
+		points.append(corner * _zoom())
+	draw_colored_polygon(points, colour)
 
 
 func _arrowhead(way: Vector2, out: float, half: float, colour: Color) -> void:
 	var tip := Vector2(SIDE, SIDE) / 2 + way * (out + half / 2)
 	var across := way.orthogonal() * half
-	draw_colored_polygon([tip, tip - way * half + across, tip - way * half - across], colour)
+	_polygon([tip, tip - way * half + across, tip - way * half - across], colour)
 
 
 func _write(colour: Color, off := Vector2.ZERO) -> void:
+	var font_size := mini(roundi(FONT_SIZE * _zoom()), MOST_FONT_SIZE)
+	if font_size < LEAST_FONT_SIZE:
+		return
 	var font := get_theme_font("font", "Heading")
-	var baseline := (SIDE + font.get_ascent(FONT_SIZE) - font.get_descent(FONT_SIZE)) / 2
-	draw_string(font, Vector2(0, baseline) + off, _mark, HORIZONTAL_ALIGNMENT_CENTER, SIDE, FONT_SIZE, colour)
+	var side := SIDE * _zoom()
+	var baseline := (side + font.get_ascent(font_size) - font.get_descent(font_size)) / 2
+	draw_string(font, Vector2(0, baseline) + off * _zoom(), _mark, HORIZONTAL_ALIGNMENT_CENTER, side, font_size, colour)

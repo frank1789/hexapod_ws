@@ -19,6 +19,9 @@ const Layout := preload("res://layout.gd")
 const ARRIVAL_LIMIT_MS := 45000
 const SILENCE_LIMIT_MS := 30000
 const QUIET_MS := GatewayLink.SILENCE_LIMIT_MS + 3000
+## Wide enough for the guide and the log beside each other.
+const WINDOW := Vector2i(1760, 900)
+const SMALLER_WINDOW := Vector2i(1440, 900)
 const EXPECTED_SIZE := Vector2i(64, 48)
 const LAYER_SIZE := Vector2i(32, 24)
 const EXPECTED_COLOUR := Color("338ced")
@@ -115,6 +118,8 @@ func _process(_delta: float) -> bool:
 		# Before there is a gateway: it has to be asked for as soon as there is one. Not from
 		# _initialize(): the window has no buttons before it is ready.
 		_has_pressed = true
+		# The first frame gave the window the size of the project.
+		root.size = WINDOW
 		_press(Labels.LAYER_DEPTH)
 		_press_in_bar(Labels.HELP)
 		_press_in_bar(Labels.LOG)
@@ -132,9 +137,11 @@ func _process(_delta: float) -> bool:
 			_check_place("guide", _main._guide)
 			if _main != null:
 				_check_place("log", _main._log)
+			if _main != null and _main._guide.get_global_rect().intersects(_main._log.get_global_rect()):
+				_finish("the guide and the log lie over each other")
 			_check_layouts()
 			if _main != null:
-				_press_in_bar(Labels.HELP)
+				_check_one_takes_the_place_of_the_other()
 			if not _retried and _main != null:
 				_finish("the gateway was there from the start, so no second attempt was seen")
 			print("check_gateway: every panel shows what was sent; %s" % said["video"]["caption"])
@@ -180,6 +187,19 @@ func _check_place(what: String, panel: Control) -> void:
 		_finish("the %s is at %s" % [what, place])
 	elif place.intersects(_main._commands.get_global_rect()):
 		_finish("the %s lies over the commands" % what)
+
+
+## Where the guide and the log do not fit beside each other. It leaves the log open.
+func _check_one_takes_the_place_of_the_other() -> void:
+	root.size = SMALLER_WINDOW
+	_press_in_bar(Labels.HELP)
+	_press_in_bar(Labels.HELP)
+	if not _main._guide.visible or _main._log.visible:
+		_finish("the guide did not take the place of the log")
+		return
+	_press_in_bar(Labels.LOG)
+	if _main._guide.visible or not _main._log.visible:
+		_finish("the log did not take the place of the guide")
 
 
 ## The first thing a panel says that is not as expected; empty when all is.
