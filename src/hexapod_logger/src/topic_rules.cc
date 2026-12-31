@@ -17,10 +17,10 @@ namespace {
 
 using Reason = std::string_view;
 
-constexpr Reason kPicture{"pictures are too heavy to read; its camera_info is counted instead"};
+constexpr Reason kPicture{"pictures are too heavy to read; camera_info tells how they come"};
 constexpr Reason kPoints{"point clouds are too heavy to read"};
 
-constexpr std::array<std::pair<std::string_view, Reason>, 9> kTypes{
+constexpr std::array<std::pair<std::string_view, Reason>, 11> kTypes{
     {{"sensor_msgs/msg/Image", kPicture},
      {"sensor_msgs/msg/CompressedImage", kPicture},
      {"stereo_msgs/msg/DisparityImage", kPicture},
@@ -29,6 +29,10 @@ constexpr std::array<std::pair<std::string_view, Reason>, 9> kTypes{
      {"sensor_msgs/msg/PointCloud2", kPoints},
      {"realsense2_camera_msgs/msg/RGBD", kPicture},
      {"realsense2_camera_msgs/msg/Metadata", "the camera writes it only while it is read; camera_info says the same"},
+     // Every message of these two is sent for its readers alone, see imu_callback() and publishFrame() of
+     // realsense2_camera 4.59.2. What the configuration asks for is listened to before this is asked.
+     {"sensor_msgs/msg/CameraInfo", "the camera sends it only while it is read; camera_info_topics has those that are"},
+     {"sensor_msgs/msg/Imu", "the camera sends it only while it is read; imu_rate_hz above 0 reads it"},
      {"hexapod_msgs/msg/DashboardObstacles", "reading it makes the preview fetch the raw depth of the camera"}}};
 
 /** @brief Whether it is that topic, in whatever namespace. */

@@ -15,7 +15,8 @@
 #include <format>
 #include <numbers>
 #include <optional>
-#include <sensor_msgs/msg/camera_info.hpp>
+#include <rclcpp/serialization.hpp>
+#include <sensor_msgs/msg/imu.hpp>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -29,7 +30,6 @@ namespace {
 using hexapod_msgs::msg::DashboardLog;
 using hexapod_msgs::msg::GaitState;
 using hexapod_msgs::msg::JoypadState;
-using sensor_msgs::msg::CameraInfo;
 using sensor_msgs::msg::Imu;
 using sensor_msgs::msg::JointState;
 
@@ -37,6 +37,7 @@ const std::string kBridge{"hexapod_bridge"};
 const std::string kTopicServoReady{"servo_ready"};
 const std::string kTopicWriteInterval{"write_interval"};
 const std::string kImuType{"sensor_msgs/msg/Imu"};
+const std::string kCameraInfoType{"sensor_msgs/msg/CameraInfo"};
 
 /** @brief A press, or a stop followed at once by a start, must not be lost in the queue. */
 constexpr int kEventDepth{50};
@@ -86,7 +87,7 @@ constexpr Whole kFeedLines{.name = "feed_lines", .usual = 100, .least = 1, .most
 constexpr Whole kSilenceMs{.name = "silence_ms", .usual = 2000, .least = 100, .most = 60'000};
 constexpr Whole kRosoutLines{.name = "rosout_lines_per_s", .usual = 50, .least = 1, .most = 1000};
 constexpr Real kDataRate{.name = "data_rate_hz", .usual = 10.0, .least = 0.1, .most = 10.0};
-constexpr Real kImuRate{.name = "imu_rate_hz", .usual = 1.0, .least = 0.0, .most = 10.0};
+constexpr Real kImuRate{.name = "imu_rate_hz", .usual = 0.0, .least = 0.0, .most = 10.0};
 constexpr Real kMostKilobytes{.name = "most_topic_kb_s", .usual = 500.0, .least = 1.0, .most = 100'000.0};
 constexpr Real kRepeatSeconds{.name = "data_repeat_s", .usual = 10.0, .least = 1.0, .most = 3600.0};
 constexpr Real kRatesPeriod{.name = "rates_period_s", .usual = 10.0, .least = 1.0, .most = 3600.0};
@@ -276,10 +277,13 @@ LoggerNode::LoggerNode(const rclcpp::NodeOptions& t_options)
       imu_rate_hz_{Read(*this, kImuRate)},
       most_kilobytes_s_{Read(*this, kMostKilobytes)},
       repeat_after_{Seconds(Read(*this, kRepeatSeconds))},
-      rates_taken_{std::chrono::steady_clock::now()} {
+      rates_taken_{std::chrono::steady_clock::now()},
+      unattended_{create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive, false)},
+      fetched_at_{rates_taken_} {
   feed_ = create_publisher<DashboardLog>(std::string{kFeedTopic}, rclcpp::QoS(kFeedDepth));
   Listen();
   timers_.push_back(create_wall_timer(kTick, [this] {
+    Fetch();
     Tell(robot_.Tick(Now()));
     WriteData();
   }));
@@ -305,26 +309,81 @@ LoggerNode::~LoggerNode() {
   }
 }
 
+rclcpp::SubscriptionOptions LoggerNode::Unattended() const {
+  rclcpp::SubscriptionOptions options;
+  options.callback_group = unattended_;
+  return options;
+}
+
+Moment LoggerNode::ArrivalOf(const rclcpp::MessageInfo& t_info, const Moment& t_now) const {
+  const std::chrono::nanoseconds stamp{t_info.get_rmw_message_info().received_timestamp};
+  return ArrivedAt(WallTime{std::chrono::duration_cast<WallTime::duration>(stamp)}, fetched_at_, t_now);
+}
+
+void LoggerNode::Mark(TopicWatch::Topic& t_topic, const std::size_t t_bytes, const Moment& t_at) {
+  if (auto back = watch_.Mark(t_topic, t_bytes, t_at.steady)) {
+    back->at = t_at.wall;
+    Tell(*back);
+  }
+}
+
 template <typename Message, typename Handler>
 std::string LoggerNode::Hear(const std::string& t_topic, const rclcpp::QoS& t_qos, Handler t_handler) {
   // Only what graph queries know: the full name.
   const std::string name = get_node_topics_interface()->resolve_topic_name(t_topic);
   TopicWatch::Topic* const topic = &watch_.Add(name, std::chrono::steady_clock::now());
-  subscriptions_[name] = create_subscription<Message>(
-      name, t_qos,
-      [this, topic, handler = std::move(t_handler)](const Message& t_message, const rclcpp::MessageInfo& t_info) {
-        const Moment now = Now();
-        // The size of a message that was taken apart already is not known, so it stays 0.
-        if (const auto back = watch_.Mark(*topic, 0, now.steady)) {
-          Tell(*back);
+  const auto subscription =
+      create_subscription<Message>(name, t_qos, [](const Message& /*message*/) { /* fetched */ }, Unattended());
+  listeners_[name] = {
+      .subscription = subscription, .fetch = [this, topic, subscription, handler = t_handler] {
+        rclcpp::MessageInfo info;
+        for (auto message = std::make_shared<Message>(); subscription->take(*message, info);
+             message = std::make_shared<Message>()) {
+          const Moment came = ArrivalOf(info, Now());
+          // The size of a message that was taken apart already is not known, so it stays 0.
+          Mark(*topic, 0, came);
+          arrivals_.push_back({.at = came, .handle = [handler, message, came] { handler(*message, came); }});
         }
-        handler(t_message, t_info, now);
-      });
+      }};
   return name;
 }
 
+void LoggerNode::HearBytes(const std::string& t_topic, const std::string& t_type, const rclcpp::QoS& t_qos,
+                           OnBytes t_handler) {
+  // First, for it throws when the type is not known here.
+  const auto subscription = create_generic_subscription(
+      t_topic, t_type, t_qos, [](const std::shared_ptr<const rclcpp::SerializedMessage>& /*message*/) { /* fetched */ },
+      Unattended());
+  TopicWatch::Topic* const topic = &watch_.Add(t_topic, std::chrono::steady_clock::now());
+  listeners_[t_topic] = {.subscription = subscription,
+                         .fetch = [this, topic, subscription, handler = std::move(t_handler)] {
+                           rclcpp::MessageInfo info;
+                           while (subscription->take_serialized(bytes_, info)) {
+                             const Moment came = ArrivalOf(info, Now());
+                             Mark(*topic, bytes_.size(), came);
+                             if (handler) {
+                               handler(bytes_, info, came);
+                             }
+                           }
+                         }};
+}
+
+void LoggerNode::Fetch() {
+  const SteadyTime begun = std::chrono::steady_clock::now();
+  for (const auto& [topic, listener] : listeners_) {
+    listener.fetch();
+  }
+  fetched_at_ = begun;
+  // A stop and its reason come on two topics, and a press and what the walk made of it.
+  std::ranges::stable_sort(arrivals_, {}, [](const Arrival& t_arrival) { return t_arrival.at.steady; });
+  for (const Arrival& arrival : arrivals_) {
+    arrival.handle();
+  }
+  arrivals_.clear();
+}
+
 LoggerNode::Channel& LoggerNode::AddChannel(const std::string& t_topic, const double t_rate_hz,
-                                            std::function<Json(const Sampler::Heard&, bool&)> t_encode) {
+                                            std::function<Json(Sampler::Heard&, bool&)> t_encode) {
   // Half a tick less, so that a timer that comes a moment early does not make it wait for the next.
   const auto period = Seconds(1.0 / t_rate_hz) - (kTick / 2);
   return channels_
@@ -334,87 +393,89 @@ LoggerNode::Channel& LoggerNode::AddChannel(const std::string& t_topic, const do
 }
 
 void LoggerNode::Listen() {
-  using rclcpp::MessageInfo;
   const rclcpp::QoS events(kEventDepth);
 
-  Hear<rcl_interfaces::msg::Log>("/rosout", rclcpp::RosoutQoS(),
-                                 [this](const rcl_interfaces::msg::Log& t_message, const MessageInfo& /*info*/,
-                                        const Moment& /*now*/) { OnSaid(t_message); });
+  Hear<rcl_interfaces::msg::Log>(
+      "/rosout", rclcpp::RosoutQoS(),
+      [this](const rcl_interfaces::msg::Log& t_message, const Moment& t_now) { OnSaid(t_message, t_now); });
 
-  Channel& motion =
-      AddChannel(get_node_topics_interface()->resolve_topic_name("motion_enabled"), data_rate_hz_,
-                 [this](const Sampler::Heard& /*heard*/, bool& /*must*/) { return Json{{"armed", armed_}}; });
-  parts_[Hear<std_msgs::msg::Bool>(
-      "motion_enabled", events,
-      [this, &motion](const std_msgs::msg::Bool& t_message, const MessageInfo& /*info*/, const Moment& t_now) {
-        Tell(robot_.OnMotion(t_message.data, t_now));
-        armed_ = t_message.data;
-        motion.sampler.Note(t_now);
-      })] = RobotEvents::Part::kMotion;
+  Channel& motion = AddChannel(get_node_topics_interface()->resolve_topic_name("motion_enabled"), data_rate_hz_,
+                               [this](Sampler::Heard& /*heard*/, bool& /*must*/) { return Json{{"armed", armed_}}; });
+  parts_[Hear<std_msgs::msg::Bool>("motion_enabled", events,
+                                   [this, &motion](const std_msgs::msg::Bool& t_message, const Moment& t_now) {
+                                     Tell(robot_.OnMotion(t_message.data, t_now), t_now.wall);
+                                     armed_ = t_message.data;
+                                     motion.sampler.Note(t_now);
+                                   })] = RobotEvents::Part::kMotion;
 
   parts_[Hear<std_msgs::msg::String>("pose_source", events,
-                                     [this](const std_msgs::msg::String& t_message, const MessageInfo& /*info*/,
-                                            const Moment& /*now*/) { Tell(robot_.OnPoseSource(t_message.data)); })] =
-      RobotEvents::Part::kPoseSource;
+                                     [this](const std_msgs::msg::String& t_message, const Moment& t_now) {
+                                       Tell(robot_.OnPoseSource(t_message.data), t_now.wall);
+                                     })] = RobotEvents::Part::kPoseSource;
 
   parts_[Hear<std_msgs::msg::Bool>(kTopicServoReady, events,
-                                   [this](const std_msgs::msg::Bool& t_message, const MessageInfo& /*info*/,
-                                          const Moment& /*now*/) { Tell(robot_.OnServoReady(t_message.data)); })] =
-      RobotEvents::Part::kServoReady;
+                                   [this](const std_msgs::msg::Bool& t_message, const Moment& t_now) {
+                                     Tell(robot_.OnServoReady(t_message.data), t_now.wall);
+                                   })] = RobotEvents::Part::kServoReady;
 
   Channel& gait = AddChannel(get_node_topics_interface()->resolve_topic_name("gait/state"), data_rate_hz_,
-                             [this](const Sampler::Heard& /*heard*/, bool& /*must*/) { return GaitToJson(gait_); });
-  parts_[Hear<GaitState>("gait/state", events,
-                         [this, &gait](const GaitState& t_message, const MessageInfo& /*info*/, const Moment& t_now) {
-                           OnGait(t_message, t_now);
-                           gait.sampler.Note(t_now);
-                         })] = RobotEvents::Part::kWalk;
+                             [this](Sampler::Heard& /*heard*/, bool& /*must*/) { return GaitToJson(gait_); });
+  parts_[Hear<GaitState>("gait/state", events, [this, &gait](const GaitState& t_message, const Moment& t_now) {
+    OnGait(t_message, t_now);
+    gait.sampler.Note(t_now);
+  })] = RobotEvents::Part::kWalk;
 
-  Channel& joypad =
-      AddChannel(get_node_topics_interface()->resolve_topic_name("joypad/state"), data_rate_hz_,
-                 [this](const Sampler::Heard& /*heard*/, bool& /*must*/) { return JoypadToJson(joypad_); });
-  parts_[Hear<JoypadState>(
-      "joypad/state", events,
-      [this, &joypad](const JoypadState& t_message, const MessageInfo& /*info*/, const Moment& t_now) {
-        OnJoypad(t_message, t_now);
-        joypad.sampler.Note(t_now);
-      })] = RobotEvents::Part::kJoypad;
+  Channel& joypad = AddChannel(get_node_topics_interface()->resolve_topic_name("joypad/state"), data_rate_hz_,
+                               [this](Sampler::Heard& /*heard*/, bool& /*must*/) { return JoypadToJson(joypad_); });
+  parts_[Hear<JoypadState>("joypad/state", events, [this, &joypad](const JoypadState& t_message, const Moment& t_now) {
+    OnJoypad(t_message, t_now);
+    joypad.sampler.Note(t_now);
+  })] = RobotEvents::Part::kJoypad;
 
   Channel& pose = AddChannel(get_node_topics_interface()->resolve_topic_name("joint_command"), data_rate_hz_,
-                             [this](const Sampler::Heard& /*heard*/, bool& t_must) {
+                             [this](Sampler::Heard& /*heard*/, bool& t_must) {
                                const auto jump = jumps_.Take();
                                // One that was undone before this moment leaves the same pose behind.
                                t_must = jump.degrees >= kLeastJump;
                                return PoseToJson(pose_, jump);
                              });
   pose_topic_ = pose.topic;
-  Hear<JointState>("joint_command", events,
-                   [this, &pose](const JointState& t_message, const MessageInfo& /*info*/, const Moment& t_now) {
-                     jumps_.Update(t_message.name, ToDegrees(t_message.position), t_now.steady);
-                     pose_ = t_message;
-                     pose.sampler.Note(t_now, StampOf(t_message.header));
-                   });
+  Hear<JointState>("joint_command", events, [this, &pose](const JointState& t_message, const Moment& t_now) {
+    jumps_.Update(t_message.name, ToDegrees(t_message.position), t_now.steady);
+    pose_ = t_message;
+    pose.sampler.Note(t_now, StampOf(t_message.header));
+  });
 
-  if (const auto camera = declare_parameter<std::string>("camera_info_topic", ""); !camera.empty()) {
-    ListenToCamera(camera);
+  ListenToCameras(declare_parameter<std::vector<std::string>>("camera_info_topics", std::vector<std::string>{}));
+}
+
+void LoggerNode::ListenToCameras(const std::vector<std::string>& t_topics) {
+  const rclcpp::QoS qos = rclcpp::QoS(kCountDepth).best_effort();
+  for (const std::string& topic : t_topics) {
+    // One node publishes them all, so the first is enough to tell when it was started again.
+    HearBytes(
+        topic, kCameraInfoType, qos,
+        topic != t_topics.front()
+            ? OnBytes{}
+            : [this](rclcpp::SerializedMessage& /*bytes*/, const rclcpp::MessageInfo& t_info, const Moment& t_now) {
+                Tell(robot_.OnCameraPublisher(TextOf(t_info.get_rmw_message_info().publisher_gid)), t_now.wall);
+              });
   }
 }
 
-void LoggerNode::ListenToCamera(const std::string& t_topic) {
-  Hear<CameraInfo>(t_topic, rclcpp::SensorDataQoS(),
-                   [this](const CameraInfo& /*message*/, const rclcpp::MessageInfo& t_info, const Moment& /*now*/) {
-                     Tell(robot_.OnCameraPublisher(TextOf(t_info.get_rmw_message_info().publisher_gid)));
-                   });
-}
-
 void LoggerNode::ListenToImu(const std::string& t_topic) {
-  Imu& newest = imus_[t_topic];
-  Channel& channel = AddChannel(
-      t_topic, imu_rate_hz_, [&newest](const Sampler::Heard& /*heard*/, bool& /*must*/) { return ImuToJson(newest); });
-  Hear<Imu>(t_topic, rclcpp::SensorDataQoS(),
-            [&newest, &channel](const Imu& t_message, const rclcpp::MessageInfo& /*info*/, const Moment& t_now) {
-              newest = t_message;
-              channel.sampler.Note(t_now, StampOf(t_message.header));
+  rclcpp::SerializedMessage& newest = imus_[t_topic];
+  Channel& channel = AddChannel(t_topic, imu_rate_hz_, [&newest](Sampler::Heard& t_heard, bool& /*must*/) {
+    Imu imu;
+    rclcpp::Serialization<Imu>().deserialize_message(&newest, &imu);
+    t_heard.stamp = StampOf(imu.header);
+    return ImuToJson(imu);
+  });
+  HearBytes(t_topic, kImuType, rclcpp::QoS(kCountDepth).best_effort(),
+            [&newest, &channel](rclcpp::SerializedMessage& t_bytes, const rclcpp::MessageInfo& /*info*/,
+                                const Moment& t_now) {
+              std::swap(newest, t_bytes);
+              channel.sampler.Note(t_now);
             });
 }
 
@@ -422,7 +483,7 @@ void LoggerNode::Discover() {
   Json counted = Json::array();
   Json not_counted = Json::object();
   for (const auto& [topic, types] : get_topic_names_and_types()) {
-    if (types.empty() || subscriptions_.contains(topic) || not_counted_.contains(topic)) {
+    if (types.empty() || listeners_.contains(topic) || not_counted_.contains(topic)) {
       continue;
     }
     // A topic somebody only waits for has nothing to count yet.
@@ -446,28 +507,16 @@ void LoggerNode::Discover() {
 }
 
 std::string LoggerNode::Count(const std::string& t_topic, const std::string& t_type) {
-  if (const auto why = WhyNotCounted(t_topic, t_type)) {
-    return std::string{*why};
-  }
-  if (t_type == kImuType) {
-    if (imu_rate_hz_ == 0.0) {
-      return "switched off with imu_rate_hz";
-    }
+  if (t_type == kImuType && imu_rate_hz_ > 0.0) {
     ListenToImu(t_topic);
     return "";
   }
-  TopicWatch::Topic* const topic = &watch_.Add(t_topic, std::chrono::steady_clock::now());
+  if (const auto why = WhyNotCounted(t_topic, t_type)) {
+    return std::string{*why};
+  }
   try {
-    subscriptions_[t_topic] = create_generic_subscription(
-        t_topic, t_type, QosToCount(get_publishers_info_by_topic(t_topic)),
-        [this, topic](const std::shared_ptr<const rclcpp::SerializedMessage>& t_message) {
-          if (const auto back = watch_.Mark(*topic, t_message->size(), std::chrono::steady_clock::now())) {
-            Tell(*back);
-          }
-        });
+    HearBytes(t_topic, t_type, QosToCount(get_publishers_info_by_topic(t_topic)));
   } catch (const std::exception& error) {
-    subscriptions_.erase(t_topic);
-    watch_.Remove(t_topic);
     return std::format("this machine cannot read {}: {}", t_type, error.what());
   }
   return "";
@@ -486,42 +535,41 @@ void LoggerNode::LookAtNodes() {
   Tell(robot_.SeeServoNode(count_publishers(kTopicServoReady) > 0 || count_subscribers(kTopicWriteInterval) > 0));
 }
 
-void LoggerNode::OnSaid(const rcl_interfaces::msg::Log& t_message) {
-  const Moment now = Now();
+void LoggerNode::OnSaid(const rcl_interfaces::msg::Log& t_message, const Moment& t_now) {
   const Level level = LevelOf(t_message.level);
   if (level < (says_info_ ? Level::kInfo : Level::kWarn)) {
     return;
   }
-  if (budget_.Pass(t_message.name, now.steady)) {
+  if (budget_.Pass(t_message.name, t_now.steady)) {
     files_.Write(EncodeSaid({.level = level,
                              .node = t_message.name,
                              .text = t_message.msg,
                              .file = t_message.file,
                              .line = t_message.line,
                              .stamp = ToWall(t_message.stamp)},
-                            now.wall),
-                 now);
-    recent_.Add({.level = level, .source = t_message.name, .text = t_message.msg, .at = now.wall});
+                            t_now.wall),
+                 Now());
+    recent_.Add({.level = level, .source = t_message.name, .text = t_message.msg, .at = t_now.wall});
   }
   if (t_message.name == kBridge) {
-    Tell(robot_.OnBridgeSaid(t_message.msg, now));
+    Tell(robot_.OnBridgeSaid(t_message.msg, t_now), t_now.wall);
   }
 }
 
 void LoggerNode::OnGait(const GaitState& t_message, const Moment& t_now) {
   gait_ = t_message;
-  Tell(robot_.OnWalk(ReadWalk(t_message), t_now));
+  Tell(robot_.OnWalk(ReadWalk(t_message), t_now), t_now.wall);
 }
 
 void LoggerNode::OnJoypad(const JoypadState& t_message, const Moment& t_now) {
   joypad_ = t_message;
-  Tell(robot_.OnButtons(ButtonsOf(t_message), t_now));
+  Tell(robot_.OnButtons(ButtonsOf(t_message), t_now), t_now.wall);
 }
 
 void LoggerNode::WriteData() {
   const Moment now = Now();
   for (auto& [topic, channel] : channels_) {
-    const auto heard = channel.sampler.Due(now.steady);
+    auto heard = channel.sampler.Due(now.steady);
     if (!heard) {
       continue;
     }
@@ -535,6 +583,7 @@ void LoggerNode::WriteData() {
 }
 
 void LoggerNode::WriteRates() {
+  Fetch();
   const Moment now = Now();
   const double period_s = std::chrono::duration<double>{now.steady - rates_taken_}.count();
   rates_taken_ = now.steady;
@@ -545,7 +594,7 @@ void LoggerNode::WriteRates() {
       continue;
     }
     // The subscription first: it holds a pointer into the watch.
-    subscriptions_.erase(rate.topic);
+    listeners_.erase(rate.topic);
     watch_.Remove(rate.topic);
     not_counted_[rate.topic] = "too heavy";
     Tell({.level = Level::kWarn,
@@ -558,6 +607,8 @@ void LoggerNode::WriteRates() {
 }
 
 void LoggerNode::KeepHouse() {
+  // What waits in a queue is not silent.
+  Fetch();
   const Moment now = Now();
   for (Event& event : watch_.Check(now.steady)) {
     const auto topic = event.data.at("topic").get<std::string>();
@@ -600,8 +651,9 @@ void LoggerNode::Tell(const Event& t_event) {
       {.level = t_event.level, .source = t_event.source, .text = t_event.text, .at = t_event.at.value_or(now.wall)});
 }
 
-void LoggerNode::Tell(const std::vector<Event>& t_events) {
-  for (const Event& event : t_events) {
+void LoggerNode::Tell(std::vector<Event> t_events, const std::optional<WallTime> t_heard) {
+  for (Event& event : t_events) {
+    event.at = event.at ? event.at : t_heard;
     Tell(event);
   }
 }

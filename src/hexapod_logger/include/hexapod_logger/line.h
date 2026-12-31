@@ -30,6 +30,14 @@ struct Moment {
 
 [[nodiscard]] Moment Now();
 
+/**
+ * @brief When a message came that was fetched only now.
+ *
+ * The stamp of the arrival is by the clock that may jump, so it is held between the last fetch and
+ * this one, where it must have been.
+ */
+[[nodiscard]] Moment ArrivedAt(WallTime t_stamp, SteadyTime t_last_fetch, const Moment& t_now) noexcept;
+
 /** @brief The numbers of rcl_interfaces/msg/Log. */
 enum class Level : std::uint8_t { kDebug = 10, kInfo = 20, kWarn = 30, kError = 40, kFatal = 50 };
 

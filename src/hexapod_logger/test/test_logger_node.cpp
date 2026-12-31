@@ -14,6 +14,7 @@
 #include <memory>
 #include <rcl_interfaces/msg/log.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
@@ -21,6 +22,7 @@
 #include <std_msgs/msg/string.hpp>
 #include <std_msgs/msg/u_int32.hpp>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "hexapod_logger/logger_node.h"
@@ -260,20 +262,27 @@ TEST_F(LoggerNodeTest, WritesTheDataAndTheSilence) {
   EXPECT_EQ(Lines("event", "event", "tilt_on").size(), 1U);
 }
 
-TEST_F(LoggerNodeTest, ReadsTheImuOnlyWhenAskedTo) {
-  const auto imu = Offer<sensor_msgs::msg::Imu>("d455/gyro/sample");
-  Start({{"imu_rate_hz", 0.0}});
+// The camera sends these for whoever reads them, so the logger would be what makes it work.
+TEST_F(LoggerNodeTest, DoesNotWakeTheCamera) {
+  const auto gyro = Offer<sensor_msgs::msg::Imu>("d455/gyro/sample");
+  const auto infrared = Offer<sensor_msgs::msg::CameraInfo>("d455/infra1/camera_info");
+  const auto colour = Offer<sensor_msgs::msg::CameraInfo>("d455/color/camera_info");
+  Start({{"camera_info_topics", Names{"/d455/color/camera_info"}}});
   ASSERT_TRUE(WaitForEvent("topics_found"));
-  EXPECT_EQ(imu->get_subscription_count(), 0U);
+  EXPECT_EQ(gyro->get_subscription_count(), 0U);
+  EXPECT_EQ(infrared->get_subscription_count(), 0U);
+  EXPECT_EQ(colour->get_subscription_count(), 1U);
 }
 
-TEST_F(LoggerNodeTest, WritesTheImuAFewTimesASecond) {
+// The samples are kept as bytes, and only the one that is written is taken apart.
+TEST_F(LoggerNodeTest, WritesTheNewestImuSampleAFewTimesASecond) {
   const auto imu = Offer<sensor_msgs::msg::Imu>("d455/gyro/sample");
   Start({{"imu_rate_hz", 2.0}});
   ASSERT_TRUE(SpinUntil([&] { return imu->get_subscription_count() > 0; }));
   sensor_msgs::msg::Imu sample;
-  for (int i = 0; i < 200; ++i) {
+  for (int i = 1; i <= 200; ++i) {
     sample.angular_velocity.x = i;
+    sample.header.stamp.sec = i;
     imu->publish(sample);
     SpinFor(10ms);
   }
@@ -282,6 +291,77 @@ TEST_F(LoggerNodeTest, WritesTheImuAFewTimesASecond) {
   EXPECT_GE(lines.size(), 3U);
   EXPECT_LE(lines.size(), 7U);
   EXPECT_FALSE(lines.back()["data"].contains("accel")) << "that sensor is not in this message";
+  // Each line has the sample that was the last one then: as many came until there as its number says.
+  int came = 0;
+  for (const Json& line : lines) {
+    came += line["data"]["messages"].get<int>();
+    EXPECT_EQ(line["data"]["gyro"][0], came);
+    EXPECT_EQ(line["stamp"], FormatUtc(WallTime{std::chrono::seconds{came}}));
+  }
+  EXPECT_EQ(came, 200) << "none is lost between two fetches";
+}
+
+// Nobody waits for a message: they are counted when the queue is emptied, many at a time.
+TEST_F(LoggerNodeTest, CountsEveryMessageOfAQueue) {
+  const auto counted = Offer<std_msgs::msg::String>("dashboard/hud");
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return counted->get_subscription_count() > 0; }));
+  const std::string topic = "/dashboard/hud";
+  const auto rates = [&] {
+    std::vector<Json> found;
+    for (const Json& line : Lines()) {
+      if (line["kind"] == "rates" && line["topics"].contains(topic)) {
+        found.push_back(line);
+      }
+    }
+    return found;
+  };
+  ASSERT_TRUE(SpinUntil([&] { return !rates().empty(); }));
+  const std::size_t before = rates().size();
+  std_msgs::msg::String text;
+  text.data = std::string(100, 'x');
+  for (int i = 0; i < 90; ++i) {
+    counted->publish(text);
+    std::this_thread::sleep_for(1ms);
+  }
+  ASSERT_TRUE(SpinUntil([&] { return rates().size() >= before + 2; }));
+  double messages = 0.0;
+  double bytes = 0.0;
+  const auto lines = rates();
+  for (std::size_t i = before; i < lines.size(); ++i) {
+    const Json& rate = lines[i]["topics"][topic];
+    messages += rate["hz"].get<double>() * lines[i]["period_s"].get<double>();
+    bytes += rate["kb_s"].get<double>() * lines[i]["period_s"].get<double>() * 1000.0;
+  }
+  EXPECT_NEAR(messages, 90.0, 1.0);
+  EXPECT_NEAR(bytes, 90.0 * 109.0, 400.0) << "a hundred letters and what a text has around it";
+}
+
+// They come on two topics and are fetched together, the later one first by the names of the topics.
+TEST_F(LoggerNodeTest, WhatCameBetweenTwoFetchesIsHandledInItsOrder) {
+  const auto motion = Offer<std_msgs::msg::Bool>("motion_enabled");
+  const auto source = Offer<std_msgs::msg::String>("pose_source");
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return motion->get_subscription_count() > 0 && source->get_subscription_count() > 0; }));
+  std_msgs::msg::String whose;
+  whose.data = "walk";
+  source->publish(whose);
+  motion->publish(std_msgs::msg::Bool());
+  ASSERT_TRUE(WaitForEvent("first_heard_stopped"));
+  // The change of source came first, while the robot was stopped, so it is no warning.
+  whose.data = "maya";
+  source->publish(whose);
+  std::this_thread::sleep_for(30ms);
+  std_msgs::msg::Bool armed;
+  armed.data = true;
+  motion->publish(armed);
+  std::this_thread::sleep_for(150ms);
+  ASSERT_TRUE(WaitForEvent("armed"));
+  const auto changes = Lines("event", "event", "pose_source");
+  ASSERT_FALSE(changes.empty());
+  EXPECT_EQ(changes.back()["data"]["now"], "maya");
+  EXPECT_EQ(changes.back()["level"], "info");
+  EXPECT_LT(changes.back()["t"], Lines("event", "event", "armed")[0]["t"]) << "the times they came at";
 }
 
 TEST_F(LoggerNodeTest, TheFeedCarriesTheLastLines) {

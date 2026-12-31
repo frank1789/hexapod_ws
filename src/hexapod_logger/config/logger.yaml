@@ -20,8 +20,9 @@ hexapod_logger:
     # starts anywhere finds a pose.
     data_rate_hz: 10.0
     data_repeat_s: 10.0
-    # The IMU of the camera, whose raw 200 samples a second are read for it. 0 leaves it alone.
-    imu_rate_hz: 1.0
+    # Lines a second of the IMU of the camera, 0.1 to 10. 0 leaves it alone: the camera sends its 260
+    # samples a second only while somebody reads them.
+    imu_rate_hz: 0.0
 
     # One line with the rate, the longest pause and the age of every topic, and the state of the robot.
     rates_period_s: 10.0
@@ -38,8 +39,11 @@ hexapod_logger:
       # Once a second and always the same: one lost message would already pass for a silence.
       - "/gait/defaults"
       - "/robot_description"
-    # Its publisher tells whether the camera node was started again.
-    camera_info_topic: "/d455/color/camera_info"
+    # The camera sends each only while somebody reads it. These two its watchdog reads in any case;
+    # the publisher of the first tells whether the camera node was started again.
+    camera_info_topics:
+      - "/d455/color/camera_info"
+      - "/d455/depth/camera_info"
     # A topic that turns out to bring more than this, in kilobytes a second, is not counted any more.
     most_topic_kb_s: 500.0
 

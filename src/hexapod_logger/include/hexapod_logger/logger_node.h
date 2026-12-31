@@ -15,9 +15,9 @@
 #include <hexapod_msgs/msg/joypad_state.hpp>
 #include <map>
 #include <memory>
+#include <optional>
 #include <rcl_interfaces/msg/log.hpp>
 #include <rclcpp/rclcpp.hpp>
-#include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
@@ -71,26 +71,57 @@ class LoggerNode : public rclcpp::Node {
     std::string topic;
     Sampler sampler;
     /** @brief Gives the fields, and says in the flag when they must be written though they are the same. */
-    std::function<Json(const Sampler::Heard& t_heard, bool& t_must)> encode;
+    std::function<Json(Sampler::Heard& t_heard, bool& t_must)> encode;
   };
 
+  /** @brief A message that was fetched, and what to do with it. */
+  struct Arrival {
+    Moment at;
+    std::function<void()> handle;
+  };
+
+  /** @brief A topic, and how to fetch what came on it. */
+  struct Listener {
+    rclcpp::SubscriptionBase::SharedPtr subscription;
+    std::function<void()> fetch;
+  };
+
+  /** @brief What to do with a message that was not taken apart. It may take the bytes away. */
+  using OnBytes = std::function<void(rclcpp::SerializedMessage&, const rclcpp::MessageInfo&, const Moment&)>;
+
   void Listen();
-  void ListenToCamera(const std::string& t_topic);
+  void ListenToCameras(const std::vector<std::string>& t_topics);
   void ListenToImu(const std::string& t_topic);
 
-  /** @brief A subscription that also counts, for a topic whose content is needed. */
+  /**
+   * @brief Take what came since the last time out of the queues of all topics, in the order it came.
+   *
+   * No message wakes the node: for each of 700 a second that costs more than all it does with them.
+   * The queues hold what comes meanwhile, and each message has the time it came at.
+   */
+  void Fetch();
+  [[nodiscard]] Moment ArrivalOf(const rclcpp::MessageInfo& t_info, const Moment& t_now) const;
+  void Mark(TopicWatch::Topic& t_topic, std::size_t t_bytes, const Moment& t_at);
+  /** @brief For a subscription that no executor waits for. */
+  [[nodiscard]] rclcpp::SubscriptionOptions Unattended() const;
+
+  /** @brief A subscription that also counts, for a topic of which every message is read. */
   template <typename Message, typename Handler>
   std::string Hear(const std::string& t_topic, const rclcpp::QoS& t_qos, Handler t_handler);
 
+  /** @brief A subscription that counts, and leaves the messages as the bytes they came in. */
+  void HearBytes(const std::string& t_topic, const std::string& t_type, const rclcpp::QoS& t_qos,
+                 OnBytes t_handler = nullptr);
+
   Channel& AddChannel(const std::string& t_topic, double t_rate_hz,
-                      std::function<Json(const Sampler::Heard&, bool&)> t_encode);
+                      std::function<Json(Sampler::Heard&, bool&)> t_encode);
 
   void Discover();
   /** @brief Listen to a topic to count it; the reason when that cannot be. */
   std::string Count(const std::string& t_topic, const std::string& t_type);
   void LookAtNodes();
 
-  void OnSaid(const rcl_interfaces::msg::Log& t_message);
+  void OnSaid(const rcl_interfaces::msg::Log& t_message, const Moment& t_now);
   void OnGait(const hexapod_msgs::msg::GaitState& t_message, const Moment& t_now);
   void OnJoypad(const hexapod_msgs::msg::JoypadState& t_message, const Moment& t_now);
 
@@ -100,7 +131,8 @@ class LoggerNode : public rclcpp::Node {
   void SendFeed();
 
   void Tell(const Event& t_event);
-  void Tell(const std::vector<Event>& t_events);
+  /** @brief What the messages say happened when they came, not when they were fetched. */
+  void Tell(std::vector<Event> t_events, std::optional<WallTime> t_heard = std::nullopt);
   void ForgetWhatFellSilent(std::string_view t_topic);
   void ReportFiles();
 
@@ -128,10 +160,15 @@ class LoggerNode : public rclcpp::Node {
   hexapod_msgs::msg::GaitState gait_;
   hexapod_msgs::msg::JoypadState joypad_;
   bool armed_{};
-  std::map<std::string, sensor_msgs::msg::Imu> imus_;
+  /** @brief The newest message of each, taken apart only when it is written. */
+  std::map<std::string, rclcpp::SerializedMessage> imus_;
   std::map<std::string, Channel> channels_;
 
-  std::map<std::string, rclcpp::SubscriptionBase::SharedPtr, std::less<>> subscriptions_;
+  rclcpp::CallbackGroup::SharedPtr unattended_;
+  std::map<std::string, Listener, std::less<>> listeners_;
+  SteadyTime fetched_at_;
+  std::vector<Arrival> arrivals_;
+  rclcpp::SerializedMessage bytes_;
   /** @brief The topics that were seen and are not listened to, each told once. */
   std::map<std::string, std::string, std::less<>> not_counted_;
 

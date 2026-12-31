@@ -73,7 +73,14 @@ TEST(TopicRules, NoPictureAndNoPointCloudIsRead) {
         "realsense2_camera_msgs/msg/RGBD", "realsense2_camera_msgs/msg/Metadata"}) {
     EXPECT_TRUE(WhyNotCounted("/anything", type)) << type;
   }
-  EXPECT_FALSE(WhyNotCounted("/d455/color/camera_info", "sensor_msgs/msg/CameraInfo"));
+}
+
+// realsense2_camera asks before each message whether anybody reads it.
+TEST(TopicRules, WhatTheCameraSendsForItsReadersAloneIsLeftAlone) {
+  EXPECT_TRUE(WhyNotCounted("/d455/infra1/camera_info", "sensor_msgs/msg/CameraInfo"));
+  EXPECT_TRUE(WhyNotCounted("/d455/gyro/sample", "sensor_msgs/msg/Imu"));
+  EXPECT_TRUE(WhyNotCounted("/d455/accel/sample", "sensor_msgs/msg/Imu"));
+  EXPECT_FALSE(WhyNotCounted("/d455/accel/imu_info", "realsense2_camera_msgs/msg/IMUInfo")) << "sent once";
 }
 
 // FollowViewers() of the preview fetches the raw depth over the cable while anybody reads them.

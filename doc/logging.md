@@ -105,7 +105,7 @@ was looked at.
 | `/gait/state` | the gait and its settings, `walking`, `frozen_by`; `base`: x, y in metres and the heading in radians; `body`: z in metres, roll, pitch, yaw in radians; the six feet. The fields are those of `GaitState.msg` |
 | `/joypad/state` | `left` and `right`, the sticks; `l2` and `r2`; `held`, the names of the buttons that are down |
 | `/motion_enabled` | `armed` |
-| the IMU of the camera | `gyro` in rad/s, `accel` in m/s²: **one sample a second of two hundred**, to see whether it lives and how the camera hangs, not to see a movement |
+| the IMU of the camera, **only with `imu_rate_hz` above 0** | `gyro` in rad/s, `accel` in m/s²: with 1, one sample a second of two hundred, to see whether it lives and how the camera hangs, not to see a movement |
 
 A topic is written at most ten times a second, `data_rate_hz`, and only when it changed: a robot that stands still writes nothing new. Every ten seconds it is
 written all the same. The last message before a silence is always there.
@@ -119,14 +119,15 @@ its reason.
 |---|---|
 | **`write_interval`, under any namespace** | whoever reads it is a servo node to the bridge, which then refuses the worked-out poses of the Maya panel |
 | **`gait/settings`, under any namespace** | the gateway tells by its readers whether there is a gait node to obey. Read here, a change of the walk would be `accepted` with nobody there. What became of it is in `gait/state` |
-| pictures, compressed or not, point clouds, disparity, the metadata of the camera | reading them is the load. The camera is counted by `camera_info`, which comes with every picture |
+| pictures, compressed or not, point clouds, disparity, the metadata of the camera | reading them is the load. The camera is counted by the `camera_info` of colour and depth, which come with every picture |
+| **the IMU, and any other `camera_info`** | `realsense2_camera` asks before each of these messages whether anybody reads it, and sends none if not. The logger would be the one that makes the camera send 63 messages a second of the accelerometer, over the cable. `camera_info_topics` names those that are read, colour and depth: the watchdog of the camera reads them in any case. `imu_rate_hz` above 0 reads the IMU all the same |
 | `dashboard/obstacles` | the preview node fetches the raw depth over the cable, 24 MB/s, while anybody reads them |
 | its own `dashboard/log` | |
 | a topic that turned out to bring more than 500 kB a second | told with `topic_dropped`, once it was seen in the rates |
 | a topic of a type that is not in the image | |
 
 - **Counted** means: the messages are received, not taken apart. `joint_command`, `gait/state`, `joypad/state`, `motion_enabled`,
-  `pose_source`, `servo_ready`, `/rosout`, the `camera_info` of the colour picture and the IMU are read.
+  `pose_source`, `servo_ready` and `/rosout` are read, every message of them. Of the IMU only the sample that is written is.
 - `dashboard/joint_degrees` is counted and not written: it is `joint_command` once more.
 - `gait/defaults`, what the walk began with, is **counted and not written**: it never changes, and what is in force is in every line of `/gait/state`. Nobody
   counts its readers. It comes once a second, so that one lost message would pass for a silence of two seconds: it is among the `irregular_topics`, and is never
@@ -159,22 +160,40 @@ Without the container, `ros2 launch hexapod_logger hexapod_logger.launch.py` wri
 | `keep_days` | 30 | a file nobody wrote to for so long is deleted, the next time a file is begun |
 | `min_free_mb` | 2000 | with less left on the disk, whoever filled it, nothing is written |
 | `data_rate_hz` | 10, `HEXAPOD_LOG_DATA_RATE_HZ` | the feet are in the air for some tenths of a second |
-| `imu_rate_hz` | 1 | 0 does not listen to it at all |
+| `imu_rate_hz` | **0**, not at all | the camera sends its samples only for whoever reads them, see above |
 | `rosout_info` | true | warnings and errors are written in any case |
 | `rosout_lines_per_s` | 50 | of one node; how many were left out is written |
 
-**What it costs**, measured on 30 December 2026 at the defaults: the CPU time of the process and the bytes in its files over 178 s, on the
-station (Intel N5105), with the real bridge, gait, model, joypad and dashboard nodes on a graph of its own, a made-up joypad and made-up
-`camera_info`. Other work kept the machine busy meanwhile, at a load of 15 to 22 on four cores, so topics arrived slower than they do on the robot.
-**Not measured on the live graph.**
+**What it costs**, measured on 31 December 2026 on the station (Intel N5105): the CPU time of the process over 40 s. The graph was one of its own with made-up
+publishers, at the rates and sizes of the live one of that day: 21 topics that speak, 680 messages a second, of them 200 of the gyroscope, 63 of the accelerometer
+and 90 `camera_info`. "Before" is the logger of the day before, which was woken for every message.
 
-| | CPU, of one core | Memory | Written |
+| Share of one core | Before | Now, as shipped | Now, with the IMU |
 |---|---|---|---|
-| Standing still | 7.5 % | 35 MB | 0.9 MB an hour |
-| Armed, walking all the time | 11.0 % | 36 MB | 27 MB an hour |
-| The same, with a gyroscope and an accelerometer of 200 Hz | 11.2 % | 39 MB | 28 MB an hour |
+| Standing still | 9.7 to 9.9 % | **1.7 to 2.0 %** | 2.6 % |
+| The same, every topic by UDP, as those of the robot come | 12.5 % | **1.9 %** | 2.9 % |
+| Walking all the time | 13.0 % | **2.1 %** | not measured |
+| Nothing on the graph | 0.1 % | 0.1 % | |
 
-So 1 GB holds about 36 hours of walking without a pause; standing still, the 30 days end first. Most of the CPU goes into receiving, not into writing.
+It takes 30 MB of memory, as before, and writes 0.8 MB an hour standing still and 31 MB an hour walking. So 1 GB holds more than 30 hours of walking without a pause; standing still, the 30
+days end first.
+
+What each kind of topic adds, with the IMU on, from leaving it out; good to about 0.2 %:
+
+| | Messages a second | Before | Now |
+|---|---|---|---|
+| IMU | 263 | 4.4 % | 0.8 % |
+| `gait/state`, `gait/joint_angles` | 100 | 1.7 % | 0.3 % |
+| `joy` and `joypad/*` | 108 | 1.7 % | 0.4 % |
+| `dashboard/*`, `joint_states`, `tf` | 100 | 1.9 % | 0.3 % |
+| `camera_info`, three of them | 90 | 1.8 % | 0.1 % |
+| `motion_enabled`, `pose_source`, `arm_ticket` | 30 | 0.8 % | below what can be told |
+
+- **What is left is receiving**: 1.2 to 1.5 % is the thread of Fast DDS that takes each message off the network, 0.3 % all the logger does itself. Only fewer messages make it less.
+- **It was the waking, not the work.** Three quarters went into waking the node for each message. Now no message does: every 100 ms the queues of all topics are emptied at once,
+  each message with the time it came at, in the order they came. An event is told up to a tenth of a second later, with the right time.
+- **On the live graph the version before took 11.6 %** on 31 December, ten minutes after its start, and 16.8 % on average since it; 21.5 % was seen in its first minutes, and why it was
+  more then is not known. **The new one was not measured there.**
 
 It deletes only files whose names it could have given. When a line cannot be written, the robot and the dashboard go on: the logger is a process of its own. It says so
 in the log of its container and in the viewer, tries again every five seconds, and writes into the head of the next file how many lines were lost. The last second may be missing

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <limits>
@@ -90,6 +91,20 @@ TEST(Line, LevelsAreThoseOfRos) {
                                      {255, "fatal"}}) {
     EXPECT_EQ(NameOf(LevelOf(static_cast<std::uint8_t>(number))), name) << number;
   }
+}
+
+// A message waits in its queue until it is fetched, and the pauses are worked out from this.
+TEST(Line, AMessageCameWhenItsStampSaysWithinTheLastFetchAndThisOne) {
+  using namespace std::chrono_literals;
+  const Moment now = test::After(10s);
+  const SteadyTime last_fetch = test::After(9900ms).steady;
+  const Moment at = ArrivedAt(test::After(9960ms).wall, last_fetch, now);
+  EXPECT_EQ(at.steady, test::After(9960ms).steady);
+  EXPECT_EQ(at.wall, test::After(9960ms).wall);
+  // The clock of the stamp was set in between: an hour back, an hour ahead, and no stamp at all.
+  EXPECT_EQ(ArrivedAt(now.wall - 1h, last_fetch, now).steady, last_fetch);
+  EXPECT_EQ(ArrivedAt(now.wall + 1h, last_fetch, now).steady, now.steady);
+  EXPECT_EQ(ArrivedAt(WallTime{}, last_fetch, now).steady, last_fetch);
 }
 
 }  // namespace

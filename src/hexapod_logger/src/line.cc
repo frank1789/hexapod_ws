@@ -7,6 +7,7 @@
 
 #include "hexapod_logger/line.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -35,6 +36,13 @@ std::string Dump(const Json& t_line) {
 }
 
 Moment Now() { return {.steady = std::chrono::steady_clock::now(), .wall = std::chrono::system_clock::now()}; }
+
+Moment ArrivedAt(const WallTime t_stamp, const SteadyTime t_last_fetch, const Moment& t_now) noexcept {
+  const auto longest = std::max(t_now.steady - t_last_fetch, SteadyTime::duration::zero());
+  const auto ago = std::clamp(std::chrono::duration_cast<SteadyTime::duration>(t_now.wall - t_stamp),
+                              SteadyTime::duration::zero(), longest);
+  return {.steady = t_now.steady - ago, .wall = t_now.wall - std::chrono::duration_cast<WallTime::duration>(ago)};
+}
 
 Level LevelOf(const std::uint8_t t_number) noexcept {
   for (const Level level : {Level::kFatal, Level::kError, Level::kWarn, Level::kInfo}) {
