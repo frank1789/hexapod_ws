@@ -66,7 +66,7 @@ Triangle recentres**, by the owner's decision of 30 December 2026.
 - **There is no yaw in it.** Gravity does not tell a turn about itself.
 - **Select switches it on only while the robot is armed and follows the walk**, by `motion_enabled` and `pose_source` of the bridge. While
   Maya is followed Select is the button that recentres the rig, and prepares nothing here. A bridge that says nothing for half a second counts
-  as neither armed nor following. The log says why a press did nothing.
+  as neither armed nor following, and the log says that it was not heard, since nobody knows whether the robot was stopped. The log says why a press did nothing, too.
 - **It ends at any stop of the robot, when Maya takes over, after Triangle or PlayStation, and when the motion sensor, the joypad or the bridge falls
   silent.** Only a new press of Select brings it back: not a new arm, and not Maya falling silent.
 - **Let go of everything in a [frozen walk](#when-the-walk-freezes) and the body gives way as ever**; until the robot stands it follows no tilt.
@@ -92,10 +92,12 @@ turns two of them, and from SDL, which reads the same bytes and says what its ax
 
 If a tilt to the side moves the front, the axes are exchanged, and no sign puts that right: it is a fault in `tilt_filter.cc`.
 
-**A joypad that is not moved for 3 s ends the mode**, `tilt_still_s` in `joypad.yaml`. One that goes out of radio range keeps its device for a while, and the
-kernel goes on giving its last values, so three axes that stay the same to the last bit are all there is to tell. **Put down on a table
-it switches the mode off too**, and the body goes back. Until then the last tilt stays. The kernel hides changes under about 1°,
-so a very steady hand might end the mode as well: 3 s was not tried on a joypad.
+**A sensor whose values do not change for 3 s ends the mode**, `tilt_still_s` in `joypad.yaml`. One that goes out of radio range keeps its device for a while, and the
+kernel goes on giving its last values, so three axes that stay the same to the last bit are all there is to tell. Until then the last tilt stays.
+
+**A joypad that is put down may leave the mode on.** On a table it should end after the 3 s, but that was not tried: any change of one axis starts
+the 3 s again, and the noise of the sensor may be enough for that. Whoever then picks the joypad up moves the robot. **Press Select, or stop the robot,
+before putting it down.** The kernel hides changes under about 1°, so a very steady hand might end the mode by itself.
 
 **With two joypads connected the tilt does not work, and the log says so.** `joy` picks the one whose buttons count by its place in a list of
 SDL, not by a number of the kernel, and tells nobody which it took. So the sensor is read only when there is a single joystick and both belong to the same
@@ -364,7 +366,8 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
 - **The body can be moved while the robot is stopped, and arming goes to where it is then.** `gait/state` shows it, the robot does
   not. Press Triangle before arming. **Not Select**, which recentres only the rig; before arming it does nothing here.
 - **After Select the real body moves whenever somebody tilts the joypad**, with the servos on, also when it is only put down or
-  handed to somebody, for up to 3 s after it lies still. Press Select again before letting it out of the hand. Not tried with the servos on.
+  handed to somebody. **Press Select again, or stop the robot, before letting it out of the hand**: a joypad that lies on a table may leave the mode on, and then
+  whoever picks it up moves the robot. Not tried with the servos on.
 - **At rest the coxae stand at 89.4 to 89.5°, not at 90°.** The resting places of `gait.yaml` were measured on the rig, whose legs
   point straight out; those of the URDF are 0.9 mm to the side of the hip, `lateral_offset` in `legs.lua`, half a degree at 10 cm.
 - **There are two bodies while Maya is alive, and they know nothing of each other.** The panel moves the body of the rig, this

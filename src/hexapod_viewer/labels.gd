@@ -52,7 +52,7 @@ const JOYPAD_POSES := "poses: %s"
 ## The tilt, and whether Select made the body follow it.
 const JOYPAD_TILT := "tilt of the joypad: %s; the body follows it: %s"
 const JOYPAD_TILT_ANGLES := "roll %+.1f°, pitch %+.1f°"
-const JOYPAD_NO_SENSOR := "not measured (no sensor, or it lies still)"
+const JOYPAD_NO_SENSOR := "not measured (no sensor, or its values stand still)"
 const YES := "yes"
 const NO := "no"
 ## What the bridge says on pose_source -> what that means for the joypad.
@@ -77,7 +77,7 @@ const JOYPAD_CONTROLS := {
 	"l1": ["L1", "Turns the body to the left over the feet."],
 	"r1": ["R1", "Turns the body to the right over the feet."],
 	"right_stick": ["Right stick", "Tilts the body: up lifts the front, down the back, right the right side, left the left side."],
-	"select": ["Select", "The body follows the tilt of the joypad, and a second press lets it go back. Only while the robot is armed and its poses come from the walk. Off again after a stop, after Triangle, when Maya takes over, and when the joypad was not moved for some seconds. In the Maya panel it recentres the body of the rig."],
+	"select": ["Select", "The body follows the tilt of the joypad, while the robot is armed and its poses come from the walk. Press it again before you put the joypad down: one that lies still may stay followed. A stop, Triangle, or Maya taking over ends it too. In the Maya panel it recentres the rig."],
 	"tilt": ["Tilt of the joypad", "How it is held, from its motion sensor. It counts only after Select: the body then leans the same way, up to the limits of the right stick, which tilts nothing meanwhile."],
 	"arrows": ["Arrows", "Nothing on the robot. In the Maya panel they push the body ahead, back and sideways."],
 	"cross": ["Cross", "Nothing."],

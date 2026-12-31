@@ -35,9 +35,6 @@ const std::string kTopicDefaults{"gait/defaults"};
 /** @brief As `pose_source` of the bridge names the walk. */
 const std::string kWalkSource{"walk"};
 
-/** @brief The bridge says both ten times a second, so this long means that nobody knows what the robot does. */
-constexpr std::chrono::milliseconds kBridgeTimeout{500};
-
 /** @brief A press must not be dropped under load. */
 constexpr int kInputDepth{10};
 
@@ -91,16 +88,16 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
   settings_subscriber_ = create_subscription<hexapod_msgs::msg::GaitSettings>(
       kTopicSettings, rclcpp::QoS(kInputDepth),
       [this](const hexapod_msgs::msg::GaitSettings& t_message) { OnSettings(t_message); });
-  motion_subscriber_ = create_subscription<std_msgs::msg::Bool>(
-      kTopicMotion, rclcpp::QoS(kInputDepth), [this](const std_msgs::msg::Bool& t_message) {
-        const auto now = Clock::now();
-        armed_at_ = t_message.data ? std::optional{now} : std::nullopt;
-        CheckTheBridge(now);
-      });
+  motion_subscriber_ = create_subscription<std_msgs::msg::Bool>(kTopicMotion, rclcpp::QoS(kInputDepth),
+                                                                [this](const std_msgs::msg::Bool& t_message) {
+                                                                  const auto now = Clock::now();
+                                                                  armed_ = {.is_so = t_message.data, .at = now};
+                                                                  CheckTheBridge(now);
+                                                                });
   source_subscriber_ = create_subscription<std_msgs::msg::String>(
       kTopicSource, rclcpp::QoS(kInputDepth), [this](const std_msgs::msg::String& t_message) {
         const auto now = Clock::now();
-        followed_at_ = t_message.data == kWalkSource ? std::optional{now} : std::nullopt;
+        follows_the_walk_ = {.is_so = t_message.data == kWalkSource, .at = now};
         CheckTheBridge(now);
       });
   timer_ = create_wall_timer(std::chrono::duration<double>{1.0 / rate_hz}, [this]() { Tick(); });
@@ -261,13 +258,20 @@ void GaitNode::Tick() {
   Publish();
 }
 
-void GaitNode::CheckTheBridge(const Clock::time_point t_now) {
-  const auto is_so = [t_now](const std::optional<Clock::time_point>& t_said) {
-    return t_said && t_now - *t_said <= kBridgeTimeout;
+BridgeSays GaitNode::HeardFromTheBridge(const Clock::time_point t_now) const {
+  const auto is_old = [t_now](const std::optional<Said>& t_said) {
+    return !t_said || t_now - t_said->at > kBridgeTimeout;
   };
-  tilt_.NoteArmed(is_so(armed_at_));
-  tilt_.NoteFollowed(is_so(followed_at_));
+  if (is_old(armed_) || is_old(follows_the_walk_)) {
+    return BridgeSays::kSilent;
+  }
+  if (!armed_->is_so) {
+    return BridgeSays::kStopped;
+  }
+  return follows_the_walk_->is_so ? BridgeSays::kFollowsTheWalk : BridgeSays::kFollowsAnother;
 }
+
+void GaitNode::CheckTheBridge(const Clock::time_point t_now) { tilt_.NoteBridge(HeardFromTheBridge(t_now)); }
 
 void GaitNode::TellTheTilt() {
   if (const auto news = tilt_.TakeNews(); !news.empty()) {

@@ -13,7 +13,7 @@ const EXTENTS := {
 	Shape.SHOULDER: Rect2(3, 13, 38, 18), Shape.TRIGGER: Rect2(6, 4, 32, 36),
 	Shape.TRIANGLE: Rect2(4, 4, 36, 36), Shape.CIRCLE: Rect2(4, 4, 36, 36), Shape.CROSS: Rect2(4, 4, 36, 36),
 	Shape.SQUARE: Rect2(4, 4, 36, 36), Shape.HOME: Rect2(4, 4, 36, 36), Shape.ARROWS: Rect2(3, 3, 38, 38),
-	Shape.STICK: Rect2(2, 2, 40, 40), Shape.STICK_PRESS: Rect2(2, 2, 40, 40),
+	Shape.STICK: Rect2(2, 2, 40, 40), Shape.STICK_PRESS: Rect2(2, 2, 40, 40), Shape.TILT: Rect2(2, 2, 40, 40),
 }
 
 ## What lets the robot move and what stops it come first. The guide lists them as they lie on the pad.

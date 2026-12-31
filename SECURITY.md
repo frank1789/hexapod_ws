@@ -144,7 +144,8 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   **stays armed, standing, until somebody stops it**, also with the joypad gone; whoever then reaches port 5556 moves it.
 - **After a press of Select the body follows the joypad in the hand**, where the walk is a source of poses. With the servos on, whoever tilts the
   joypad, puts it down or hands it on moves the real body, within the limits and the speed of R3 and only while the robot is armed. A
-  second press ends it, and so do every stop, a joypad that lies still for 3 s or is out of range as long, and Maya when it takes over. A change of source never switches it on:
+  second press ends it, and so do every stop, a joypad that is out of range for 3 s, and Maya when it takes over. **A joypad that is put down may leave it on**: lying still
+  should end it after 3 s, which was not tried, and until then whoever picks it up moves the robot. Press Select, or stop the robot, before putting it down. A change of source never switches it on:
   it goes on only while the armed robot follows the walk. See [the tilt of the joypad](doc/gait.md#the-tilt-of-the-joypad).
 - **A viewer that disconnects does not stop the robot**, and the STOP of the viewer needs the
   network, the gateway, the bridge and the servo node all working.

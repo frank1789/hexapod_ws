@@ -38,10 +38,11 @@ func _init() -> void:
 	resized.connect(_arrange)
 
 
-## `values` of JoypadState.
-func show_values(values: Dictionary) -> void:
+## `values` of JoypadState, and whether the body of the robot follows the tilt.
+func show_values(values: Dictionary, is_tilt_followed: bool) -> void:
 	for icon: JoypadIcon in _icons.values():
 		icon.show_values(values)
+		icon.show_followed(is_tilt_followed)
 	var now_lit := lit()
 	if now_lit != _lit:
 		_lit = now_lit

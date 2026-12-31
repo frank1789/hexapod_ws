@@ -20,9 +20,11 @@ const LEAN := 9.0
 const CAP_RADIUS := 11.0
 ## Of the ring around the mark of a stick that is pressed in.
 const PRESS_RADIUS := 14.0
-## Half the horizon of the tilt, and how far it goes for a joypad that stands upright.
+## Half the horizon of the tilt, and how far it goes for a joypad that stands upright. The two ticks
+## beside it stand for level.
 const HORIZON_HALF := 12.0
 const HORIZON_FALL := 12.0
+const LEVEL_TICK := 4.0
 ## Less than this is a trigger or a stick at rest.
 const LEAST := 0.05
 
@@ -31,6 +33,8 @@ var _fields: Array
 var _mark: String
 # Field -> how far; empty while nothing is heard, and then it is drawn plain.
 var _values := {}
+# Whether the body of the robot follows the tilt.
+var _is_followed := false
 
 
 func _init(control: String) -> void:
@@ -54,11 +58,18 @@ func show_values(values: Dictionary) -> void:
 		queue_redraw()
 
 
-## The fields that are drawn as pressed or leaning. That there is a motion sensor is neither.
+## Whether the body of the robot follows the tilt: only the robot knows.
+func show_followed(is_followed: bool) -> void:
+	if is_followed != _is_followed:
+		_is_followed = is_followed
+		queue_redraw()
+
+
+## The fields that are drawn as pressed or leaning. A tilt is always there, so it lights up only while the
+## body of the robot follows it.
 func lit() -> Array:
 	if _shape == Shape.TILT:
-		var known := _of(_fields[0]) > 0.0
-		return _fields.slice(1).filter(func(field: String) -> bool: return known and absf(_of(field)) >= LEAST)
+		return _fields.slice(1) if _is_followed and _is_measured() else []
 	return _fields.filter(func(field: String) -> bool: return absf(_of(field)) >= LEAST)
 
 
@@ -67,14 +78,18 @@ func lean() -> Vector2:
 	return Vector2(_of(_fields[0]), -_of(_fields[1])).limit_length() if _shape == Shape.STICK else Vector2.ZERO
 
 
+func _is_measured() -> bool:
+	return _values.has_all(_fields) and _of(_fields[0]) > 0.0
+
+
 ## The two ends of the horizon on the screen, for a joypad seen from behind: its left side up is up on the
-## left, and its far side down brings the whole line down.
+## left, and its far side down brings the whole line down. None while no tilt is measured: a level line would
+## say that the joypad is held level.
 func horizon() -> PackedVector2Array:
-	var known := _shape == Shape.TILT and _of(_fields[0]) > 0.0
-	var roll := _of(_fields[1]) if known else 0.0
-	var pitch := _of(_fields[2]) if known else 0.0
-	var middle := Vector2(SIDE, SIDE) / 2 + Vector2(0, sin(pitch) * HORIZON_FALL)
-	var along := Vector2.RIGHT.rotated(roll) * HORIZON_HALF
+	if _shape != Shape.TILT or not _is_measured():
+		return PackedVector2Array()
+	var middle := Vector2(SIDE, SIDE) / 2 + Vector2(0, sin(_of(_fields[2])) * HORIZON_FALL)
+	var along := Vector2.RIGHT.rotated(_of(_fields[1])) * HORIZON_HALF
 	return PackedVector2Array([middle - along, middle + along])
 
 
@@ -137,9 +152,12 @@ func _draw() -> void:
 			_write(line)
 		Shape.TILT:
 			_round(20.0, fill, line)
+			for x: float in [2.0, SIDE - 2.0 - LEVEL_TICK]:
+				draw_line(Vector2(x, SIDE / 2) * zoom, Vector2(x + LEVEL_TICK, SIDE / 2) * zoom, line, _line_width(), true)
 			var ends := horizon()
-			draw_line(ends[0], ends[1], line, LINE_WIDTH * 1.5, true)
-			_round(2.0, line, line)
+			if not ends.is_empty():
+				draw_line(ends[0] * zoom, ends[1] * zoom, line, _line_width() * 1.5, true)
+				_round(2.0, line, line, (ends[0] + ends[1] - Vector2(SIDE, SIDE)) / 2)
 		Shape.ARROWS:
 			for i in 4:
 				# The fields go round from up, clockwise.

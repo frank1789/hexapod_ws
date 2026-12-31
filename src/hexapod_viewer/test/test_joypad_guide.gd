@@ -45,10 +45,9 @@ func test_each_button_lights_its_own_row() -> void:
 				data[other] = 0.0 if typeof(data[other]) == TYPE_FLOAT else false
 			guide.take_joypad(data, HEARD_MS)
 			check_equal(guide.shown()["lit"], [], "nothing is pressed")
-			if field == "tilt_known":
+			if control == "tilt":
 				guide.free()
-				continue  # Said in words: a sensor that is there is no button that is pressed.
-			data["tilt_known"] = control == "tilt"
+				continue  # No button, and lit for another reason: see the test of its symbol.
 			data[field] = 1.0 if typeof(data[field]) == TYPE_FLOAT else true
 			guide.take_joypad(data, HEARD_MS)
 			check_equal(guide.shown()["lit"], [field], "only this one")
@@ -64,6 +63,8 @@ func test_the_recorded_joypad() -> void:
 	check_equal(guide.shown()["buttons"], Labels.JOYPAD_BUTTONS % Labels.NO_DATA, "nor what it does")
 	guide.take_joypad(_data("joypad"), HEARD_MS)
 	guide.take_status(_data("status"), HEARD_MS)
+	guide.take_gait(_data("gait"), HEARD_MS)
+	guide.take_source(_data("pose_source"), HEARD_MS)
 	guide.refresh(HEARD_MS)
 	check_equal(guide.shown()["joypad"], Labels.JOYPAD_OF_ROBOT % Labels.JOYPAD_HEARD, "heard")
 	check_equal(guide.shown()["buttons"], Labels.JOYPAD_BUTTONS % Labels.JOYPAD_LIVE, "live")
@@ -110,8 +111,40 @@ func test_the_tilt_is_said_live_and_only_while_it_is_measured() -> void:
 	guide.free()
 
 
+## Lit means that the body follows, not that the joypad leans.
+func test_the_symbol_of_the_tilt_is_lit_only_while_the_body_follows() -> void:
+	var guide := JoypadGuide.new()
+	var check_lit := func(is_lit: bool, when: String) -> void:
+		guide.refresh(HEARD_MS)
+		for icon: JoypadIcon in [guide._icons["tilt"], guide._drawing._icons["tilt"]]:
+			check_equal(icon.lit(), ["tilt_roll", "tilt_pitch"] if is_lit else [], when)
+	check_lit.call(false, "nothing is heard")
+	guide.take_joypad(_data("joypad"), HEARD_MS)
+	check_lit.call(false, "the robot does not say")
+	check_equal(guide._drawing._icons["tilt"].horizon().size(), 2, "but the horizon leans")
+	guide.take_gait(_data("gait"), HEARD_MS)
+	check_lit.call(false, "nor whose poses it follows")
+	for source: String in ["maya", "none", "walk"]:
+		guide.take_source({"text": source}, HEARD_MS)
+		check_lit.call(source == "walk", source)
+	guide.take_joypad({"tilt_known": true, "tilt_roll": 0.0, "tilt_pitch": 0.0}, HEARD_MS)
+	check_lit.call(true, "a level joypad is followed too")
+	guide.take_gait({"tilt_from_joypad": false}, HEARD_MS)
+	check_lit.call(false, "switched off")
+	guide.take_gait(_data("gait"), HEARD_MS)
+	guide.take_joypad({"tilt_known": false, "tilt_roll": 0.3, "tilt_pitch": 0.3}, HEARD_MS)
+	check_lit.call(false, "without a sensor")
+	check_equal(guide._drawing._icons["tilt"].horizon().size(), 0, "and without a horizon")
+	guide.take_joypad(_data("joypad"), HEARD_MS)
+	guide.refresh(OLD_MS)
+	check_equal(guide._drawing._icons["tilt"].lit(), [], "all fell silent")
+	guide.free()
+
+
 func test_the_horizon_leans_as_the_joypad() -> void:
 	var icon := JoypadIcon.new("tilt")
+	check(icon.horizon().is_empty(), "nothing is heard")
+	icon.show_values({"tilt_known": 1.0, "tilt_roll": 0.0, "tilt_pitch": 0.0})
 	var level := icon.horizon()
 	check_equal(level[0].y, level[1].y, "level")
 	icon.show_values({"tilt_known": 1.0, "tilt_roll": 0.3, "tilt_pitch": 0.0})
@@ -119,7 +152,7 @@ func test_the_horizon_leans_as_the_joypad() -> void:
 	icon.show_values({"tilt_known": 1.0, "tilt_roll": 0.0, "tilt_pitch": 0.3})
 	check(icon.horizon()[0].y > level[0].y, "the far side down brings it down")
 	icon.show_values({"tilt_known": 0.0, "tilt_roll": 0.3, "tilt_pitch": 0.3})
-	check_equal(icon.horizon(), level, "nothing measured is drawn level, and not lit")
+	check(icon.horizon().is_empty(), "a level line would say that it is held level")
 	icon.free()
 
 

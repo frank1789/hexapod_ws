@@ -8,9 +8,25 @@
 #include "hexapod_gait/tilt_mode.h"
 
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace hexapod::gait {
+
+namespace {
+
+std::string_view WhyNot(const BridgeSays t_says) noexcept {
+  switch (t_says) {
+    case BridgeSays::kSilent:
+      return "Select does nothing: the bridge was not heard for 500 ms";
+    case BridgeSays::kStopped:
+      return "Select does nothing: the robot is not armed";
+    default:
+      return "Select does nothing: the robot does not follow the walk";
+  }
+}
+
+}  // namespace
 
 void TiltMode::Update(const TiltControls& t_controls) noexcept {
   const bool pressed = select_.Update(t_controls.select);
@@ -23,10 +39,8 @@ void TiltMode::Update(const TiltControls& t_controls) noexcept {
     if (pressed) {
       news_ = "Select does nothing: the motion sensor of the joypad says nothing";
     }
-  } else if (pressed && !armed_) {
-    news_ = "Select does nothing: the robot is not armed";
-  } else if (pressed && !followed_) {
-    news_ = "Select does nothing: the robot does not follow the walk";
+  } else if (pressed && bridge_ != BridgeSays::kFollowsTheWalk) {
+    news_ = WhyNot(bridge_);
   } else if (pressed && on()) {
     End("the body no longer follows the tilt of the joypad: Select");
   } else if (pressed || on()) {
@@ -37,17 +51,20 @@ void TiltMode::Update(const TiltControls& t_controls) noexcept {
   }
 }
 
-void TiltMode::NoteArmed(const bool t_armed) noexcept {
-  armed_ = t_armed;
-  if (!armed_) {
-    End("the body no longer follows the tilt of the joypad: the robot was stopped");
-  }
-}
-
-void TiltMode::NoteFollowed(const bool t_followed) noexcept {
-  followed_ = t_followed;
-  if (!followed_) {
-    End("the body no longer follows the tilt of the joypad: the robot does not follow the walk any more");
+void TiltMode::NoteBridge(const BridgeSays t_says) noexcept {
+  bridge_ = t_says;
+  switch (bridge_) {
+    case BridgeSays::kSilent:
+      End("the body no longer follows the tilt of the joypad: the bridge was not heard for 500 ms");
+      break;
+    case BridgeSays::kStopped:
+      End("the body no longer follows the tilt of the joypad: the robot was stopped");
+      break;
+    case BridgeSays::kFollowsAnother:
+      End("the body no longer follows the tilt of the joypad: the robot does not follow the walk any more");
+      break;
+    case BridgeSays::kFollowsTheWalk:
+      break;
   }
 }
 

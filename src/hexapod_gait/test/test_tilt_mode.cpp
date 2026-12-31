@@ -7,7 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <limits>
 #include <optional>
 #include <string>
@@ -18,6 +17,8 @@
 
 namespace {
 
+using hexapod::gait::BridgeSays;
+using hexapod::gait::kBridgeTimeout;
 using hexapod::gait::Tilt;
 using hexapod::gait::TiltControls;
 using hexapod::gait::TiltMode;
@@ -29,8 +30,7 @@ const TiltControls kSelect{.select = true, .tilt = kHeld};
 /** @brief A mode for a robot that is armed and follows the walk. */
 TiltMode Ready() {
   TiltMode mode;
-  mode.NoteArmed(true);
-  mode.NoteFollowed(true);
+  mode.NoteBridge(BridgeSays::kFollowsTheWalk);
   return mode;
 }
 
@@ -123,45 +123,60 @@ TEST(TiltMode, DoesNotGoOnWithoutATiltAndSaysSo) {
   EXPECT_FALSE(mode.on()) << "still the same press";
 }
 
-/** @brief One of the two things the bridge says. */
-using Note = void (TiltMode::*)(bool) noexcept;
-const std::vector<std::pair<std::string, Note>> kNotes{{"armed", &TiltMode::NoteArmed},
-                                                       {"follows the walk", &TiltMode::NoteFollowed}};
+/** @brief What the bridge may say that leaves the mode off, and the words that name it: when it ends, when Select is
+ * pressed. */
+struct Reason {
+  BridgeSays says;
+  std::string when_it_ends;
+  std::string when_pressed;
+};
+const std::string kNotHeard{"the bridge was not heard for " + std::to_string(kBridgeTimeout.count()) + " ms"};
+const std::vector<Reason> kReasons{
+    {BridgeSays::kSilent, kNotHeard, kNotHeard},
+    {BridgeSays::kStopped, "the robot was stopped", "the robot is not armed"},
+    {BridgeSays::kFollowsAnother, "the robot does not follow the walk any more", "the robot does not follow the walk"}};
 
-TEST(TiltMode, DoesNotGoOnBeforeTheRobotIsArmedAndFollowsTheWalk) {
-  for (std::size_t missing = 0; missing < kNotes.size(); ++missing) {
-    const auto& [what, note] = kNotes.at(missing);
-    TiltMode mode;
-    (mode.*kNotes.at(1 - missing).second)(true);
+TEST(TiltMode, DoesNotGoOnBeforeTheRobotFollowsTheWalkAndSaysWhy) {
+  for (const auto& [says, when_it_ends, when_pressed] : kReasons) {
+    TiltMode mode = Ready();
+    mode.NoteBridge(says);
     mode.Update(kNothing);
     mode.Update(kSelect);
-    EXPECT_FALSE(mode.on()) << "not " << what;
-    EXPECT_FALSE(mode.TakeNews().empty()) << "a press that does nothing has to be explained";
-    (mode.*note)(true);
-    EXPECT_FALSE(mode.on()) << what << ": what was pressed before counts for nothing";
+    EXPECT_FALSE(mode.on()) << when_pressed;
+    EXPECT_EQ(mode.TakeNews(), "Select does nothing: " + when_pressed);
+    mode.NoteBridge(BridgeSays::kFollowsTheWalk);
+    EXPECT_FALSE(mode.on()) << when_pressed << ": what was pressed before counts for nothing";
     mode.Update(kSelect);
     EXPECT_FALSE(mode.on()) << "nor does holding it";
     mode.Update(kNothing);
     mode.Update(kSelect);
-    EXPECT_TRUE(mode.on()) << what;
+    EXPECT_TRUE(mode.on());
   }
 }
 
-TEST(TiltMode, EndsWhenTheRobotStopsOrMayaTakesOverAndDoesNotComeBack) {
-  for (const auto& [what, note] : kNotes) {
+TEST(TiltMode, ABridgeThatWasNeverHeardIsSilent) {
+  TiltMode mode;
+  mode.Update(kNothing);
+  mode.Update(kSelect);
+  EXPECT_FALSE(mode.on());
+  EXPECT_EQ(mode.TakeNews(), "Select does nothing: " + kNotHeard);
+}
+
+TEST(TiltMode, EndsWhenTheRobotNoLongerFollowsTheWalkSaysWhyAndDoesNotComeBack) {
+  for (const auto& [says, when_it_ends, when_pressed] : kReasons) {
     auto mode = SwitchedOn();
     ASSERT_TRUE(mode.on());
-    (mode.*note)(true);
+    mode.NoteBridge(BridgeSays::kFollowsTheWalk);
     EXPECT_TRUE(mode.on()) << "the bridge repeats it";
     static_cast<void>(mode.TakeNews());
-    (mode.*note)(false);
-    EXPECT_FALSE(mode.on()) << "no longer " << what;
-    EXPECT_FALSE(mode.TakeNews().empty());
-    (mode.*note)(false);
+    mode.NoteBridge(says);
+    EXPECT_FALSE(mode.on()) << when_it_ends;
+    EXPECT_EQ(mode.TakeNews(), "the body no longer follows the tilt of the joypad: " + when_it_ends);
+    mode.NoteBridge(says);
     EXPECT_TRUE(mode.TakeNews().empty()) << "told once";
-    (mode.*note)(true);
+    mode.NoteBridge(BridgeSays::kFollowsTheWalk);
     mode.Update(kNothing);
-    EXPECT_FALSE(mode.on()) << what << " again needs a new press";
+    EXPECT_FALSE(mode.on()) << when_it_ends << ": it needs a new press";
   }
 }
 

@@ -42,26 +42,27 @@ rclcpp::NodeOptions Shipped() {
   return rclcpp::NodeOptions().arguments({"--ros-args", "--params-file", CONFIGURATION});
 }
 
-// What the log refuses while this exists; for one thread.
-class RefusalLog {
+// The lines of the log that begin so while this exists; for one thread.
+class LogLines {
  public:
-  RefusalLog() : before_(rcutils_logging_get_output_handler()) {
+  explicit LogLines(const std::string& t_begin) : before_(rcutils_logging_get_output_handler()) {
+    begin() = t_begin;
     lines().clear();
     rcutils_logging_set_output_handler([](const rcutils_log_location_t* /*location*/, int /*severity*/,
                                           const char* /*name*/, rcutils_time_point_value_t /*time*/,
                                           const char* t_format, va_list* t_arguments) {
       std::array<char, 256> text{};
       vsnprintf(text.data(), text.size(), t_format, *t_arguments);
-      if (const std::string line(text.data()); line.starts_with("refused")) {
+      if (const std::string line(text.data()); line.starts_with(begin())) {
         lines().push_back(line);
       }
     });
   }
-  ~RefusalLog() { rcutils_logging_set_output_handler(before_); }
-  RefusalLog(const RefusalLog&) = delete;
-  RefusalLog& operator=(const RefusalLog&) = delete;
-  RefusalLog(RefusalLog&&) = delete;
-  RefusalLog& operator=(RefusalLog&&) = delete;
+  ~LogLines() { rcutils_logging_set_output_handler(before_); }
+  LogLines(const LogLines&) = delete;
+  LogLines& operator=(const LogLines&) = delete;
+  LogLines(LogLines&&) = delete;
+  LogLines& operator=(LogLines&&) = delete;
 
   static std::vector<std::string>& lines() {
     static std::vector<std::string> lines;
@@ -69,6 +70,11 @@ class RefusalLog {
   }
 
  private:
+  static std::string& begin() {
+    static std::string begin;
+    return begin;
+  }
+
   rcutils_logging_output_handler_t before_;
 };
 
@@ -100,7 +106,9 @@ class GaitNodeTest : public testing::Test {
     for (int state = 0; state < t_states && !HasFatalFailure(); ++state) {
       if (bridge_speaks_) {
         motion_->publish(armed_);
-        pose_source_->publish(source_);
+        if (source_speaks_) {
+          pose_source_->publish(source_);
+        }
       }
       joypad_->publish(t_joypad);
       Spin(1);
@@ -138,6 +146,7 @@ class GaitNodeTest : public testing::Test {
   std_msgs::msg::Bool armed_;
   std_msgs::msg::String source_;
   bool bridge_speaks_{false};
+  bool source_speaks_{true};
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr motion_ =
       client_->create_publisher<std_msgs::msg::Bool>("/motion_enabled", 10);
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pose_source_ =
@@ -213,12 +222,12 @@ TEST_F(GaitNodeTest, RepeatsWhatItBeganWithWhateverWasChangedSince) {
 
 TEST_F(GaitNodeTest, RefusesAStepOutsideItsRangeAndSaysSo) {
   const GaitState before = state_;
-  const RefusalLog log;
+  const LogLines log{"refused"};
   EXPECT_EQ(Ask(Step(before.step_length_max + 0.001, 0.0)).step_length, before.step_length) << "nor clamped";
   EXPECT_EQ(Ask(Step(0.0, before.step_height_min - 0.001)).step_height, before.step_height) << "nor clamped";
   const auto said = [](const std::string& t_what) {
     return std::ranges::any_of(
-        RefusalLog::lines(), [&t_what](const std::string& t_line) { return t_line.find(t_what) != std::string::npos; });
+        LogLines::lines(), [&t_what](const std::string& t_line) { return t_line.find(t_what) != std::string::npos; });
   };
   EXPECT_TRUE(said("step length"));
   EXPECT_TRUE(said("step height"));
@@ -454,9 +463,14 @@ class TiltOfTheJoypadTest : public GaitNodeTest {
 
 TEST_F(TiltOfTheJoypadTest, AStopEndsItAndANewArmDoesNotBringItBack) {
   SwitchOn();
-  Bridge(false, "walk");
-  Hold(tilted_, 30);
-  ExpectLevel("stopped");
+  {
+    const LogLines log{"the body no longer follows"};
+    Bridge(false, "walk");
+    Hold(tilted_, 30);
+    ExpectLevel("stopped");
+    ASSERT_EQ(LogLines::lines().size(), 1U);
+    EXPECT_TRUE(LogLines::lines()[0].ends_with("the robot was stopped")) << LogLines::lines()[0];
+  }
   Press();
   ExpectLevel("pressed while stopped");
   Bridge(true, "walk");
@@ -486,9 +500,19 @@ TEST_F(TiltOfTheJoypadTest, FollowsNothingWithoutABridge) {
   Press();
   ExpectLevel("never heard");
   SwitchOn();
+  const LogLines log{"the body no longer follows"};
   bridge_speaks_ = false;
   Hold(tilted_, 60);  // 1.2 s: half a second until it counts as silent, and the way back
   ExpectLevel("fallen silent");
+  ASSERT_EQ(LogLines::lines().size(), 1U);
+  EXPECT_TRUE(LogLines::lines()[0].ends_with("the bridge was not heard for 500 ms")) << LogLines::lines()[0];
+}
+
+TEST_F(TiltOfTheJoypadTest, ABridgeThatSaysOnlyThatItIsArmedIsNotEnough) {
+  SwitchOn();
+  source_speaks_ = false;
+  Hold(tilted_, 60);  // 1.2 s
+  ExpectLevel("nobody says whose poses the robot follows");
 }
 
 TEST_F(TiltOfTheJoypadTest, EndsWithTheSensorAndWithTheJoypad) {

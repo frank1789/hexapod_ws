@@ -8,6 +8,7 @@
 #ifndef HEXAPOD_GAIT_TILT_MODE_H_
 #define HEXAPOD_GAIT_TILT_MODE_H_
 
+#include <chrono>
 #include <optional>
 #include <string_view>
 
@@ -24,6 +25,18 @@ struct TiltControls {
   std::optional<Tilt> tilt{}; /**< How the joypad is held; none while its sensor says nothing. */
 };
 
+/** @brief The bridge says ten times a second what the robot does, so after this long nobody knows. The words in
+ * tilt_mode.cc name it, and a test holds the two together. */
+constexpr std::chrono::milliseconds kBridgeTimeout{500};
+
+/** @brief What the robot does, as far as the tilt is concerned. */
+enum class BridgeSays {
+  kSilent,         /**< Not heard for @ref kBridgeTimeout, or never. The robot may be armed or not. */
+  kStopped,        /**< Not armed. */
+  kFollowsAnother, /**< Armed, with the poses of Maya or of nobody. */
+  kFollowsTheWalk,
+};
+
 /**
  * @brief The switch of the mode in which the body takes the roll and the pitch of the joypad. No ROS.
  *
@@ -38,11 +51,8 @@ class TiltMode {
   /** @brief Take a message of the joypad. */
   void Update(const TiltControls& t_controls) noexcept;
 
-  /** @brief Take whether the robot is known to be armed. */
-  void NoteArmed(bool t_armed) noexcept;
-
-  /** @brief Take whether the robot is known to follow the poses of the walk, and not those of Maya. */
-  void NoteFollowed(bool t_followed) noexcept;
+  /** @brief Take what the bridge says. */
+  void NoteBridge(BridgeSays t_says) noexcept;
 
   /** @brief The joypad is gone: a Select held when it is back was not pressed. */
   void Forget() noexcept;
@@ -59,8 +69,7 @@ class TiltMode {
 
   PressDetector select_;
   std::optional<Tilt> tilt_;
-  bool armed_{false};
-  bool followed_{false};
+  BridgeSays bridge_{BridgeSays::kSilent};
   std::string_view news_;
 };
 

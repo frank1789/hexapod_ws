@@ -180,14 +180,22 @@ func _say_tilt(now_ms: int) -> void:
 		angles = Labels.JOYPAD_TILT_ANGLES % [rad_to_deg(values["tilt_roll"]), rad_to_deg(values["tilt_pitch"])]
 	elif values.get("tilt_known") == 0.0:
 		angles = Labels.JOYPAD_NO_SENSOR
-	var follows: Variant = _follows.fresh(now_ms, JoypadState.LIMIT_MS)
+	var followed: Variant = _is_tilt_followed(now_ms)
 	var said := Labels.NO_DATA
-	# The body of a walk that the robot does not follow moves nothing.
-	var source: Variant = _source.fresh(now_ms, RobotMotion.BRIDGE_LIMIT_MS)
-	if follows != null and (not follows or Labels.JOYPAD_SOURCES.has(source)):
-		said = Labels.YES if follows and source == RobotMotion.FROM_THE_WALK else Labels.NO
+	if followed != null:
+		said = Labels.YES if followed else Labels.NO
 	_tilt.text = Labels.JOYPAD_TILT % [angles, said]
-	_tilt.add_theme_color_override("font_color", Palette.GOOD if has_angles and said != Labels.NO_DATA else Palette.WARNING)
+	_tilt.add_theme_color_override("font_color", Palette.GOOD if has_angles and followed != null else Palette.WARNING)
+
+
+## By the word of the robot; null while it does not say. The body of a walk that the robot does not follow
+## moves nothing.
+func _is_tilt_followed(now_ms: int) -> Variant:
+	var follows: Variant = _follows.fresh(now_ms, JoypadState.LIMIT_MS)
+	var source: Variant = _source.fresh(now_ms, RobotMotion.BRIDGE_LIMIT_MS)
+	if follows == null or (follows and not Labels.JOYPAD_SOURCES.has(source)):
+		return null
+	return follows and source == RobotMotion.FROM_THE_WALK
 
 
 static func _say(label: Label, words: String, is_so: bool, when_so: String) -> void:
@@ -197,9 +205,11 @@ static func _say(label: Label, words: String, is_so: bool, when_so: String) -> v
 
 func _show_buttons(now_ms: int) -> void:
 	var values := _joypad.values(now_ms)
-	_drawing.show_values(values)
+	var is_followed: bool = _is_tilt_followed(now_ms) == true
+	_drawing.show_values(values, is_followed)
 	for icon: JoypadIcon in _icons.values():
 		icon.show_values(values)
+		icon.show_followed(is_followed)
 
 
 ## What the guide says, for a test.

@@ -64,6 +64,7 @@ class GaitNode : public rclcpp::Node {
   void OnSettings(const hexapod_msgs::msg::GaitSettings& t_message);
   void Select(std::size_t t_gait);
   void Tick();
+  [[nodiscard]] BridgeSays HeardFromTheBridge(Clock::time_point t_now) const;
   void CheckTheBridge(Clock::time_point t_now);
   void TellTheTilt();
   void Publish();
@@ -77,8 +78,13 @@ class GaitNode : public rclcpp::Node {
   Drive wanted_{};
   BodyDrive body_wanted_{};
   std::optional<Clock::time_point> last_joypad_;
-  std::optional<Clock::time_point> armed_at_;    /**< When the bridge last said so; none once it said otherwise. */
-  std::optional<Clock::time_point> followed_at_; /**< The same for the walk as the source of the poses. */
+  /** @brief Something the bridge said, and when. */
+  struct Said {
+    bool is_so{false};
+    Clock::time_point at;
+  };
+  std::optional<Said> armed_;
+  std::optional<Said> follows_the_walk_;
   Clock::time_point last_tick_{Clock::now()};
   std::chrono::milliseconds joypad_timeout_{};
   hexapod_msgs::msg::GaitSettings defaults_;

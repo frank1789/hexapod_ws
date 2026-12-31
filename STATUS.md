@@ -84,9 +84,9 @@ outside the dev container, on the image of the services. The other cases of `hex
 
 | Package | Cases |
 | --- | --- |
-| `hexapod_bridge` | 138 |
-| `hexapod_gait` | 136 |
-| `hexapod_joypad` | 59 |
+| `hexapod_bridge` | 139 |
+| `hexapod_gait` | 142 |
+| `hexapod_joypad` | 67 |
 | `hexapod_model` | 50 |
 | `hexapod_servomotor` | 44 |
 | `hexapod_description` | 13 |
@@ -94,7 +94,7 @@ outside the dev container, on the image of the services. The other cases of `hex
 | `hexapod_dashboard` | 39 |
 | `hexapod_gateway` | 124 |
 | `hexapod_logger` | 107 |
-| `hexapod_viewer`, outside `colcon test` | 313 |
+| `hexapod_viewer`, outside `colcon test` | 314 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -280,10 +280,14 @@ its window passed `check.sh`, run by hand, against the new gateway, the real bri
 The accelerometer was made up in all of this. **Not tried: a real joypad, so neither the reading of its device nor which way its axes point; the new row of the guide seen by eye; the running
 services; the robot and its servos.**
 
-Later that day a review let the tilt go on only while the armed robot follows the walk, and end when Maya takes over, when the joypad lies still for 3 s and when a second
+Later that day a review let the tilt go on only while the armed robot follows the walk, and end when Maya takes over, when the values of the sensor stand still for 3 s and when a second
 joypad is there. `colcon test` for `hexapod_joypad`, `hexapod_gait`, `hexapod_dashboard` and `hexapod_bridge`: **395 tests, 0 errors, 0 failures**; the viewer 299 and
 the tools for Maya 180, all passed, and `check.sh` of the viewer. 25 faults put in on purpose were each found. The real bridge, gait and model nodes went through arming, Maya taking over and falling silent, and a stop, with a joypad and a Maya that were made up and
 no servo node. The two joypads were a made-up folder, and the frozen sensor made-up samples.
+
+Together with the drawing of the joypad, where the tilt has its place between the handles and is lit only while the body follows, `colcon test` for `hexapod_msgs`, `hexapod_joypad`,
+`hexapod_gait`, `hexapod_dashboard`, `hexapod_logger`, `hexapod_bridge` and `hexapod_gateway`: **648 tests, 0 errors, 0 failures**, 631 of them cases. The viewer: 314 tests, 0 failed, and `check.sh` passed.
+The guide was looked at in two rendered pictures, 1440x900 and 375x720. **Not tried: whether the mode ends for a joypad on a table.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
