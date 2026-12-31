@@ -297,6 +297,7 @@ TEST_F(LoggerNodeTest, WritesTheNewestImuSampleAFewTimesASecond) {
   const auto imu = Offer<sensor_msgs::msg::Imu>("d455/gyro/sample");
   Start({{"imu_rate_hz", 2.0}});
   ASSERT_TRUE(SpinUntil([&] { return imu->get_subscription_count() > 0; }));
+  const auto begun = std::chrono::steady_clock::now();
   sensor_msgs::msg::Imu sample;
   for (int i = 1; i <= 200; ++i) {
     sample.angular_velocity.x = i;
@@ -304,10 +305,15 @@ TEST_F(LoggerNodeTest, WritesTheNewestImuSampleAFewTimesASecond) {
     imu->publish(sample);
     SpinFor(10ms);
   }
-  SpinFor(1200ms);
+  EXPECT_TRUE(SpinUntil([this] {
+    const auto written = Lines("data", "topic", "/d455/gyro/sample");
+    return !written.empty() && written.back()["data"]["gyro"][0] == 200;
+  }));
   const auto lines = Lines("data", "topic", "/d455/gyro/sample");
+  // A busy machine takes longer over it, and then there are more.
+  const std::chrono::duration<double> took = std::chrono::steady_clock::now() - begun;
   EXPECT_GE(lines.size(), 3U);
-  EXPECT_LE(lines.size(), 7U);
+  EXPECT_LE(static_cast<double>(lines.size()), (2.3 * took.count()) + 1.0);
   EXPECT_FALSE(lines.back()["data"].contains("accel")) << "that sensor is not in this message";
   // Each line has the sample that was the last one then: as many came until there as its number says.
   int came = 0;
