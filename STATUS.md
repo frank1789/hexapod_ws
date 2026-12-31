@@ -50,7 +50,7 @@ flowchart LR
 | Joypad remapping | 🟡 | every button is mapped, in the order of the driver; not all pressed yet to check |
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
 | Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
-| Maya panel | 🟡 | sends to the simulated robot, and with a worked-out mapping to the 3D robot of a robot without servos (not tried in Maya); the mapping to the real one is not measured |
+| Maya panel | 🟡 | sends to the simulated robot, and with a worked-out mapping to the 3D robot of a robot without servos; holds the last valid pose while the rig is out of a servo's range (neither tried in Maya); the mapping to the real one is not measured |
 | Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines were joined into one graph over a cable on 27 December 2026: `gait/state` of the Pi reached the dashboard on the station at 50 Hz. Since 29 December the raw pictures of the camera on the Pi do too, once ROS was kept off Tailscale. The servos were off |
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request. The depth preset can be set by name, `HEXAPOD_DEPTH_PRESET`; on 29 December 2026 the camera of the LattePanda read 4 back after a start with `high_density`. Size and rate can be set, `HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`; 15 Hz for the depth ran for twenty minutes |
 | Camera watchdog | 🟡 | restarted the `camera` service after a frozen node and after a real stall, the second a quarter of an hour late because it watched the depth alone; it watches colour too now, and logs that both deliver; no colour stream has stopped alone under it yet. With the IMU on it watches the gyroscope since 30 December 2026, after the IMU had stopped alone on the Pi, cause unknown; tried on made-up messages only. The stalls come beside a compilation, seven in ten minutes, and did not in fifteen with the priority the camera has since 28 December 2026; one came with it on 29 December, during an image build, so it is no cure; the incomplete frames are unexplained |
@@ -302,6 +302,11 @@ The real gateway, bridge, gait and model nodes walked under a pushed body with a
 standing feet, see [doc/gait.md](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet).
 Together with the logger that fetches its messages, `colcon test` for `hexapod_msgs`, `hexapod_description`, `hexapod_model`, `hexapod_gait`, `hexapod_logger` and `hexapod_gateway`:
 **501 tests, 0 errors, 0 failures**, 487 of them cases, and the viewer: 316 tests, 0 failed.
+With the body of Maya's poses and the arrows in one tree, `scripts/check-viewer.sh` passed: 344 tests of the viewer, 0 failed, the real window against the real gateway, and its commands.
+
+The same day the panel of Maya learnt to stay on when the rig asks a joint for more than its servo can do (the owner's decision): it goes on sending the last pose that was valid, names the joint at the top and
+in red in the table, and follows the rig again by itself. No angle is clamped, and every other failure switches it off as before. The tools for Maya: 204 tests, OK; each new behaviour was seen failing
+for a fault put in on purpose. The files are on the workstation. **Not tried: Maya itself, `integration_test.py` included, and no pose was sent to a robot.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
