@@ -82,11 +82,11 @@ func _ready() -> void:
 		_top_bar.name_page(location.host)
 		if RobotView.asks_for_light(location.search):
 			_robot.tell_light(str(JavaScriptBridge.eval(NAME_OF_GPU)))
-		_link.open(GatewayAddress.url_of_page(location.protocol, location.host))
+		_open(GatewayAddress.url_of_page(location.protocol, location.host))
 	else:
 		get_window().min_size = SMALLEST_WINDOW
 		_top_bar.set_address(arguments.get("server", _saved_address()))
-		_link.open(GatewayAddress.url_of(_top_bar.address()))
+		_open(GatewayAddress.url_of(_top_bar.address()))
 	if arguments.has("capture"):
 		var capture := Capture.new()
 		capture.path = arguments["capture"]
@@ -161,6 +161,11 @@ func _on_address_typed(typed: String) -> void:
 		return
 	Settings.write("gateway", "address", typed.strip_edges())
 	_top_bar.leave_address()
+	_open(url)
+
+
+func _open(url: String) -> void:
+	_commands.forget()
 	_link.open(url)
 
 

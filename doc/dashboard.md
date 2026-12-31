@@ -409,24 +409,31 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 
 | Control | Does |
 |---|---|
-| `STOP`, or **the space bar** | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, and works as long as the window is connected |
-| `Arm` | the same as `start`. It is refused while no poses arrive, so **with nobody sending them it always says `no valid pose is arriving`**. Maya sends them, and with `HEXAPOD_WALK_FROM_GAIT=true` the walk does. It is off for a moment after every stop, and as long as the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with; the strip then says so |
+| the button, saying `STOP`, red | the same as `playstation`: the joints hold their last angles, powered. It never asks for a confirmation, goes out as the finger comes down, and works as long as the window is connected. **The space bar always does the same**, whatever the button says |
+| the button, saying `ARM`, blue | the same as `start`, as the finger lifts. It is refused while no poses arrive, so **with nobody sending them it always says `no valid pose is arriving`**. Maya sends them, and with `HEXAPOD_WALK_FROM_GAIT=true` the walk does |
 | `gait`, `speed` | choose tripod, ripple or wave, and the speed of the cycle, within the bounds the robot gives. They change `gait/state`: the Maya rig follows that, and the armed robot follows the rig, or [the walk itself](gait.md#without-maya) |
 | `step`, `lift` | how long and how high a step is, in millimetres, within [the range the robot gives](gait.md#which-steps-it-takes). A new length pauses the walk until the feet in the air are down, so the number follows a moment later. `n/a` before the robot has said its step, `NO DATA` when it fell silent. Off, with the reason, when the gateway or the robot is from before them |
 | `servos` | the time between two motor writes: the robot's own, or slower ones. The robot does not say which it uses, so none is shown as chosen |
 | `reset step and speed` | puts `step`, `lift` and `speed` back to what the robot began with, in one command. The numbers are the robot's, from `gait/defaults`. The gait stays as it is. Off, with the reason, on a robot that does not say them |
 
+- **One button arms or stops.** It says `ARM` only when the robot has said for a second that it is stopped, and could be armed; else
+  `STOP`: while the robot is armed, before it said anything, when it fell silent or its word is more than a second old, while a stop
+  is not confirmed, and while the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with. Why there is no `ARM` stands beside it. To `STOP` it turns at once. The
+  second is there for the finger that comes down to stop just as somebody else did, or taps twice: it must not find `ARM`.
+- **A press means what the button said when it began.** One that began on `STOP` has stopped already. One that began on `ARM` arms when it lifts, with
+  the ticket of its beginning, but not if the robot was armed or stopped in between, which the strip says, nor if the finger slid off. Held for more than about half a
+  second, its ticket can be out of date, and the bridge refuses it.
 - **The strip never shows what was asked as if it were so.** A gait that was chosen appears only when `gait/state` has it. A slider goes with
   the hand, and beside it stand two numbers: that of the robot, and after an arrow, in amber, the one asked for, `60 mm → 80 mm`.
   The arrow goes when the robot says the same. When it does not within 3 s, or refuses, the slider goes back to the robot; a length
-  that waits for the feet at a very low speed can still count later, and is shown then.
+  that waits for the feet at a very low speed, or in a walk that is [frozen](gait.md#when-the-walk-freezes) because a leg does not reach, can still count later, and is shown then.
 - **The sliders send while they are dragged**: the first change at once, then at most eight a second, always the newest and never a
   queue, and the last one when the finger lifts. On a slow link the next one waits for the answer to the one before.
   The gateway takes ten a second from each viewer, so an arm in between still fits, and a stop is not counted at all. Measured on the
   LattePanda, all on one machine: see [STATUS.md](../STATUS.md). **Dragging `step` keeps a walking robot nearly standing** until the finger lifts, because
   [each new length waits for the feet](gait.md#another-step-while-it-runs); `lift` and `speed` change under way.
 - Beside the controls stands what became of the last command: `accepted`, or `REFUSED` with the
-  reason. A stop has a line of its own, which no other command pushes away.
+  reason. A stop has a line of its own, and so has an arm: no other command pushes them away. A stop only clears what was said of an arm before it.
 - **`STOP NOT CONFIRMED: use the joypad or the power switch`** appears when the robot has not said
   that it is stopped 1.5 s after `STOP`, by the clock of the window, or at once when the connection
   breaks. Only the robot saying so makes it go away, not an answer and not a new connection, and only
@@ -436,7 +443,7 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
   counted within a second or not at all; `robot armed` or `robot stopped` tells which.
 - **The space bar works while the window, or the page in the browser, has the keyboard**: not while
   the address bar, another tab or another program has it. There it does nothing but stop, also in an
-  open list; Enter presses a button and picks an entry.
+  open list; Enter presses a button and picks an entry. When the button turns to `ARM` it lets go of the keyboard, so the Enter after a stop does not arm.
 - Everything is off, and says why, while there is no connection, when the gateway takes no
   commands, and when the address of this computer may not command.
 - **Closing the window does not stop the robot.** The joypad commands beside it, and

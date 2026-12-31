@@ -35,7 +35,7 @@ const EXPECTED := {
 		"obstacles": ["0.53 m", "0.52 m"],
 		"horizon": true,
 	},
-	"commands": {"can_arm": true},
+	"commands": {"robot": "robot armed", "button": "STOP · space bar", "can_arm": false, "why_not": ""},
 	"robot": {
 		"caption": "Walk from above · ripple", "model": "",
 		"place": {"at": Vector3(0.25, 0.0, 0.1), "said": Labels.PLACE_COUNTED},
@@ -73,7 +73,7 @@ const EXPECTED_SILENT := {
 		# These two can be asked for whether or not anything comes.
 		"layers": [Labels.LAYER_DEPTH, Labels.LAYER_INFRARED],
 	},
-	"commands": {"can_arm": false, "why_not": Labels.CANNOT_ARM % Labels.NO_TICKET},
+	"commands": {"can_arm": false, "why_not": Labels.CANNOT_ARM % Labels.STATE_UNKNOWN},
 	"robot": {
 		"caption": "Walk from above · n/a", "pose": {}, "model": Labels.NOT_LIVE,
 		"place": {"at": Vector3(0.25, 0.0, 0.1), "said": Labels.NO_DATA},

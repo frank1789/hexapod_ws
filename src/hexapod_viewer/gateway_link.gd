@@ -1,7 +1,8 @@
 extends RefCounted
 ## The WebSocket to the gateway. Listens, and tries again whenever it is lost. What it sends
-## is a command somebody has just given: nothing is repeated, and nothing is kept for later. And
-## which of the optional pictures it wants, which is between it and the gateway.
+## is a command it is given: it repeats none and keeps none for later. For a change of the walk,
+## and for no other command, walk_requests.gd does, for two seconds at most. And which of the
+## optional pictures it wants, which is between it and the gateway.
 ##
 ## Mostly nothing is sent, so a machine at the other end that vanished without a word is
 ## not noticed by TCP. A link on which nothing at all arrives is therefore given up. The

@@ -2,11 +2,13 @@ extends "res://test/suite.gd"
 ## The command strip by itself: what it asks for, and what it says of the robot.
 
 const AgedValue := preload("res://aged_value.gd")
+const ArmOrStop := preload("res://arm_or_stop.gd")
 const CommandPanel := preload("res://command_panel.gd")
 const Fixtures := preload("res://test/fixtures.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
 const GatewayLink := preload("res://gateway_link.gd")
 const Labels := preload("res://labels.gd")
+const WalkRequests := preload("res://walk_requests.gd")
 const WalkSlider := preload("res://walk_slider.gd")
 
 const HEARD_MS := 10000
@@ -22,8 +24,7 @@ func test_it_is_off_and_says_why() -> void:
 	check_equal(_off(panel, true, _commands("hello_without_commands")), Labels.COMMANDS_UNKNOWN_TO_GATEWAY, "an old gateway")
 	check(_off(panel, true, _commands("hello_commands_off")).contains("switched off"), "commands off")
 	check(_off(panel, true, _commands("hello_to_strangers")).contains("Tailscale"), "a strange address")
-	panel.take_ticket(_ticket(TICKET), HEARD_MS)
-	panel.refresh(HEARD_MS, true, _commands("hello"))
+	_stay_stopped(panel, HEARD_MS)
 	var said := panel.shown()
 	check_equal([said["can_stop"], said["can_arm"], said["can_walk"], said["why_not"]], [true, true, true, ""], "on")
 	panel.free()
@@ -47,8 +48,9 @@ func test_the_bounds_are_those_of_the_robot() -> void:
 func test_every_control_asks_for_its_command() -> void:
 	var panel := _on()
 	var asked := _record(panel)
-	panel._arm.pressed.emit()
-	panel._stop.pressed.emit()
+	_press(panel)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	_press(panel)
 	panel._gait.item_selected.emit(2)
 	for slid: Array in [[0.5, panel._speed], [0.08, panel._step_length], [0.04, panel._step_height]]:
 		_slide(panel, slid[0], slid[1])
@@ -189,6 +191,12 @@ func test_without_the_numbers_of_the_robot_there_is_no_reset() -> void:
 	var panel := _walking()
 	var asked := _record(panel)
 	check_equal([panel.shown()["can_reset"], panel._reset.tooltip_text], [false, Labels.DEFAULTS_UNKNOWN], "none came")
+	check_equal(panel.shown()["why_not"], "", "they come once a second, and the walk was heard just now")
+	for after_ms: int in [CommandPanel.DEFAULTS_DUE_MS - 1, CommandPanel.DEFAULTS_DUE_MS]:
+		_hear(panel, {}, HEARD_MS + after_ms)
+		panel.take_motion({"enabled": true}, HEARD_MS + after_ms, FRESH_MS)
+		panel.refresh(HEARD_MS + after_ms, true, _commands("hello"))
+		check_equal(panel.shown()["why_not"].is_empty(), after_ms < CommandPanel.DEFAULTS_DUE_MS, "after %d ms" % after_ms)
 	check_equal(panel.shown()["why_not"], Labels.CANNOT_RESET % Labels.DEFAULTS_UNKNOWN, "and why, without a pointer")
 	for field: String in ["speed", "step_length", "step_height"]:
 		for odd: Variant in [null, "0.1", 0.0, -1.0]:
@@ -428,15 +436,17 @@ func test_another_command_without_a_word_says_so() -> void:
 	var panel := _on()
 	panel.note_asked("arm", 1, HEARD_MS)
 	panel.refresh(HEARD_MS + CommandPanel.ANSWER_LIMIT_MS, true, _commands("hello"))
-	check_equal([panel.shown()["other"], panel.shown()["alarm"]], ["arm: no answer yet", ""], "late")
+	check_equal([panel.shown()["arm"], panel.shown()["alarm"]], ["arm: no answer yet", ""], "late")
 	panel.take_answer(_refused(1))
-	check(panel.shown()["other"].contains("REFUSED"), "its answer is shown when it comes")
+	check(panel.shown()["arm"].contains("REFUSED"), "its answer is shown when it comes")
 	panel.free()
 
 
 func test_a_wish_is_not_shown_as_a_fact() -> void:
-	var panel := _on()
+	var panel := CommandPanel.new()
+	panel.refresh(HEARD_MS - 2 * ArmOrStop.SETTLED_MS, true, _commands("hello"))
 	check_equal([panel.shown()["robot"], panel.shown()["gait"]], ["robot n/a", NOTHING], "the robot said nothing")
+	_stay_stopped(panel, HEARD_MS)
 	panel.take_motion({"enabled": false}, HEARD_MS, FRESH_MS)
 	panel.take_gait(_gait(), HEARD_MS)
 	panel.refresh(HEARD_MS, true, _commands("hello"))
@@ -444,7 +454,7 @@ func test_a_wish_is_not_shown_as_a_fact() -> void:
 	check_equal([before["robot"], before["gait"], before["speed"]], ["robot stopped", "wave", "×0.50"], "what it said")
 	panel._gait.select(0)
 	_slide(panel, 2.0)
-	panel._arm.pressed.emit()
+	_press(panel)
 	panel.note_asked("arm", 1, HEARD_MS)
 	panel.take_answer({"id": 1, "is_accepted": true, "reason": "", "detail": "armed"})
 	panel.refresh(HEARD_MS, true, _commands("hello"))
@@ -461,11 +471,11 @@ func test_a_wish_is_not_shown_as_a_fact() -> void:
 func test_what_became_of_a_command_is_said() -> void:
 	var panel := _on()
 	panel.note_asked("arm", 1, HEARD_MS)
-	check_equal(panel.shown()["other"], "arm: asked…", "on its way")
+	check_equal(panel.shown()["arm"], "arm: asked…", "on its way")
 	panel.take_answer(_refused(9))
-	check_equal(panel.shown()["other"], "arm: asked…", "the answer to something else")
+	check_equal(panel.shown()["arm"], "arm: asked…", "the answer to something else")
 	panel.take_answer(_refused(1))
-	check_equal(panel.shown()["other"], "arm: REFUSED, the robot said no (no valid pose is arriving)", "refused")
+	check_equal(panel.shown()["arm"], "arm: REFUSED, the robot said no (no valid pose is arriving)", "refused")
 	panel.note_asked("servo_speed", GatewayLink.NOT_SENT, HEARD_MS)
 	check_equal(panel.shown()["other"], "servo speed: NOT SENT", "not sent")
 	panel.free()
@@ -496,37 +506,255 @@ func test_a_lost_connection_leaves_nothing_behind() -> void:
 	panel.free()
 
 
-func test_an_arm_carries_the_ticket_held_at_the_press() -> void:
+func test_an_arm_carries_the_ticket_held_as_the_finger_came_down() -> void:
 	var panel := _on()
 	var asked := _record(panel)
-	panel._arm.pressed.emit()
+	panel._button.button_down.emit()
+	check_equal(asked, [], "not before the finger lifts")
 	panel.take_ticket(_ticket("8"), HEARD_MS)
+	_lift(panel)
 	check_equal(asked, [["arm", {"ticket": TICKET}]], "the one of then")
-	panel._arm.pressed.emit()
+	_press(panel)
 	check_equal(asked.back(), ["arm", {"ticket": "8"}], "the one of now")
+	panel.free()
+
+
+func test_the_button_says_what_a_press_does() -> void:
+	var panel := CommandPanel.new()
+	check_equal(panel.shown()["button"], "STOP · space bar", "nobody said anything")
+	for step in ArmOrStop.SETTLED_MS / 100 + 1:
+		panel.refresh(HEARD_MS + step * 100, true, _commands("hello"))
+		panel.take_ticket(_ticket(TICKET), HEARD_MS + step * 100)
+	check_equal([panel.shown()["button"], panel.shown()["why_not"]],
+			["STOP · space bar", Labels.CANNOT_ARM % Labels.STATE_UNKNOWN], "the robot never said what it is, and why")
+	_stay_stopped(panel, HEARD_MS + 5000)
+	check_equal([panel.shown()["button"], panel._button.theme_type_variation, panel.shown()["can_stop"]],
+			["ARM", &"Arm", true], "stopped, and the space bar still stops")
+	panel.take_motion({"enabled": true}, HEARD_MS + 5000, FRESH_MS)
+	check_equal([panel.shown()["button"], panel._button.theme_type_variation], ["STOP · space bar", &"Stop"],
+			"armed, without a refresh")
+	check(not panel.shown()["can_arm"], "no arm")
+	panel.free()
+
+
+func test_an_arm_is_not_offered_on_a_state_nobody_measured() -> void:
+	var late := func(panel: CommandPanel) -> void:
+		panel.take_ticket(_ticket(TICKET), HEARD_MS + CommandPanel.ARMED_LIMIT_MS)
+		panel.refresh(HEARD_MS + CommandPanel.ARMED_LIMIT_MS, true, _commands("hello"))
+	var held_up := func(panel: CommandPanel) -> void:
+		panel.take_motion({"enabled": false}, HEARD_MS, CommandPanel.ARMED_LIMIT_MS)
+	var without_a_time := func(panel: CommandPanel) -> void: panel.take_motion({"enabled": false}, HEARD_MS, NAN)
+	var odd := func(panel: CommandPanel) -> void: panel.take_motion({"enabled": "no"}, HEARD_MS, FRESH_MS)
+	var lost := func(panel: CommandPanel) -> void: panel.refresh(HEARD_MS, false, {})
+	var only_stop := func(panel: CommandPanel) -> void:
+		var commands := _commands("hello")
+		commands["types"].erase("arm")
+		panel.refresh(HEARD_MS, true, commands)
+	for case: Array in [["fell silent", late], ["held up on the way", held_up], ["without a time", without_a_time],
+			["no state", odd], ["no connection", lost], ["the gateway takes no arm", only_stop]]:
+		var panel := _on()
+		check_equal(panel.shown()["button"], "ARM", "before: " + case[0])
+		case[1].call(panel)
+		check_equal([panel.shown()["button"], panel.shown()["can_arm"]], ["STOP · space bar", false], case[0])
+		check_equal(panel.shown()["can_stop"], case[0] != "no connection", "a stop goes as long as there is a link: " + case[0])
+		panel.free()
+
+
+# Pressed twice in a hurry, or just as somebody else stopped the robot.
+func test_the_tap_after_a_stop_does_not_arm() -> void:
+	for is_own: bool in [true, false]:
+		var panel := _on()
+		var asked := _record(panel)
+		panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+		if is_own:
+			_press(panel)
+			panel.note_asked("stop", 1, HEARD_MS)
+		for after_ms in [100, 200, 300, 600, 900]:
+			var now_ms: int = HEARD_MS + after_ms
+			panel.take_motion({"enabled": false}, now_ms, 0.0)
+			panel.take_ticket(_ticket("8"), now_ms)
+			panel.refresh(now_ms, true, _commands("hello"))
+			_press(panel)
+		check(asked.all(func(entry: Array) -> bool: return entry[0] == "stop"), "only stops: %s" % [asked])
+		check_equal(asked.size(), 6 if is_own else 5, "and every one of them went out")
+		panel.free()
+
+
+# Enter presses whatever has the focus.
+func test_the_button_lets_go_of_the_keyboard_when_it_turns_to_arm() -> void:
+	var panel := _on()
+	Engine.get_main_loop().root.add_child(panel)
+	panel.stop()
+	check(panel._button.has_focus(), "after a stop Enter stops")
+	_stay_stopped(panel, HEARD_MS + 3000, "8")
+	check_equal([panel.shown()["button"], panel._button.has_focus()], ["ARM", false], "and does not arm")
+	panel.free()
+
+
+func test_no_arm_is_offered_while_a_stop_is_not_confirmed() -> void:
+	var panel := _on()
+	panel.note_asked("stop", 1, HEARD_MS)
+	panel.stop()
+	panel.refresh(HEARD_MS, true, _commands("hello"))
+	check_equal(panel.shown()["why_not"], "", "the ticket that ended with it is not missed yet")
+	for after_ms in range(0, 3000, 100):
+		# Each of them says how it was before the stop.
+		panel.take_motion({"enabled": false}, HEARD_MS + after_ms, float(after_ms) if after_ms < 900 else 899.0)
+		if after_ms < 900 + CommandPanel.REPORT_MARGIN_MS:
+			panel.take_ticket(_ticket("8"), HEARD_MS + after_ms)
+			panel.refresh(HEARD_MS + after_ms, true, _commands("hello"))
+			check(not panel.shown()["can_arm"], "%d ms after the stop" % after_ms)
+	panel.free()
+
+
+func test_a_press_means_what_the_button_said_when_it_began() -> void:
+	var panel := _on()
+	var asked := _record(panel)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	panel._button.button_down.emit()
+	check_equal(asked, [["stop", {}]], "a stop does not wait for the finger to lift")
+	_stay_stopped(panel, HEARD_MS + 3000, "8")
+	check_equal(panel.shown()["button"], "ARM", "the word changed under the finger")
+	_lift(panel)
+	check_equal(asked, [["stop", {}]], "and it lifts from what was a stop")
+	panel._button.button_down.emit()
+	panel.take_motion({"enabled": true}, HEARD_MS + 3000, FRESH_MS)
+	check_equal(panel.shown()["button"], "STOP · space bar", "somebody else armed it")
+	_lift(panel)
+	check_equal(asked, [["stop", {}]], "neither an arm nor a stop")
+	check_equal(panel.shown()["arm"], "arm: NOT SENT, " + Labels.OVERTAKEN, "and why")
+	panel.free()
+
+
+func test_a_stop_under_the_finger_ends_the_arm() -> void:
+	var panel := _on()
+	var asked := _record(panel)
+	panel._button.button_down.emit()
+	panel.stop()
+	_lift(panel)
+	check_equal(asked, [["stop", {}]], "the space bar during the press")
+	panel.free()
+
+
+func test_a_finger_that_slid_off_does_not_arm() -> void:
+	var panel := _on()
+	var asked := _record(panel)
+	panel._button.button_down.emit()
+	panel._button.button_up.emit()
+	panel._button.pressed.emit()
+	check_equal(asked, [], "nothing is left of that press")
+	panel.free()
+
+
+func test_a_stop_does_not_wait_for_a_walk_change() -> void:
+	var panel := _walking()
+	var asked := _record(panel)
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	panel._speed.drag_started.emit()
+	_slide(panel, 0.6)
+	panel.note_asked("gait_settings", 1, HEARD_MS, {"speed": 0.6})
+	_slide(panel, 0.65)
+	for time in 3:
+		_press(panel)
+	check_equal(asked.slice(1), [["stop", {}], ["stop", {}], ["stop", {}]], "each at once, while a change waits")
+	panel.free()
+
+
+func test_the_answer_to_an_arm_is_not_lost_to_a_walk_change() -> void:
+	var panel := _walking()
+	panel.note_asked("arm", 1, HEARD_MS)
+	_slide(panel, 0.6)
+	panel.note_asked("gait_settings", 2, HEARD_MS, {"speed": 0.6})
+	_slide(panel, 0.65)
+	panel.send_due(HEARD_MS + 60000)
+	check_equal(panel.shown()["other"], "walk: NOT SENT", "the change was dropped")
+	panel.take_answer(_refused(1))
+	check(panel.shown()["arm"].contains("no valid pose is arriving"), "and the arm is still answered")
+	panel.free()
+
+
+func test_a_dropped_walk_change_leaves_the_answer_of_the_servos() -> void:
+	var panel := _walking()
+	_slide(panel, 0.6)
+	panel.note_asked("gait_settings", 1, HEARD_MS, {"speed": 0.6})
+	_slide(panel, 0.65)
+	panel.note_asked("servo_speed", 2, HEARD_MS)
+	panel.send_due(HEARD_MS + 60000)
+	panel.take_answer(_refused(2))
+	check(panel.shown()["other"].begins_with("servo speed: REFUSED"), "said")
+	panel.free()
+
+
+func test_a_stop_takes_the_old_word_about_an_arm_away() -> void:
+	var panel := _on()
+	panel.note_asked("arm", 1, HEARD_MS)
+	panel.note_asked("stop", 2, HEARD_MS)
+	check_equal(panel.shown()["arm"], "arm: asked…", "not while its answer is due")
+	panel.take_answer({"id": 1, "is_accepted": true, "reason": "", "detail": "armed"})
+	panel.note_asked("stop", 3, HEARD_MS)
+	check_equal(panel.shown()["arm"], "", "it is over")
+	panel.free()
+
+
+# The next connection can be there before a refresh saw that the last one is gone.
+func test_what_was_known_of_a_robot_is_forgotten_for_the_next() -> void:
+	var panel := _walking()
+	panel.take_defaults(_defaults(), HEARD_MS)
+	var asked := _record(panel)
+	# Late enough for the change that waits not to wait for an answer any more.
+	var later_ms := HEARD_MS + WalkRequests.ANSWER_LIMIT_MS + 1
+	_slide(panel, 0.6)
+	panel.note_asked("gait_settings", 1, HEARD_MS, {"speed": 0.6})
+	_slide(panel, 0.65)
+	panel.note_asked("arm", 2, HEARD_MS)
+	panel.forget()
+	check(not panel.shown()["can_stop"], "nothing is offered until the next one says what it takes")
+	asked.clear()
+	panel.send_due(later_ms)
+	panel.take_gait(_gait(), later_ms)
+	panel.refresh(later_ms, true, _commands("hello"))
+	panel._reset.pressed.emit()
+	_press(panel)
+	check_equal(asked, [["stop", {}]], "no change, no defaults and no arm of the one before")
+	check_equal([panel.shown()["robot"], panel.shown()["speed_asked"]], ["robot n/a", ""], "and nothing shown of it")
+	panel.take_answer({"id": 2, "is_accepted": true, "reason": "", "detail": "armed"})
+	check_equal(panel.shown()["arm"], "arm: NO ANSWER, the connection was lost", "nor its answer")
 	panel.free()
 
 
 func test_without_a_ticket_no_arm_is_sent() -> void:
 	var panel := CommandPanel.new()
 	var asked := _record(panel)
-	for odd: Dictionary in [{}, {"ticket": 7.0, "valid_ms": 1000.0}, {"ticket": "", "valid_ms": 1000.0}, {"ticket": "7"}]:
-		panel.take_ticket(odd, HEARD_MS)
-	panel.refresh(HEARD_MS, true, _commands("hello"))
+	for step in range(0, 2001, 100):
+		var now_ms: int = HEARD_MS + step
+		for odd: Dictionary in [{}, {"ticket": 7.0, "valid_ms": 1000.0}, {"ticket": "", "valid_ms": 1000.0}, {"ticket": "7"}]:
+			panel.take_ticket(odd, now_ms)
+		panel.take_motion({"enabled": false}, now_ms, FRESH_MS)
+		panel.refresh(now_ms, true, _commands("hello"))
 	var said := panel.shown()
 	check_equal([said["can_stop"], said["can_arm"], said["why_not"]],
-			[true, false, Labels.CANNOT_ARM % Labels.NO_TICKET], "off, and why")
-	panel._arm.pressed.emit()
-	check_equal([asked, panel.shown()["other"]], [[], "arm: NOT SENT, " + Labels.NO_TICKET], "pressed all the same")
+			[true, false, Labels.CANNOT_ARM % Labels.NO_TICKET], "not offered, and why")
+	_press(panel)
+	check_equal(asked, [["stop", {}]], "the button is a stop")
 	panel.free()
 
 
 func test_a_ticket_does_not_outlast_the_silence_of_the_bridge() -> void:
 	var panel := _on()
-	panel.refresh(HEARD_MS + TICKET_LIFE_MS - 1, true, _commands("hello"))
-	check(panel.shown()["can_arm"], "in time")
-	panel.refresh(HEARD_MS + TICKET_LIFE_MS, true, _commands("hello"))
-	check(not panel.shown()["can_arm"], "too late")
+	for after_ms: int in [TICKET_LIFE_MS - 1, TICKET_LIFE_MS]:
+		panel.take_motion({"enabled": false}, HEARD_MS + after_ms, FRESH_MS)
+		panel.refresh(HEARD_MS + after_ms, true, _commands("hello"))
+		check_equal(panel.shown()["can_arm"], after_ms < TICKET_LIFE_MS, "after %d ms" % after_ms)
+	panel.free()
+
+
+# It ended since the last refresh.
+func test_a_ticket_that_just_ended_is_said_and_not_sent() -> void:
+	var panel := _on()
+	var asked := _record(panel)
+	panel.send_due(HEARD_MS + TICKET_LIFE_MS)
+	_press(panel)
+	check_equal([asked, panel.shown()["arm"]], [[], "arm: NOT SENT, " + Labels.NO_TICKET], "said")
 	panel.free()
 
 
@@ -535,18 +763,19 @@ func test_a_stop_ends_the_ticket_that_was_held() -> void:
 	var by_hand := func(panel: CommandPanel) -> void: panel.stop()
 	var by_somebody_else := func(panel: CommandPanel) -> void:
 		panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
-		check_equal(_can_arm(panel), true, "armed")
 		panel.take_motion({"enabled": false}, HEARD_MS, FRESH_MS)
-	var by_the_link := func(panel: CommandPanel) -> void: panel.refresh(HEARD_MS, false, {})
+	var by_the_link := func(panel: CommandPanel) -> void:
+		panel.refresh(HEARD_MS, false, {})
+		panel.take_motion({"enabled": false}, HEARD_MS, FRESH_MS)
 	for case: Array in [["own", by_hand], ["of the joypad", by_somebody_else], ["lost connection", by_the_link]]:
 		var panel := _on()
-		check_equal(_can_arm(panel), true, "before")
+		check_equal(_has_ticket(panel), true, "before")
 		case[1].call(panel)
-		check_equal(_can_arm(panel), false, "dropped: " + case[0])
+		check_equal(_has_ticket(panel), false, "dropped: " + case[0])
 		panel.take_ticket(_ticket(TICKET), HEARD_MS)
-		check_equal(_can_arm(panel), false, "the same again: " + case[0])
+		check_equal(_has_ticket(panel), false, "the same again: " + case[0])
 		panel.take_ticket(_ticket("8"), HEARD_MS)
-		check_equal(_can_arm(panel), true, "a fresh one: " + case[0])
+		check_equal(_has_ticket(panel), true, "a fresh one: " + case[0])
 		panel.free()
 
 
@@ -555,23 +784,43 @@ func test_a_robot_that_stays_stopped_ends_no_ticket() -> void:
 	var panel := _on()
 	for report in 2:
 		panel.take_motion({"enabled": false}, HEARD_MS, FRESH_MS)
-	check_equal(_can_arm(panel), true, "still held")
+	check_equal([_has_ticket(panel), panel.shown()["can_arm"]], [true, true], "still held")
 	panel.free()
 
 
-func _can_arm(panel: CommandPanel) -> bool:
+# Of a robot that says that it is stopped.
+func _has_ticket(panel: CommandPanel) -> bool:
 	panel.refresh(HEARD_MS, true, _commands("hello"))
-	return panel.shown()["can_arm"]
+	return panel.shown()["why_not"] != Labels.CANNOT_ARM % Labels.NO_TICKET
+
+
+# In the order of the engine, see BaseButton. test/check_commands.gd presses with a real mouse.
+func _press(panel: CommandPanel) -> void:
+	panel._button.button_down.emit()
+	_lift(panel)
+
+
+func _lift(panel: CommandPanel) -> void:
+	panel._button.pressed.emit()
+	panel._button.button_up.emit()
+
+
+# As a robot at rest does it, ten times a second, for long enough to be offered an arm at `until_ms`.
+func _stay_stopped(panel: CommandPanel, until_ms: int, ticket := TICKET) -> void:
+	for now_ms in range(until_ms - ArmOrStop.SETTLED_MS, until_ms + 1, 100):
+		panel.take_motion({"enabled": false}, now_ms, 0.0)
+		panel.take_ticket(_ticket(ticket), now_ms)
+		panel.refresh(now_ms, true, _commands("hello"))
 
 
 func _ticket(number: String) -> Dictionary:
 	return {"ticket": number, "valid_ms": float(TICKET_LIFE_MS)}
 
 
+# Connected to a robot that is stopped and can be armed.
 func _on() -> CommandPanel:
 	var panel := CommandPanel.new()
-	panel.take_ticket(_ticket(TICKET), HEARD_MS)
-	panel.refresh(HEARD_MS, true, _commands("hello"))
+	_stay_stopped(panel, HEARD_MS)
 	return panel
 
 

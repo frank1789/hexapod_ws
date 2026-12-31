@@ -662,13 +662,15 @@ with them off.
       length already stops first and eases in, in `GaitEngine::AdvanceStretch`
 - [ ] Measure the step the legs can reach on the robot, body supported, and set `step_length_min` to
       `step_height_max` in `gait.yaml` by it: today's range is worked out from the lengths of the leg
+- [ ] Arm and stop with the one button on a phone and in the browsers in use: tried only with made-up events in the desktop window.
+      Is the second it waits before it says `ARM` right by hand?
 - [ ] Drag the sliders of the walk on a phone and in the browsers in use, and press the reset: tried only with made-up events in the desktop window
 - [ ] Decide whether dragging `step` should wait for the finger to lift: each new length waits for the feet, so a walking robot nearly stands until then
 - [ ] Try the step in the Maya panel: its two fields were never opened in Maya
 - [x] Set the servo speed from the window, within `min_write_interval_ms`:
       `max_joint_speed_deg_s` is read at the start only, and has no control
 - [ ] Fix six findings of clang-tidy 21.1.8 in `message_json.cc` and `test_wire.cpp`
-- [ ] Clear the panels of the viewer when another gateway is chosen: they show the old one for up to 5 s
+- [ ] Clear the panels of the viewer when another gateway is chosen: they show the old one for up to 5 s. The strip of the commands is cleared
 - [ ] Try the commands on the robot, with its servos off first
 - [ ] Let the servo node say which write interval it uses: the window cannot show it today
 - [ ] **Decision** (owner): arming from the window is refused while no pose stream runs. Is that

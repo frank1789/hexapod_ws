@@ -289,6 +289,9 @@ subjects.
 
 ### Changed
 
+- **One button in the viewer arms or stops**, in the place of `STOP` and `Arm`. It says `ARM`, in blue, only when the robot has said for a second that it is
+  stopped, and `STOP`, in red, otherwise, also when nobody knows. A press does what the button said when it began. The space bar stops as before.
+  The station needs a new image. **Not tried in a browser or with a finger**
 - The udev rule of the camera, `docker/99-hexapod-realsense-imu.rules`, also keeps it out of USB autosuspend
   (`power/control` `on`). **A trial**: the IMU stopped twice on the Pi and autosuspend is a suspect, not a proven
   cause. Install the file again on a host that has the old one
@@ -381,6 +384,9 @@ subjects.
 
 ### Fixed
 
+- The viewer says what became of an arm also when a slider is dragged meanwhile: the change of the walk took its place
+- Another gateway chosen in the viewer no longer gets the reset or a waiting change of the robot before, when it answers at once
+- The viewer no longer says for a second after each connection that the robot does not say what it started with
 - **Making the steps slower in the middle of a walk no longer throws a foot that is in the air.** From speed 1 to 0.5 it went 7 cm from its
   rest, at 0.05 metres. The Maya rig followed that, and the robot that follows the walk had no pose and could stop
 - **Raw pictures cross from the Pi to the station.** With `HEXAPOD_ROS_PEERS` alone Fast DDS sent every topic

@@ -269,8 +269,8 @@ alone, and **never puts another ticket in its place**: the bridge is the only ju
   armed in the meantime.
 
 What a client has to do for it: send the ticket of the press and never a newer one, make none up, and **take no
-ticket it held before it saw a stop or lost the connection**. The viewer switches `Arm` off, and says why,
-until the next ticket comes.
+ticket it held before it saw a stop or lost the connection**. The button of the viewer says `STOP`, not `ARM`,
+and the strip why, until the next ticket comes.
 
 **What remains.** Without a stop, an arm whose viewer has just lost its connection can still count for the rest
 of `arm_ticket_ms`. And on a slow link an arm can be refused as out of date although nobody stopped: a ticket
@@ -398,7 +398,7 @@ message was not tried.
 
 | Bridge | Gateway | Arming from a viewer |
 |---|---|---|
-| without tickets | this one | refused: no ticket comes, `Arm` is off. Stopping works |
+| without tickets | this one | refused: no ticket comes, so the button never says `ARM`. Stopping works |
 | this one | from before the tickets | **not refused, and not protected**: it calls `~/arm`, which the bridge takes without a ticket, so an arm that is held up can undo a stop |
 
 So update the gateway first, or both at once.

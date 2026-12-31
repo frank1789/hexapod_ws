@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=16 format=3]
+[gd_resource type="Theme" load_steps=18 format=3]
 
 [ext_resource type="FontFile" path="res://fonts/IBMPlexSans-Regular.ttf" id="1_sans"]
 [ext_resource type="FontFile" path="res://fonts/IBMPlexMono-Regular.ttf" id="2_mono"]
@@ -186,6 +186,38 @@ content_margin_top = 6.0
 content_margin_right = 14.0
 content_margin_bottom = 6.0
 
+[sub_resource type="StyleBoxFlat" id="arm"]
+bg_color = Color(0.1, 0.33, 0.62, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.3, 0.58, 0.93, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="arm_hover"]
+bg_color = Color(0.13, 0.4, 0.73, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.62, 0.8, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+
 [resource]
 default_font = ExtResource("1_sans")
 default_font_size = 14
@@ -193,6 +225,16 @@ Alarm/base_type = &"Label"
 Alarm/colors/font_color = Color(0.984314, 0.701961, 0.0823529, 1)
 Alarm/font_sizes/font_size = 16
 Alarm/fonts/font = ExtResource("2_mono")
+Arm/base_type = &"Button"
+Arm/colors/font_color = Color(1, 1, 1, 1)
+Arm/colors/font_focus_color = Color(1, 1, 1, 1)
+Arm/colors/font_hover_color = Color(1, 1, 1, 1)
+Arm/colors/font_pressed_color = Color(1, 1, 1, 1)
+Arm/font_sizes/font_size = 18
+Arm/fonts/font = ExtResource("3_semibold")
+Arm/styles/hover = SubResource("arm_hover")
+Arm/styles/normal = SubResource("arm")
+Arm/styles/pressed = SubResource("arm_hover")
 Button/colors/font_color = Color(0.603922, 0.639216, 0.678431, 1)
 Button/colors/font_disabled_color = Color(0.603922, 0.639216, 0.678431, 0.6)
 Button/colors/font_focus_color = Color(0.603922, 0.639216, 0.678431, 1)

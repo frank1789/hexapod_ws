@@ -294,7 +294,8 @@ simulated boards; run it after any change to either.
   the rest is never refused. **The pace only scales the time of the walk**
   (`GaitEngine::Advance`): use it nowhere else, or a change of it throws a foot in the air. `test_panel_agrees` holds `gait.yaml` and `tools/maya/link_config.json` together.
   The step changes while it walks: a foot in the air finishes the one it began. Its range is in
-  `gait.yaml` **alone**, not measured on the robot, and travels in `GaitState`: copy it nowhere.
+  `gait.yaml` **alone**, not measured on the robot, and travels in `GaitState`: copy it nowhere. What the walk began with
+  goes out once a second on `gait/defaults` (`GaitSettings`), for the reset button of the viewer.
   By itself it reaches no servo: `hexapod_model` works out its angles. The Maya panel follows it and must not grow a cycle of its own. "Ahead"
   is where the robot walks to; which motors that end has is still unsettled, see `TODO.md`.
 - **`hexapod_model`** — the kinematics of the legs, lengths in `config/legs.lua`, and `WalkNode`, which turns each

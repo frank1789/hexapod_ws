@@ -1,15 +1,17 @@
 extends PanelContainer
-## The strip a person commands the robot from: stop, arm, the walk, the speed of the servos.
+## The strip a person commands the robot from: one button that arms or stops, the walk, the speed
+## of the servos.
 ##
 ## It never shows a wish as a fact. The gait, the numbers of the walk and whether the robot is armed
 ## are what the robot last said. A slider goes with the hand and sends while it is dragged; what it
 ## asks for stands apart, after an arrow, until the robot says the same. What became of a command is
 ## written beside them. It stands above the part of the window that
-## scrolls, so that STOP is always in sight.
+## scrolls, so that the button is always in sight.
 
 signal asked(command: String, fields: Dictionary)
 
 const AgedValue := preload("res://aged_value.gd")
+const ArmOrStop := preload("res://arm_or_stop.gd")
 const Chip := preload("res://chip.gd")
 const GatewayLink := preload("res://gateway_link.gd")
 const JsonValues := preload("res://json_values.gd")
@@ -18,15 +20,15 @@ const Palette := preload("res://palette.gd")
 const WalkRequests := preload("res://walk_requests.gd")
 const WalkSlider := preload("res://walk_slider.gd")
 
-const STOP := "stop"
-const ARM := "arm"
+const STOP := ArmOrStop.STOP
+const ARM := ArmOrStop.ARM
 const GAIT := "gait_settings"
 const SERVO := "servo_speed"
 ## Of the whole window, whatever has the focus. No address holds a space.
 const STOP_KEY := KEY_SPACE
 
-const STOP_SIZE := Vector2(170, 46)
-const ARM_SIZE := Vector2(80, 46)
+# Holds the longer of its two words, so that it keeps its size whichever it says.
+const BUTTON_SIZE := Vector2(170, 46)
 const STATE_WIDTH := 132.0
 # A slider with both fits a window 375 wide, which a small phone has.
 const NUMBER_WIDTH := 52.0
@@ -43,6 +45,8 @@ const STEP_LENGTH := "step_length"
 const STEP_HEIGHT := "step_height"
 # The bridge says it ten times a second, so it is not shown from memory.
 const ARMED_LIMIT_MS := 1000
+## How long after the first word of the walk its defaults are due, which the robot repeats once a second.
+const DEFAULTS_DUE_MS := 1500
 ## Milliseconds between two motor writes; 0 is the robot's own. From the factory the robot
 ## goes no faster than its own, so only slower ones are offered.
 const SERVO_INTERVALS_MS: Array[int] = [0, 100, 200, 500]
@@ -56,8 +60,7 @@ const ANSWER_LIMIT_MS := 1500
 ## report ends long before ANSWER_LIMIT_MS.
 const REPORT_MARGIN_MS := 500
 
-var _stop := Button.new()
-var _arm := Button.new()
+var _button := Button.new()
 var _armed_chip := Chip.new()
 var _gait := OptionButton.new()
 var _speed := WalkSlider.new(Labels.TIMES, SPEED_STEP)
@@ -67,9 +70,13 @@ var _reset := Button.new()
 var _servo := OptionButton.new()
 var _why_not := Label.new()
 var _stop_said := Label.new()
+var _arm_said := Label.new()
 var _other_said := Label.new()
 var _alarm := Label.new()
 
+var _choice := ArmOrStop.new()
+# The commands the gateway takes here, see GatewayFrame.commands_of().
+var _types := {}
 var _armed := AgedValue.new()
 var _walk := AgedValue.new()
 # What the robot began to walk with, see take_defaults().
@@ -79,9 +86,11 @@ var _requests := WalkRequests.new()
 var _sliders := {}
 # Whether the robot spoke of its walk since the connection was made.
 var _has_walked := false
+# When it began to, or began again after a silence.
+var _walk_began_ms := 0
 # The bounds the controls were last made for.
 var _bounds := {}
-# The newest command of each label: {label: {id, name, asked_ms}}. An older answer is not shown.
+# The newest command of each label: {label: {id, command, name, asked_ms}}. An older answer is not shown.
 var _waiting := {}
 # When the stops were asked for after which the robot has not said yet that it is stopped.
 var _unconfirmed_stops: Array[int] = []
@@ -100,18 +109,14 @@ func _init() -> void:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 8)
-	_stop.theme_type_variation = &"Stop"
-	_stop.text = "%s · %s" % [Labels.STOP, Labels.STOP_KEY]
-	_stop.tooltip_text = Labels.STOP_TOOLTIP
-	_stop.custom_minimum_size = STOP_SIZE
-	# At the press and not at the release: it is the one that is in a hurry.
-	_stop.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_stop.pressed.connect(stop)
-	_arm.text = Labels.ARM
-	_arm.tooltip_text = Labels.ARM_TOOLTIP
-	_arm.custom_minimum_size = ARM_SIZE
-	_arm.pressed.connect(_ask_to_arm)
-	_arm.add_theme_color_override("font_color", Palette.TEXT)
+	_button.custom_minimum_size = BUTTON_SIZE
+	# Not as high as the row, which grows with what is said at its end.
+	_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_button.button_down.connect(_on_button_down)
+	_button.pressed.connect(_on_button_released)
+	# Comes after `pressed`, and also when the finger slid off: then nothing is left of the press.
+	_button.button_up.connect(_choice.let_go)
+	_look_like(STOP)
 	# As wide for either word, so that nothing beside it moves when the robot arms.
 	_armed_chip.custom_minimum_size.x = STATE_WIDTH
 	_armed_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -140,14 +145,14 @@ func _init() -> void:
 	said.alignment = BoxContainer.ALIGNMENT_CENTER
 	said.add_theme_constant_override("separation", 0)
 	said.custom_minimum_size.x = ANSWER_WIDTH
-	for label: Label in [_why_not, _stop_said, _other_said]:
+	for label: Label in [_why_not, _stop_said, _arm_said, _other_said]:
 		label.theme_type_variation = &"Small"
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.hide()
 		said.add_child(label)
 	_why_not.add_theme_color_override("font_color", Palette.WARNING)
 	for child: Control in [
-		_stop, _arm, _armed_chip, _named(Labels.GAIT, [_gait]), _named(Labels.WALK_SPEED, [_speed, _speed.said, _speed.asked]),
+		_button, _armed_chip, _named(Labels.GAIT, [_gait]), _named(Labels.WALK_SPEED, [_speed, _speed.said, _speed.asked]),
 		_named(Labels.STEP_LENGTH, [_step_length, _step_length.said, _step_length.asked]),
 		_named(Labels.STEP_HEIGHT, [_step_height, _step_height.said, _step_height.asked]),
 		_reset,
@@ -165,7 +170,7 @@ func _init() -> void:
 	_alarm.hide()
 	var page := VBoxContainer.new()
 	page.add_child(row)
-	# Below the buttons, so that STOP stays where the hand is when it appears.
+	# Below the button, so that it stays where the hand is when it appears.
 	page.add_child(_alarm)
 	add_child(page)
 	refresh(0, false, {})
@@ -183,25 +188,32 @@ func stop_from(list: OptionButton) -> void:
 
 ## Always asks, whatever the robot is said to be doing.
 func stop() -> void:
-	# So that Enter, pressed next, does not arm again.
-	if _stop.is_inside_tree():
-		_stop.grab_focus()
 	_drop_ticket()
+	_show_button()
+	# So that Enter, pressed next, stops too and changes nothing. See _look_like() for later.
+	if _button.is_inside_tree():
+		_button.grab_focus()
 	asked.emit(STOP, {})
 
 
 ## `age_ms` is how long ago the gateway sent it.
 func take_motion(data: Dictionary, now_ms: int, age_ms: float) -> void:
+	_now_ms = now_ms
 	var is_armed: Variant = data.get("enabled")
-	_armed.take(is_armed, now_ms)
-	if typeof(is_armed) != TYPE_BOOL:
-		return
-	# Somebody else stopped it, with the joypad for one.
-	if _was_armed and not is_armed:
-		_drop_ticket()
-	_was_armed = is_armed
-	if not is_armed:
-		_confirm_stops(now_ms - age_ms)
+	# One that waited on the way is as old as it is, and one of an unknown age says nothing.
+	var is_known := typeof(is_armed) == TYPE_BOOL and is_finite(age_ms)
+	_armed.take(is_armed if is_known else null, now_ms - maxi(0, int(age_ms)) if is_known else now_ms)
+	if typeof(is_armed) == TYPE_BOOL:
+		if is_armed:
+			_choice.overtake()
+		elif _was_armed:
+			# Somebody else stopped it, with the joypad for one.
+			_drop_ticket()
+		_was_armed = is_armed
+		if not is_armed:
+			_confirm_stops(now_ms - age_ms)
+	# At once, and not with the next refresh: a finger may be on its way.
+	_show_button()
 
 
 ## An arm has to carry a ticket of the bridge, which ends every one it handed out at each stop:
@@ -217,6 +229,8 @@ func take_ticket(data: Dictionary, now_ms: int) -> void:
 
 
 func take_gait(data: Dictionary, now_ms: int) -> void:
+	if not _has_walked or _walk.fresh(now_ms) == null:
+		_walk_began_ms = now_ms
 	_walk.take(data, now_ms)
 	_has_walked = true
 	# At once, and not with the next refresh: somebody may be looking what the slider does.
@@ -239,7 +253,7 @@ func send_due(now_ms: int, is_last := false) -> void:
 	_now_ms = now_ms
 	if _requests.drop_late(now_ms):
 		_forget_wishes()
-		_waiting.erase(_label_of(GAIT))
+		_await_no_more(GAIT)
 		_say(_label_of(GAIT), Labels.NOT_SENT % Labels.COMMAND_NAMES[GAIT], Palette.ALARM)
 	if _requests.is_due(now_ms, is_last):
 		asked.emit(GAIT, _requests.take(now_ms))
@@ -249,17 +263,21 @@ func send_due(now_ms: int, is_last := false) -> void:
 func note_asked(command: String, id: int, now_ms: int, fields := {}) -> void:
 	if command == STOP:
 		_unconfirmed_stops.append(now_ms)
+		# What was said of an arm before it is over.
+		if not _waiting.has(_arm_said):
+			_arm_said.text = ""
+			_arm_said.hide()
 	var label := _label_of(command)
 	var name: String = Labels.COMMAND_NAMES[command]
 	if id == GatewayLink.NOT_SENT:
-		_waiting.erase(label)
+		_await_no_more(command)
 		_say(label, Labels.NOT_SENT % name, Palette.ALARM)
 		if command == GAIT:
 			_forget_wishes()
 		if command == STOP:
 			_alarm.show()
 	else:
-		_waiting[label] = {"id": id, "name": name, "asked_ms": now_ms}
+		_waiting[label] = {"id": id, "command": command, "name": name, "asked_ms": now_ms}
 		# Not eight times a second while a slider is dragged: what was said of the last one stays.
 		if not (command == GAIT and _is_dragged() and label.text == Labels.ACCEPTED % name):
 			_say(label, Labels.ASKED % name, Palette.MUTED)
@@ -277,7 +295,7 @@ func take_answer(answer: Dictionary) -> void:
 				_say(label, Labels.ACCEPTED % waiting["name"], Palette.GOOD)
 			else:
 				_say(label, Labels.REFUSED % [waiting["name"], refusal_text(answer)], Palette.ALARM)
-				if waiting["name"] == Labels.COMMAND_NAMES[GAIT]:
+				if waiting["command"] == GAIT:
 					_forget_wishes()
 			_waiting.erase(label)
 			return
@@ -287,12 +305,12 @@ func take_answer(answer: Dictionary) -> void:
 func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
 	_now_ms = now_ms
 	if not is_connected:
-		_forget()
+		forget()
 	var types: Dictionary = commands.get("types", {})
-	var has_ticket := not _held_ticket().is_empty()
+	_types = types
 	var problem := why_not(is_connected, commands)
-	if problem.is_empty() and types.has(ARM) and not has_ticket:
-		problem = Labels.CANNOT_ARM % Labels.NO_TICKET
+	if problem.is_empty() and types.has(ARM):
+		problem = _why_no_arm()
 	var step_problem := _offer_steps(now_ms, types.get(GAIT, {}))
 	# Before the robot spoke, and while it is silent, the number beside each slider says so.
 	if problem.is_empty() and types.has(GAIT) and _walk.fresh(now_ms) != null and not step_problem.is_empty():
@@ -302,8 +320,7 @@ func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
 		problem = Labels.CANNOT_RESET % reset_problem
 	_why_not.text = problem
 	_why_not.visible = not problem.is_empty()
-	_stop.disabled = not types.has(STOP)
-	_arm.disabled = not types.has(ARM) or not has_ticket
+	_show_button()
 	_servo.disabled = not types.has(SERVO)
 	_watch_the_clock(now_ms)
 	_take_bounds(types.get(GAIT, {}))
@@ -355,20 +372,68 @@ static func _keep_stop_key_for_stop() -> void:
 
 func _stop_on_key(event: InputEvent) -> bool:
 	var key := event as InputEventKey
-	if key == null or key.keycode != STOP_KEY or _stop.disabled:
+	if key == null or key.keycode != STOP_KEY or not _types.has(STOP):
 		return false
 	if key.pressed and not key.echo:
 		stop()
 	return true
 
 
-func _ask_to_arm() -> void:
-	var ticket := _held_ticket()
-	if ticket.is_empty():
-		_waiting.erase(_label_of(ARM))
-		_say(_label_of(ARM), Labels.NOT_SENT_BECAUSE % [Labels.COMMAND_NAMES[ARM], Labels.NO_TICKET], Palette.ALARM)
+## A stop goes out here: it is the one that is in a hurry.
+func _on_button_down() -> void:
+	if _choice.press(_held_ticket()) == STOP:
+		stop()
+
+
+func _on_button_released() -> void:
+	var outcome := _choice.let_go()
+	if outcome == ArmOrStop.Outcome.NOTHING:
 		return
-	asked.emit(ARM, {"ticket": ticket})
+	if outcome == ArmOrStop.Outcome.ARM and not _choice.ticket.is_empty():
+		asked.emit(ARM, {"ticket": _choice.ticket})
+		return
+	_await_no_more(ARM)
+	_say(_arm_said, Labels.NOT_SENT_BECAUSE % [Labels.COMMAND_NAMES[ARM],
+			Labels.OVERTAKEN if outcome == ArmOrStop.Outcome.OVERTAKEN else Labels.NO_TICKET], Palette.ALARM)
+
+
+## Let the button say what the robot is known to be. A stop the robot has not confirmed is no
+## time to offer an arm, whatever a report from before it says.
+func _show_button() -> void:
+	_choice.see(_types.has(ARM) and _is_stopped() and not _held_ticket().is_empty()
+			and _unconfirmed_stops.is_empty(), _now_ms)
+	_button.disabled = _choice.shown == STOP and not _types.has(STOP)
+	if _button.theme_type_variation != _look_of(_choice.shown):
+		_look_like(_choice.shown)
+
+
+static func _look_of(command: String) -> StringName:
+	return &"Arm" if command == ARM else &"Stop"
+
+
+func _look_like(command: String) -> void:
+	_button.theme_type_variation = _look_of(command)
+	_button.text = Labels.ARM if command == ARM else "%s · %s" % [Labels.STOP, Labels.STOP_KEY]
+	_button.tooltip_text = Labels.ARM_TOOLTIP if command == ARM else Labels.STOP_TOOLTIP
+	# Enter was about to stop. To arm with it, somebody has to come back to the button.
+	if command == ARM and _button.is_inside_tree() and _button.has_focus():
+		_button.release_focus()
+
+
+## Only when the robot says so now.
+func _is_stopped() -> bool:
+	var armed: Variant = _armed.fresh(_now_ms, ARMED_LIMIT_MS)
+	return typeof(armed) == TYPE_BOOL and not armed
+
+
+## Why the button does not offer an arm, when that is not because the robot is armed.
+func _why_no_arm() -> String:
+	if _armed.fresh(_now_ms, ARMED_LIMIT_MS) == null:
+		return Labels.CANNOT_ARM % Labels.STATE_UNKNOWN
+	# Just after a stop the next ticket is on its way.
+	if _is_stopped() and _held_ticket().is_empty() and _unconfirmed_stops.is_empty():
+		return Labels.CANNOT_ARM % Labels.NO_TICKET
+	return ""
 
 
 ## Empty when the bridge gave none, or not lately.
@@ -377,7 +442,9 @@ func _held_ticket() -> String:
 	return "" if ticket == null else ticket
 
 
+## An arm under a finger goes with it.
 func _drop_ticket() -> void:
+	_choice.overtake()
 	var ticket := _held_ticket()
 	if not ticket.is_empty():
 		_spent_ticket = ticket
@@ -438,7 +505,7 @@ func _offer_steps(now_ms: int, offer: Dictionary) -> String:
 
 
 ## Off without the numbers of the robot, and when one of the sliders is: it is a change like theirs.
-## Returns why, for a person; empty when it can be pressed.
+## Returns why, for a person; empty when it can be pressed, and while the numbers are not yet due.
 func _offer_reset(now_ms: int, offer: Dictionary) -> String:
 	var fields := JsonValues.texts(offer, "fields")
 	var problem := ""
@@ -450,6 +517,8 @@ func _offer_reset(now_ms: int, offer: Dictionary) -> String:
 		problem = Labels.DEFAULTS_UNKNOWN
 	_reset.disabled = not problem.is_empty()
 	_reset.tooltip_text = Labels.RESET_WALK_TOOLTIP if problem.is_empty() else problem
+	if problem == Labels.DEFAULTS_UNKNOWN and now_ms - _walk_began_ms < DEFAULTS_DUE_MS:
+		return ""
 	return problem
 
 
@@ -523,8 +592,10 @@ func _index_of(gait: String) -> int:
 	return NOTHING_CHOSEN
 
 
-## Another gateway may be the next one, with another robot behind it.
-func _forget() -> void:
+## Another gateway may be the next one, with another robot behind it. Call it before going there: that
+## one can be connected before a refresh sees that the last one is gone.
+func forget() -> void:
+	_types = {}
 	_armed = AgedValue.new()
 	_walk = AgedValue.new()
 	_defaults = AgedValue.new()
@@ -539,11 +610,25 @@ func _forget() -> void:
 	for label: Label in _waiting:
 		_say(label, Labels.NEVER_ANSWERED % _waiting[label]["name"], Palette.ALARM)
 	_waiting.clear()
+	_show_button()
 
 
-# A stop has a line of its own: what became of it must not be pushed away by something else.
+# A stop has a line of its own, and an arm: what became of them must not be pushed away by the
+# changes of the walk, which a drag sends eight times a second.
 func _label_of(command: String) -> Label:
-	return _stop_said if command == STOP else _other_said
+	match command:
+		STOP:
+			return _stop_said
+		ARM:
+			return _arm_said
+	return _other_said
+
+
+## Another command of the same line keeps its place.
+func _await_no_more(command: String) -> void:
+	var label := _label_of(command)
+	if _waiting.has(label) and _waiting[label]["command"] == command:
+		_waiting.erase(label)
 
 
 func _say(label: Label, text: String, colour: Color) -> void:
@@ -555,9 +640,10 @@ func _say(label: Label, text: String, colour: Color) -> void:
 ## What the strip says, for a test.
 func shown() -> Dictionary:
 	return {
-		"why_not": _why_not.text, "stop": _stop_said.text, "other": _other_said.text,
+		"why_not": _why_not.text, "stop": _stop_said.text, "arm": _arm_said.text, "other": _other_said.text,
 		"alarm": _alarm.text if _alarm.visible else "", "robot": _armed_chip.text(),
-		"gait": _gait.text, "speed": _speed.said.text, "can_stop": not _stop.disabled, "can_arm": not _arm.disabled,
+		"gait": _gait.text, "speed": _speed.said.text, "button": _button.text,
+		"can_stop": _types.has(STOP), "can_arm": _choice.shown == ARM,
 		"can_walk": not _gait.disabled and _speed.editable,
 		"step_length": _step_length.said.text, "step_height": _step_height.said.text,
 		"can_step": _step_length.editable and _step_height.editable,

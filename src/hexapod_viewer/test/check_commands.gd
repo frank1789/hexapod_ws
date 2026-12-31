@@ -23,6 +23,8 @@ var _asked := []
 var _step := 0
 var _deadline_ms := 0
 var _is_dragging := false
+# Where the button was when it said ARM.
+var _button_at := Rect2()
 
 # Each is what to do, and what must be shown or answered after it.
 var _steps := []
@@ -40,11 +42,21 @@ func _steps_of_a_friend() -> Array:
 	return [
 		[func() -> void: pass, func(said: Dictionary) -> bool:
 			return said["can_stop"] and said["can_arm"] and said["can_reset"] and said["robot"] == "robot stopped" and said["gait"] == "ripple"],
-		[func() -> void: _press_space(), func(said: Dictionary) -> bool:
-			# With the ticket that comes after the stop.
-			return said["stop"] == "stop: accepted" and said["can_arm"]],
-		[func() -> void: _main._commands._arm.pressed.emit(), func(said: Dictionary) -> bool:
-			return said["other"].contains("no valid pose is arriving") and said["robot"] == "robot stopped"],
+		[func() -> void:
+			_button_at = _main._commands._button.get_global_rect()
+			_press_space(), func(said: Dictionary) -> bool:
+			return said["stop"] == "stop: accepted" and said["button"] == "STOP · space bar"],
+		# Twice in a hurry, on a robot that says by then that it is stopped.
+		[func() -> void:
+			_click()
+			_click(), func(said: Dictionary) -> bool:
+			return _asked == ["stop", "stop"] and said["stop"] == "stop: accepted" and _main._commands._button.get_global_rect() == _button_at],
+		# With the ticket that comes after the stop. Enter must not press what was STOP a moment ago.
+		[func() -> void: pass, func(said: Dictionary) -> bool:
+			return said["can_arm"] and said["button"] == "ARM" and root.gui_get_focus_owner() == null \
+					and _main._commands._button.get_global_rect() == _button_at],
+		[func() -> void: _click(), func(said: Dictionary) -> bool:
+			return _asked == ["arm"] and said["arm"].contains("no valid pose is arriving") and said["robot"] == "robot stopped"],
 		[func() -> void: _main._commands._gait.item_selected.emit(WAVE), func(said: Dictionary) -> bool:
 			return said["other"] == "walk: accepted" and said["gait"] == "wave"],
 		[func() -> void: _main._commands._speed.value = SPEED, func(said: Dictionary) -> bool:
@@ -68,6 +80,9 @@ func _steps_of_a_friend() -> Array:
 		[func() -> void: _main._commands._reset.pressed.emit(), func(said: Dictionary) -> bool:
 			return said["other"] == "walk: accepted" and said["step_length"] == "100 mm" and said["step_height"] == "30 mm" \
 					and said["speed"] == Labels.TIMES % 1.0 and said["gait"] == "wave"],
+		# Another address, whose gateway answers before a refresh sees that the last one is gone.
+		[func() -> void: _go_there_again(), func(said: Dictionary) -> bool:
+			return said["can_stop"] and said["can_reset"] and said["gait"] == "wave"],
 		[func() -> void: _main._commands._servo.item_selected.emit(1), func(said: Dictionary) -> bool:
 			return said["other"].contains("no hexapod_servomotor")],
 		[func() -> void: _open(_main._commands._gait), func(_said: Dictionary) -> bool:
@@ -149,6 +164,30 @@ func _open(list: OptionButton) -> void:
 
 func _note_asked(command: String, _fields: Dictionary) -> void:
 	_asked.append(command)
+
+
+func _go_there_again() -> void:
+	_main._on_address_typed(_main._top_bar.address())
+	var said: Dictionary = _main.shown()["commands"]
+	if said["can_stop"] or said["can_arm"] or _main._commands._defaults.fresh(Time.get_ticks_msec()) != null:
+		_finish("something of the last robot is left: %s" % said)
+
+
+## On the way a real mouse takes, on whatever the button says now.
+func _click() -> void:
+	_listen()
+	var at: Vector2 = _main._commands._button.get_global_rect().get_center()
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	root.push_input(move)
+	for is_down: bool in [true, false]:
+		var press := InputEventMouseButton.new()
+		press.position = at
+		press.global_position = at
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = is_down
+		root.push_input(press)
 
 
 ## On the way a real key takes.
