@@ -19,8 +19,9 @@ subjects.
 ### Added
 
 - **A body moved in Maya moves on the 3D robot, and its feet stand.** Before, the body stood still and level, and the six feet slid under it, up to 9 cm. The viewer
-  now works the body out from the angles, so that the feet that stand stay where the walk has them, and says so below the model: it is not measured. A foot
-  moved alone moves alone. When fewer than three feet agree the body is level as before, and the line says that feet can slide. The station needs a new image, the
+  now works the body out from the angles, so that the feet that stand stay where the walk has them, and says below the model by how many of the six: it is not measured. Feet that are
+  lifted move alone. When nobody can tell which feet stand, as with a whole side lifted, the body is level as before, and the line says that feet can slide. While a walk steps
+  under legs that stand still, the robot stays where it is. The station needs a new image, the
   robot nothing. **Tried with the recorded poses only, not with Maya, nor in a browser**
 - **Select makes the body lean as the joypad is held**, from the accelerometer of the PS3 controller, and a second press lets it go back to where R3 had it.
   The limits, the speed and the reach are those of R3. It works only while the armed robot follows the walk, and ends at Triangle, at a stop, when Maya takes over, and when the values of the sensor

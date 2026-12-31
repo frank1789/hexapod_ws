@@ -121,10 +121,12 @@ func refresh(now_ms: int) -> void:
 func _place_text(now_ms: int) -> String:
 	if not _plot.has_feet(now_ms):
 		return Labels.NO_DATA
+	if _motion.is_held():
+		return Labels.PLACE_HELD
 	if _motion.is_apart():
 		return Labels.PLACE_APART
 	if _motion.is_body_worked_out():
-		return Labels.PLACE_WORKED_OUT
+		return Labels.PLACE_WORKED_OUT % _motion.placed_by()
 	return Labels.PLACE_WITH_MAYA if _motion.is_from_maya(now_ms) else Labels.PLACE_COUNTED
 
 

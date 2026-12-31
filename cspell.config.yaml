@@ -449,6 +449,8 @@ words:
   - lanczos
   - aabb
   - clampf
+  - clampi
+  - randf
   - lods
   - MINSIZE
   - msaa

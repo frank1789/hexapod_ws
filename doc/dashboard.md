@@ -203,13 +203,23 @@ With the servos off that is a simulation of the robot.
 - **With poses of Maya the body is placed so that the standing feet stay: worked out by the viewer from the angles, not measured.** The line below
   the model says so. Nobody tells what Maya does with the body, but the eighteen angles say where the six feet are, seen from the body,
   and `gait` says where the feet stand. `body_fit.gd` lays the one on the other, turned and moved in every direction.
-  - A foot more than 2 mm from its place is left out, and moves while the body and the others stay. One foot lifted alone is told apart once it is 3 to 5 mm
-    away. With two or three feet moved the others can often be chosen in more than one way, and the choice is the one that moves the robot least.
-    **Three prove little**: a tilted body puts nearly any three feet on the ground.
-  - **When fewer than three feet agree the body is level**, and the line says that the feet can slide: there a foot can hang in the air or go through the ground.
-    That is so when Maya puts the feet where the walk does not have them. With no `gait` nothing is worked out either.
-  - While the walk steps, all six feet have to fit one moment of the last 0.6 s of it, as they do when the rig follows the steps. Legs that stand still
-    under a walk that goes on give no body: it is level, and goes along with the count.
+  - **The line says by how many feet**, as in `5 of its 6 feet stay`. Less than five is less sure.
+  - A foot that is lifted is left out, and moves while the body and the others stay. **A body that did not move is the first answer**, as long as three feet that
+    could carry the robot are where they were. A foot that stands is within 2 mm of its place, and one that comes back counts again within 1 mm.
+  - When the body moves too, the same feet go on standing. Other feet, fewer than five, are taken only when the body goes less than 1 cm for it and no foot is
+    under the ground. Five feet need neither: in the rig the sixth can be under the ground.
+  - **When nobody can tell the body is level**, and the line says that the feet can slide: there a foot can hang in the air or go through the ground.
+    That is so with fewer than three feet in their places, with all three of a side lifted, with four lifted, with feet that are already up when the
+    window opens unless five stand, and without `gait`.
+  - **What it can still get wrong**, by tests with made-up feet: all three feet of a side lifted slowly look like a body that rolls, by up to 2 cm, before it is given up.
+    So do two of one side that lift while the body moves, by up to 3 cm; with other feet that is up to 8 mm. Four lifted by different heights tip it by up to 5 degrees in passing.
+    A body that leaned goes level at once when it is given up.
+  - **Steps made by hand in Maya do not move the robot over the ground.** The places are those of the walk. With the feet put 3 cm ahead one after the other, the body stays for
+    three, is level at the fourth, and from the fifth on stands 3 cm further back over the same places.
+  - While the walk steps, all six feet have to fit one moment of the last 0.6 s of it, as they do when the rig follows the steps. **Legs that do not move at all
+    keep the robot where it is**, body and place, and the line says that the walk goes on without them; once the walk stands, the robot is put there.
+    Legs that move otherwise give no body: it is level, and goes along with the count.
+  - It is used for the walk too while the robot is armed and none of its moments fits the angles, as for a moment after Maya handed over. The line then says the same.
   - It was held against 66 poses the robot heard on 31 December 2026 while the body was moved in the rig:
     no foot is drawn more than 0.4 mm from its place, where it was up to 93 mm before.
 - **A robot that is stopped stays where it is** although the walk may go on without it. The line then says `where the robot stopped;

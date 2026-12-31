@@ -54,6 +54,10 @@ var _known_degrees := {}
 var _known_place := WalkPlace.HOME
 var _jumps := 0
 var _is_apart := false
+var _is_held := false
+var _fit := BodyFit.new()
+# How many feet the body was placed by, when it was worked out.
+var _placed_by := 0
 
 
 func take_motion(data: Dictionary, now_ms: int) -> void:
@@ -87,6 +91,7 @@ func step(degrees: Dictionary, now_ms: int) -> void:
 	var held: Dictionary = WalkPlace.HOME if _frames.is_empty() else _frames.back()["place"]
 	var place := held
 	_is_apart = false
+	_is_held = false
 	if not is_walk_silent(now_ms):
 		place = _place_for(degrees, held, now_ms)
 	elif held.has(WalkPlace.WORKED_OUT) and degrees != _frames.back()["degrees"]:
@@ -94,6 +99,7 @@ func step(degrees: Dictionary, now_ms: int) -> void:
 		place = WalkPlace.with_body_of(held, WalkPlace.HOME)
 	if degrees.is_empty():
 		place = WalkPlace.with_body_of(place, WalkPlace.HOME)
+		_fit.forget()
 	if WalkPlace.is_far(held, place, JUMP_M, JUMP_RAD):
 		_jumps += 1
 	# A model that gets a pose, or loses it, does not go there gradually.
@@ -115,13 +121,20 @@ func _place_for(degrees: Dictionary, held: Dictionary, now_ms: int) -> Dictionar
 	var place := {}
 	if source == FROM_THE_WALK and (is_armed or not is_known):
 		place = _moment_of(degrees)
-	if place.is_empty():
+		if not place.is_empty():
+			_fit.trust(WalkPlace.body(place), _feet_of(degrees))
+	if place.is_empty() and is_armed and is_known and _is_walking() and held.has(WalkPlace.WORKED_OUT):
+		# The walk steps and these legs do not: they stand where they stood, and the body with them.
+		_is_held = true
+		_is_apart = WalkPlace.is_far(held, _history.back(), APART_M, TAU)
+		place = held
+	elif place.is_empty():
 		var body := _known_place if is_known else held
 		place = _place_without_moment(WalkPlace.with_body_of(held, body), is_armed, source == FROM_THE_WALK)
 		# Also when the walk is the source and none of its moments fits: at a change of source the word of
 		# it can be here before the angles.
 		if not degrees.is_empty() and (is_armed or (source == FROM_MAYA and not is_known)):
-			place = _with_body_from_legs(place, degrees, WalkPlace.body(held))
+			place = _with_body_from_legs(place, degrees)
 	_has_place = true
 	if not degrees.is_empty() and (is_armed or not is_known) and source in [FROM_THE_WALK, FROM_MAYA]:
 		_known_degrees = degrees
@@ -130,20 +143,32 @@ func _place_for(degrees: Dictionary, held: Dictionary, now_ms: int) -> Dictionar
 
 
 ## The place with the body that these legs hold over its feet, or as it is when that cannot be worked out.
-func _with_body_from_legs(place: Dictionary, degrees: Dictionary, before: Transform3D) -> Dictionary:
+func _with_body_from_legs(place: Dictionary, degrees: Dictionary) -> Dictionary:
 	if not place.has("feet"):
 		return place
 	var feet := _feet_of(degrees)
-	if not _history.any(func(moment: Dictionary) -> bool: return moment["walking"]):
-		var found := BodyFit.find(feet, WalkPlace.stands(place), before)
-		return place if found.is_empty() else WalkPlace.with_worked_out(place, found["body"])
+	if not _is_walking():
+		var found := _fit.find(feet, WalkPlace.stands(place))
+		if found.is_empty():
+			return place
+		_placed_by = BodyFit.count_of(found["kept"])
+		return WalkPlace.with_worked_out(place, found["body"])
 	# While it walks, the moment of the angles counts, and only all six feet tell it: the three that
 	# stand fit legs that do not walk at all.
 	var moments: Array[Dictionary] = []
 	for moment in _history:
-		moments.append(WalkPlace.with_worked_out(moment, BodyFit.over(feet, WalkPlace.stands(moment), BodyFit.ALL, before)))
+		moments.append(WalkPlace.with_worked_out(moment, BodyFit.over(feet, WalkPlace.stands(moment), BodyFit.ALL, WalkPlace.body(place))))
 	var fitting := _moment_of(degrees, moments, WORKED_OUT_FIT_M)
-	return place if fitting.is_empty() else fitting
+	if fitting.is_empty():
+		return place
+	_fit.trust(WalkPlace.body(fitting), feet)
+	_placed_by = BodyFit.FEET
+	return fitting
+
+
+## Whether any moment of the walk that is still searched is one of a step.
+func _is_walking() -> bool:
+	return _history.any(func(moment: Dictionary) -> bool: return moment["walking"])
 
 
 func _place_without_moment(held: Dictionary, is_armed: bool, is_from_walk: bool) -> Dictionary:
@@ -217,6 +242,16 @@ func is_from_maya(now_ms: int) -> bool:
 ## Whether the body is where the angles of the legs put it, and not where the walk has it.
 func is_body_worked_out() -> bool:
 	return not _frames.is_empty() and _frames.back()["place"].has(WalkPlace.WORKED_OUT)
+
+
+## By how many of its six feet it was placed there.
+func placed_by() -> int:
+	return _placed_by
+
+
+## Whether the robot is armed and stays where its legs stand, while the walk goes on without them.
+func is_held() -> bool:
+	return _is_held and _is_apart
 
 
 ## The newest place of the walk, or empty when it is silent.
