@@ -677,8 +677,7 @@ with them off.
 - [ ] Drag the sliders of the walk on a phone and in the browsers in use, and press the reset: tried only with made-up events in the desktop window
 - [x] Decide whether dragging `step` should wait for the finger to lift. The owner, 31 December 2026: "no, I want it in real time". The walk takes
       each new length without stopping, see "Another step while it runs" in `doc/gait.md`
-- [ ] The tooltip of `step` in the viewer, `STEP_LENGTH_TOOLTIP` in `labels.gd`, and the comment at `WISH_LIMIT_MS` in `walk_slider.gd` still say that
-      a new length makes the walk pause
+- [x] Say in the tooltip of `step` in the viewer that the walk goes on while the length changes
 - [ ] See a drag of `step` on the real robot, body supported, before trusting it: the feet stand less evenly while the length changes, see `doc/gait.md`
 - [ ] Try the step in the Maya panel: its two fields were never opened in Maya
 - [x] Set the servo speed from the window, within `min_write_interval_ms`:

@@ -297,7 +297,9 @@ double GaitEngine::LengthToGoBy(const std::array<double, kLegCount>& t_since, co
                                 : base_length_ * StandingTime(leg, t_flow) * t_flow.quickest / (1.0 - t_since.at(leg));
     length = std::min(length, bearable);
   }
-  // A foot that cannot go on at all, after the stick was thrown about, is what the base waits for.
+  // The limit keeps a division by zero away. A standing foot with no reach left, after a new gait or another way, can
+  // bear nothing: the length of the base would come down to 0, and the speeds and the landing places are divided by it.
+  // The base waits for such a foot all the same, by the rate it needs.
   return std::max(length, settings_.limits.length.least);
 }
 

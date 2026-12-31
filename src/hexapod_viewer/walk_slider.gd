@@ -15,7 +15,7 @@ const Palette := preload("res://palette.gd")
 
 ## High enough for a finger, with another slider right below.
 const SLIDER_SIZE := Vector2(150, 36)
-## A new length waits for the feet in the air, 0.7 s at speed 1: this is enough down to a quarter of it.
+## The robot says a new number as soon as it has taken it: this leaves room for a slow link.
 const WISH_LIMIT_MS := 3000
 
 ## What the robot says the number is, in words. It stands beside the slider.

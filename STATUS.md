@@ -264,7 +264,7 @@ stopped, also with the gait list open, which the versions before did not do.
 **Not tried: a finger, a phone, Safari, the robot and the running services**; `scripts/check-viewer.sh` was not run.
 
 On 31 December the walk learnt to take a new length of the step without stopping. `colcon test` for `hexapod_model`, `hexapod_gait` and
-`hexapod_dashboard` in a container: **209 tests, 0 errors, 0 failures**; the tools for Maya: 180 tests, OK. In the engine alone, a drag of 3 s over
+`hexapod_dashboard` in a container: **211 tests, 0 errors, 0 failures**; the tools for Maya: 180 tests, OK. In the engine alone, a drag of 3 s over
 the whole range covered 1.2, 0.9 and 0.4 cm before, in the tripod, the ripple and the wave, and covers 33, 24 and 9 cm now. With the length left alone
 the walk is the same to the last bit, over 60 000 ticks of a stick thrown about with each of three lengths. **Not tried: the viewer against the new walk,
 the running services, Maya, the robot and its servos.**

@@ -99,6 +99,8 @@ measured on the rig or on the robot.
 | Select | the body is at its rest at once, and the walk goes on |
 | Triangle | the same, and the walk comes to rest |
 
+- **A shorter step does not help a frozen walk out.** A foot in the air keeps the landing place of the length it was lifted with. Until 31 December 2026 a
+  new length first stopped the walk, which could turn such a foot back towards its rest.
 - **There is always a way out**: with the body at rest every leg reaches every place of the longest and highest step, in every direction. The
   node does not start with a configuration where that is not so. A joypad that falls silent counts as letting go.
 - **It stops at the end of the reach**, not a moment earlier: a tick of the node that comes early may still take it there, by less than a tick of the walk.
@@ -234,8 +236,20 @@ a [slider of the viewer](dashboard.md#commanding-the-robot) does while it is dra
 
 The tests hold, in every gait and direction and also for lengths that jump from end to end ten times a second: the base is never slower than a walk
 with the shortest step, no standing foot slides, and each foot lands where it was going.
-**During such a change the centre of the base can come as close as 2.8 cm to the edge between the standing feet**, against 4 cm or more in a
-steady walk of 10 cm steps; a new gait or a stick thrown the other way comes to 2.4 cm.
+**While the length changes the feet stand less evenly.** How close the centre of the base came to the edge between the standing feet, in cm, in a search
+at speed 1, now and with the engine that stopped for each length:
+
+| Gait | Steady, 10 cm | Slider dragged, now | before | Length thrown from end to end, now | before |
+|---|---|---|---|---|---|
+| tripod | 3.7 | 2.5 | 2.0 | 2.3 | 2.0 |
+| ripple | 3.3 | 2.4 | 2.8 | 2.3 | 2.5 |
+| wave | 3.9 | 3.5 | 3.6 | 2.7 | 2.5 |
+
+- **These are the least values found, not bounds.** The search: 24 ways (16 headings, turns, curves, two slow walks), each begun at 30 moments of the
+  steps; drags of 12 s up and down, only up and only down; lengths thrown between 2 and 10 cm every 1 to 60 ticks for 6 s. In 3000 random walks
+  with gait and stick thrown about it was 1.9 cm, with the length left alone as well as with it thrown about too.
+- **It is geometry alone**: the centre of the base, not the centre of mass, a level body that is not moved, no dynamics. It does not say that the real robot keeps its
+  balance.
 
 **A step is taken wherever [the body](#where-the-body-stops) is.** If the legs do not reach it with the body there, the walk
 [freezes](#when-the-walk-freezes) when it comes to that place.

@@ -161,7 +161,12 @@ double FurthestFoot(const std::size_t t_gait, const int t_ticks_held) {
     for (const auto& foot : engine.feet()) {
       // Between two of the directions it asks about, the rim is 0.5 % closer.
       const double asked = 0.995 * (foot.z > 0.0 ? WalkReach::kInTheAir : WalkReach::kOnTheGround) * largest.length / 2;
-      furthest = std::max({furthest, std::hypot(foot.x, foot.y) / asked, foot.z / largest.height});
+      const double share = std::max(std::hypot(foot.x, foot.y) / asked, foot.z / largest.height);
+      if (!std::isfinite(foot.x + foot.y + foot.z)) {
+        ADD_FAILURE() << "a foot is nowhere, which std::max would drop";
+        return furthest;
+      }
+      furthest = std::max(furthest, share);
     }
   }
   return furthest;
@@ -355,6 +360,7 @@ Thawed DragTheLength(BodyWalk* t_walk, const Drive& t_drive, const BodyDrive& t_
     double move = 0.0;
     for (std::size_t leg = 0; leg < before.size(); ++leg) {
       const auto& foot = t_walk->engine().feet().at(leg);
+      EXPECT_TRUE(std::isfinite(foot.x + foot.y + foot.z)) << "std::max would drop it";
       move =
           std::max(move, std::hypot(foot.x - before.at(leg).x, foot.y - before.at(leg).y, foot.z - before.at(leg).z));
     }

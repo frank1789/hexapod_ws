@@ -71,6 +71,22 @@ double Distance(const FootOffset& t_a, const FootOffset& t_b) {
   return std::hypot(t_a.x - t_b.x, t_a.y - t_b.y, t_a.z - t_b.z);
 }
 
+/**
+ * @brief The larger of two, and a value that is no number stays: `std::max(seen, value)` drops it.
+ *
+ * Every comparison with it is false, so the bound that looks at it afterwards fails.
+ */
+double Most(const double t_seen, const double t_value) {
+  return std::isnan(t_seen) || std::isnan(t_value) ? std::numeric_limits<double>::quiet_NaN()
+                                                   : std::max(t_seen, t_value);
+}
+
+/** @copydoc Most */
+double Least(const double t_seen, const double t_value) {
+  return std::isnan(t_seen) || std::isnan(t_value) ? std::numeric_limits<double>::quiet_NaN()
+                                                   : std::min(t_seen, t_value);
+}
+
 /** @brief The engine, and what a person beside the robot would measure. */
 class Walker {
  public:
@@ -110,16 +126,25 @@ class Walker {
   [[nodiscard]] double Highest() const {
     double highest = 0.0;
     for (const FootOffset& foot : engine.feet()) {
-      highest = std::max(highest, foot.z);
+      highest = Most(highest, foot.z);
     }
     return highest;
+  }
+
+  /** @brief Whether the base and every foot are somewhere. */
+  [[nodiscard]] bool IsFinite() const {
+    const Pose2& base = engine.base();
+    return std::isfinite(base.x) && std::isfinite(base.y) && std::isfinite(base.yaw) &&
+           std::ranges::all_of(engine.feet(), [](const FootOffset& t_foot) {
+             return std::isfinite(t_foot.x) && std::isfinite(t_foot.y) && std::isfinite(t_foot.z);
+           });
   }
 
   /** @brief How far the furthest foot is from its rest, over the ground. */
   [[nodiscard]] double Reach() const {
     double reach = 0.0;
     for (const FootOffset& foot : engine.feet()) {
-      reach = std::max(reach, std::hypot(foot.x, foot.y));
+      reach = Most(reach, std::hypot(foot.x, foot.y));
     }
     return reach;
   }
@@ -128,7 +153,7 @@ class Walker {
   [[nodiscard]] double LongestMove(const std::array<FootOffset, kLegCount>& t_before) const {
     double longest = 0.0;
     for (std::size_t leg = 0; leg < kLegCount; ++leg) {
-      longest = std::max(longest, Distance(t_before.at(leg), engine.feet().at(leg)));
+      longest = Most(longest, Distance(t_before.at(leg), engine.feet().at(leg)));
     }
     return longest;
   }
@@ -145,7 +170,7 @@ class Walker {
     for (std::size_t index = 0; index < down.size(); ++index) {
       const FootOffset& foot = down.at(index);
       const FootOffset& next = down.at((index + 1) % down.size());
-      margin = std::min(margin, ((foot.x * next.y) - (foot.y * next.x)) / std::hypot(next.x - foot.x, next.y - foot.y));
+      margin = Least(margin, ((foot.x * next.y) - (foot.y * next.x)) / std::hypot(next.x - foot.x, next.y - foot.y));
     }
     return margin;
   }
@@ -201,7 +226,7 @@ TEST(GaitEngine, KeepsEnoughFeetDownAndTheBodyInsideThem) {
       for (int tick = 0; tick < 1000; ++tick) {
         walker.engine.Advance(way, kTick);
         least = std::min(least, kLegCount - walker.InTheAir().size());
-        margin = std::min(margin, walker.Margin());
+        margin = Least(margin, walker.Margin());
       }
       EXPECT_EQ(least, kLeastDown.at(gait)) << Name(gait);
       EXPECT_GT(margin, kLeastMargin.at(gait)) << Name(gait);
@@ -289,7 +314,7 @@ TEST(GaitEngine, DirectionsTogetherAreNotFasterForAnyFoot) {
       for (int tick = 0; tick < 300; ++tick) {
         const auto before = walker.engine.feet();
         walker.engine.Advance(ways.at(way), kTick);
-        fastest.at(way) = std::max(fastest.at(way), walker.LongestMove(before));
+        fastest.at(way) = Most(fastest.at(way), walker.LongestMove(before));
       }
     }
     EXPECT_LT(fastest[1], fastest[0] * 1.15) << Name(gait);
@@ -310,7 +335,7 @@ TEST(GaitEngine, AFootOnTheGroundNeverSlides) {
         const auto after = walker.World();
         for (std::size_t leg = 0; leg < kLegCount; ++leg) {
           if (!was.contains(leg) && !walker.engine.stepping(leg)) {
-            slide = std::max(slide, Distance(before.at(leg), after.at(leg)));
+            slide = Most(slide, Distance(before.at(leg), after.at(leg)));
           }
         }
       }
@@ -333,13 +358,17 @@ Contact WatchTheGround(Walker* t_walker, const Drive& t_way) {
     const auto before = t_walker->World();
     const auto was = t_walker->InTheAir();
     t_walker->engine.Advance(t_way, kFine);
+    if (!t_walker->IsFinite()) {
+      ADD_FAILURE() << "a foot or the base is nowhere";
+      return contact;
+    }
     const auto after = t_walker->World();
     for (std::size_t leg = 0; leg < kLegCount; ++leg) {
       contact.steps += was.contains(leg) && !t_walker->engine.stepping(leg) ? 1 : 0;
       const double slide = std::hypot(after.at(leg).x - before.at(leg).x, after.at(leg).y - before.at(leg).y);
       const double height = std::max(before.at(leg).z, after.at(leg).z);
       contact.drag += height < 0.003 ? slide : 0.0;
-      contact.fastest = height < 0.0001 ? std::max(contact.fastest, slide / kFine) : contact.fastest;
+      contact.fastest = height < 0.0001 ? Most(contact.fastest, slide / kFine) : contact.fastest;
     }
   }
   return contact;
@@ -368,8 +397,8 @@ TEST(GaitEngine, StepsAreAsHighAsAskedAndNoFootGoesThroughTheGround) {
     for (int tick = 0; tick < 1000; ++tick) {
       walker.engine.Advance({.ahead = 1.0, .left = 0.0, .turn = 0.5}, kTick);
       for (const FootOffset& foot : walker.engine.feet()) {
-        highest = std::max(highest, foot.z);
-        lowest = std::min(lowest, foot.z);
+        highest = Most(highest, foot.z);
+        lowest = Least(lowest, foot.z);
       }
     }
     EXPECT_EQ(lowest, 0.0);
@@ -391,8 +420,8 @@ TEST(GaitEngine, NoFootJumpsOrLeavesItsStepWhenTheStickJumpsAbout) {
         for (int tick = 0; tick < 3000; ++tick) {
           const auto before = walker.engine.feet();
           walker.engine.Advance(sticks.at(static_cast<std::size_t>(tick / hold) % sticks.size()), kTick);
-          reach = std::max(reach, walker.Reach());
-          fastest = std::max(fastest, walker.LongestMove(before) / kTick);
+          reach = Most(reach, walker.Reach());
+          fastest = Most(fastest, walker.LongestMove(before) / kTick);
         }
         EXPECT_LT(reach, 0.037) << Name(gait) << " pace " << pace;
         EXPECT_LT(fastest, 0.225 * std::max(pace, 1.0)) << Name(gait) << " pace " << pace;
@@ -414,8 +443,8 @@ TEST(GaitEngine, StartsAndTurnsBackGradually) {
       const double start = walker.engine.base().x;
       walker.engine.Advance({.ahead = tick < 700 ? 1.0 : -1.0}, kTick);
       speed = (walker.engine.base().x - start) / kTick;
-      hardest = std::max(hardest, speed - before);
-      backwards = tick < 700 ? std::min(backwards, speed) : backwards;
+      hardest = Most(hardest, speed - before);
+      backwards = tick < 700 ? Least(backwards, speed) : backwards;
       before = speed;
     }
     EXPECT_LT(hardest, 0.010) << Name(gait);
@@ -451,7 +480,7 @@ TEST(GaitEngine, ThePaceChangesTheSpeedAndNotTheLengthOfTheSteps) {
     double longest = 0.0;
     for (int tick = 0; tick < 500; ++tick) {
       walker.engine.Advance({.ahead = 1.0}, kTick);
-      longest = std::max(longest, walker.Reach());
+      longest = Most(longest, walker.Reach());
     }
     ways.push_back(walker.engine.base().x - start);
     EXPECT_NEAR(longest, 0.032, 0.003);
@@ -504,9 +533,9 @@ TEST(GaitEngine, ANewGaitWaitsForTheFeetInTheAirAndThenWalksOn) {
             const auto now = walker.InTheAir();
             lifted = lifted || !std::ranges::includes(was, now);
           }
-          margin = std::min(margin, walker.Margin());
-          reach = std::max(reach, walker.Reach());
-          fastest = std::max(fastest, walker.LongestMove(before) / kTick);
+          margin = Least(margin, walker.Margin());
+          reach = Most(reach, walker.Reach());
+          fastest = Most(fastest, walker.LongestMove(before) / kTick);
         }
         EXPECT_FALSE(lifted) << label;
         EXPECT_EQ(walker.engine.current(), new_gait) << label;
@@ -562,15 +591,15 @@ Smoothness Watch(Walker* t_walker, const Drive& t_way, const int t_ticks, const 
     const auto now = t_walker->World();
     for (std::size_t leg = 0; leg < kLegCount; ++leg) {
       if (!was.contains(leg) && !t_walker->engine.stepping(leg)) {
-        seen.slide = std::max(seen.slide, Distance(world.at(leg), now.at(leg)));
+        seen.slide = Most(seen.slide, Distance(world.at(leg), now.at(leg)));
       }
-      seen.lowest = std::min(seen.lowest, now.at(leg).z);
-      seen.highest = std::max(seen.highest, now.at(leg).z);
+      seen.lowest = Least(seen.lowest, now.at(leg).z);
+      seen.highest = Most(seen.highest, now.at(leg).z);
     }
-    seen.hurry = std::max(seen.hurry,
-                          std::hypot(t_walker->engine.base().x - base.x, t_walker->engine.base().y - base.y) / kTick);
-    seen.reach = std::max(seen.reach, t_walker->Reach());
-    seen.fastest = std::max(seen.fastest, t_walker->LongestMove(feet) / kTick);
+    seen.hurry =
+        Most(seen.hurry, std::hypot(t_walker->engine.base().x - base.x, t_walker->engine.base().y - base.y) / kTick);
+    seen.reach = Most(seen.reach, t_walker->Reach());
+    seen.fastest = Most(seen.fastest, t_walker->LongestMove(feet) / kTick);
   }
   return seen;
 }
@@ -654,8 +683,8 @@ Lurch LurchOf(Walker* t_walker, const Drive& t_way, const double t_length) {
   for (int tick = 0; tick < 500; ++tick) {
     const auto now = speeds();
     for (std::size_t kind = 0; kind < now.size(); ++kind) {
-      lurch.faster = std::max(lurch.faster, now.at(kind) - last.at(kind));
-      lurch.slower = std::max(lurch.slower, last.at(kind) - now.at(kind));
+      lurch.faster = Most(lurch.faster, now.at(kind) - last.at(kind));
+      lurch.slower = Most(lurch.slower, last.at(kind) - now.at(kind));
     }
     last = now;
   }
@@ -678,8 +707,8 @@ TEST(GaitStep, ANewLengthNeverMakesTheBaseLurch) {
             Walker walker{gait, 1.0, begun};
             walker.Run(12.0 + (moment * kTick), way);
             const Lurch lurch = LurchOf(&walker, way, to);
-            worst.faster = std::max(worst.faster, lurch.faster);
-            worst.slower = std::max(worst.slower, lurch.slower);
+            worst.faster = Most(worst.faster, lurch.faster);
+            worst.slower = Most(worst.slower, lurch.slower);
             EXPECT_EQ(walker.engine.step_length(), to);
           }
           // The speed goes in steps, which end where a foot lifts or lands and not with the tick: a quarter more.
@@ -737,7 +766,7 @@ TEST(GaitStep, AFootInTheAirKeepsItsHeightAndTheNextOneTakesTheNew) {
         const auto before = walker.engine.feet();
         walker.engine.Advance({.ahead = 1.0}, kTick);
         unchanged.engine.Advance({.ahead = 1.0}, kTick);
-        fastest = std::max(fastest, walker.LongestMove(before) / kTick);
+        fastest = Most(fastest, walker.LongestMove(before) / kTick);
         for (const std::size_t leg : begun) {
           if (!walker.engine.stepping(leg)) {
             down.insert(leg);
@@ -1131,7 +1160,7 @@ TEST(GaitDrag, TheBaseGoesOnWalkingAndFollowsTheLength) {
       double way_of_the_shortest = 0.0;
       for (int tick = 0; tick < kTicks; ++tick) {
         const double progress = Progress(&shortest, way);
-        least = std::min(least, progress);
+        least = Least(least, progress);
         way_of_the_shortest += progress;
       }
       for (const auto& [name, length, share] : kWishes) {
@@ -1144,7 +1173,7 @@ TEST(GaitDrag, TheBaseGoesOnWalkingAndFollowsTheLength) {
           const double now = length(Shipped().limits.length, tick * kTick);
           walker.engine.SetStepLength(now);
           const double progress = Progress(&walker, way);
-          slowest = std::min(slowest, progress);
+          slowest = Least(slowest, progress);
           gone += progress;
           asked += now / Shipped().limits.length.least * way_of_the_shortest / kTicks;
         }
@@ -1197,7 +1226,7 @@ TEST(GaitDrag, AFootLandsWhereItWasGoingWhenItLifted) {
               const FootOffset& place = places.at(t_leg);
               const double share = t_length / longest;
               furthest_off =
-                  std::max(furthest_off, Distance(t_foot, {.x = place.x * share, .y = place.y * share, .z = 0.0}));
+                  Most(furthest_off, Distance(t_foot, {.x = place.x * share, .y = place.y * share, .z = 0.0}));
               ++landings;
             });
         EXPECT_GT(landings, 6) << Label(gait, way, wish.name);
@@ -1232,14 +1261,14 @@ TEST(GaitDrag, HoweverTheLengthIsAskedForNoFootSlidesOrJumpsAndTheBaseDoesNotLur
         for (int tick = 0; tick < 900; ++tick) {
           again.engine.SetStepLength(length(shipped.limits.length, tick * kTick));
           const double progress = Progress(&again, way);
-          lurch = std::max(lurch, std::abs(progress - last) / kTick);
+          lurch = Most(lurch, std::abs(progress - last) / kTick);
           last = progress;
-          margin = std::min(margin, again.Margin());
+          margin = Least(margin, again.Margin());
         }
         // From one tick to the next, as ANewLengthNeverMakesTheBaseLurch has it for a straight way.
         EXPECT_LT(lurch, (way.turn == 0.0 ? 1.3 : 1.5) * most_a_tick) << label;
-        // With steps of different lengths the feet stand less evenly: nearly 4 cm and more in a steady walk of these
-        // steps.
+        // With steps of different lengths the feet stand less evenly. Found for these ways and drags, not a limit of
+        // the walk: a wider search in doc/gait.md found less.
         EXPECT_GT(margin, 0.025) << label;
       }
     }
@@ -1294,6 +1323,47 @@ TEST(GaitDrag, AStickThrownAboutMeanwhileNeitherSlidesAFootNorKeepsTheBase) {
       }
     }
   }
+}
+
+/** @brief Throw the length from end to end every `t_flip` ticks, and go to the next gait every `t_hold`. */
+void DragWithNewGaits(Walker* t_walker, const Drive& t_way, const int t_flip, const int t_hold) {
+  const auto& [least, most] = t_walker->engine.limits().length;
+  for (int tick = 0; tick < 1200; ++tick) {
+    t_walker->engine.SetStepLength(tick / t_flip % 2 == 0 ? least : most);
+    if (tick % t_hold == 0) {
+      t_walker->engine.Select(hexapod::gait::FollowingGait(t_walker->engine.selected()));
+    }
+    const auto seen = Watch(t_walker, t_way, 1, [](int /*tick*/) {});
+    ASSERT_TRUE(t_walker->IsFinite()) << "tick " << tick;
+    ASSERT_LT(seen.slide, 1e-9) << "tick " << tick;
+    ASSERT_LT(seen.reach, 0.063) << "tick " << tick;
+  }
+}
+
+TEST(GaitDrag, WithNewGaitsMeanwhileEveryFootIsSomewhereAndNoneSlides) {
+  // A new gait lets a standing foot run out of its reach, which leaves the base no length to go by.
+  for (const std::size_t gait : kEveryGait) {
+    for (const Drive& way : kWays) {
+      for (const int flip : {7, 13, 25}) {
+        for (const int hold : {31, 47, 63}) {
+          SCOPED_TRACE(Label(gait, way, "from end to end every " + std::to_string(flip) + " ticks") +
+                       ", another gait every " + std::to_string(hold));
+          Walker walker = WalkingWith(gait, way, Shipped().step_length);
+          DragWithNewGaits(&walker, way, flip, hold);
+        }
+      }
+    }
+  }
+}
+
+TEST(Watching, AValueThatIsNoNumberIsNotDropped) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  for (const auto& [seen, value] : {std::pair{0.1, nan}, std::pair{nan, 0.1}}) {
+    EXPECT_FALSE(Most(seen, value) < 1.0);
+    EXPECT_FALSE(Least(seen, value) > 0.0);
+  }
+  EXPECT_EQ(Most(0.1, 0.2), 0.2);
+  EXPECT_EQ(Least(0.1, 0.2), 0.1);
 }
 
 // --- what it refuses ---------------------------------------------------------

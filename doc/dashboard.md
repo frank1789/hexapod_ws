@@ -459,6 +459,7 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
   LattePanda, all on one machine: see [STATUS.md](../STATUS.md). **A walking robot follows the slider of `step` while it is dragged**, as it does those of
   `lift` and `speed`: [each foot takes the newest length when it lifts](gait.md#another-step-while-it-runs), and the speed follows. That needs
   a robot whose `hexapod_gait` is from 31 December 2026 or later; an older one nearly stands until the finger lifts.
+  While the length changes [the feet stand less evenly](gait.md#another-step-while-it-runs), which nobody has tried on the real robot.
 - Beside the controls stands what became of the last command: `accepted`, or `REFUSED` with the
   reason. A stop has a line of its own, and so has an arm: no other command pushes them away. A stop only clears what was said of an arm before it.
 - **`STOP NOT CONFIRMED: use the joypad or the power switch`** appears when the robot has not said
