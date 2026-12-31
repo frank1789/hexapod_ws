@@ -148,11 +148,12 @@ const LAYER_NOT_IN_LAYOUT := "drawn in the walk from above, which this layout le
 
 const ROBOT := "Robot 3D"
 const ROBOT_NOTE := "commanded angles, not measured"
-const ROBOT_TOOLTIP := "The pose asked of the servos, which report none. Where the robot stands, and how its body is moved over the feet, is counted from the steps of its walk: neither a plan nor a measurement. Poses of Maya leave the body level.\nDrag to turn, wheel or two fingers to zoom."
+const ROBOT_TOOLTIP := "The pose asked of the servos, which report none. Where the robot stands, and how its body is moved over the feet, is counted from the steps of its walk: neither a plan nor a measurement. With poses of Maya the body is placed so that the standing feet stay, worked out from the angles.\nDrag to turn, wheel or two fingers to zoom."
 ## Below the robot, where it is on the ground.
 const PLACE := "place: %s"
 const PLACE_COUNTED := "counted from the steps, neither a plan nor a measurement"
 const PLACE_WITH_MAYA := "counted from the steps of the walk, but the legs are posed by Maya: the feet can slide"
+const PLACE_WORKED_OUT := "the body is placed so that the standing feet stay; worked out from the angles, not measured"
 const PLACE_APART := "where the robot stopped; the walk goes on without it"
 const ROBOT_LIGHT := "%s · studio %.2f · %s"
 const STUDIO_THERE := "reflected"

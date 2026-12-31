@@ -391,7 +391,7 @@ in the hello.
 **The tilt of the joypad kept it**: three new fields of `joypad` and one of `gait`. With a gateway from before them the guide says `NO DATA` for the tilt.
 
 **`joypad` and `pose_source` kept it**: two new topics. With a gateway from before them the viewer shows its guide without any button lit, and
-the body of the 3D robot level.
+works the body of the 3D robot out from the angles, as for poses of Maya.
 
 **`gait_defaults` kept it**: one new topic. With a gateway or a robot from before it the button that resets the step is off, and says that the robot does not
 say what it started with. It is a new ROS topic of an old type, so **robot and station need not be updated together** for it.

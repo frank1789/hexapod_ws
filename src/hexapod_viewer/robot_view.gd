@@ -2,7 +2,8 @@ extends Control
 ## The model in 3D, in the pose that was asked of the servos. Without one it rests.
 ##
 ## Forward kinematics only: each joint turns by its commanded angle. Where the robot stands and how its
-## body is moved over the feet comes from the walk, see robot_motion.gd: nothing measures either.
+## body is moved over the feet comes from the walk, or is worked out from the angles, see robot_motion.gd:
+## nothing measures either.
 
 const CommandedPose := preload("res://commanded_pose.gd")
 const Ground := preload("res://ground.gd")

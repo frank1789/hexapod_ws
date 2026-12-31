@@ -172,7 +172,8 @@ func _motion(source: Variant, is_armed: bool, now_ms := NOW_MS) -> RobotMotion:
 	return motion
 
 
-func test_the_body_moves_only_with_the_poses_of_the_walk() -> void:
+## The walk steps and these legs do not, so nothing says where the body is; test_maya_poses.gd has the rest.
+func test_the_body_of_the_walk_is_only_for_the_poses_of_the_walk() -> void:
 	for source: Variant in ["maya", "none", null, "walk"]:
 		var motion := _motion(source, true)
 		motion.take_gait(_gait({"base_x": 0.05, "body_z": 0.03, "body_roll": 0.1}), NOW_MS)

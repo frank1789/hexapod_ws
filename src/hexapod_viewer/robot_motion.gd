@@ -6,8 +6,12 @@ extends RefCounted
 ## second older: a foot that belongs to one moment over a base of another slides by a centimetre and
 ## more. So the angles are laid beside the last places of the walk, and get the one their feet fit.
 ## What is drawn is a moment behind, and goes evenly from one such pair to the next.
+##
+## Angles that are not the walk's, those of Maya, come without a word about the body. Then it is worked
+## out from them: it is where the feet that stand stay on the places the walk has for them.
 
 const AgedValue := preload("res://aged_value.gd")
+const BodyFit := preload("res://body_fit.gd")
 const RobotModel := preload("res://robot_model.gd")
 const ServoActivation := preload("res://servo_activation.gd")
 const WalkPlace := preload("res://walk_place.gd")
@@ -27,6 +31,9 @@ const SILENCE_MS := 300
 const KEPT_MS := 1000
 ## How well the feet have to fit, on average.
 const FIT_M := 0.01
+## The same for a body that is worked out, which leaves less to be off: legs that stand still while the
+## walk lifts one foot must not fit.
+const WORKED_OUT_FIT_M := 0.004
 ## Further than a robot gets from one message to the next, at its fastest with two of three lost: the
 ## walk was started again. The first as track_jump_m of the dashboard node.
 const JUMP_M := 0.1
@@ -82,6 +89,9 @@ func step(degrees: Dictionary, now_ms: int) -> void:
 	_is_apart = false
 	if not is_walk_silent(now_ms):
 		place = _place_for(degrees, held, now_ms)
+	elif held.has(WalkPlace.WORKED_OUT) and degrees != _frames.back()["degrees"]:
+		# Nobody says where the feet of these other angles stand.
+		place = WalkPlace.with_body_of(held, WalkPlace.HOME)
 	if degrees.is_empty():
 		place = WalkPlace.with_body_of(place, WalkPlace.HOME)
 	if WalkPlace.is_far(held, place, JUMP_M, JUMP_RAD):
@@ -108,11 +118,32 @@ func _place_for(degrees: Dictionary, held: Dictionary, now_ms: int) -> Dictionar
 	if place.is_empty():
 		var body := _known_place if is_known else held
 		place = _place_without_moment(WalkPlace.with_body_of(held, body), is_armed, source == FROM_THE_WALK)
+		# Also when the walk is the source and none of its moments fits: at a change of source the word of
+		# it can be here before the angles.
+		if not degrees.is_empty() and (is_armed or (source == FROM_MAYA and not is_known)):
+			place = _with_body_from_legs(place, degrees, WalkPlace.body(held))
 	_has_place = true
 	if not degrees.is_empty() and (is_armed or not is_known) and source in [FROM_THE_WALK, FROM_MAYA]:
 		_known_degrees = degrees
 		_known_place = place
 	return place
+
+
+## The place with the body that these legs hold over its feet, or as it is when that cannot be worked out.
+func _with_body_from_legs(place: Dictionary, degrees: Dictionary, before: Transform3D) -> Dictionary:
+	if not place.has("feet"):
+		return place
+	var feet := _feet_of(degrees)
+	if not _history.any(func(moment: Dictionary) -> bool: return moment["walking"]):
+		var found := BodyFit.find(feet, WalkPlace.stands(place), before)
+		return place if found.is_empty() else WalkPlace.with_worked_out(place, found["body"])
+	# While it walks, the moment of the angles counts, and only all six feet tell it: the three that
+	# stand fit legs that do not walk at all.
+	var moments: Array[Dictionary] = []
+	for moment in _history:
+		moments.append(WalkPlace.with_worked_out(moment, BodyFit.over(feet, WalkPlace.stands(moment), BodyFit.ALL, before)))
+	var fitting := _moment_of(degrees, moments, WORKED_OUT_FIT_M)
+	return place if fitting.is_empty() else fitting
 
 
 func _place_without_moment(held: Dictionary, is_armed: bool, is_from_walk: bool) -> Dictionary:
@@ -129,17 +160,15 @@ func _place_without_moment(held: Dictionary, is_armed: bool, is_from_walk: bool)
 
 ## The place of the walk, between two of its messages if need be, over which the feet of these angles
 ## stand where the walk has them. Empty when they fit nowhere.
-func _moment_of(degrees: Dictionary) -> Dictionary:
+func _moment_of(degrees: Dictionary, moments := _history, fit_m := FIT_M) -> Dictionary:
 	if degrees.is_empty():
 		return {}
-	var feet := PackedVector3Array()
-	for leg in ServoActivation.LEGS:
-		feet.append(RobotModel.foot_of(leg, degrees))
+	var feet := _feet_of(degrees)
 	var best := {}
-	var least := FIT_M * FIT_M * WalkView.FEET
+	var least := fit_m * fit_m * WalkView.FEET
 	var after := PackedVector3Array()
-	for i in range(_history.size() - 1, -1, -1):
-		var off := _off(feet, _history[i])
+	for i in range(moments.size() - 1, -1, -1):
+		var off := _off(feet, moments[i])
 		# How far off each foot is changes evenly from one message to the next, or nearly.
 		var share := 0.0
 		if not after.is_empty():
@@ -155,9 +184,16 @@ func _moment_of(degrees: Dictionary) -> Dictionary:
 			sum += (off[foot] if after.is_empty() else off[foot].lerp(after[foot], share)).length_squared()
 		if sum < least:
 			least = sum
-			best = _history[i] if after.is_empty() else WalkPlace.between(_history[i], _history[i + 1], share)
+			best = moments[i] if after.is_empty() else WalkPlace.between(moments[i], moments[i + 1], share)
 		after = off
 	return best
+
+
+static func _feet_of(degrees: Dictionary) -> PackedVector3Array:
+	var feet := PackedVector3Array()
+	for leg in ServoActivation.LEGS:
+		feet.append(RobotModel.foot_of(leg, degrees))
+	return feet
 
 
 static func _off(feet: PackedVector3Array, place: Dictionary) -> PackedVector3Array:
@@ -176,6 +212,11 @@ func is_apart() -> bool:
 ## Whether the angles are those of Maya, which has steps of its own.
 func is_from_maya(now_ms: int) -> bool:
 	return _source.fresh(now_ms, BRIDGE_LIMIT_MS) == FROM_MAYA
+
+
+## Whether the body is where the angles of the legs put it, and not where the walk has it.
+func is_body_worked_out() -> bool:
+	return not _frames.is_empty() and _frames.back()["place"].has(WalkPlace.WORKED_OUT)
 
 
 ## The newest place of the walk, or empty when it is silent.

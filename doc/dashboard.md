@@ -200,9 +200,18 @@ With the servos off that is a simulation of the robot.
   above; the panel says so below the model. `base_x`, `base_y` and `base_yaw` of `gait` move it, and
   [the moves of the body](gait.md#the-body) lift, turn and tilt it over its feet, about the same point and in the same order as
   `hexapod_model` does. A foot that slips on the real floor does not slip here.
-- **The moves of the body are shown only while the walk moves the robot**, by `pose_source`. Poses of Maya are drawn with the body
-  level, because what Maya does with it is told to nobody: there a foot can hang in the air, go through the ground or slide, since the way is still
-  that of the walk. The line below the model says so while the poses come from Maya.
+- **With poses of Maya the body is placed so that the standing feet stay: worked out by the viewer from the angles, not measured.** The line below
+  the model says so. Nobody tells what Maya does with the body, but the eighteen angles say where the six feet are, seen from the body,
+  and `gait` says where the feet stand. `body_fit.gd` lays the one on the other, turned and moved in every direction.
+  - A foot more than 2 mm from its place is left out, and moves while the body and the others stay. One foot lifted alone is told apart once it is 3 to 5 mm
+    away. With two or three feet moved the others can often be chosen in more than one way, and the choice is the one that moves the robot least.
+    **Three prove little**: a tilted body puts nearly any three feet on the ground.
+  - **When fewer than three feet agree the body is level**, and the line says that the feet can slide: there a foot can hang in the air or go through the ground.
+    That is so when Maya puts the feet where the walk does not have them. With no `gait` nothing is worked out either.
+  - While the walk steps, all six feet have to fit one moment of the last 0.6 s of it, as they do when the rig follows the steps. Legs that stand still
+    under a walk that goes on give no body: it is level, and goes along with the count.
+  - It was held against 66 poses the robot heard on 31 December 2026 while the body was moved in the rig:
+    no foot is drawn more than 0.4 mm from its place, where it was up to 93 mm before.
 - **A robot that is stopped stays where it is** although the walk may go on without it. The line then says `where the robot stopped;
   the walk goes on without it`, and `Footholds` marks the feet of the walk. Once the walk stands still, or the robot is armed again, it is put there at once.
   Its body is looked for in the walk once for each pose, as soon as the bridge has said whose pose it is, and stays with that pose.

@@ -94,7 +94,7 @@ outside the dev container, on the image of the services. The other cases of `hex
 | `hexapod_dashboard` | 39 |
 | `hexapod_gateway` | 124 |
 | `hexapod_logger` | 135 |
-| `hexapod_viewer`, outside `colcon test` | 314 |
+| `hexapod_viewer`, outside `colcon test` | 328 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -288,6 +288,11 @@ no servo node. The two joypads were a made-up folder, and the frozen sensor made
 Together with the drawing of the joypad, where the tilt has its place between the handles and is lit only while the body follows, `colcon test` for `hexapod_msgs`, `hexapod_joypad`,
 `hexapod_gait`, `hexapod_dashboard`, `hexapod_logger`, `hexapod_bridge` and `hexapod_gateway`: **648 tests, 0 errors, 0 failures**, 631 of them cases. The viewer: 314 tests, 0 failed, and `check.sh` passed.
 The guide was looked at in two rendered pictures, 1440x900 and 375x720. **Not tried: whether the mode ends for a joypad on a table.**
+
+With poses of Maya the 3D robot now moves its body over standing feet. The viewer: 328 tests, 0 failed, and `check.sh` passed. It was held against 66 poses of the log of the robot
+in which the body was moved in the rig, and 49 in which one foot was: with the first no foot is more than 0.4 mm from its place, up to 93 mm before. 21 faults put in on purpose were each found,
+five of them only after a test was added or sharpened.
+One pose was looked at in a rendered picture. **Not tried: Maya itself, the running services, a browser and a phone**; `scripts/check-viewer.sh` was not run.
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

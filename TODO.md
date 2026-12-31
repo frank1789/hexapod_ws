@@ -625,6 +625,8 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
       sign is corrected in one place: today `axis_of()` in `robot_model.gd` counts each as +1
 - [ ] Look at the walk on the 3D robot in the running services, with `HEXAPOD_WALK_FROM_GAIT=true` and the servos off
 - [x] Carry the body moves of the joypad into the walk: R2 and L2, L1 and R1, R3, Select and Triangle
+- [ ] **Move the body in Maya and look at the 3D robot**, in the running services and on a phone: the body moves and the feet stand, also while the rig follows a
+      walk. Only recorded poses were tried, and a recorded walk that was called one of Maya
 - [ ] **Look at each move of the body on the 3D robot**, and beside Maya: which way R3 tilts it was worked out from the axes of the
       rig, and nobody has seen it. Read the rotate order and the pivot of `Body_01_ctrl` in the scene, too
 - [x] Let the body follow the tilt of the joypad, with Select

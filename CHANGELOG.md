@@ -18,6 +18,10 @@ subjects.
 
 ### Added
 
+- **A body moved in Maya moves on the 3D robot, and its feet stand.** Before, the body stood still and level, and the six feet slid under it, up to 9 cm. The viewer
+  now works the body out from the angles, so that the feet that stand stay where the walk has them, and says so below the model: it is not measured. A foot
+  moved alone moves alone. When fewer than three feet agree the body is level as before, and the line says that feet can slide. The station needs a new image, the
+  robot nothing. **Tried with the recorded poses only, not with Maya, nor in a browser**
 - **Select makes the body lean as the joypad is held**, from the accelerometer of the PS3 controller, and a second press lets it go back to where R3 had it.
   The limits, the speed and the reach are those of R3. It works only while the armed robot follows the walk, and ends at Triangle, at a stop, when Maya takes over, and when the values of the sensor
   stand still for 3 s, as out of range. **A joypad put down on a table may leave it on, not tried: press Select, or stop the robot, first.**
@@ -49,8 +53,8 @@ subjects.
   itself, lit while a button is held. It says whether the robot hears its joypad; a gamepad at the viewer's machine is not looked for.
   The gateway carries two more topics to look at, `joypad` and `pose_source`: **update the station**. Nothing a client sends gets onto either
 - **The 3D robot walks over the ground**, as its steps are counted, and its body lifts, turns and tilts over its feet when the joypad
-  moves it. The camera follows, unless `follow` is switched off. The way walked and the footholds are drawn on the ground too. Poses of
-  Maya leave the body level. The robot is drawn 0.15 s behind, so that no standing foot slides. **Not seen in a browser**
+  moves it. The camera follows, unless `follow` is switched off. The way walked and the footholds are drawn on the ground too. For poses
+  of Maya see the entry on the body in Maya. The robot is drawn 0.15 s behind, so that no standing foot slides. **Not seen in a browser**
 - **The Maya rig moves the 3D robot of the dashboard before anything is measured.** While `rig_mapping.json` is not
   complete, the panel uses `rig_mapping.worked_out.json`, worked out from the model by `make_worked_out_mapping.py`, **only
   as long as the robot says that it has no servo node**, and stops when it says that one appeared. The bridge says so in the new field
