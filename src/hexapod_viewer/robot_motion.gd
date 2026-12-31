@@ -47,9 +47,11 @@ const FIT_M := 0.01
 const WORKED_OUT_FIT_M := 0.004
 ## And how well each foot that stands has to: feet in the air go in a curve between two messages, these do not.
 const STAND_FIT_M := 0.002
+## What a foot in the air counts for beside one that stands, when the moment is looked for between two messages.
+const IN_THE_AIR_WEIGHT := 0.05
 ## The most that a foot may go along the ground, or be from its place there, on the way between two moments.
 ## More, and it made a step that nobody saw.
-const HOLD_M := 0.002
+const HOLD_M := 0.003
 ## As WalkView.GROUND_TOLERANCE_M, but for a foot that stays: the gateway rounds a height to 1 mm.
 const GROUND_M := 0.0005
 ## Further than a robot gets from one message to the next, at its fastest with two of three lost: the
@@ -298,15 +300,17 @@ func _moment_of(degrees: Dictionary, moments: Array[Dictionary], fit_m := FIT_M)
 		var off := _off(feet, moments[i])
 		if not after.is_empty() and not _is_next(moments[i], moments[i + 1]):
 			after.clear()
-		# How far off each foot is changes evenly from one message to the next, or nearly.
+		# How far off each foot is changes evenly from one message to the next, for one in the air only nearly.
 		var share := 0.0
 		if not after.is_empty():
 			var along := 0.0
 			var length := 0.0
 			for foot in off.size():
 				var way := after[foot] - off[foot]
-				along -= off[foot].dot(way)
-				length += way.length_squared()
+				var stands: bool = maxf(moments[i]["feet"][foot].y, moments[i + 1]["feet"][foot].y) < GROUND_M
+				var weight := 1.0 if stands else IN_THE_AIR_WEIGHT
+				along -= off[foot].dot(way) * weight
+				length += way.length_squared() * weight
 			share = clampf(along / length, 0.0, 1.0) if length > 0.0 else 0.0
 		var sum := 0.0
 		var stand_off := 0.0
@@ -360,7 +364,9 @@ static func _share_on_ground(from_m: float, to_m: float) -> float:
 	var higher := maxf(from_m, to_m)
 	if higher <= GROUND_M:
 		return 1.0
-	return maxf(GROUND_M - lower, 0.0) / (higher - lower)
+	if lower >= GROUND_M:
+		return 0.0
+	return (GROUND_M - lower) / (higher - lower)
 
 
 static func _feet_of(degrees: Dictionary) -> PackedVector3Array:

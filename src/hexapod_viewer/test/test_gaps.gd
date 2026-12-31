@@ -156,9 +156,10 @@ func test_what_the_panel_shows_and_says_in_a_gap() -> void:
 		var at := func(ms: int) -> Dictionary: return pictures[ms / 20 - 1]
 		for ms: int in [3900, 4200]:
 			check_equal([at.call(ms)["model"], at.call(ms)["line"]], ["", Labels.PLACE_COUNTED], "%s, at %d: no silence yet" % [of, ms])
+		# From 4400 on: the first walk after the last angles may still move that pair by a millimetre, drawn 150 ms later.
 		for ms: int in [4500, 4980]:
 			check_equal([at.call(ms)["model"], at.call(ms)["line"]], [Labels.NOT_LIVE, Labels.NO_DATA], "%s, at %d: it says so" % [of, ms])
-			check_equal([at.call(ms)["robot"], at.call(ms)["degrees"]], [at.call(4300)["robot"], at.call(4300)["degrees"]], "%s, at %d: the robot stays as a whole" % [of, ms])
+			check_equal([at.call(ms)["robot"], at.call(ms)["degrees"]], [at.call(4400)["robot"], at.call(4400)["degrees"]], "%s, at %d: the robot stays as a whole" % [of, ms])
 		check_equal([at.call(5400)["model"], at.call(5400)["line"]], ["", Labels.PLACE_COUNTED], "%s: and it is over" % of)
 		var leaps := 0
 		for i in range(4900 / 20, 5400 / 20):
@@ -386,3 +387,63 @@ func test_from_a_first_pair_that_does_not_fit_it_leaps() -> void:
 			var before := motion.frame(motion._frames[1]["at_ms"] + RobotMotion.DELAY_MS - 1)
 			check_equal(before["degrees"], motion._frames[0]["degrees"], "not on the way, at %d" % now_ms)
 	check(leaps > 20, "%d windows" % leaps)
+
+
+## On a link without gaps it goes evenly from each pair to the next: a leap would be a jerk nobody needs.
+func test_without_gaps_the_robot_never_leaps() -> void:
+	for file: String in [RIPPLE, PUSHED, GAITS]:
+		var panel := RobotPanel.new()
+		var steps := 0
+		var leaps := PackedInt32Array()
+		var waits := 0
+		for message: Dictionary in LinkWithGaps.recorded(file):
+			var now_ms := int(message["at_ms"])
+			panel.take_status({"joint_command_age_s": 0.0}, now_ms)
+			LinkWithGaps.give(panel, message["topic"], message["data"], now_ms)
+			if message["topic"] != "gait" or not message["data"]["walking"]:
+				continue
+			panel.move(now_ms, 0.0)
+			steps += 1
+			var pair: Dictionary = panel._motion._frames.back()
+			if pair["at_ms"] != now_ms:
+				waits += 1
+			elif pair["leaps"]:
+				leaps.append(now_ms)
+		panel.free()
+		check(steps > 100 and leaps.is_empty(), "%s: %d steps, leaps at %s" % [file.get_file(), steps, leaps])
+		check(waits < 0.05 * steps, "%s: %d of %d steps had no place" % [file.get_file(), waits, steps])
+
+
+## Maya fell silent with a pose that no moment explains. Legs that nobody hears from are not legs that stand still
+## while the walk goes on, so they are not put on its newest place, however long it takes.
+func test_a_last_pose_of_maya_that_fits_nowhere_is_not_carried_along() -> void:
+	const LAST_MS := 4000
+	var panel := RobotPanel.new()
+	var angles := {}
+	var stayed := {}
+	for message: Dictionary in LinkWithGaps.recorded(RIPPLE):
+		var now_ms := int(message["at_ms"])
+		var data: Dictionary = {"text": "maya"} if message["topic"] == "pose_source" else message["data"]
+		if message["topic"] == "joints" and now_ms > LAST_MS:
+			if not angles.is_empty():
+				continue
+			angles = data.duplicate(true)
+			angles["position"][0] += 20.0
+			data = angles
+			stayed = panel._motion._frames.back()
+		LinkWithGaps.give(panel, message["topic"], data, now_ms)
+		panel.take_status({"joint_command_age_s": 0.0}, now_ms)
+		panel.move(now_ms, 0.0)
+		if not stayed.is_empty() and message["data"].get("walking", false):
+			check_equal(panel._motion._frames.back(), stayed, "at %d" % now_ms)
+			check(now_ms < LAST_MS + 500 or panel._motion.is_waiting(now_ms), "at %d it says so" % now_ms)
+	check(not stayed.is_empty(), "a last pose")
+	panel.free()
+
+
+func test_a_foot_that_stays_in_the_air_has_no_way_on_the_ground() -> void:
+	check_equal(RobotMotion._share_on_ground(0.01, 0.01), 0.0, "level")
+	check_equal(RobotMotion._share_on_ground(0.01, 0.02), 0.0, "rising")
+	check_equal(RobotMotion._share_on_ground(0.0, 0.0), 1.0, "standing")
+	check(is_equal_approx(RobotMotion._share_on_ground(0.0, 0.01), RobotMotion.GROUND_M / 0.01), "lifting")
+	check(is_equal_approx(RobotMotion._share_on_ground(0.01, 0.0), RobotMotion.GROUND_M / 0.01), "landing")
