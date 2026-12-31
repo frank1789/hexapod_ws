@@ -27,17 +27,22 @@ struct TiltControls {
 /**
  * @brief The switch of the mode in which the body takes the roll and the pitch of the joypad. No ROS.
  *
- * A press of Select switches it on, and off again. It is off at the start, and everything that ends it
- * needs a new press: Triangle, a stop of the robot, and a joypad or a sensor that falls silent. Without
- * a tilt it does not go on.
+ * A press of Select switches it on, and off again. **It is on only while the armed robot follows the walk**, so it
+ * always does what it says: Select is also a button of the Maya panel, and must not prepare anything that shows only
+ * once Maya falls silent, or once somebody arms. Everything that ends it needs a new press: a stop of the robot, Maya
+ * that takes over, a bridge that says nothing, Triangle, and a joypad or a sensor that falls silent. Without a tilt
+ * it does not go on.
  */
 class TiltMode {
  public:
   /** @brief Take a message of the joypad. */
   void Update(const TiltControls& t_controls) noexcept;
 
-  /** @brief Take whether the robot is armed: the change from armed to stopped ends the mode. */
+  /** @brief Take whether the robot is known to be armed. */
   void NoteArmed(bool t_armed) noexcept;
+
+  /** @brief Take whether the robot is known to follow the poses of the walk, and not those of Maya. */
+  void NoteFollowed(bool t_followed) noexcept;
 
   /** @brief The joypad is gone: a Select held when it is back was not pressed. */
   void Forget() noexcept;
@@ -55,6 +60,7 @@ class TiltMode {
   PressDetector select_;
   std::optional<Tilt> tilt_;
   bool armed_{false};
+  bool followed_{false};
   std::string_view news_;
 };
 

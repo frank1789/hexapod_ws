@@ -19,7 +19,8 @@ subjects.
 ### Added
 
 - **Select makes the body lean as the joypad is held**, from the accelerometer of the PS3 controller, and a second press lets it go back to where R3 had it.
-  The limits, the speed and the reach are those of R3. Off at the start, after Triangle or a stop, and when the sensor falls silent. **On the robot Select
+  The limits, the speed and the reach are those of R3. It works only while the armed robot follows the walk, and ends at Triangle, at a stop, when Maya takes over, and when the joypad is not moved for 3 s.
+  With two joypads connected there is no tilt. **On the robot Select
   no longer recentres the body, Triangle alone does**; the Maya panel is as before. **With the servos on and `HEXAPOD_WALK_FROM_GAIT=true` it moves the real body whenever
   somebody tilts the joypad.** `JoypadState` has three new fields and `GaitState` one, so **update the robot and the station together**. The container needs no new
   device. New variables `HEXAPOD_JOYPAD_TILT_ROLL_SIGN` and `HEXAPOD_JOYPAD_TILT_PITCH_SIGN`: **which way the axes point is worked out and not checked**,

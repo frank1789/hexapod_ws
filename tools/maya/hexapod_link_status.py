@@ -52,7 +52,8 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
         return Status(
             HELD,
             "Rig held: leg out of reach",
-            "%s cannot reach further. Let go of L3, or press Select to recentre the body."
+            "%s cannot reach further. Let go of L3, or press Select to recentre the body of "
+            "the rig. On a robot that follows its own walk, Select switches the tilt instead."
             % ", ".join(blocked),
         )
     return Status(
@@ -60,7 +61,8 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
         "The joypad is driving the rig",
         "L3 walks and turns, and pressed in it changes the gait. Square and Circle walk "
         "sideways, the arrows move the body, Select recentres it, and Triangle also brings "
-        "the walk to rest.",
+        "the walk to rest. A robot that follows its own walk takes Select as the switch for the "
+        "tilt of the joypad.",
     )
 
 

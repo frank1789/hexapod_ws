@@ -182,10 +182,12 @@ func _say_tilt(now_ms: int) -> void:
 		angles = Labels.JOYPAD_NO_SENSOR
 	var follows: Variant = _follows.fresh(now_ms, JoypadState.LIMIT_MS)
 	var said := Labels.NO_DATA
-	if follows != null:
-		said = Labels.YES if follows else Labels.NO
+	# The body of a walk that the robot does not follow moves nothing.
+	var source: Variant = _source.fresh(now_ms, RobotMotion.BRIDGE_LIMIT_MS)
+	if follows != null and (not follows or Labels.JOYPAD_SOURCES.has(source)):
+		said = Labels.YES if follows and source == RobotMotion.FROM_THE_WALK else Labels.NO
 	_tilt.text = Labels.JOYPAD_TILT % [angles, said]
-	_tilt.add_theme_color_override("font_color", Palette.GOOD if has_angles and follows != null else Palette.WARNING)
+	_tilt.add_theme_color_override("font_color", Palette.GOOD if has_angles and said != Labels.NO_DATA else Palette.WARNING)
 
 
 static func _say(label: Label, words: String, is_so: bool, when_so: String) -> void:

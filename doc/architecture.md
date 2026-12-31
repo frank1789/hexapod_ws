@@ -58,7 +58,8 @@ paired over Bluetooth; the layout is unchanged.
 
 **The accelerometer of the joypad is another device**, `/dev/input/event<N>`, which `joy` does not read: the kernel gives it no
 `js<N>`. So `controller_node` reads it itself, and finds it by its name, `motion_sensor_name` in `config/joypad.yaml`,
-never by its number. It looks again once a second while there is none. `MotionSensor` is the interface, `InputSensor` the device,
+never by its number. It has to sit in the same controller as the only joystick there is, which sysfs tells and is looked at once a second:
+with two joypads [there is no tilt](gait.md#the-tilt-of-the-joypad). `MotionSensor` is the interface, `InputSensor` the device,
 `NamedSensor` the search, and `TiltFilter` turns the samples into a roll and a pitch; none of them knows ROS. The parameters are the
 same however the node is started, since both launch files include `controller_node.launch.py`.
 
@@ -98,8 +99,8 @@ the conversion uses the frequency the board actually produces — see
 |---|---|---|---|
 | `joint_command` | `sensor_msgs/JointState` | bridge → servos | the pose to approach, in radians |
 | `gait/joint_angles` | `sensor_msgs/JointState` | `hexapod_model` → bridge | the walk in the angles of `joint_command`; read only with `walk_from_gait` |
-| `pose_source` | `std_msgs/String` | bridge → dashboard | whose poses are followed: `maya`, `walk` or `none`; every 100 ms |
-| `motion_enabled` | `std_msgs/Bool` | bridge → servos | whether the robot may move; every 100 ms |
+| `pose_source` | `std_msgs/String` | bridge → dashboard, `hexapod_gait` | whose poses are followed: `maya`, `walk` or `none`; every 100 ms. The gait reads it for [the tilt of the joypad](gait.md#the-tilt-of-the-joypad) alone |
+| `motion_enabled` | `std_msgs/Bool` | bridge → servos, `hexapod_gait` | whether the robot may move; every 100 ms |
 | `hexapod_bridge/arm_ticket` | `hexapod_msgs/ArmTicket` | bridge → gateway, and on to the viewers | what a request to arm over the network has to carry; every 100 ms |
 | `gait/defaults` | `hexapod_msgs/GaitSettings` | `hexapod_gait` → gateway | what the walk began with, for whoever wants to go back to it; every second |
 | `servo_ready` | `std_msgs/Bool` | servos → bridge | whether that order would be obeyed; every 100 ms |

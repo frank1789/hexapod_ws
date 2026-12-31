@@ -22,6 +22,7 @@
 #include "hexapod_msgs/msg/gait_state.hpp"
 #include "hexapod_msgs/msg/joypad_state.hpp"
 #include "std_msgs/msg/bool.hpp"
+#include "std_msgs/msg/string.hpp"
 
 namespace hexapod::gait {
 
@@ -29,8 +30,8 @@ namespace hexapod::gait {
  * @brief The walking cycle as a node.
  *
  * ```
- * joypad/state, gait/settings, motion_enabled -> gait/state
- *                                                gait/defaults
+ * joypad/state, gait/settings, motion_enabled, pose_source -> gait/state
+ *                                                             gait/defaults
  * ```
  *
  * `gait/defaults` holds what the walk began with, from the configuration: whoever sends it back on
@@ -38,8 +39,9 @@ namespace hexapod::gait {
  *
  * It says where the feet and the body go and moves no joint: nothing here reaches the
  * servos. L3 pressed in goes to the next gait, Triangle brings the walk and the body to rest.
- * Select makes the body follow the tilt of the joypad, or no longer: @ref TiltMode. `motion_enabled` is read for
- * that alone, because a stop ends it; whether the robot may move is not decided here.
+ * Select makes the body follow the tilt of the joypad, or no longer: @ref TiltMode. `motion_enabled` and
+ * `pose_source` are read for that alone, because it is on only while the armed robot follows the walk; whether the
+ * robot may move is not decided here. A bridge that is silent counts as neither.
  *
  * What it says always has a pose in `hexapod_model`: a walk that comes to a place out of reach freezes and
  * goes on being published as it stands, with the leg in `frozen_by`. The rules are those of @ref BodyWalk.
@@ -62,6 +64,7 @@ class GaitNode : public rclcpp::Node {
   void OnSettings(const hexapod_msgs::msg::GaitSettings& t_message);
   void Select(std::size_t t_gait);
   void Tick();
+  void CheckTheBridge(Clock::time_point t_now);
   void TellTheTilt();
   void Publish();
 
@@ -74,6 +77,8 @@ class GaitNode : public rclcpp::Node {
   Drive wanted_{};
   BodyDrive body_wanted_{};
   std::optional<Clock::time_point> last_joypad_;
+  std::optional<Clock::time_point> armed_at_;    /**< When the bridge last said so; none once it said otherwise. */
+  std::optional<Clock::time_point> followed_at_; /**< The same for the walk as the source of the poses. */
   Clock::time_point last_tick_{Clock::now()};
   std::chrono::milliseconds joypad_timeout_{};
   hexapod_msgs::msg::GaitSettings defaults_;
@@ -83,6 +88,7 @@ class GaitNode : public rclcpp::Node {
   rclcpp::Subscription<hexapod_msgs::msg::JoypadState>::SharedPtr joypad_subscriber_;
   rclcpp::Subscription<hexapod_msgs::msg::GaitSettings>::SharedPtr settings_subscriber_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr motion_subscriber_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr source_subscriber_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::TimerBase::SharedPtr defaults_timer_;
 };

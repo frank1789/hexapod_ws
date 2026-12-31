@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <limits>
 #include <optional>
 #include <string>
@@ -25,9 +26,17 @@ constexpr Tilt kHeld{.roll = 0.1, .pitch = -0.05};
 const TiltControls kNothing{.tilt = kHeld};
 const TiltControls kSelect{.select = true, .tilt = kHeld};
 
+/** @brief A mode for a robot that is armed and follows the walk. */
+TiltMode Ready() {
+  TiltMode mode;
+  mode.NoteArmed(true);
+  mode.NoteFollowed(true);
+  return mode;
+}
+
 /** @brief A mode a person has switched on, with Select let go again. */
 TiltMode SwitchedOn() {
-  TiltMode mode;
+  TiltMode mode = Ready();
   mode.Update(kNothing);
   mode.Update(kSelect);
   mode.Update(kNothing);
@@ -35,7 +44,7 @@ TiltMode SwitchedOn() {
 }
 
 TEST(TiltMode, IsOffUntilSelectIsPressed) {
-  TiltMode mode;
+  TiltMode mode = Ready();
   EXPECT_FALSE(mode.on());
   mode.Update(kNothing);
   EXPECT_FALSE(mode.on());
@@ -44,7 +53,7 @@ TEST(TiltMode, IsOffUntilSelectIsPressed) {
 }
 
 TEST(TiltMode, EachPressSwitchesItOnce) {
-  TiltMode mode;
+  TiltMode mode = Ready();
   mode.Update(kNothing);
   for (const bool is_on : {true, false, true}) {
     for (int message = 0; message < 5; ++message) {
@@ -68,7 +77,7 @@ TEST(TiltMode, GivesTheTiltOfTheNewestMessage) {
 }
 
 TEST(TiltMode, ASelectThatWasHeldBeforeTheJoypadWasHeardIsNoPress) {
-  TiltMode mode;
+  TiltMode mode = Ready();
   mode.Update(kSelect);
   EXPECT_FALSE(mode.on());
 
@@ -105,7 +114,7 @@ TEST(TiltMode, WhatEndsItNeedsANewPress) {
 }
 
 TEST(TiltMode, DoesNotGoOnWithoutATiltAndSaysSo) {
-  TiltMode mode;
+  TiltMode mode = Ready();
   mode.Update({});
   mode.Update({.select = true});
   EXPECT_FALSE(mode.on());
@@ -114,20 +123,46 @@ TEST(TiltMode, DoesNotGoOnWithoutATiltAndSaysSo) {
   EXPECT_FALSE(mode.on()) << "still the same press";
 }
 
-TEST(TiltMode, AStopEndsItAndArmingDoesNot) {
-  auto mode = SwitchedOn();
-  mode.NoteArmed(false);
-  mode.NoteArmed(false);
-  EXPECT_TRUE(mode.on()) << "a robot that was stopped all along";
-  mode.NoteArmed(true);
-  EXPECT_TRUE(mode.on());
-  mode.NoteArmed(true);
-  EXPECT_TRUE(mode.on());
-  mode.NoteArmed(false);
-  EXPECT_FALSE(mode.on());
-  mode.NoteArmed(true);
-  mode.Update(kNothing);
-  EXPECT_FALSE(mode.on()) << "nor does a new arm bring it back";
+/** @brief One of the two things the bridge says. */
+using Note = void (TiltMode::*)(bool) noexcept;
+const std::vector<std::pair<std::string, Note>> kNotes{{"armed", &TiltMode::NoteArmed},
+                                                       {"follows the walk", &TiltMode::NoteFollowed}};
+
+TEST(TiltMode, DoesNotGoOnBeforeTheRobotIsArmedAndFollowsTheWalk) {
+  for (std::size_t missing = 0; missing < kNotes.size(); ++missing) {
+    const auto& [what, note] = kNotes.at(missing);
+    TiltMode mode;
+    (mode.*kNotes.at(1 - missing).second)(true);
+    mode.Update(kNothing);
+    mode.Update(kSelect);
+    EXPECT_FALSE(mode.on()) << "not " << what;
+    EXPECT_FALSE(mode.TakeNews().empty()) << "a press that does nothing has to be explained";
+    (mode.*note)(true);
+    EXPECT_FALSE(mode.on()) << what << ": what was pressed before counts for nothing";
+    mode.Update(kSelect);
+    EXPECT_FALSE(mode.on()) << "nor does holding it";
+    mode.Update(kNothing);
+    mode.Update(kSelect);
+    EXPECT_TRUE(mode.on()) << what;
+  }
+}
+
+TEST(TiltMode, EndsWhenTheRobotStopsOrMayaTakesOverAndDoesNotComeBack) {
+  for (const auto& [what, note] : kNotes) {
+    auto mode = SwitchedOn();
+    ASSERT_TRUE(mode.on());
+    (mode.*note)(true);
+    EXPECT_TRUE(mode.on()) << "the bridge repeats it";
+    static_cast<void>(mode.TakeNews());
+    (mode.*note)(false);
+    EXPECT_FALSE(mode.on()) << "no longer " << what;
+    EXPECT_FALSE(mode.TakeNews().empty());
+    (mode.*note)(false);
+    EXPECT_TRUE(mode.TakeNews().empty()) << "told once";
+    (mode.*note)(true);
+    mode.Update(kNothing);
+    EXPECT_FALSE(mode.on()) << what << " again needs a new press";
+  }
 }
 
 }  // namespace

@@ -21,8 +21,12 @@ void TiltMode::Update(const TiltControls& t_controls) noexcept {
   } else if (!is_known) {
     End("the body no longer follows the tilt of the joypad: its motion sensor is silent");
     if (pressed) {
-      news_ = "Select does nothing: there is no motion sensor of the joypad";
+      news_ = "Select does nothing: the motion sensor of the joypad says nothing";
     }
+  } else if (pressed && !armed_) {
+    news_ = "Select does nothing: the robot is not armed";
+  } else if (pressed && !followed_) {
+    news_ = "Select does nothing: the robot does not follow the walk";
   } else if (pressed && on()) {
     End("the body no longer follows the tilt of the joypad: Select");
   } else if (pressed || on()) {
@@ -34,8 +38,16 @@ void TiltMode::Update(const TiltControls& t_controls) noexcept {
 }
 
 void TiltMode::NoteArmed(const bool t_armed) noexcept {
-  if (std::exchange(armed_, t_armed) && !t_armed) {
+  armed_ = t_armed;
+  if (!armed_) {
     End("the body no longer follows the tilt of the joypad: the robot was stopped");
+  }
+}
+
+void TiltMode::NoteFollowed(const bool t_followed) noexcept {
+  followed_ = t_followed;
+  if (!followed_) {
+    End("the body no longer follows the tilt of the joypad: the robot does not follow the walk any more");
   }
 }
 

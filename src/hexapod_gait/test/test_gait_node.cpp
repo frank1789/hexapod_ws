@@ -21,6 +21,7 @@
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -97,6 +98,10 @@ class GaitNodeTest : public testing::Test {
   // Sends the joypad as it stands, once for each state heard, for so many states.
   void Hold(const JoypadState& t_joypad, const int t_states) {
     for (int state = 0; state < t_states && !HasFatalFailure(); ++state) {
+      if (bridge_speaks_) {
+        motion_->publish(armed_);
+        pose_source_->publish(source_);
+      }
       joypad_->publish(t_joypad);
       Spin(1);
     }
@@ -105,10 +110,18 @@ class GaitNodeTest : public testing::Test {
   void SetUp() override {
     Spin(1);
     const auto deadline = std::chrono::steady_clock::now() + 10s;
-    while ((settings_->get_subscription_count() == 0 || joypad_->get_subscription_count() == 0) &&
+    while ((settings_->get_subscription_count() == 0 || joypad_->get_subscription_count() == 0 ||
+            motion_->get_subscription_count() == 0 || pose_source_->get_subscription_count() == 0) &&
            std::chrono::steady_clock::now() < deadline) {
       std::this_thread::sleep_for(2ms);
     }
+  }
+
+  /** @brief What the bridge says: whether it is armed, and whose poses it follows. Repeated by @ref Hold. */
+  void Bridge(const bool t_armed, const std::string& t_source) {
+    armed_.data = t_armed;
+    source_.data = t_source;
+    bridge_speaks_ = true;
   }
 
   static GaitSettings Step(const double t_length, const double t_height) {
@@ -122,6 +135,13 @@ class GaitNodeTest : public testing::Test {
   GaitState state_;
   std::shared_ptr<GaitNode> gait_ = std::make_shared<GaitNode>(Shipped());
   rclcpp::Node::SharedPtr client_ = std::make_shared<rclcpp::Node>("client");
+  std_msgs::msg::Bool armed_;
+  std_msgs::msg::String source_;
+  bool bridge_speaks_{false};
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr motion_ =
+      client_->create_publisher<std_msgs::msg::Bool>("/motion_enabled", 10);
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pose_source_ =
+      client_->create_publisher<std_msgs::msg::String>("/pose_source", 10);
   rclcpp::Publisher<GaitSettings>::SharedPtr settings_ = client_->create_publisher<GaitSettings>("/gait/settings", 10);
   rclcpp::Publisher<JoypadState>::SharedPtr joypad_ = client_->create_publisher<JoypadState>("/joypad/state", 10);
   rclcpp::Subscription<GaitState>::SharedPtr subscriber_ =
@@ -376,6 +396,7 @@ JoypadState HeldAt(const double t_roll, const double t_pitch) {
 }
 
 TEST_F(GaitNodeTest, SelectMakesTheBodyFollowTheTiltOfTheJoypadAndLeavesTheRest) {
+  Bridge(true, "walk");
   JoypadState up;
   up.r2 = 1.0;
   Hold(JoypadState{}, 5);
@@ -406,46 +427,77 @@ TEST_F(GaitNodeTest, SelectMakesTheBodyFollowTheTiltOfTheJoypadAndLeavesTheRest)
   EXPECT_EQ(state_.body_z, height);
 }
 
-TEST_F(GaitNodeTest, AStopEndsTheTiltAndSoDoesASensorOrAJoypadThatIsGone) {
-  const auto motion = client_->create_publisher<std_msgs::msg::Bool>("/motion_enabled", 10);
-  const auto deadline = std::chrono::steady_clock::now() + 10s;
-  while (motion->get_subscription_count() == 0 && std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::sleep_for(2ms);
-  }
-  const auto arm = [&](const bool t_armed) {
-    std_msgs::msg::Bool message;
-    message.data = t_armed;
-    motion->publish(message);
-  };
-  const JoypadState tilted = HeldAt(0.1, 0.0);
-  const auto switch_on = [&] {
-    Hold(tilted, 3);
-    JoypadState pressed = tilted;
+class TiltOfTheJoypadTest : public GaitNodeTest {
+ protected:
+  void Press() {
+    Hold(tilted_, 3);
+    JoypadState pressed = tilted_;
     pressed.select = true;
     Hold(pressed, 3);
-    Hold(tilted, 20);
+    Hold(tilted_, 20);
+  }
+
+  void SwitchOn() {
+    Bridge(true, "walk");
+    Press();
     ASSERT_TRUE(state_.tilt_from_joypad);
     ASSERT_NEAR(state_.body_roll, 0.1, 1e-9);
-  };
-  arm(true);
-  switch_on();
-  arm(false);
-  Hold(tilted, 30);
-  EXPECT_FALSE(state_.tilt_from_joypad) << "stopped";
-  EXPECT_EQ(state_.body_roll, 0.0);
-  arm(true);
-  Hold(tilted, 5);
-  EXPECT_FALSE(state_.tilt_from_joypad) << "armed again";
+  }
 
-  switch_on();
+  void ExpectLevel(const std::string& t_when) const {
+    EXPECT_FALSE(state_.tilt_from_joypad) << t_when;
+    EXPECT_EQ(state_.body_roll, 0.0) << t_when;
+  }
+
+  JoypadState tilted_ = HeldAt(0.1, 0.0);
+};
+
+TEST_F(TiltOfTheJoypadTest, AStopEndsItAndANewArmDoesNotBringItBack) {
+  SwitchOn();
+  Bridge(false, "walk");
+  Hold(tilted_, 30);
+  ExpectLevel("stopped");
+  Press();
+  ExpectLevel("pressed while stopped");
+  Bridge(true, "walk");
+  Hold(tilted_, 20);
+  ExpectLevel("armed again");
+}
+
+// Select is the button that recentres the rig in the panel. Pressed for that, it must not wait for Maya to fall silent.
+TEST_F(TiltOfTheJoypadTest, FollowsNothingWhileMayaIsFollowedNorAfterwards) {
+  Bridge(true, "maya");
+  Press();
+  ExpectLevel("pressed for the rig");
+  Bridge(true, "walk");
+  Hold(tilted_, 20);
+  ExpectLevel("Maya fell silent");
+
+  SwitchOn();
+  Bridge(true, "maya");
+  Hold(tilted_, 30);
+  ExpectLevel("Maya took over");
+  Bridge(true, "walk");
+  Hold(tilted_, 20);
+  ExpectLevel("and fell silent");
+}
+
+TEST_F(TiltOfTheJoypadTest, FollowsNothingWithoutABridge) {
+  Press();
+  ExpectLevel("never heard");
+  SwitchOn();
+  bridge_speaks_ = false;
+  Hold(tilted_, 60);  // 1.2 s: half a second until it counts as silent, and the way back
+  ExpectLevel("fallen silent");
+}
+
+TEST_F(TiltOfTheJoypadTest, EndsWithTheSensorAndWithTheJoypad) {
+  SwitchOn();
   Hold(JoypadState{}, 30);
-  EXPECT_FALSE(state_.tilt_from_joypad) << "without the sensor";
-  EXPECT_EQ(state_.body_roll, 0.0);
-
-  switch_on();
-  Spin(70);  // 1.4 s: half a second until it counts as silent, and the way back
-  EXPECT_FALSE(state_.tilt_from_joypad) << "without the joypad";
-  EXPECT_EQ(state_.body_roll, 0.0);
+  ExpectLevel("without the sensor");
+  SwitchOn();
+  Spin(70);  // 1.4 s
+  ExpectLevel("without the joypad");
 }
 
 TEST_F(GaitNodeTest, DoesNotStartWithABodyThatMakesNoSense) {

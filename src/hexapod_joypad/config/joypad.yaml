@@ -1,5 +1,6 @@
 # The tilt of the joypad, from the accelerometer of the PS3 controller. See "The tilt of the
-# joypad" in doc/gait.md.
+# joypad" in doc/gait.md. A value that makes no sense switches the tilt off, and the log says so: the
+# buttons, STOP among them, go on working.
 /**:
   ros__parameters:
     # The device is looked for by this name in /sys/class/input, never by its number, which changes.
@@ -9,6 +10,12 @@
     # The time constant of the filter, which is also how far the tilt lags behind a steady turn of the
     # hand. Shorter follows faster and shakes more. 0.01 to 2 s.
     tilt_filter_s: 0.15
+
+    # With no axis changed for so long, the sensor counts as silent: a joypad out of radio range still has
+    # its device, and the kernel goes on giving its last values. A hand is never that still for long, but
+    # the kernel hides changes under about 1 degree, so a shorter time could end the tilt of a steady one.
+    # NOT MEASURED ON THE JOYPAD. 0.5 to 30 s.
+    tilt_still_s: 3.0
 
     # 1 or -1. NOT CHECKED ON THE JOYPAD: 1 is right if its axes point where the kernel and SDL have
     # them. HEXAPOD_JOYPAD_TILT_ROLL_SIGN and _PITCH_SIGN set them without a new image.

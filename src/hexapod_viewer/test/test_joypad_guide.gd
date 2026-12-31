@@ -85,7 +85,13 @@ func test_the_tilt_is_said_live_and_only_while_it_is_measured() -> void:
 	guide.take_joypad(_data("joypad"), HEARD_MS)
 	said.call("roll +8.6°, pitch -5.7°", Labels.NO_DATA)
 	guide.take_gait(_data("gait"), HEARD_MS)
+	said.call("roll +8.6°, pitch -5.7°", Labels.NO_DATA)
+	guide.take_source({"text": "walk"}, HEARD_MS)
 	said.call("roll +8.6°, pitch -5.7°", "yes")
+	for source: String in ["maya", "none"]:
+		guide.take_source({"text": source}, HEARD_MS)
+		said.call("roll +8.6°, pitch -5.7°", "no")
+	guide.take_source({"text": "walk"}, HEARD_MS)
 	guide.take_gait({"tilt_from_joypad": false}, HEARD_MS)
 	said.call("roll +8.6°, pitch -5.7°", "no")
 	guide.take_gait({"tilt_from_joypad": "no"}, HEARD_MS)

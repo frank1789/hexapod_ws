@@ -301,7 +301,7 @@ override. These belong to `motion`:
 | `HEXAPOD_SERVO_WRITE_INTERVAL_MS` | `stream_write_interval_ms` | `50` |
 | `HEXAPOD_SERVO_MIN_WRITE_INTERVAL_MS` | `min_write_interval_ms` | `0` |
 | `HEXAPOD_SERVO_MAX_JOINT_SPEED_DEG_S` | `max_joint_speed_deg_s` | `30.0` |
-| `HEXAPOD_JOYPAD_TILT_ROLL_SIGN` | `tilt_roll_sign`: 1, or -1 when the body [leans to the wrong side](gait.md#the-tilt-of-the-joypad) | `1` |
+| `HEXAPOD_JOYPAD_TILT_ROLL_SIGN` | `tilt_roll_sign`: 1, or -1 when the body [leans to the wrong side](gait.md#the-tilt-of-the-joypad). Anything else switches the tilt off, with an error in the log | `1` |
 | `HEXAPOD_JOYPAD_TILT_PITCH_SIGN` | `tilt_pitch_sign`: the same for front and back | `1` |
 
 The four port variables used to choose the port Docker published; they now set the

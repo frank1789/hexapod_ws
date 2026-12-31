@@ -59,6 +59,7 @@ words:
   - smbus
   - ioctl
   - evdev
+  - sysfs
   - absinfo
   - EVIOCGABS
   - prescale

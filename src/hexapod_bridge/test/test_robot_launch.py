@@ -125,8 +125,8 @@ def test_the_joypad_has_its_sensor_and_the_signs_of_the_environment(monkeypatch)
     given = joypad()
     assert (given["tilt_roll_sign"], given["tilt_pitch_sign"]) == (1, -1)
     monkeypatch.setenv("HEXAPOD_JOYPAD_TILT_ROLL_SIGN", "left")
-    with pytest.raises(ValueError, match="ROLL_SIGN"):
-        joypad()
+    # The node switches the tilt off for it. An error here would take the stop button along.
+    assert joypad()["tilt_roll_sign"] == 0
 
 
 @pytest.mark.parametrize("with_servos", ["true", "false", None])

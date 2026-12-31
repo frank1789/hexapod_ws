@@ -166,6 +166,37 @@ TEST(TiltFilter, AJoypadThatHasNotMeasuredYetIsNotLevel) {
   EXPECT_NEAR(After(&filter, Held(0.2, 0.0), 1).roll, 0.2, kNear) << "nor does it hold back the first one that counts";
 }
 
+// Out of range the device stays, and the kernel goes on giving the last values.
+TEST(TiltFilter, ASensorThatIsFrozenSaysNothingUntilItChanges) {
+  TiltFilter filter{{.still_s = 3.0}};
+  const Acceleration held = Held(0.3, 0.0);
+  EXPECT_NEAR(After(&filter, held, 295).roll, 0.3, kNear);
+  for (int sample = 0; sample < 10; ++sample) {
+    filter.Update(held, kSampleS);
+  }
+  EXPECT_FALSE(filter.tilt()) << "after three seconds";
+  for (int sample = 0; sample < 1000; ++sample) {
+    filter.Update(held, kSampleS);
+    ASSERT_FALSE(filter.tilt()) << "and for as long as it stays";
+  }
+  EXPECT_NEAR(After(&filter, Held(-0.2, 0.0), 1).roll, -0.2, kNear) << "nothing of before is left in it";
+}
+
+TEST(TiltFilter, AChangeOfOneAxisNowAndThenIsEnough) {
+  for (const int axis : {0, 1, 2}) {
+    TiltFilter filter{{.still_s = 3.0}};
+    Acceleration held = Held(0.1, 0.1);
+    for (int sample = 0; sample < 2000; ++sample) {
+      if (sample % 250 == 0) {
+        // The least the kernel passes on.
+        (axis == 0 ? held.x : axis == 1 ? held.y : held.z) += (sample % 500 == 0 ? 1.0 : -1.0) * 3.0 / 113.0;
+      }
+      filter.Update(held, kSampleS);
+      ASSERT_TRUE(filter.tilt()) << "axis " << axis << ", sample " << sample;
+    }
+  }
+}
+
 TEST(TiltFilter, WithoutAPullItKeepsTheLastTilt) {
   TiltFilter filter{{}};
   static_cast<void>(After(&filter, Held(0.3, 0.0), 10));
@@ -192,7 +223,8 @@ TEST(TiltFilter, RefusesSettingsThatMakeNoSense) {
   for (const TiltSettings& wrong :
        {TiltSettings{.filter_s = 0.0}, TiltSettings{.filter_s = -1.0}, TiltSettings{.filter_s = 5.0},
         TiltSettings{.filter_s = std::numeric_limits<double>::quiet_NaN()}, TiltSettings{.roll_sign = 0},
-        TiltSettings{.pitch_sign = 2}}) {
+        TiltSettings{.pitch_sign = 2}, TiltSettings{.still_s = 0.0}, TiltSettings{.still_s = 60.0},
+        TiltSettings{.still_s = std::numeric_limits<double>::quiet_NaN()}}) {
     EXPECT_THROW(TiltFilter{wrong}, std::invalid_argument);
   }
 }

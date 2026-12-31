@@ -24,6 +24,7 @@ struct TiltSettings {
   double filter_s{0.15}; /**< The time constant, which is also the delay of a steady turn. */
   int roll_sign{1};      /**< -1 turns the roll round, should the axis point the other way than the kernel has it. */
   int pitch_sign{1};
+  double still_s{3.0}; /**< With no axis changed for so long the sensor says nothing any more. */
 };
 
 /**
@@ -33,10 +34,14 @@ struct TiltSettings {
  * pushes of a move out of them. What is left is gravity, and each angle is how far one axis of the joypad leans
  * out of the horizontal: so there is one for every way to hold it, without a jump, and it is 0 upside down.
  * A turn about the vertical changes nothing, and there is no angle for it.
+ *
+ * A joypad that is out of range still has its device, and the kernel goes on giving its last values. So samples that
+ * stay the same to the last bit for `still_s` count as none, until one is different.
  */
 class TiltFilter {
  public:
-  /** @throws std::invalid_argument if a sign is not 1 or -1, or the time constant is not from 0.01 to 2 s */
+  /** @throws std::invalid_argument if a sign is not 1 or -1, the time constant is not from 0.01 to 2 s, or still_s not
+   * from 0.5 to 30 s */
   explicit TiltFilter(const TiltSettings& t_settings);
 
   /**
@@ -52,6 +57,8 @@ class TiltFilter {
 
  private:
   TiltSettings settings_;
+  std::optional<Acceleration> last_; /**< As measured. */
+  double same_for_s_{0.0};
   std::optional<Acceleration> gravity_;
   std::optional<Tilt> tilt_;
 };

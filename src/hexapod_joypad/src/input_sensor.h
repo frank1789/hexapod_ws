@@ -52,16 +52,21 @@ struct InputPlaces {
  * @brief The device with a name, which may go away and come back under another number.
  *
  * It is looked for by the names in `/sys/class/input`, so no device but the right one is ever opened.
+ *
+ * It has to belong to the joypad whose buttons the robot obeys. `joy_node` picks that one by its place in the list of
+ * SDL, which is no number of a device, and says nowhere which it took. So **there must be no doubt: a single joystick,
+ * and the sensor in the same controller**, which the two share as parent in sysfs. With a second joystick there is no
+ * sensor, also when it joins later: that is looked at once a second.
  */
 class NamedSensor final : public MotionSensor {
  public:
   using Clock = std::chrono::steady_clock;
   /** @brief Opens a device, or throws std::runtime_error. */
   using Open = std::function<std::unique_ptr<MotionSensor>(const std::filesystem::path& t_device)>;
-  /** @brief Told of a change, for a person: found, gone, or why it cannot be opened. */
-  using Report = std::function<void(const std::string& t_text)>;
+  /** @brief Told of a change, once: found, or why there is none, which is a problem. */
+  using Report = std::function<void(const std::string& t_text, bool t_is_problem)>;
 
-  /** @brief How long after a search the next one may be. */
+  /** @brief How long after a search, or after the sensor was lost, the next one is. So a loss is never missed. */
   static constexpr std::chrono::seconds kSearchPeriod{1};
 
   /** @param t_now the time, which a test makes up */
@@ -73,8 +78,14 @@ class NamedSensor final : public MotionSensor {
   [[nodiscard]] static std::unique_ptr<MotionSensor> OpenInput(const std::filesystem::path& t_device);
 
  private:
-  [[nodiscard]] std::optional<std::filesystem::path> Find() const;
+  /** @brief The device to read, or in words why there is none. */
+  struct Finding {
+    std::filesystem::path device;
+    std::string problem;
+  };
+  [[nodiscard]] Finding Find() const;
   void Search();
+  void Lose(const std::string& t_why);
 
   std::string name_;
   Report report_;
@@ -82,8 +93,9 @@ class NamedSensor final : public MotionSensor {
   Open open_;
   std::function<Clock::time_point()> now_;
   std::unique_ptr<MotionSensor> sensor_;
+  std::filesystem::path device_; /**< That of the sensor. */
   std::optional<Clock::time_point> searched_;
-  std::string problem_; /**< The last one told, so that it is not told every second. */
+  std::string problem_; /**< The last one told, so that it is not told every second. Empty while there is a sensor. */
 };
 
 }  // namespace hexapod::joypad

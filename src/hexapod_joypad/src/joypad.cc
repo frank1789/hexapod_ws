@@ -42,7 +42,8 @@ int readSign(rclcpp::Node& node, const std::string& name) {
 hexapod::joypad::TiltSettings readTiltSettings(rclcpp::Node& node) {
   return {.filter_s = node.declare_parameter<double>("tilt_filter_s", hexapod::joypad::TiltSettings{}.filter_s),
           .roll_sign = readSign(node, "tilt_roll_sign"),
-          .pitch_sign = readSign(node, "tilt_pitch_sign")};
+          .pitch_sign = readSign(node, "tilt_pitch_sign"),
+          .still_s = node.declare_parameter<double>("tilt_still_s", hexapod::joypad::TiltSettings{}.still_s)};
 }
 
 /** @brief Degrees in half a turn, the numerator of the radian conversion. */
@@ -54,7 +55,7 @@ constexpr double radiantToDeg(double angle) { return (angle * kDegreesPerHalfTur
 }  // namespace
 
 Joypad::Joypad(const MakeSensor& make_sensor, const rclcpp::NodeOptions& options)
-    : rclcpp::Node("controller_node", options), buttons_(makeButtons()), tilt_(readTiltSettings(*this)) {
+    : rclcpp::Node("controller_node", options), buttons_(makeButtons()) {
   L3_thumbstick_.setName(thumbstick::kL3);
   R3_thumbstick_.setName(thumbstick::kR3);
   // The right stick read reversed on both axes on the topics: said by the
@@ -71,6 +72,18 @@ Joypad::Joypad(const MakeSensor& make_sensor, const rclcpp::NodeOptions& options
   button_publisher_ = create_publisher<hexapod_msgs::msg::JoypadButton>(kTopicButton, kQueueDepth);
   state_publisher_ = create_publisher<hexapod_msgs::msg::JoypadState>(kTopicState, kQueueDepth);
 
+  try {
+    startTilt(make_sensor);
+  } catch (const std::exception& error) {
+    // Whatever it was, the buttons matter more.
+    tilt_.reset();
+    motion_sensor_.reset();
+    RCLCPP_ERROR(get_logger(), "THE TILT OF THE JOYPAD IS OFF, the buttons work: %s", error.what());
+  }
+}
+
+void Joypad::startTilt(const MakeSensor& make_sensor) {
+  tilt_.emplace(readTiltSettings(*this));
   if (const auto name = declare_parameter<std::string>("motion_sensor_name", ""); !name.empty()) {
     motion_sensor_ = make_sensor(name, get_logger());
     motion_timer_ = create_wall_timer(kSamplePeriod, [this]() { readMotionSensor(); });
@@ -79,7 +92,7 @@ Joypad::Joypad(const MakeSensor& make_sensor, const rclcpp::NodeOptions& options
 
 void Joypad::readMotionSensor() {
   const auto now = Clock::now();
-  tilt_.Update(motion_sensor_->Read(), std::chrono::duration<double>{now - last_sample_}.count());
+  tilt_->Update(motion_sensor_->Read(), std::chrono::duration<double>{now - last_sample_}.count());
   last_sample_ = now;
 }
 
@@ -142,7 +155,7 @@ void Joypad::controllerCallback(const sensor_msgs::msg::Joy::ConstSharedPtr& msg
   // The complete state, which unlike joypad/button also reports releases.
   try {
     auto state = makeJoypadState(L3_thumbstick_, R3_thumbstick_, L2_triggers_, R2_triggers_, msg->buttons);
-    if (const auto& tilt = tilt_.tilt()) {
+    if (const auto tilt = tilt_ ? tilt_->tilt() : std::nullopt) {
       state.tilt_known = true;
       state.tilt_roll = tilt->roll;
       state.tilt_pitch = tilt->pitch;

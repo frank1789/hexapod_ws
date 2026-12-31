@@ -205,7 +205,8 @@ directions are those of the robot: after a turn, forward is where it now faces.
   or a leg could not reach, let go of L3: it follows from the next walk.
 - **With the body raised more than about 4 cm**, or raised and pushed to a side, a leg may not
   reach a step. That is worked out from the lengths of the leg, not played on the rig.
-  The panel names it and the rig stops: press Select to recentre the body.
+  The panel names it and the rig stops: press Select to recentre the body of the rig. On a robot that
+  [follows its own walk](#beside-a-robot-that-walks-by-itself) Select switches the tilt of the joypad instead.
 - **The walk of the robot can stand still too**, in the middle of a step, when a leg of the robot does not reach with the robot's own body
   where the joypad put it: [it freezes](../../doc/gait.md#when-the-walk-freezes). The rig then waits with it, and the panel does not say why.
 - **A leg in FK cannot walk.** The panel names it and stops.
@@ -237,8 +238,8 @@ With `HEXAPOD_WALK_FROM_GAIT=true` on the Raspberry Pi the armed robot
 [follows the walk itself](../../doc/zeromq-bridge.md#two-sources-of-poses) while the panel sends nothing. Tick **Rig → robot** and
 it follows the rig after half a second, **without a new arm**; untick it and it goes on with the walk instead of stopping. Both
 changes are a jump in the pose, so bring the rig near the pose of the robot first. That goes for the body as well: press Triangle,
-which recentres both. **Select recentres that of the rig alone, and makes that of the robot follow the tilt of the joypad**, which the rig does not:
-the panel reads no motion sensor. So with Select pressed once the two stand differently.
+which recentres both. **Select recentres that of the rig alone, not that of the robot.** While the robot follows its own walk, armed, the same press makes its body follow the tilt of the joypad, which the
+rig does not: the panel reads no motion sensor. While it follows the rig Select does nothing on the robot, and a tilt that was on ends when the rig takes over.
 
 ## How the sticks set the speed
 

@@ -28,8 +28,15 @@ namespace {
 const std::string kTopicJoypad{"joypad/state"};
 const std::string kTopicSettings{"gait/settings"};
 const std::string kTopicMotion{"motion_enabled"};
+const std::string kTopicSource{"pose_source"};
 const std::string kTopicState{"gait/state"};
 const std::string kTopicDefaults{"gait/defaults"};
+
+/** @brief As `pose_source` of the bridge names the walk. */
+const std::string kWalkSource{"walk"};
+
+/** @brief The bridge says both ten times a second, so this long means that nobody knows what the robot does. */
+constexpr std::chrono::milliseconds kBridgeTimeout{500};
 
 /** @brief A press must not be dropped under load. */
 constexpr int kInputDepth{10};
@@ -85,8 +92,17 @@ GaitNode::GaitNode(const rclcpp::NodeOptions& t_options)
       kTopicSettings, rclcpp::QoS(kInputDepth),
       [this](const hexapod_msgs::msg::GaitSettings& t_message) { OnSettings(t_message); });
   motion_subscriber_ = create_subscription<std_msgs::msg::Bool>(
-      kTopicMotion, rclcpp::QoS(kInputDepth),
-      [this](const std_msgs::msg::Bool& t_message) { tilt_.NoteArmed(t_message.data); });
+      kTopicMotion, rclcpp::QoS(kInputDepth), [this](const std_msgs::msg::Bool& t_message) {
+        const auto now = Clock::now();
+        armed_at_ = t_message.data ? std::optional{now} : std::nullopt;
+        CheckTheBridge(now);
+      });
+  source_subscriber_ = create_subscription<std_msgs::msg::String>(
+      kTopicSource, rclcpp::QoS(kInputDepth), [this](const std_msgs::msg::String& t_message) {
+        const auto now = Clock::now();
+        followed_at_ = t_message.data == kWalkSource ? std::optional{now} : std::nullopt;
+        CheckTheBridge(now);
+      });
   timer_ = create_wall_timer(std::chrono::duration<double>{1.0 / rate_hz}, [this]() { Tick(); });
   defaults_timer_ = create_wall_timer(kDefaultsPeriod, [this]() { defaults_publisher_->publish(defaults_); });
 
@@ -149,7 +165,9 @@ hexapod_msgs::msg::GaitSettings GaitNode::SettingsInUse() const {
 }
 
 void GaitNode::OnJoypad(const hexapod_msgs::msg::JoypadState& t_message) {
-  last_joypad_ = Clock::now();
+  const auto now = Clock::now();
+  last_joypad_ = now;
+  CheckTheBridge(now);
   wanted_ = joypad_.Read(
       {.left_x = t_message.left_x, .left_y = t_message.left_y, .square = t_message.square, .circle = t_message.circle});
   body_wanted_ = joypad_.ReadBody({.right_x = t_message.right_x,
@@ -224,6 +242,7 @@ void GaitNode::Tick() {
     tilt_.Forget();
     RCLCPP_WARN(get_logger(), "the joypad is silent, the feet go down");
   }
+  CheckTheBridge(now);
   const Drive wanted = rest_.Apply(wanted_, last_joypad_.has_value(), walk_.engine().walking());
   TellTheTilt();
   body_wanted_.lean = tilt_.tilt();
@@ -240,6 +259,14 @@ void GaitNode::Tick() {
   }
   last_tick_ = now;
   Publish();
+}
+
+void GaitNode::CheckTheBridge(const Clock::time_point t_now) {
+  const auto is_so = [t_now](const std::optional<Clock::time_point>& t_said) {
+    return t_said && t_now - *t_said <= kBridgeTimeout;
+  };
+  tilt_.NoteArmed(is_so(armed_at_));
+  tilt_.NoteFollowed(is_so(followed_at_));
 }
 
 void GaitNode::TellTheTilt() {

@@ -8,9 +8,11 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.logging import get_logger
 from launch_ros.actions import Node
 
-# Environment variable -> parameter, a whole number each. The node refuses anything but 1 and -1.
+# Environment variable -> parameter, a whole number each. For anything but 1 and -1 the node
+# leaves the tilt out and says so.
 _ENVIRONMENT_OVERRIDES = {
     "HEXAPOD_JOYPAD_TILT_ROLL_SIGN": "tilt_roll_sign",
     "HEXAPOD_JOYPAD_TILT_PITCH_SIGN": "tilt_pitch_sign",
@@ -18,7 +20,12 @@ _ENVIRONMENT_OVERRIDES = {
 
 
 def environment_overrides():
-    """Collect the parameters the environment gives; a variable that cannot be read is an error."""
+    """Collect the parameters the environment gives.
+
+    What is no number reaches the node as 0, which switches the tilt off with an error in the log.
+    As text it would not: beside the number of joypad.yaml rcl drops it without a word. And an error
+    here would end the launch, and the button that stops the robot with it.
+    """
     overrides = {}
     for variable, parameter in _ENVIRONMENT_OVERRIDES.items():
         raw = os.environ.get(variable)
@@ -27,7 +34,8 @@ def environment_overrides():
         try:
             overrides[parameter] = int(raw)
         except ValueError:
-            raise ValueError(f"{variable}={raw!r} is not a whole number") from None
+            get_logger("hexapod_joypad").error(f"{variable}={raw!r} is not a whole number")
+            overrides[parameter] = 0
     return overrides
 
 

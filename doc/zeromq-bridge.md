@@ -84,8 +84,8 @@ nobody knows where the joints are. Only then do they approach the pose, never fa
 `max_joint_speed_deg_s`.
 
 **Arming goes to the pose of that moment, wherever it is.** With `walk_from_gait` that includes the body: R2, L2, L1, R1 and R3
-[move it](gait.md#the-body) while the robot is stopped, too, and only the dashboard shows it. So does the tilt of the joypad
-once [Select](gait.md#the-tilt-of-the-joypad) made the body follow it. Press Triangle before arming, which ends that too.
+[move it](gait.md#the-body) while the robot is stopped, too, and only the dashboard shows it. Press Triangle before arming. The [tilt of the joypad](gait.md#the-tilt-of-the-joypad) is
+never part of it: that is off after every arm, and off while Maya is followed.
 
 ## Two sources of poses
 

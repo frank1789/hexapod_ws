@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -15,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "joypad.h"
 
@@ -25,6 +27,9 @@ using hexapod::joypad::Acceleration;
 using hexapod::joypad::MotionSensor;
 using hexapod_msgs::msg::JoypadState;
 using sensor_msgs::msg::Joy;
+
+/** @brief Where the driver of the controller has the button that stops the robot. */
+constexpr std::size_t kPlaystation{10};
 
 /** @brief What the made-up sensor measures now. */
 std::optional<Acceleration>& Measured() {
@@ -55,8 +60,9 @@ class JoypadNodeTest : public testing::Test {
         t_options);
   }
 
-  /** @brief Press nothing, now and then, for a while; the last state of the joypad that came of it. */
-  JoypadState Hold(const std::shared_ptr<Joypad>& t_node, const std::chrono::milliseconds t_time) {
+  /** @brief Press one button or none for a while; the last state of the joypad that came of it. */
+  JoypadState Hold(const std::shared_ptr<Joypad>& t_node, const std::chrono::milliseconds t_time,
+                   const std::optional<std::size_t> t_button = std::nullopt) {
     std::optional<JoypadState> last;
     const auto subscriber = client_->create_subscription<JoypadState>(
         "/joypad/state", 10, [&last](const JoypadState& t_message) { last = t_message; });
@@ -66,6 +72,9 @@ class JoypadNodeTest : public testing::Test {
       Joy joy;
       joy.axes.assign(6, 0.0F);
       joy.buttons.assign(17, 0);
+      if (t_button) {
+        joy.buttons.at(*t_button) = 1;
+      }
       joy_->publish(joy);
       rclcpp::spin_some(t_node);
       rclcpp::spin_some(client_);
@@ -120,12 +129,38 @@ TEST_F(JoypadNodeTest, WithoutANameNoSensorIsLookedFor) {
   EXPECT_TRUE(asked_for_.empty());
 }
 
-TEST_F(JoypadNodeTest, DoesNotStartWithATiltThatMakesNoSense) {
-  EXPECT_THROW(Start(Shipped().append_parameter_override("tilt_filter_s", 0.0)), std::invalid_argument);
-  EXPECT_THROW(Start(Shipped().append_parameter_override("tilt_roll_sign", 0)), std::invalid_argument);
-  EXPECT_THROW(Start(Shipped().append_parameter_override("tilt_pitch_sign", std::int64_t{4294967297})),
-               std::invalid_argument)
-      << "1 once it is cut to an int";
+// This node has the button that stops the robot.
+TEST_F(JoypadNodeTest, ATiltThatMakesNoSenseIsLeftOutAndTheButtonsWork) {
+  Measured() = Acceleration{.x = -0.6, .y = 0.8};
+  const std::vector<rclcpp::Parameter> wrong{
+      {"tilt_roll_sign", 0},    {"tilt_pitch_sign", std::int64_t{4294967297}},  // 1 once it is cut to an int
+      {"tilt_roll_sign", "-1"}, {"tilt_filter_s", 0.0},
+      {"tilt_still_s", 0.0},    {"motion_sensor_name", 14}};
+  for (const auto& parameter : wrong) {
+    std::shared_ptr<Joypad> node;
+    ASSERT_NO_THROW(node = Start(Shipped().parameter_overrides({parameter}))) << parameter;
+    const JoypadState state = Hold(node, 100ms, kPlaystation);
+    EXPECT_TRUE(state.playstation) << parameter;
+    EXPECT_FALSE(state.tilt_known) << parameter;
+  }
+}
+
+TEST_F(JoypadNodeTest, ASensorThatCannotBeMadeLeavesTheButtons) {
+  const auto node = std::make_shared<Joypad>(
+      [](const std::string& /*name*/, const rclcpp::Logger& /*log*/) -> std::unique_ptr<MotionSensor> {
+        throw std::runtime_error("no");
+      },
+      Shipped());
+  EXPECT_TRUE(Hold(node, 100ms, kPlaystation).playstation);
+}
+
+TEST_F(JoypadNodeTest, ASensorThatIsFrozenSendsNoTilt) {
+  Measured() = Acceleration{.x = -0.6, .y = 0.8};
+  const auto node = Start(Shipped().append_parameter_override("tilt_still_s", 0.5));
+  EXPECT_TRUE(Hold(node, 200ms).tilt_known);
+  EXPECT_FALSE(Hold(node, 700ms).tilt_known);
+  Measured() = Acceleration{.x = -0.5, .y = 0.8};
+  EXPECT_TRUE(Hold(node, 200ms).tilt_known);
 }
 
 }  // namespace

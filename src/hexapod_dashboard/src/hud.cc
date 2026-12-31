@@ -61,7 +61,9 @@ std::string InCapitals(std::string t_text) {
   return t_text;
 }
 
-void AddWalk(std::vector<std::string>& t_lines, const std::optional<WalkReading>& t_walk) {
+/** @param t_is_followed whether the robot takes its poses from the walk; the body of a walk nobody follows moves
+ * nothing */
+void AddWalk(std::vector<std::string>& t_lines, const std::optional<WalkReading>& t_walk, const bool t_is_followed) {
   if (!t_walk) {
     t_lines.emplace_back("GAIT SILENT");
     return;
@@ -74,7 +76,7 @@ void AddWalk(std::vector<std::string>& t_lines, const std::optional<WalkReading>
   if (!t_walk->frozen_by.empty()) {
     t_lines.push_back("FROZEN: " + InCapitals(t_walk->frozen_by) + " OUT OF REACH");
   }
-  if (t_walk->tilt_from_joypad) {
+  if (t_walk->tilt_from_joypad && t_is_followed) {
     t_lines.emplace_back("BODY TILTS WITH THE JOYPAD");
   }
 }
@@ -101,7 +103,7 @@ std::vector<std::string> ComposeHud(const Readings& t_readings) {
   }
   lines.push_back(ServoLine(t_readings.servo_ready));
   lines.push_back(CameraLine(t_readings.camera));
-  AddWalk(lines, t_readings.walk);
+  AddWalk(lines, t_readings.walk, t_readings.armed == true && t_readings.pose_source == "walk");
   AddJoypadWarning(lines, t_readings.sticks);
   return lines;
 }

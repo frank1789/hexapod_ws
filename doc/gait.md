@@ -64,11 +64,14 @@ Triangle recentres**, by the owner's decision of 30 December 2026.
   every leg reaches. So it never jumps, whether it is switched on, switched off or held further than 10°. Where both tilts
   together are out of reach, one of them goes on alone. R3 tilts nothing meanwhile; height and yaw go on working beside it.
 - **There is no yaw in it.** Gravity does not tell a turn about itself.
-- **It is off at the start, and off again after a press of Triangle or PlayStation, after any stop of the robot, and when the motion sensor
-  or the joypad falls silent.** Only a new press of Select switches it on. Without a sensor Select does nothing, and the log says so.
+- **Select switches it on only while the robot is armed and follows the walk**, by `motion_enabled` and `pose_source` of the bridge. While
+  Maya is followed Select is the button that recentres the rig, and prepares nothing here. A bridge that says nothing for half a second counts
+  as neither armed nor following. The log says why a press did nothing.
+- **It ends at any stop of the robot, when Maya takes over, after Triangle or PlayStation, and when the motion sensor, the joypad or the bridge falls
+  silent.** Only a new press of Select brings it back: not a new arm, and not Maya falling silent.
 - **Let go of everything in a [frozen walk](#when-the-walk-freezes) and the body gives way as ever**; until the robot stands it follows no tilt.
   Nobody can let go of a tilt, so it does not count as something that is held.
-- The mode can be switched on while the robot is stopped, as the body can be moved then. With `HEXAPOD_WALK_FROM_GAIT` off it moves nothing.
+- With `HEXAPOD_WALK_FROM_GAIT` off nothing follows the walk, so Select does nothing.
 
 `gait/state` says in `tilt_from_joypad` whether the mode is on, and `joypad/state` how the joypad is held: `tilt_known`, `tilt_roll` and
 `tilt_pitch`, in radians with the signs of the body. The dashboard shows both in
@@ -89,8 +92,16 @@ turns two of them, and from SDL, which reads the same bytes and says what its ax
 
 If a tilt to the side moves the front, the axes are exchanged, and no sign puts that right: it is a fault in `tilt_filter.cc`.
 
-**While the joypad is lost over Bluetooth but its device is still there**, its last tilt stays, as do the sticks: the kernel says nothing
-of the loss. The mode ends when the device goes.
+**A joypad that is not moved for 3 s ends the mode**, `tilt_still_s` in `joypad.yaml`. One that goes out of radio range keeps its device for a while, and the
+kernel goes on giving its last values, so three axes that stay the same to the last bit are all there is to tell. **Put down on a table
+it switches the mode off too**, and the body goes back. Until then the last tilt stays. The kernel hides changes under about 1°,
+so a very steady hand might end the mode as well: 3 s was not tried on a joypad.
+
+**With two joypads connected the tilt does not work, and the log says so.** `joy` picks the one whose buttons count by its place in a list of
+SDL, not by a number of the kernel, and tells nobody which it took. So the sensor is read only when there is a single joystick and both belong to the same
+controller, looked at once a second. Other joysticks count too.
+
+**A setting of the tilt that makes no sense switches the tilt off**, with an error in the log; the buttons go on working, PlayStation among them.
 
 ### Where the body stops
 
@@ -351,14 +362,15 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
   far from its rest. Nobody has tried whether it keeps its balance, or whether the servos hold it. Let go, or press Triangle, before
   going near it: both make it move.
 - **The body can be moved while the robot is stopped, and arming goes to where it is then.** `gait/state` shows it, the robot does
-  not. Press Triangle before arming.
-- **After Select the real body moves whenever somebody tilts the joypad**, with the servos on, also when it is only put down on a table or
-  handed to somebody. Press Select again before letting it out of the hand. Not tried with the servos on.
+  not. Press Triangle before arming. **Not Select**, which recentres only the rig; before arming it does nothing here.
+- **After Select the real body moves whenever somebody tilts the joypad**, with the servos on, also when it is only put down or
+  handed to somebody, for up to 3 s after it lies still. Press Select again before letting it out of the hand. Not tried with the servos on.
 - **At rest the coxae stand at 89.4 to 89.5°, not at 90°.** The resting places of `gait.yaml` were measured on the rig, whose legs
   point straight out; those of the URDF are 0.9 mm to the side of the hip, `lateral_offset` in `legs.lua`, half a degree at 10 cm.
 - **There are two bodies while Maya is alive, and they know nothing of each other.** The panel moves the body of the rig, this
   node its own, by the same joypad. Maya is followed, so the body of the walk is not shown. They are apart once the rig was
   moved by hand, a box was unticked, or a leg stopped one of them; the robot then jumps from one to the other when the source changes.
+  The tilt of the joypad is no part of that: it is on only while the walk is followed, and has to be switched on again after Maya.
 - **The robot stays armed for as long as the walk is alive, and it is alive while standing**: a joypad that is gone puts the
   feet down and does not disarm.
 

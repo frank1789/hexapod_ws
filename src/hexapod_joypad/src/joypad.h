@@ -4,6 +4,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joy.hpp>
 #include <string>
@@ -30,9 +31,8 @@ class Joypad : public rclcpp::Node {
    * remapped joypad/{button,thumbstick,trigger,state} topics.
    *
    * The motion sensor of the joypad is another device than the one behind /joy, so the node
-   * reads it itself. Its tilt goes out with joypad/state, as long as there is one.
-   *
-   * @throws std::invalid_argument if a parameter of the tilt is out of range
+   * reads it itself. Its tilt goes out with joypad/state, as long as there is one. Whatever is wrong
+   * with the tilt leaves it out and is logged: STOP is a button of this node, which has to run.
    */
   explicit Joypad(const MakeSensor& make_sensor, const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
 
@@ -46,6 +46,7 @@ class Joypad : public rclcpp::Node {
   using Clock = std::chrono::steady_clock;
 
   void controllerCallback(const sensor_msgs::msg::Joy::ConstSharedPtr& msg);
+  void startTilt(const MakeSensor& make_sensor);
   void readMotionSensor();
 
   // Declared largest first so the node carries no avoidable padding.
@@ -55,7 +56,7 @@ class Joypad : public rclcpp::Node {
   Trigger L2_triggers_;
   Trigger R2_triggers_;
 
-  hexapod::joypad::TiltFilter tilt_;
+  std::optional<hexapod::joypad::TiltFilter> tilt_;
   std::unique_ptr<hexapod::joypad::MotionSensor> motion_sensor_;
   Clock::time_point last_sample_{Clock::now()};
   rclcpp::TimerBase::SharedPtr motion_timer_;

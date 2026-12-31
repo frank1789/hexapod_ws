@@ -630,6 +630,11 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [x] Let the body follow the tilt of the joypad, with Select
 - [ ] **Check which way the tilt of the joypad goes**, by [the two lines](doc/gait.md#the-tilt-of-the-joypad) on the 3D robot with the servos off,
       and whether 0.15 s of filter is calm enough and quick enough in the hand. Its axes were worked out from the kernel and SDL
+- [ ] Measure on the joypad whether 3 s without a change, `tilt_still_s`, is long enough for a steady hand, and how long the device stays after the radio is lost
+- [ ] Let the tilt work with two joypads: it needs to be known which one `joy_node` opened
+- [ ] A push of the whole joypad counts as a tilt, since the accelerometer cannot tell them apart. The driver gives no usable gyroscope for the PS3 controller
+- [ ] The tilt has no zero offset: a joypad whose sensor is a few degrees off, or a person who holds it so, tilts the body by as much. Take the
+      tilt at the press of Select as level, or calibrate
 - [ ] Decide what Select does in the Maya panel: there it recentres the body, on the robot it switches the tilt. For the same in both the
       bridge has to send `tilt_known`, `tilt_roll` and `tilt_pitch` on port 5557, and the rig has to follow them
 - [ ] Carry the arrows into the walk as well, which push the body to a side in the Maya panel alone
