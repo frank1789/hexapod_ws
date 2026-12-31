@@ -69,6 +69,18 @@ func _steps_of_a_friend() -> Array:
 			_click()
 			_click(), func(said: Dictionary) -> bool:
 			return _asked == ["arm", "stop"] and said["stop"] == "stop: accepted" and said["arm"].contains("REFUSED")],
+		# One thumb rests on the page and the other stops.
+		[func() -> void:
+			_finger(0, _main.size / 2, true)
+			_finger(1, _middle(), true), func(said: Dictionary) -> bool:
+			return _asked == ["stop"] and said["stop"] == "stop: accepted"],
+		[func() -> void:
+			_finger(1, _middle(), false)
+			_finger(0, _main.size / 2, false), func(said: Dictionary) -> bool: return _asked.is_empty() and said["can_arm"]],
+		[func() -> void:
+			_finger(0, _middle(), true)
+			_finger(0, _middle(), false), func(said: Dictionary) -> bool:
+			return _asked == ["arm"] and said["arm"].contains("no valid pose is arriving")],
 		# An Enter whose release went to another window keeps no stop back.
 		[func() -> void:
 			_main._commands._button.grab_focus()
@@ -204,7 +216,7 @@ func _click() -> void:
 
 func _point(is_down: bool, beside := Vector2.ZERO) -> void:
 	_listen()
-	var at: Vector2 = _main._commands._button.get_global_rect().get_center() + beside
+	var at := _middle() + beside
 	var move := InputEventMouseMotion.new()
 	move.position = at
 	move.global_position = at
@@ -215,6 +227,21 @@ func _point(is_down: bool, beside := Vector2.ZERO) -> void:
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = is_down
 	root.push_input(press)
+
+
+func _middle() -> Vector2:
+	return _main._commands._button.get_global_rect().get_center()
+
+
+## From Input on, where the engine makes clicks of the first finger.
+func _finger(index: int, at: Vector2, is_down: bool) -> void:
+	_listen()
+	var touch := InputEventScreenTouch.new()
+	touch.index = index
+	touch.position = at
+	touch.pressed = is_down
+	Input.parse_input_event(touch)
+	Input.flush_buffered_events()
 
 
 ## Down, and never up.

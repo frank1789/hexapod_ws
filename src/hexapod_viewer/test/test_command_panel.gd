@@ -604,6 +604,54 @@ func test_the_tap_after_an_arm_stops() -> void:
 	panel.free()
 
 
+# From here to the button on the way of the engine, see test_hold_button.gd.
+func test_fingers_on_the_real_way_to_the_button() -> void:
+	var panel := _on()
+	var asked := _record(panel)
+	Engine.get_main_loop().root.add_child(panel)
+	panel.size = Vector2(900, 300)
+	panel.propagate_notification(Container.NOTIFICATION_SORT_CHILDREN)
+	var button := panel._button.get_global_rect().get_center()
+	var beside := Vector2(850, 280)
+	check(panel._button.get_global_rect().encloses(Rect2(button, Vector2.ONE)) and not panel._button.get_global_rect().has_point(beside), "laid out")
+	_finger(0, button, true)
+	_finger(0, button, false)
+	check_equal(asked, [["arm", {"ticket": TICKET}]], "one tap on ARM is one arm, and no stop")
+	_finger(0, button, true)
+	_finger(0, button, false)
+	check_equal(asked.slice(1), [["stop", {}]], "one tap on STOP is one stop")
+	asked.clear()
+	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
+	_finger(0, beside, true)
+	_finger(1, button, true)
+	check_equal(asked, [["stop", {}]], "the other thumb, with one resting beside it")
+	_finger(1, button, false)
+	_finger(0, beside, false)
+	asked.clear()
+	_stay_stopped(panel, HEARD_MS + 3000, "8")
+	_finger(0, button, true)
+	_finger(1, button, true)
+	_finger(0, button, false)
+	check_equal(asked, [], "two on ARM: the newest holds it")
+	_finger(1, button, false)
+	check_equal(asked, [["arm", {"ticket": "8"}]], "and arms once")
+	_finger(0, button, true)
+	_finger(1, button, true)
+	check_equal(asked.slice(1), [["stop", {}], ["stop", {}]], "each finger on STOP stops")
+	for index in 2:
+		_finger(index, button, false)
+	check_equal(asked.size(), 3, "and nothing more")
+	asked.clear()
+	_stay_stopped(panel, HEARD_MS + 6000, "9")
+	_finger(0, button, true)
+	panel.take_motion({"enabled": true}, HEARD_MS + 6000, FRESH_MS)
+	_finger(1, button, true)
+	for index in 2:
+		_finger(index, button, false)
+	check_equal(asked, [["stop", {}]], "one held an arm that was overtaken, the other stops")
+	panel.free()
+
+
 func test_no_second_arm_is_offered_while_the_first_is_not_answered() -> void:
 	for is_answered: bool in [true, false]:
 		var panel := _on()
@@ -922,6 +970,15 @@ func _click(is_down: bool, at := Vector2(5, 5)) -> InputEventMouseButton:
 	click.position = at
 	click.pressed = is_down
 	return click
+
+
+func _finger(index: int, at: Vector2, is_down: bool) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.index = index
+	touch.position = at
+	touch.pressed = is_down
+	Input.parse_input_event(touch)
+	Input.flush_buffered_events()
 
 
 func _enter(is_down: bool) -> InputEventKey:

@@ -666,7 +666,6 @@ with them off.
       Is the second it waits before it says `ARM` right by hand? Does a system gesture with a finger on `ARM` send nothing, in Safari above all? Only Chromium was tried
 - [ ] **Decision** (owner): when somebody else arms the robot and that word comes late, the button can say `ARM` for up to about 1 s while the robot
       is armed, and a phone has no other stop. Is that acceptable, or does a phone need a second way to stop?
-- [ ] Notice a touch on `ARM` that the browser cancels within the picture it began in: `hold_button.gd` hears of the cancel before the press
 - [ ] Drag the sliders of the walk on a phone and in the browsers in use, and press the reset: tried only with made-up events in the desktop window
 - [ ] Decide whether dragging `step` should wait for the finger to lift: each new length waits for the feet, so a walking robot nearly stands until then
 - [ ] Try the step in the Maya panel: its two fields were never opened in Maya
