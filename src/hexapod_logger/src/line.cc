@@ -110,6 +110,9 @@ std::string EncodeRates(const std::vector<TopicRate>& t_rates, const double t_pe
                           {"gap_s", Rounded(rate.longest_gap_s, 2)},
                           {"age_s", rate.age_s ? Json(Rounded(*rate.age_s, 2)) : Json(nullptr)},
                           {"kb_s", Rounded(rate.kilobytes_s, 1)}};
+    if (rate.missed > 0) {
+      topics[rate.topic]["missed"] = rate.missed;
+    }
   }
   return Dump({{"t", FormatUtc(t_now)},
                {"kind", "rates"},

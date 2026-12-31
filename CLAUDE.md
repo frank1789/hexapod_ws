@@ -358,8 +358,9 @@ simulated boards; run it after any change to either.
   times a second; the last lines go out on `dashboard/log` for the viewer. It runs in the `dashboard` service. **It listens and does nothing
   else, and must never read `write_interval`, under any namespace** (the bridge would take it for a servo node), nor `gait/settings` (the gateway would take it for the gait node, and accept a change nobody obeys), nor a picture, a point
   cloud or `dashboard/obstacles` (which would start the preview and pull raw depth over the cable): `WhyNotCounted` in `topic_rules.cc` holds the list, and
-  `test_logger_node` asks the graph. **The camera sends its IMU and each `camera_info` only while somebody reads it**, so those are left alone too, but for `camera_info_topics` in `logger.yaml`. No message wakes the node: a timer empties the queues ten times a second (`Fetch`), a
-  fifth of the cost of a callback each; a new subscription goes through `Hear` or `HearBytes`. A new topic whose readers its publisher counts belongs in the list: `test_topic_rules` lists every such count in the sources and fails at a new one. The reasons of a stop are read out of the
+  `test_logger_node` asks the graph. **The camera sends its IMU and each `camera_info` only while somebody reads it**, so those are left alone too, but for `camera_info_topics` in `logger.yaml`. No message wakes the node: a timer empties the queues ten times a second (`Fetch`):
+  9.7 to 9.9 % of a core became 2.6 % by that, and 1.7 to 2.0 % by leaving the IMU and the infrared `camera_info` alone. A new subscription goes through `Hear` or `HearBytes`; no executor waits for it,
+  so rclcpp warns of nothing: `LookAtPublishers` does. A new topic whose readers its publisher counts belongs in the list: `test_topic_rules` lists every such count in the sources and fails at a new one. The reasons of a stop are read out of the
   words of the bridge in `/rosout`: a test fails when those change. All but `logger_node.cc` is free of ROS. **To find out what happened, start with
   `tools/robot_log/robot_log.py --last 10`**; the format is in [doc/logging.md](doc/logging.md), and a change of it needs the fixture
   `each_kind.jsonl` and the script.

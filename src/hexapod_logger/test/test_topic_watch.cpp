@@ -112,6 +112,41 @@ TEST(TopicWatch, AForgottenTopicIsGone) {
   EXPECT_TRUE(watch.TakeRates(At(1h)).empty());
 }
 
+TEST(TopicWatch, ANumberThatWasLeftOutIsAMessageMissed) {
+  TopicWatch watch(2s, {});
+  auto& topic = watch.Add("/gait/state", At(0ms));
+  const TopicWatch::PublisherId one{1};
+  const TopicWatch::PublisherId other{2};
+  // Whoever joins late has missed nothing, and each publisher counts for itself.
+  TopicWatch::Number(topic, one, 100);
+  TopicWatch::Number(topic, other, 7);
+  TopicWatch::Number(topic, one, 101);
+  TopicWatch::Number(topic, other, 8);
+  EXPECT_EQ(watch.TakeRates(At(1s))[0].missed, 0U);
+  TopicWatch::Number(topic, one, 105);
+  TopicWatch::Number(topic, other, 10);
+  EXPECT_EQ(watch.TakeRates(At(2s))[0].missed, 4U);
+  EXPECT_EQ(watch.TakeRates(At(3s))[0].missed, 0U) << "each is told once";
+}
+
+TEST(TopicWatch, SaysOnceThatATopicSomebodyOffersWasNeverHeard) {
+  TopicWatch watch(2s, {});
+  auto& topic = watch.Add("/gait/state", At(0ms));
+  EXPECT_FALSE(watch.Expect(topic, false, At(10s))) << "nobody offers it";
+  EXPECT_FALSE(watch.Expect(topic, true, At(20s)));
+  EXPECT_FALSE(watch.Expect(topic, true, At(25s)));
+  const auto unheard = watch.Expect(topic, true, At(26s));
+  ASSERT_TRUE(unheard);
+  EXPECT_EQ(unheard->what, "topic_never_heard");
+  EXPECT_EQ(unheard->level, Level::kWarn);
+  EXPECT_FALSE(watch.Expect(topic, true, At(60s))) << "once";
+
+  auto& heard = watch.Add("/motion_enabled", At(0ms));
+  static_cast<void>(watch.Mark(heard, 0, At(1s)));
+  EXPECT_FALSE(watch.Expect(heard, true, At(2s)));
+  EXPECT_FALSE(watch.Expect(heard, true, At(60s))) << "that it fell silent is another event";
+}
+
 TEST(TopicWatch, NeedsALimit) { EXPECT_THROW(TopicWatch(0s, {}), std::invalid_argument); }
 
 }  // namespace

@@ -86,6 +86,9 @@ class RobotEvents {
   /** @brief What was waiting for its time. To be called several times a second. */
   Events Tick(const Moment& t_now);
 
+  /** @brief The log ends: a stop that still waits for its reason is told without one. */
+  Events End();
+
   void Forget(Part t_part);
 
   [[nodiscard]] std::optional<bool> armed() const noexcept { return armed_; }

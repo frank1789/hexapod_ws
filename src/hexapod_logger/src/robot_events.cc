@@ -313,6 +313,13 @@ RobotEvents::Events RobotEvents::SeeNodes(const std::set<std::string>& t_nodes) 
   return events;
 }
 
+RobotEvents::Events RobotEvents::End() {
+  if (!unexplained_stop_) {
+    return {};
+  }
+  return {Stopped("the log ended before the bridge gave a reason", *std::exchange(unexplained_stop_, std::nullopt))};
+}
+
 RobotEvents::Events RobotEvents::Tick(const Moment& t_now) {
   Events events;
   if (unexplained_stop_ && t_now.steady - unexplained_stop_->steady >= kReasonWait) {

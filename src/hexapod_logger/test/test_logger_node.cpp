@@ -1,4 +1,7 @@
+#include <dlfcn.h>
 #include <gtest/gtest.h>
+#include <rcl/error_handling.h>
+#include <rcl/subscription.h>
 #include <stdlib.h>
 
 #include <algorithm>
@@ -27,6 +30,20 @@
 
 #include "hexapod_logger/logger_node.h"
 
+/** @brief The topic whose messages cannot be taken, as when the middleware has an error. */
+static std::string failing_topic;
+
+// In place of the one of rcl: that of the program is found first. Nothing a publisher can send makes the real one fail.
+extern "C" rcl_ret_t rcl_take(const rcl_subscription_t* t_subscription, void* t_message, rmw_message_info_t* t_info,
+                              rmw_subscription_allocation_t* t_allocation) {
+  if (!failing_topic.empty() && failing_topic == rcl_subscription_get_topic_name(t_subscription)) {
+    RCL_SET_ERROR_MSG("made up by the test");
+    return RCL_RET_ERROR;
+  }
+  static const auto real = reinterpret_cast<decltype(&rcl_take)>(dlsym(RTLD_NEXT, "rcl_take"));
+  return real(t_subscription, t_message, t_info, t_allocation);
+}
+
 namespace hexapod::logger {
 namespace {
 
@@ -48,6 +65,7 @@ class LoggerNodeTest : public testing::Test {
     executor_.add_node(robot_);
   }
   void TearDown() override {
+    failing_topic.clear();
     logger_.reset();
     fs::remove_all(directory_);
   }
@@ -362,6 +380,132 @@ TEST_F(LoggerNodeTest, WhatCameBetweenTwoFetchesIsHandledInItsOrder) {
   EXPECT_EQ(changes.back()["data"]["now"], "maya");
   EXPECT_EQ(changes.back()["level"], "info");
   EXPECT_LT(changes.back()["t"], Lines("event", "event", "armed")[0]["t"]) << "the times they came at";
+}
+
+// `docker compose stop` ends the context first. What came since the last fetch is in the queues only:
+// this logger never fetches, nobody spins it.
+TEST_F(LoggerNodeTest, WhatWaitsInTheQueuesWhenItEndsIsWritten) {
+  const auto motion = Offer<std_msgs::msg::Bool>("motion_enabled");
+  const auto said = robot_->create_publisher<rcl_interfaces::msg::Log>("/rosout", rclcpp::RosoutQoS());
+  auto logger = std::make_shared<LoggerNode>(
+      rclcpp::NodeOptions().parameter_overrides({{"directory", (directory_ / "log").string()}, {"min_free_mb", 0}}));
+  ASSERT_TRUE(SpinUntil([&] { return motion->get_subscription_count() > 0 && said->get_subscription_count() > 0; }));
+  std_msgs::msg::Bool armed;
+  armed.data = true;
+  motion->publish(armed);
+  std::this_thread::sleep_for(5ms);
+  armed.data = false;
+  motion->publish(armed);
+  rcl_interfaces::msg::Log reason;
+  reason.level = rcl_interfaces::msg::Log::WARN;
+  reason.name = "hexapod_bridge";
+  reason.msg = "stopped: the stream fell silent. Arm again to move";
+  said->publish(reason);
+  std::this_thread::sleep_for(200ms);
+  EXPECT_TRUE(Lines("event", "event", "stopped").empty());
+  rclcpp::shutdown();
+  logger.reset();
+  rclcpp::init(0, nullptr);
+  const auto stopped = Lines("event", "event", "stopped");
+  ASSERT_EQ(stopped.size(), 1U);
+  EXPECT_EQ(stopped[0]["data"]["why"], "the stream fell silent");
+  EXPECT_EQ(Lines("log", "source", "hexapod_bridge").size(), 1U);
+  EXPECT_EQ(Lines().back()["event"], "logger_ended") << "after all of it";
+}
+
+// rclcpp tells it to who waits in an executor, and nobody does.
+TEST_F(LoggerNodeTest, SaysOnceThatAPublisherOffersLessThanIsAskedFor) {
+  const auto gait = robot_->create_publisher<hexapod_msgs::msg::GaitState>("gait/state", rclcpp::QoS(10).best_effort());
+  Start();
+  ASSERT_TRUE(SpinUntil([this] { return !Lines("event", "event", "topic_mismatch").empty(); }));
+  SpinFor(4500ms);
+  const auto told = Lines("event", "event", "topic_mismatch");
+  ASSERT_EQ(told.size(), 1U) << "once";
+  EXPECT_EQ(told[0]["level"], "warn");
+  EXPECT_EQ(told[0]["text"],
+            "/gait/state: a publisher offers best effort and the logger asks reliable: nothing will be heard from "
+            "robot");
+  EXPECT_TRUE(Lines("event", "event", "topic_never_heard").empty()) << "why is told already";
+}
+
+TEST_F(LoggerNodeTest, SaysThatATopicItNeedsIsOfferedAndNeverHeard) {
+  const auto gait = Offer<hexapod_msgs::msg::GaitState>("gait/state");
+  // A bridge that is stopped offers it and sends nothing: that is as it should be.
+  const auto pose = Offer<sensor_msgs::msg::JointState>("joint_command");
+  Start();
+  ASSERT_TRUE(WaitForEvent("topic_never_heard"));
+  SpinFor(2500ms);
+  const auto told = Lines("event", "event", "topic_never_heard");
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0]["data"]["topic"], "/gait/state");
+}
+
+// More than the queue holds, while the logger does not get to look.
+TEST_F(LoggerNodeTest, SaysHowManyMessagesAFullQueueLost) {
+  const auto motion = Offer<std_msgs::msg::Bool>("motion_enabled");
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return motion->get_subscription_count() > 0; }));
+  motion->publish(std_msgs::msg::Bool());
+  ASSERT_TRUE(WaitForEvent("first_heard_stopped"));
+  for (int i = 0; i < 80; ++i) {
+    motion->publish(std_msgs::msg::Bool());
+    std::this_thread::sleep_for(1ms);
+  }
+  ASSERT_TRUE(WaitForEvent("messages_missed"));
+  const Json missed = Lines("event", "event", "messages_missed")[0];
+  EXPECT_EQ(missed["data"]["topic"], "/motion_enabled");
+  EXPECT_EQ(missed["data"]["messages"], 30) << "the queue holds fifty";
+}
+
+// Bytes that are no message of their type, on a topic that is taken apart after it was fetched.
+TEST_F(LoggerNodeTest, ASampleThatCannotBeReadIsSaidOnceAndTheRestGoesOn) {
+  const auto imu = robot_->create_generic_publisher("d455/gyro/sample", "sensor_msgs/msg/Imu", rclcpp::QoS(10));
+  const auto motion = Offer<std_msgs::msg::Bool>("motion_enabled");
+  Start({{"imu_rate_hz", 10.0}});
+  ASSERT_TRUE(SpinUntil([&] { return imu->get_subscription_count() > 0 && motion->get_subscription_count() > 0; }));
+  rclcpp::SerializedMessage broken(8);
+  auto& bytes = broken.get_rcl_serialized_message();
+  std::fill_n(bytes.buffer, 8, std::uint8_t{0xff});
+  bytes.buffer[0] = 0;
+  bytes.buffer[1] = 1;
+  bytes.buffer_length = 8;
+  for (int i = 0; i < 10; ++i) {
+    imu->publish(broken);
+    ASSERT_NO_THROW(SpinFor(120ms));
+  }
+  motion->publish(std_msgs::msg::Bool());
+  EXPECT_TRUE(WaitForEvent("first_heard_stopped"));
+  const auto told = Lines("event", "event", "topic_unreadable");
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0]["data"]["topic"], "/d455/gyro/sample");
+}
+
+// The executor caught what a take throws; now nobody but the logger does.
+TEST_F(LoggerNodeTest, ATakeThatFailsIsSaidOnceAndTheOtherTopicsGoOn) {
+  const auto motion = Offer<std_msgs::msg::Bool>("motion_enabled");
+  const auto pose = Offer<std_msgs::msg::String>("pose_source");
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return motion->get_subscription_count() > 0 && pose->get_subscription_count() > 0; }));
+  failing_topic = "/motion_enabled";
+  motion->publish(std_msgs::msg::Bool());
+  std_msgs::msg::String walk;
+  walk.data = "walk";
+  pose->publish(walk);
+  EXPECT_NO_THROW(EXPECT_TRUE(WaitForEvent("pose_source"))) << "it comes after the one that fails";
+  EXPECT_NO_THROW(SpinFor(500ms));
+  const auto told = Lines("event", "event", "topic_unreadable");
+  ASSERT_EQ(told.size(), 1U);
+  EXPECT_EQ(told[0]["data"]["topic"], "/motion_enabled");
+  failing_topic.clear();
+  EXPECT_TRUE(WaitForEvent("first_heard_stopped")) << "and is read again once it can be";
+}
+
+TEST_F(LoggerNodeTest, SaysThatAnOldSettingDoesNothing) {
+  Start({{"camera_info_topic", "/d455/color/camera_info"}});
+  const auto told = [this] { return Lines("event", "event", "setting_unknown"); };
+  ASSERT_TRUE(SpinUntil([&] { return !told().empty(); }));
+  ASSERT_EQ(told().size(), 1U) << "those that are known are not named";
+  EXPECT_EQ(told()[0]["data"]["setting"], "camera_info_topic");
 }
 
 TEST_F(LoggerNodeTest, TheFeedCarriesTheLastLines) {

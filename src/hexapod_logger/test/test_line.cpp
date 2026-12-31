@@ -14,6 +14,8 @@ namespace hexapod::logger {
 namespace {
 
 using namespace std::chrono_literals;
+
+using namespace std::chrono_literals;
 using test::After;
 
 // One of each kind. tools/robot_log/robot_log.py is tested with the same file, so a field that is
@@ -95,7 +97,6 @@ TEST(Line, LevelsAreThoseOfRos) {
 
 // A message waits in its queue until it is fetched, and the pauses are worked out from this.
 TEST(Line, AMessageCameWhenItsStampSaysWithinTheLastFetchAndThisOne) {
-  using namespace std::chrono_literals;
   const Moment now = test::After(10s);
   const SteadyTime last_fetch = test::After(9900ms).steady;
   const Moment at = ArrivedAt(test::After(9960ms).wall, last_fetch, now);
@@ -105,6 +106,13 @@ TEST(Line, AMessageCameWhenItsStampSaysWithinTheLastFetchAndThisOne) {
   EXPECT_EQ(ArrivedAt(now.wall - 1h, last_fetch, now).steady, last_fetch);
   EXPECT_EQ(ArrivedAt(now.wall + 1h, last_fetch, now).steady, now.steady);
   EXPECT_EQ(ArrivedAt(WallTime{}, last_fetch, now).steady, last_fetch);
+}
+
+TEST(Line, TheRatesNameMissedMessagesOnlyWhenThereAreAny) {
+  const auto rates = Json::parse(EncodeRates({{.topic = "/whole"}, {.topic = "/holes", .missed = 3}}, 10.0,
+                                             Json::object(), test::After(0ms).wall));
+  EXPECT_FALSE(rates["topics"]["/whole"].contains("missed"));
+  EXPECT_EQ(rates["topics"]["/holes"]["missed"], 3);
 }
 
 }  // namespace

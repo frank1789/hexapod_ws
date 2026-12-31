@@ -74,9 +74,9 @@ many lines no file took since the file before.
 | `joypad` | `button`, with `button` and `down`: every press and every release |
 | `servos` | `servo_node_seen` and `servo_node_absent`: whether the graph has one, by the same two signs the bridge goes by; `servos_ready` and `servos_not_ready`: what it says of itself |
 | `camera` | `camera_restarted`: its `camera_info` comes from another publisher than before |
-| `topics` | `topic_silent` and `topic_back`, with `topic` and `seconds`; `topics_found`, with what is `counted` and what is `not_counted` and why; `topic_dropped` |
+| `topics` | `topic_silent` and `topic_back`, with `topic` and `seconds`; `topics_found`, with what is `counted` and what is `not_counted` and why; `topic_dropped`; `topic_mismatch`, `topic_never_heard`, `messages_missed` and `topic_unreadable`, see [below](#when-a-topic-cannot-be-heard) |
 | `nodes` | `nodes_appeared` and `nodes_gone`, looked for every two seconds |
-| `logger` | `logger_started`, `logger_ended`, `lines_left_out` |
+| `logger` | `logger_started`, `logger_ended`, `lines_left_out`; `setting_unknown`: a name in `logger.yaml` that does nothing, as `camera_info_topic`, which is the list `camera_info_topics` now |
 
 **`log`**, a line a node wrote to `/rosout`: `stamp` is the time the node gave it, `at` the place in its source.
 
@@ -86,7 +86,7 @@ many lines no file took since the file before.
 
 **`rates`**, every ten seconds: each topic that is counted, and how the robot is, so that every window of the log has it. `hz` over those
 ten seconds; `gap_s`, the longest pause, one that has not ended included; `age_s`, since the last message, `null` when there never was one; `kb_s`, 0
-for the topics whose content is read. A `null` in `state` is not known: never heard, or fallen silent.
+for the topics whose content is read; `missed`, only when there are any: messages that were sent and did not come. A `null` in `state` is not known: never heard, or fallen silent.
 
 ```json
 {"t":"2026-12-30T14:02:04.000Z","kind":"rates","period_s":10.0,"state":{"armed":null},"topics":{"/gait/state":{"hz":50.0,"gap_s":0.03,"age_s":0.01,"kb_s":0.0},"/robot_description":{"hz":0.0,"gap_s":0.0,"age_s":null,"kb_s":0.0}}}
@@ -120,7 +120,7 @@ its reason.
 | **`write_interval`, under any namespace** | whoever reads it is a servo node to the bridge, which then refuses the worked-out poses of the Maya panel |
 | **`gait/settings`, under any namespace** | the gateway tells by its readers whether there is a gait node to obey. Read here, a change of the walk would be `accepted` with nobody there. What became of it is in `gait/state` |
 | pictures, compressed or not, point clouds, disparity, the metadata of the camera | reading them is the load. The camera is counted by the `camera_info` of colour and depth, which come with every picture |
-| **the IMU, and any other `camera_info`** | `realsense2_camera` asks before each of these messages whether anybody reads it, and sends none if not. The logger would be the one that makes the camera send 63 messages a second of the accelerometer, over the cable. `camera_info_topics` names those that are read, colour and depth: the watchdog of the camera reads them in any case. `imu_rate_hz` above 0 reads the IMU all the same |
+| **the IMU, and any other `camera_info`** | `realsense2_camera` asks before each of these messages whether anybody reads it, and sends none if not. The logger would be the one that makes the camera send 63 messages a second of the accelerometer, over the cable. `camera_info_topics` names those that are read, colour and depth. **Of those two the logger is a constant reader over the cable**, some thirty small messages a second each; where the watchdog of the camera is off, it is the logger that makes the camera send them. `imu_rate_hz` above 0 reads the IMU all the same |
 | `dashboard/obstacles` | the preview node fetches the raw depth over the cable, 24 MB/s, while anybody reads them |
 | its own `dashboard/log` | |
 | a topic that turned out to bring more than 500 kB a second | told with `topic_dropped`, once it was seen in the rates |
@@ -140,6 +140,20 @@ its reason.
   kept a beat cannot be missed. The list `irregular_topics` in `config/logger.yaml` names those that only speak when there is something
   to say. The silence of `joint_command` is information and no warning while the robot is stopped.
 - **`dashboard/log` is all it offers the graph.** It calls no service and offers none, and does not write to `/rosout`. A test asks the graph for the exact list.
+
+### When a topic cannot be heard
+
+Each of these is a warning, told once and not at every look. All but `messages_missed` are in the log of the container as well.
+
+| `event` | Means |
+|---|---|
+| `topic_mismatch` | a publisher offers less than the logger asks for, best effort where it asks for reliable, or another type. The middleware does not join the two, and nothing will be heard from that node |
+| `topic_never_heard` | a topic whose content is read has a publisher, and nothing came for three times the limit of a silence, six seconds. `/rosout` is left out, for a node may have nothing to say, and `joint_command` while the robot is stopped. Of `joypad/state` it is to be expected **while the joypad is off**: its node offers the topic and has nothing to pass on. Messages that are damaged look the same: the middleware drops them |
+| `messages_missed` | so many messages of a topic whose content is read were sent since the last `rates` and did not come, by the numbers their publishers give them. **An event may be missing here** |
+| `topic_unreadable` | reading a topic failed. The others go on, and it is tried again at each fetch |
+
+A topic that is only counted is asked for as best effort: a message lost on the way is not sent again, and `missed` in the `rates` says how good the link is, no more. One that is read is
+asked for as reliable, and then `missed` means that a queue was full, here or at the publisher, or that the link was broken for longer than the publisher keeps its messages.
 
 ## Where, and how much of the disk
 
@@ -196,7 +210,7 @@ What each kind of topic adds, with the IMU on, from leaving it out; good to abou
   more then is not known. **The new one was not measured there.**
 
 It deletes only files whose names it could have given. When a line cannot be written, the robot and the dashboard go on: the logger is a process of its own. It says so
-in the log of its container and in the viewer, tries again every five seconds, and writes into the head of the next file how many lines were lost. The last second may be missing
+in the log of its container and in the viewer, tries again every five seconds, and writes into the head of the next file how many lines were lost. When it is stopped it first writes what had come until then. The last second may be missing
 after a power cut: lines are handed to the system once a second, and the system writes them when it likes.
 
 ## What it does not tell

@@ -25,6 +25,7 @@
 #include <string_view>
 #include <vector>
 
+#include "hexapod_logger/arrivals.h"
 #include "hexapod_logger/jump_meter.h"
 #include "hexapod_logger/line.h"
 #include "hexapod_logger/line_budget.h"
@@ -74,16 +75,17 @@ class LoggerNode : public rclcpp::Node {
     std::function<Json(Sampler::Heard& t_heard, bool& t_must)> encode;
   };
 
-  /** @brief A message that was fetched, and what to do with it. */
-  struct Arrival {
-    Moment at;
-    std::function<void()> handle;
-  };
-
   /** @brief A topic, and how to fetch what came on it. */
   struct Listener {
     rclcpp::SubscriptionBase::SharedPtr subscription;
+    std::string type;
+    TopicWatch::Topic* topic{};
     std::function<void()> fetch;
+    /** @brief The robot is not understood without it: that it is lost, or never heard, is an event. */
+    bool is_needed{};
+    /** @brief The last thing told about it, so that each is told once. */
+    std::string told_mismatch{};
+    std::string told_failure{};
   };
 
   /** @brief What to do with a message that was not taken apart. It may take the bytes away. */
@@ -100,8 +102,19 @@ class LoggerNode : public rclcpp::Node {
    * The queues hold what comes meanwhile, and each message has the time it came at.
    */
   void Fetch();
-  [[nodiscard]] Moment ArrivalOf(const rclcpp::MessageInfo& t_info, const Moment& t_now) const;
-  void Mark(TopicWatch::Topic& t_topic, std::size_t t_bytes, const Moment& t_at);
+  /** @brief Count a message that was just taken, and say when it came. */
+  Moment Note(TopicWatch::Topic& t_topic, std::size_t t_bytes, const rclcpp::MessageInfo& t_info, const Moment& t_now);
+  /** @brief A topic that cannot be read must not end the log of the others. */
+  void TellFailure(const std::string& t_topic, const std::string& t_problem);
+
+  /**
+   * @brief Whether what is listened to can be heard: rclcpp tells it only to who waits in an executor.
+   *
+   * Asks the graph for the publishers of each topic, for one that offers less than is asked for or
+   * another type, and for a topic that is needed, is offered, and was never heard.
+   */
+  void LookAtPublishers();
+  void WarnOfUnknownSettings();
   /** @brief For a subscription that no executor waits for. */
   [[nodiscard]] rclcpp::SubscriptionOptions Unattended() const;
 
@@ -131,6 +144,8 @@ class LoggerNode : public rclcpp::Node {
   void SendFeed();
 
   void Tell(const Event& t_event);
+  /** @brief In the log of the container as well: something about the logger itself has to be put right. */
+  void Warn(const Event& t_event);
   /** @brief What the messages say happened when they came, not when they were fetched. */
   void Tell(std::vector<Event> t_events, std::optional<WallTime> t_heard = std::nullopt);
   void ForgetWhatFellSilent(std::string_view t_topic);
@@ -167,7 +182,7 @@ class LoggerNode : public rclcpp::Node {
   rclcpp::CallbackGroup::SharedPtr unattended_;
   std::map<std::string, Listener, std::less<>> listeners_;
   SteadyTime fetched_at_;
-  std::vector<Arrival> arrivals_;
+  Arrivals arrivals_;
   rclcpp::SerializedMessage bytes_;
   /** @brief The topics that were seen and are not listened to, each told once. */
   std::map<std::string, std::string, std::less<>> not_counted_;

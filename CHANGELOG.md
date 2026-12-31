@@ -42,7 +42,8 @@ subjects.
   **Whoever reaches port 8090 can read those lines**, see [SECURITY.md](SECURITY.md). Update the station; the Pi needs nothing. **Not tried on the live robot**
   **It takes about a fifth of the CPU it took at first**, 1.7 to 2.0 % of a core of the station instead of 9.7 to 12.5 % on a made-up graph with the topics of the live one:
   it fetches the messages ten times a second and is not woken for each. It no longer reads the IMU unless `imu_rate_hz` says so, nor the `camera_info` of the infrared picture:
-  the camera sends those only for whoever reads them. `camera_info_topic` in `logger.yaml` is `camera_info_topics` now, a list
+  the camera sends those only for whoever reads them. `camera_info_topic` in `logger.yaml` is `camera_info_topics` now, a list and the old name is warned of.
+  What came just before it is stopped is written, and it says when a publisher cannot be heard, was never heard, or lost messages on the way
 - **A guide of the joypad in the viewer**, behind `?` at the top left: what every control does on the robot, with symbols the viewer draws
   itself, lit while a button is held. It says whether the robot hears its joypad; a gamepad at the viewer's machine is not looked for.
   The gateway carries two more topics to look at, `joypad` and `pose_source`: **update the station**. Nothing a client sends gets onto either

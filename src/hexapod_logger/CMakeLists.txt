@@ -44,6 +44,7 @@ find_package(std_msgs REQUIRED)
 # tests give them messages and clocks of their own.
 add_library(
   logger_core STATIC
+  src/arrivals.cc
   src/jump_meter.cc
   src/line.cc
   src/line_budget.cc
@@ -77,6 +78,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(
     test_logger
+    test/test_arrivals.cpp
     test/test_jump_meter.cpp
     test/test_line.cpp
     test/test_line_budget.cpp

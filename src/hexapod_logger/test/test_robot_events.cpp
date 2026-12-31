@@ -111,6 +111,16 @@ TEST(RobotEvents, TheBridgeStillSaysItInTheseWords) {
   }
 }
 
+TEST(RobotEvents, AStopThatStillWaitsForItsReasonIsToldWhenTheLogEnds) {
+  RobotEvents robot;
+  static_cast<void>(robot.OnMotion(true, After(0ms)));
+  EXPECT_TRUE(robot.OnMotion(false, After(10ms)).empty());
+  const auto end = robot.End();
+  ASSERT_EQ(Names(end), List{"stopped"});
+  EXPECT_EQ(end[0].at, After(10ms).wall);
+  EXPECT_TRUE(robot.End().empty());
+}
+
 TEST(RobotEvents, AChangeOfSourceIsAWarningOnlyWhileArmed) {
   RobotEvents robot;
   EXPECT_EQ(robot.OnPoseSource("walk")[0].level, Level::kInfo);

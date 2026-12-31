@@ -93,7 +93,7 @@ outside the dev container, on the image of the services. The other cases of `hex
 | `hexapod_convert` | 73 |
 | `hexapod_dashboard` | 39 |
 | `hexapod_gateway` | 124 |
-| `hexapod_logger` | 110 |
+| `hexapod_logger` | 125 |
 | `hexapod_viewer`, outside `colcon test` | 314 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |

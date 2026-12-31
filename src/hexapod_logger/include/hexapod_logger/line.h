@@ -73,6 +73,7 @@ struct TopicRate {
   double longest_gap_s{};
   std::optional<double> age_s{}; /**< nothing when it was never heard */
   double kilobytes_s{};
+  std::uint64_t missed{}; /**< messages that were sent and did not come */
 };
 
 /** @brief `2026-12-30T14:02:03.123Z`: always UTC, always milliseconds, so that sorting text sorts time. */

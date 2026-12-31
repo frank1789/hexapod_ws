@@ -18,6 +18,9 @@ namespace {
 
 constexpr double kBytesInKilobyte{1000.0};
 
+/** @brief The tools of the command line come and go, each a new one, and `/rosout` hears them all. */
+constexpr std::size_t kMostPublishers{100};
+
 double Seconds(const TopicWatch::Duration t_time) { return std::chrono::duration<double>{t_time}.count(); }
 
 Event About(const TopicWatch::Topic& t_topic, const Level t_level, std::string t_what, std::string t_text,
@@ -61,6 +64,42 @@ std::optional<Event> TopicWatch::Mark(Topic& t_topic, const std::size_t t_bytes,
                std::format("{} is back after {:.1f} s", t_topic.name, Seconds(gap)), Seconds(gap));
 }
 
+void TopicWatch::Number(Topic& t_topic, const PublisherId& t_publisher, const std::uint64_t t_number) {
+  auto& known = t_topic.publishers;
+  const auto place = std::ranges::find(known, t_publisher, &std::pair<PublisherId, std::uint64_t>::first);
+  if (place == known.end()) {
+    if (known.size() == kMostPublishers) {
+      known.erase(known.begin());
+    }
+    known.emplace_back(t_publisher, t_number);
+    return;
+  }
+  if (t_number > place->second) {
+    t_topic.missed += t_number - place->second - 1;
+    place->second = t_number;
+  }
+}
+
+std::optional<Event> TopicWatch::Expect(Topic& t_topic, const bool t_is_offered, const SteadyTime t_now) const {
+  if (!t_is_offered || t_topic.last) {
+    t_topic.offered_since.reset();
+    t_topic.told_unheard = false;
+    return std::nullopt;
+  }
+  if (!t_topic.offered_since) {
+    t_topic.offered_since = t_now;
+  }
+  const auto waited = t_now - *t_topic.offered_since;
+  if (t_topic.told_unheard || waited < kFirstMessage * silence_) {
+    return std::nullopt;
+  }
+  t_topic.told_unheard = true;
+  return About(
+      t_topic, Level::kWarn, "topic_never_heard",
+      std::format("{}: somebody offers it for {:.0f} s and nothing was ever heard", t_topic.name, Seconds(waited)),
+      Seconds(waited));
+}
+
 std::vector<Event> TopicWatch::Check(const SteadyTime t_now) {
   std::vector<Event> events;
   for (auto& [name, topic] : topics_) {
@@ -87,11 +126,13 @@ std::vector<TopicRate> TopicWatch::TakeRates(const SteadyTime t_now) {
                        // A pause that has not ended yet counts too.
                        .longest_gap_s = Seconds(std::max(topic.longest_gap, age.value_or(Duration::zero()))),
                        .age_s = age ? std::optional{Seconds(*age)} : std::nullopt,
-                       .kilobytes_s = static_cast<double>(topic.bytes) / kBytesInKilobyte / period_s});
+                       .kilobytes_s = static_cast<double>(topic.bytes) / kBytesInKilobyte / period_s,
+                       .missed = topic.missed});
     }
     topic.counted_since = t_now;
     topic.messages = 0;
     topic.bytes = 0;
+    topic.missed = 0;
     topic.longest_gap = Duration::zero();
   }
   return rates;
