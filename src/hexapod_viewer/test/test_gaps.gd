@@ -236,7 +236,8 @@ func test_a_link_that_is_gone_keeps_the_words() -> void:
 		while next < messages.size() and messages[next]["at_ms"] <= now_ms:
 			LinkWithGaps.give(panel, messages[next]["topic"], messages[next]["data"], now_ms)
 			next += 1
-		if now_ms % 100 == 0 and now_ms < 4000:
+		# The last message is one of these, so that the walk is given up before the pose is.
+		if now_ms % 100 == 0 and now_ms < 4500:
 			panel.take_status({"joint_command_age_s": 0.0}, now_ms)
 		if now_ms % 100 == 0:
 			panel.refresh(now_ms)
