@@ -800,21 +800,36 @@ def main(scene):
         cmds.setAttr("L_Mid_Leg_ik_fk_switch_ctrl.ik_fk_switch", 1)
         cmds.setAttr("L_Mid_Leg_fk_femur_ctrl.rotateZ", 100.0)  # test mapping -> 190 deg
         pump(0.4)
-        sent = session.robot_stats.count
         check(
-            "an out-of-range joint stops the sending and is named",
-            not panel.robot_check.isChecked()
+            "an out-of-range joint is named, and the box stays ticked",
+            panel.robot_check.isChecked()
+            and session.robot_enabled
             and "L_Mid_Leg_femur_FS_jnt" in panel.robot_box.text()
-            and "stopped" in panel.overall_box.text(),
-            panel.robot_box.text(),
+            and "Holding the last pose: L_Mid_Leg_femur_FS_jnt" in panel.overall_box.text(),
+            panel.overall_box.text(),
         )
-        picture("6_error")
-        cmds.setAttr("L_Mid_Leg_fk_femur_ctrl.rotateZ", 0.0)
+        picture("6_held")
+        held = session.robot_stats.held
         pump(0.4)
         check(
-            "no automatic resume after the error",
-            not session.robot_enabled and session.robot_stats.count == sent,
+            "the last pose in range goes on being sent",
+            session.robot_stats.held > held,
+            "%d held" % session.robot_stats.held,
         )
+        cmds.setAttr("L_Mid_Leg_fk_femur_ctrl.rotateZ", 0.0)
+        pump(0.4)
+        held, sent = session.robot_stats.held, session.robot_stats.count
+        pump(0.4)
+        check(
+            "sending resumes by itself once the joint is back",
+            session.robot_enabled
+            and session.robot_stats.count > sent
+            and session.robot_stats.held == held
+            and "Sending" in panel.robot_box.text(),
+            panel.robot_box.text(),
+        )
+        panel.robot_check.click()  # off, so that the next click is one made by hand
+        check("and the box can still be unticked", not session.robot_enabled)
         panel.robot_check.click()
         cmds.currentUnit(angle="rad")
         pump(0.3)

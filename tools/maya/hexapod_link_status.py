@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from collections import namedtuple
 
-Status = namedtuple("Status", "tone headline detail")
+#: ``out_of_range`` and ``held`` are the robot's alone, for the line at the top: the joints no
+#: servo can follow, and whether the last pose in range is being sent meanwhile.
+Status = namedtuple("Status", "tone headline detail out_of_range held", defaults=((), False))
 OFF, WAITING, ACTIVE, HELD, ERROR = "off", "waiting", "active", "held", "error"
 
 
@@ -19,6 +21,11 @@ def robot_name(local, worked_out=False):
     if worked_out:
         return "3D robot of the dashboard (no servos)"
     return "simulated robot (this machine)" if local else "PHYSICAL ROBOT"
+
+
+def cell_tone(joint, out_of_range):
+    """The tone of a joint's cell in the table of angles, None for Qt's own colours."""
+    return ERROR if joint in (name for name, _ in out_of_range) else None
 
 
 def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5):
@@ -121,19 +128,24 @@ def robot_status(
         else ""
     )
     if out_of_range:
-        which = ", ".join("%s by %.2f\u00b0" % joint for joint in out_of_range)
+        which = ", ".join(
+            "%s by %s\u00b0" % (name, "%.2f" % past if past >= 0.01 else "less than 0.01")
+            for name, past in out_of_range
+        )
         then = (
             "The last pose in range goes on being sent to the %s, which stays there."
             % robot_name(local, worked_out)
             if held
-            else "Nothing has been sent since the box was ticked: the robot goes on with what "
-            "it followed."
+            else "Nothing has been sent since the box was ticked: the robot follows the walk "
+            "again after half a second, or stops if there is none."
         )
         return Status(
             HELD,
             "%s: joint out of range" % ("Holding the last pose" if held else "Nothing sent"),
             "Past what the servo can do: %s. %s Bring the rig back and sending resumes by "
             "itself.%s" % (which, then, note),
+            tuple(out_of_range),
+            held,
         )
     return Status(
         ACTIVE,
@@ -150,7 +162,23 @@ def overall_status(joypad, robot, local, worked_out=False):
     if robot.tone == ACTIVE:
         still = "The rig is still being sent to the %s." % name
     elif robot.tone == HELD:
-        still = robot.headline + "."
+        # This line stays in view while the rest scrolls: it has to say on its own which joint,
+        # and that the link is live, or somebody moves the rig thinking that it is paused.
+        joints = robot.out_of_range
+        headline = "%s: %s out of range%s" % (
+            "Holding the last pose" if robot.held else "Nothing sent",
+            joints[0][0],
+            " (+%d more)" % (len(joints) - 1) if len(joints) > 1 else "",
+        )
+        back = "every joint is" if len(joints) > 1 else "the joint is"
+        goes = (
+            "The last pose still goes to the %s. It follows the rig again as soon as %s back."
+            % (name, back)
+            if robot.held
+            else "Nothing is being sent to the robot. Sending starts by itself as soon as %s back."
+            % back
+        )
+        still = "%s. %s" % (headline, goes)
     else:
         still = "Nothing is being sent to the robot."
     if ERROR in (joypad.tone, robot.tone):
@@ -162,9 +190,7 @@ def overall_status(joypad, robot, local, worked_out=False):
         return Status(ERROR, "%s stopped" % " and ".join(which), still)
     if robot.tone == HELD:  # before the joypad's: this one is about the robot
         also = " %s." % joypad.headline if joypad.tone == HELD else ""
-        return Status(
-            HELD, robot.headline, "The box of Rig \u2192 robot names the joint, and how far." + also
-        )
+        return Status(HELD, headline, goes + also)
     if joypad.tone == HELD:
         return Status(HELD, joypad.headline, "The joypad is not moving the rig. " + still)
     chain = (

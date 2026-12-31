@@ -108,14 +108,16 @@ ticked, and no angle is ever cut to the limit:
 
 - the panel goes on sending **the last pose that was in range**, unchanged, at the same pace, so the robot
   holds still and does not fall back to [its own walk](#beside-a-robot-that-walks-by-itself);
-- **to see which joint**: the box of **Rig → robot** says `Holding the last pose: joint out of range` and names
+- **to see which joint**: the line at the top of the panel, which stays in view while the rest scrolls, names the
+  first one, counts the others and says that the last pose still goes to the robot. The box of **Rig → robot** names
   each joint with the degrees it is past the limit, and its cell in the table of angles is red. **What happened**
   gets one line when it begins, with the servo angle, and one when it ends;
 - **when the rig is back in range it sends that pose at once**, however far from the held one. Nothing is
   interpolated: the 3D robot of the dashboard may step there, and the real robot goes there at
   [the speed of its servo node](../../doc/servos.md#the-update-speed);
-- **if the first pose after ticking is out of range, nothing is sent** and the box says `Nothing sent`. The robot
-  goes on with whatever it followed, until the rig is in range;
+- **if the first pose after ticking is out of range, nothing is sent** and the box says `Nothing sent`. **Unticking
+  and ticking again while out of range drops the held pose**: after half a second without poses the bridge
+  [follows the walk](../../doc/zeromq-bridge.md#two-sources-of-poses) again, or stops the robot if there is none;
 - the line of statistics says how many of the poses sent were held ones. They do not count as steps of the rig.
 
 Only this holds. Anything else still switches the box off with its reason: a joint missing from the scene, a

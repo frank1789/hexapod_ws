@@ -382,6 +382,21 @@ class Sending(unittest.TestCase):
         self.assertEqual(len(self.lines("out of range")), 1, self.said)
         self.assertEqual(self.lines("out of range")[0][0], "error")
 
+    def test_a_held_pose_keeps_the_flags(self):
+        self.rest = dict(self.session.rig.angles)
+        self.send()
+        self.session.write_interval_ms = 70
+        self.tick(0.2)
+        self.bend(self.TIBIA)
+        self.tick(0.1)
+        self.received()
+        self.tick(0.3)
+        held = self.received()
+        self.assertTrue(self.session.holding)
+        self.assertGreater(len(held), 3)
+        self.assertEqual({p.get("mapping") for p in held}, {"worked_out"})
+        self.assertEqual({p.get("write_interval_ms") for p in held}, {70})
+
     def test_back_in_range_the_new_pose_goes_out(self):
         self.ready()
         self.tick(0.3)

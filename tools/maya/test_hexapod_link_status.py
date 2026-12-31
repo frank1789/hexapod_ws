@@ -90,6 +90,39 @@ class OutOfRange(unittest.TestCase):
         self.assertIn("Holding", holding.headline)
         self.assertNotIn("PHYSICAL", silent.headline + silent.detail)
         self.assertIn("Nothing has been sent", silent.detail)
+        self.assertIn("follows the walk again after half a second, or stops", silent.detail)
+
+    def test_a_tiny_excess_is_not_said_to_be_nothing(self):
+        for past, said in ((0.001, "by less than 0.01\u00b0"), (0.01, "by 0.01\u00b0")):
+            got = status.robot_status(True, True, False, out_of_range=[("a_jnt", past)])
+            self.assertIn("a_jnt " + said, got.detail)
+
+    def test_the_top_names_the_joint_and_says_where_the_pose_goes(self):
+        joypad = status.joypad_status(True, True, 0.1)
+        top = status.overall_status(joypad, self.robot(), False)
+        self.assertEqual(
+            top.headline,
+            "Holding the last pose: L_Front_Leg_tibia_FS_jnt out of range (+1 more)",
+        )
+        self.assertEqual(
+            top.detail,
+            "The last pose still goes to the PHYSICAL ROBOT. It follows the rig again as soon "
+            "as every joint is back.",
+        )
+        one = status.robot_status(True, True, False, out_of_range=self.OUT[:1], held=True)
+        top = status.overall_status(joypad, one, False)
+        self.assertNotIn("more", top.headline)
+        self.assertIn("as soon as the joint is back", top.detail)
+        silent = status.overall_status(joypad, self.robot(False), False)
+        self.assertIn("Nothing sent: L_Front_Leg_tibia_FS_jnt", silent.headline)
+        self.assertIn("Nothing is being sent to the robot", silent.detail)
+        worked = status.overall_status(joypad, self.robot(worked_out=True), False, True)
+        self.assertIn("goes to the 3D robot of the dashboard", worked.detail)
+
+    def test_only_the_joint_out_of_range_has_a_red_cell(self):
+        self.assertEqual(status.cell_tone("R_Mid_Leg_femur_FS_jnt", self.OUT), status.ERROR)
+        self.assertIsNone(status.cell_tone("R_Mid_Leg_tibia_FS_jnt", self.OUT))
+        self.assertIsNone(status.cell_tone("R_Mid_Leg_femur_FS_jnt", []))
 
     def test_an_error_and_a_box_off_come_first(self):
         self.assertEqual(self.robot(stopped="boom").tone, status.ERROR)
@@ -110,7 +143,7 @@ class OutOfRange(unittest.TestCase):
             top = status.overall_status(joypad, self.robot(held), False)
             text = top.headline + " " + top.detail
             self.assertIn("out of range", text)
-            self.assertNotIn("Nothing is being sent to the robot", text)
+            self.assertEqual("Nothing is being sent to the robot" in text, not held, text)
             self.assertNotIn("rig moves the", text)
             self.assertNotIn("still being sent", text)
             self.assertNotEqual(top.tone, status.ACTIVE)
@@ -147,6 +180,15 @@ class Overall(unittest.TestCase):
                 (True, False), (True, False), (None, "bad")
             )
             if not (sending and stop)
+        ]
+        # A joint out of range: with a held pose something is sent, without one nothing is.
+        robots += [
+            (
+                held,
+                local,
+                status.robot_status(True, True, local, out_of_range=[("a_jnt", 1.0)], held=held),
+            )
+            for held, local in itertools.product((True, False), (True, False))
         ]
         for joypad, (sending, local, robot) in itertools.product(joypads, robots):
             top = status.overall_status(joypad, robot, local)

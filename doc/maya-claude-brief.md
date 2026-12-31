@@ -167,9 +167,13 @@ but which rig pose that corresponds to is **unknown**.
   them and send all 18 at a steady 20 Hz, even when the rig is still: the Raspberry
   Pi will treat 0.5 s of silence as a fault and stop the robot. The robot currently needs about 0.9 s per
   pose, so it will lag behind the rig: this is expected.
-- **Refuse, do not clamp.** If a mapping is incomplete or an angle falls outside
-  0 to 180, send nothing and name the joint in the panel.
-- **No automatic resume.** After an error, a disconnection or a newly opened scene,
+- **Refuse, do not clamp.** If a mapping is incomplete, send nothing and name the joint
+  in the panel. **An angle outside 0 to 180 does not switch Rig → robot off** (the owner's
+  decision of 31 December 2026): keep sending the last pose that was in range, unchanged,
+  or nothing if none went out since the box was ticked, name the joint, and resume by
+  itself when the rig is back. Never clamp. See
+  [the panel](../tools/maya/README.md#when-the-rig-goes-further-than-a-servo-can).
+- **No automatic resume.** After any other error, a disconnection or a newly opened scene,
   **Rig → robot** switches off and stays off until the user enables it again.
 - **Clean shutdown:** closing the panel stops the timer and closes both sockets, and
   running the script twice leaves only one panel.
@@ -188,7 +192,8 @@ marked as unfit for the robot.
 - [ ] Moving the fake stick moves the expected control, and centring it stops it
 - [ ] Stopping `fake_joypad.py` stops the rig within about 0.5 s
 - [ ] Moving the rig changes the right motor names in `fake_robot.py`
-- [ ] An out-of-range joint stops the sending and is named in the panel
+- [ ] An out-of-range joint is named in the panel, the last pose in range goes on being sent, and
+      sending resumes by itself
 - [ ] With the real, still incomplete mapping, **Rig → robot** refuses to start
 - [ ] Closing and reopening the panel leaves no timer or socket behind
 - [ ] Maya stays responsive while both links run

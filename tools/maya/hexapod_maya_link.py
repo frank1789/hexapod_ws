@@ -468,17 +468,17 @@ class HexapodLinkPanel(QtWidgets.QWidget):
             except core.LinkError as error:  # no rig in this scene, for example
                 meaning, angles = "No angles to show: %s" % error, {}
         self.angle_label.setText(meaning)
-        outside = {name for name, _ in s.out_of_range}
         for row, leg in enumerate(LEGS):
             for col, segment in enumerate(SEGMENTS):
                 joint = "%s_%s_FS_jnt" % (leg, segment)
                 value, cell = angles.get(joint), self.angle_table.item(row, col)
                 cell.setText("\u2013" if value is None else "%.1f" % value)
-                # The joint out of range in red; Qt's own colours for the others.
+                tone = status.cell_tone(joint, s.out_of_range)
                 for role, colour in zip(
-                    (QtCore.Qt.BackgroundRole, QtCore.Qt.ForegroundRole), COLOURS[status.ERROR]
+                    (QtCore.Qt.BackgroundRole, QtCore.Qt.ForegroundRole),
+                    COLOURS.get(tone, (None, None)),
                 ):
-                    cell.setData(role, QtGui.QColor(colour) if joint in outside else None)
+                    cell.setData(role, colour and QtGui.QColor(colour))
         stats = s.robot_stats
         self.stats_label.setText(
             "No pose sent yet"

@@ -331,6 +331,8 @@ the motion gate must be deployed together.
 - [ ] In Maya, [bend a tibia past its servo](tools/maya/README.md#when-the-rig-goes-further-than-a-servo-can) while sending:
       the box stays ticked, the joint is named and its cell is red, the 3D robot stands still, and bringing the leg
       back resumes. Tests only so far
+- [ ] A rig hovering at the limit of a servo logs a pair of lines at each crossing, and can push the older ones out of
+      the panel's 300 lines and its 500 kB log file: group them, if it happens
 - [ ] **When there is a battery or a power supply**: measure the sign and the references of the 18 joints for
       `tools/maya/rig_mapping.json`, with `tools/maya/calibrate_mapping.py --from-worked-out` and
       [the checklist](tools/maya/README.md#the-first-time-with-the-servos-on). Until then
