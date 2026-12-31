@@ -399,6 +399,12 @@ subjects.
 
 ### Fixed
 
+- **Reloading the Maya panel left the old sender of the poses loaded.** `reload_panel.py` forgot
+  the modules of the panel but not `hexapod_pose_sender`, so after an update the new panel called
+  the sender Maya had loaded first: `send() got an unexpected keyword argument 'worked_out'`, and
+  no pose left Maya until it was restarted. It forgets that one too now, and `test_reload_panel.py`
+  holds the list against what the panel imports.
+
 - The viewer says what became of an arm also when a slider is dragged meanwhile: the change of the walk took its place
 - Another gateway chosen in the viewer no longer gets the reset or a waiting change of the robot before, when it answers at once
 - The viewer no longer says for a second after each connection that the robot does not say what it started with

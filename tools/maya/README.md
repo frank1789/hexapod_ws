@@ -29,7 +29,8 @@ its box again. The message formats are in
    exec(open(panel, encoding="utf-8").read())
    ```
 
-The same lines reload the panel after its files change.
+The same lines reload the panel after its files change: every module of the panel is loaded
+again, the sender of the poses included. Maya need not be restarted.
 
 ## Set the addresses
 
