@@ -189,7 +189,7 @@ With the servos off that is a simulation of the robot.
 | It says | When | The model |
 |---|---|---|
 | nothing | `joint_command` was heard in the last five seconds | in the commanded pose |
-| `NOT LIVE` | there was a pose, and it is older than that, or the connection fell silent | in the last pose, in full light |
+| `NOT LIVE` | there was a pose, and it is older than that, or the connection fell silent. For a robot that has a walk, also after 0.3 s without `gait` or without `joints`, see [below](#the-robot-in-3d) | in the last pose, in full light |
 | `NO DATA` | no pose was ever commanded, or nobody said how old it is | at rest, in full light |
 | `no model: ...` | the file of the model cannot be moved as the robot is, and why | none |
 
@@ -219,7 +219,7 @@ With the servos off that is a simulation of the robot.
   - While the walk steps, all six feet have to fit one moment of the last 0.6 s of it, as they do when the rig follows the steps. **Legs that do not move at all
     keep the robot where it is**, body and place, and the line says that the walk goes on without them; once the walk stands, the robot is put there.
     Legs that move otherwise give no body: it is level, and goes along with the count.
-  - It is used for the walk too while the robot is armed and none of its moments fits the angles, as for a moment after Maya handed over. The line then says the same.
+  - It is used for the walk too while the robot is armed and for 5 s none of its moments fitted the angles. The line then says the same.
   - It was held against 66 poses the robot heard on 31 December 2026 while the body was moved in the rig:
     no foot is drawn more than 0.4 mm from its place, where it was up to 93 mm before.
 - **A robot that is stopped stays where it is** although the walk may go on without it. The line then says `where the robot stopped;
@@ -229,6 +229,11 @@ With the servos off that is a simulation of the robot.
   moment over the base of another slides by a centimetre, so `robot_motion.gd` finds the moment of the walk each pose
   belongs to, by its feet, and draws evenly from one to the next. In a recorded walk with moves of the body no standing foot slides more than
   3 mm; the test allows 4.
+- **In a gap of the messages the robot stands still, and then it is further on at once**, legs, body and place together. The last moment that `joints` and
+  `gait` agree on stays until there is another. The angles of one moment are never put on the place of another, and nothing is made up in between. It goes
+  evenly only between moments at most 0.3 s apart, and only where the feet that stand stay on their places. After 0.3 s the line says `place: NO DATA` and the
+  model `NOT LIVE`. A walk that is silent for 5 s is given up, and the legs move without it. The camera follows as ever: it eases after the robot, and
+  goes along at once when the leap is longer than 10 cm.
 - **The camera follows the robot** and keeps the turn and the distance you gave it. `follow` switches that off and on; `reset view` finds
   the robot again. When the count starts again, at a restart of `hexapod_gait`, robot and camera are at the new place at once.
 - The ground has a line every 0.10 m and a brighter one every 0.50 m, which stay where they are while the robot passes. `Path` and

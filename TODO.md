@@ -108,20 +108,9 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [x] A bar for each servo, the gyroscope, the telemetry, the walk from above, and the obstacles
       and the horizon over the picture
 - [x] The robot in 3D, moved by the commanded angles, and four layouts to choose from
-- [ ] **The feet of the 3D robot slide after a gap in the messages**: a phone with gaps above about 250 ms shows sliding feet for some hundred
-      milliseconds. It is older than the arrows, and a recording without a push does the same. How far a standing foot slid, where the test allows 4 mm:
-
-      | Recording | Gaps | Slide |
-      |---|---|---|
-      | `walk_pushed_recorded.jsonl`, as it is | 180 ms at most | 1.9 mm |
-      | `walk_recorded.jsonl`, without a push | 250 ms lost every 2.5 s | 41 mm |
-      | the pushed one | 400 ms lost | 31 mm |
-      | the pushed one | 550 ms lost | 89 mm |
-      | another real take of the pushed walk | 349 and 506 ms | 26 mm |
-
-      Messages that came late in a burst, by 250 ms, stayed within 3.4 mm. The likely cause, from reading and not proven: in `robot_motion.gd`
-      `_moment_of` interpolates across any gap while `frame()` stops at 300 ms, and when nothing fits, older angles are put on the newest place.
-      Fix it as a task of its own, with a test that cuts gaps into a recording
+- [x] The feet of the 3D robot do not slide after a gap in the messages, up to 1000 ms of either feed or both: see [the place of the robot](doc/dashboard.md#the-robot-in-3d)
+- [ ] Look at the 3D robot on a real phone over Tailscale while the robot walks: it should stand still in a gap, say `NOT LIVE` after 0.3 s, and then be further on at
+      once. Tried only with gaps cut into recordings. At a speed of the walk near 2 a tripod step repeats within the messages that are searched, so a place one cycle old is possible: not tried
 - [x] Take the new export of the model, of 29 December 2026, with its four pictures: see
       [the model](doc/dashboard.md#the-model-and-its-pictures)
 - [ ] Remove the code for a faulty export, `FAULTS` in `robot_model.gd` with `_hang()` in `robot_view.gd`, or decide to

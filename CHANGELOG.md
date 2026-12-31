@@ -429,6 +429,10 @@ subjects.
 
 ### Fixed
 
+- **The feet of the 3D robot no longer slide after a gap in the messages**, as on a phone or over Tailscale: up to 14 cm before, under 4 mm now, with gaps of
+  up to 1 s. The robot stands still in the gap, and then is further on at once. After 0.3 s the panel says `NOT LIVE` and `place: NO DATA`. The station
+  needs a new image, the robot nothing. **Tried with gaps cut into recordings, not on a phone**
+
 - **Reloading the Maya panel left the old sender of the poses loaded.** `reload_panel.py` forgot
   the modules of the panel but not `hexapod_pose_sender`, so after an update the new panel called
   the sender Maya had loaded first: `send() got an unexpected keyword argument 'worked_out'`, and
