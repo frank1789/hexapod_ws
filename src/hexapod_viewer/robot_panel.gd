@@ -15,6 +15,8 @@ const NARROW_VIEW_HEIGHT := 300.0
 # How much of the panel the model gets, the walk being 1.
 const LARGE_SHARE := 3.0
 const SMALL_SHARE := 1.0
+## For how long NOT LIVE stays over the model at least, also when the messages are back: shorter, nobody could read it.
+const WORDS_STAY_MS := 1000
 
 var _heading := PanelHeading.new(Labels.ROBOT)
 var _row := BoxContainer.new()
@@ -25,6 +27,8 @@ var _motion := RobotMotion.new()
 var _is_narrow := false
 # When the walk said something that no step was made for yet, or -1.
 var _walked_ms := -1
+# Since when NOT LIVE is over the model, or -1.
+var _not_live_ms := -1
 
 
 func _init() -> void:
@@ -151,10 +155,25 @@ func move(now_ms: int, seconds: float) -> void:
 	var frame := _motion.frame(now_ms)
 	if frame.is_empty():
 		return
-	var state := _pose.state()
-	_view.show_pose(CommandedPose.NOT_LIVE if state == CommandedPose.LIVE and _motion.is_old(now_ms) else state, frame["degrees"])
+	if _motion.is_waiting(now_ms):
+		# With the words over the model, and not at the next refresh.
+		_view.say_place(Labels.NO_DATA)
+	_view.show_pose(_state_to_say(now_ms), frame["degrees"])
 	_view.show_place(frame["place"], frame["jumps"], seconds)
 	_view.show_feet(_motion.walk(now_ms) if _motion.is_apart() else frame["place"], _motion.is_walk_silent(now_ms))
+
+
+## The state of the pose, and NOT_LIVE for as long as messages are missing or somebody has to read it.
+func _state_to_say(now_ms: int) -> int:
+	var state := _pose.state()
+	if state == CommandedPose.NO_DATA:
+		_not_live_ms = -1
+		return state
+	if state == CommandedPose.NOT_LIVE or _motion.is_behind(now_ms):
+		_not_live_ms = now_ms if _not_live_ms < 0 else _not_live_ms
+	elif _not_live_ms >= 0 and now_ms - _not_live_ms >= WORDS_STAY_MS:
+		_not_live_ms = -1
+	return state if _not_live_ms < 0 else CommandedPose.NOT_LIVE
 
 
 ## What the panel says, for a test.

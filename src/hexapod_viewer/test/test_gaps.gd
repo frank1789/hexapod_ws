@@ -154,7 +154,7 @@ func _one_gap(of: String, gap_ms: int) -> Array[Dictionary]:
 	return _pictures(LinkWithGaps.cut(LinkWithGaps.recorded(RIPPLE), _feeds(of), gap_ms, 4000, 1 << 30), 4000 + gap_ms + 800)
 
 
-## The line says it after 0.3 s, and the words over the model come after a second, as over a camera picture.
+## The line and the words over the model come together, 0.3 s after the first message that is missing was due.
 func test_what_the_panel_shows_and_says_in_a_gap() -> void:
 	for of: String in ["both", "the walk", "the angles"]:
 		for gap_ms: int in [1000, 2000]:
@@ -165,10 +165,10 @@ func test_what_the_panel_shows_and_says_in_a_gap() -> void:
 			for ms: int in [3900, 4200]:
 				check_equal([at.call(ms)["model"], at.call(ms)["line"]], ["", Labels.PLACE_COUNTED], "%s, at %d: no silence yet" % [what, ms])
 			# From 4400 on: the first walk after the last angles may still move that pair by a millimetre, drawn 150 ms later.
-			for ms: int in [4500, 4800, end_ms - 200, end_ms - 100]:
-				check_equal([at.call(ms)["model"], at.call(ms)["line"]], ["" if ms < 5000 else Labels.NOT_LIVE, Labels.NO_DATA], "%s, at %d: it says so" % [what, ms])
+			for ms: int in [4500, 4800, end_ms - 200, end_ms - 20]:
+				check_equal([at.call(ms)["model"], at.call(ms)["line"]], [Labels.NOT_LIVE, Labels.NO_DATA], "%s, at %d: it says so" % [what, ms])
 				check_equal([at.call(ms)["robot"], at.call(ms)["degrees"]], [at.call(4400)["robot"], at.call(4400)["degrees"]], "%s, at %d: the robot stays as a whole" % [what, ms])
-			check_equal([at.call(end_ms + 400)["model"], at.call(end_ms + 400)["line"]], ["", Labels.PLACE_COUNTED], "%s: and it is over" % what)
+			check_equal([at.call(end_ms + 600)["model"], at.call(end_ms + 600)["line"]], ["", Labels.PLACE_COUNTED], "%s: and it is over" % what)
 			var leaps := 0
 			for i in range((end_ms - 100) / 20, (end_ms + 400) / 20):
 				var way: float = pictures[i]["robot"].distance_to(pictures[i - 1]["robot"])
@@ -177,14 +177,94 @@ func test_what_the_panel_shows_and_says_in_a_gap() -> void:
 			check_equal(leaps, 1, "%s: one leap to the newest moment" % what)
 
 
-## A phone with gaps like these would have words blinking in the middle of the model all the time.
-func test_no_words_blink_over_the_model_in_short_gaps() -> void:
+## When NOT LIVE came over the model and when it went, [from, to] for each time.
+func _times_of_the_words(pictures: Array[Dictionary]) -> Array:
+	var times := []
+	var said := ""
+	for picture in pictures:
+		# Before the first pose there is none to say it of.
+		var words: String = picture["model"] if picture["at_ms"] > 300 else ""
+		if words != said and words == Labels.NOT_LIVE:
+			times.append([picture["at_ms"], -1])
+		elif words != said and said == Labels.NOT_LIVE:
+			times[-1][1] = picture["at_ms"]
+		said = words
+	return times
+
+
+## Owner, 31 December 2026: a link that loses messages has to be seen over the robot. For 0.3 s it is only late.
+func test_a_short_gap_brings_no_words_over_the_model() -> void:
 	for file: String in [RIPPLE, PUSHED, GAITS]:
 		for of: String in ["both", "the walk", "the angles"]:
-			for gap_ms: int in [250, 400, 550]:
-				var messages := LinkWithGaps.cut(LinkWithGaps.recorded(file), _feeds(of), gap_ms, FIRST_MS, 1370)
-				var blinks := _pictures(messages, 8000, 16).filter(func(picture: Dictionary) -> bool: return picture["at_ms"] > 200 and not picture["model"].is_empty())
-				check(blinks.is_empty(), "%s, %d ms of %s: words in %d pictures" % [file.get_file(), gap_ms, of, blinks.size()])
+			for from_ms: int in [2500, 3333, 4020, 5110]:
+				var pictures := _pictures(LinkWithGaps.cut(LinkWithGaps.recorded(file), _feeds(of), 250, from_ms, 1 << 30), from_ms + 1000, 16)
+				check_equal(_times_of_the_words(pictures), [], "%s, 250 ms of %s from %d" % [file.get_file(), of, from_ms])
+
+
+func test_a_longer_gap_brings_words_that_can_be_read() -> void:
+	for file: String in [RIPPLE, PUSHED, GAITS]:
+		for of: String in ["both", "the walk", "the angles", "everything"]:
+			for gap_ms: int in [400, 550]:
+				var pictures := _pictures(LinkWithGaps.cut(LinkWithGaps.recorded(file), _feeds(of), gap_ms, 4000, 1 << 30), 6000, 16)
+				var times := _times_of_the_words(pictures)
+				var what := "%s, %d ms of %s: %s" % [file.get_file(), gap_ms, of, times]
+				check_equal(times.size(), 1, what)
+				for time: Array in times:
+					# The last message came up to 110 ms before the gap, and a picture up to 16 ms after its time.
+					check(time[0] >= 4000 + RobotMotion.LOST_MS - 110 and time[0] <= 4000 + RobotMotion.LOST_MS + 16, "in time: " + what)
+					check(time[1] - time[0] >= 1000 and time[1] - time[0] <= 1016, "for a second and no longer: " + what)
+					var lines := pictures.filter(func(picture: Dictionary) -> bool: return picture["at_ms"] in [time[0], time[1]]).map(func(picture: Dictionary) -> String: return picture["line"])
+					check_equal(lines, [Labels.NO_DATA, Labels.PLACE_COUNTED], "the line says it in the same picture, and what is true at the end: " + what)
+
+
+## One gap after another: each word is there for a second, and none for one picture.
+func test_the_words_do_not_blink_on_a_link_with_many_gaps() -> void:
+	for gap_ms: int in [250, 330, 400, 550]:
+		for every_ms: int in [700, 1370]:
+			var pictures := _pictures(LinkWithGaps.cut(LinkWithGaps.recorded(PUSHED), _feeds("both"), gap_ms, FIRST_MS, every_ms), 8000, 16)
+			for time: Array in _times_of_the_words(pictures):
+				check(time[1] < 0 or time[1] - time[0] >= 1000, "%d ms every %d: from %d to %d" % [gap_ms, every_ms, time[0], time[1]])
+
+
+## The whole link is gone: the walk is given up after 5 s and the pose after its own 5 s, and the words stay all the time.
+func test_a_link_that_is_gone_keeps_the_words() -> void:
+	var messages := LinkWithGaps.recorded(RIPPLE).filter(func(m: Dictionary) -> bool: return m["at_ms"] < 4000)
+	var panel := RobotPanel.new()
+	var next := 0
+	var pictures: Array[Dictionary] = []
+	for now_ms in range(20, 14000, 20):
+		while next < messages.size() and messages[next]["at_ms"] <= now_ms:
+			LinkWithGaps.give(panel, messages[next]["topic"], messages[next]["data"], now_ms)
+			next += 1
+		if now_ms % 100 == 0 and now_ms < 4000:
+			panel.take_status({"joint_command_age_s": 0.0}, now_ms)
+		if now_ms % 100 == 0:
+			panel.refresh(now_ms)
+		panel.move(now_ms, 0.02)
+		pictures.append({"at_ms": now_ms, "model": panel.shown()["model"]})
+	panel.free()
+	var times := _times_of_the_words(pictures)
+	check(times.size() == 1 and times[0][1] == -1 and times[0][0] < 4400, "once and for good: %s" % [times])
+
+
+## Nothing is missing, but the angles belong to no moment of the walk: the robot that is drawn is old all the same. Not
+## at once, because the next ones mostly do.
+func test_angles_that_fit_nowhere_bring_the_words_too() -> void:
+	var messages := LinkWithGaps.recorded(RIPPLE).map(func(m: Dictionary) -> Dictionary:
+		if m["topic"] != "joints" or m["at_ms"] < 4000:
+			return m
+		var data: Dictionary = m["data"].duplicate(true)
+		data["position"][0] += 20.0
+		return m.merged({"data": data}, true))
+	var times := _times_of_the_words(_pictures(messages, 6000))
+	check(times.size() == 1 and times[0][0] >= 4000 + 450 and times[0][0] <= 4000 + 620 and times[0][1] == -1, "%s" % [times])
+
+
+## A robot whose walk was never heard has angles, and they come for ever while there is a link.
+func test_without_a_walk_the_angles_alone_tell_of_the_link() -> void:
+	var messages := LinkWithGaps.recorded(RIPPLE).filter(func(m: Dictionary) -> bool: return m["topic"] == "joints")
+	var times := _times_of_the_words(_pictures(LinkWithGaps.cut(messages, _feeds("the angles"), 550, 4000, 1 << 30), 6000))
+	check(times.size() == 1 and times[0][1] - times[0][0] == 1000, "%s" % [times])
 
 
 ## It eases after a robot that went on in the gap, and goes along at once only when that was a long way.
@@ -240,8 +320,10 @@ func test_a_robot_stopped_in_a_gap_is_shown_when_the_gap_ends() -> void:
 	var stopped := CommandedPose.pose_of(last["name"], last["position"])
 	var pictures := _pictures(LinkWithGaps.cut(messages, _feeds("everything"), END_MS - 4000, 4000, 1 << 30), 8000)
 	var held: Vector3 = pictures[4500 / 20 - 1]["robot"]
+	var times := _times_of_the_words(pictures)
+	check(times.size() == 1 and times[0][1] - times[0][0] == 1000, "the link did lose messages: %s" % [times])
 	for picture in pictures.slice((END_MS + 400) / 20):
-		check_equal([picture["model"], picture["line"]], ["", Labels.PLACE_APART], "at %d" % picture["at_ms"])
+		check_equal(picture["line"], Labels.PLACE_APART, "at %d" % picture["at_ms"])
 		check_equal(picture["degrees"], stopped, "at %d: the legs as they were stopped" % picture["at_ms"])
 		check_equal(picture["robot"], held, "at %d: on the last place that is known" % picture["at_ms"])
 
@@ -533,7 +615,7 @@ func test_the_silence_is_counted_from_the_messages_and_not_from_their_moment() -
 			continue
 		tried += 1
 		var heard_ms: int = mini(now_ms, panel._motion._angles_ms)
-		check(not panel._motion.is_waiting(heard_ms + 299), "at %d, of %d: not yet" % [now_ms, pair["of_ms"]])
-		check(panel._motion.is_waiting(heard_ms + 300), "at %d: now" % now_ms)
+		check(not panel._motion.is_waiting(heard_ms + RobotMotion.LOST_MS - 1), "at %d, of %d: not yet" % [now_ms, pair["of_ms"]])
+		check(panel._motion.is_waiting(heard_ms + RobotMotion.LOST_MS), "at %d: now" % now_ms)
 	check(tried > 5, "%d pairs" % tried)
 	panel.free()

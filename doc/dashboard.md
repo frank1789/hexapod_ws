@@ -189,7 +189,7 @@ With the servos off that is a simulation of the robot.
 | It says | When | The model |
 |---|---|---|
 | nothing | `joint_command` was heard in the last five seconds | in the commanded pose |
-| `NOT LIVE` | there was a pose, and it is older than that, or the connection fell silent. For a robot that has a walk, also after 1 s without `gait` or without `joints`, as for a picture of the camera, see [below](#the-robot-in-3d) | in the last pose, in full light |
+| `NOT LIVE` | there was a pose, and it is older than that, or the connection fell silent. Also when `joints` is missing for 0.3 s, or `gait` of a robot that has a walk, and then for 1 s at least, see [below](#the-robot-in-3d) | in the last pose, in full light |
 | `NO DATA` | no pose was ever commanded, or nobody said how old it is | at rest, in full light |
 | `no model: ...` | the file of the model cannot be moved as the robot is, and why | none |
 
@@ -231,9 +231,14 @@ With the servos off that is a simulation of the robot.
   3 mm; the test allows 4.
 - **In a gap of the messages the robot stands still, and then it is further on at once**, legs, body and place together. The last moment that `joints` and
   `gait` agree on stays until there is another. Nothing is made up in between. It goes
-  evenly only between moments at most 0.3 s apart, and only where the feet that stand stay on their places. After 0.3 s the line says `place: NO DATA`, and after
-  1 s the model says `NOT LIVE`. The camera eases after the robot, and goes along at once only when it is more than 25 cm further on. What stays a limit:
-  - Gaps a little longer than 1 s show `NOT LIVE` for a moment each time.
+  evenly only between moments at most 0.3 s apart, and only where the feet that stand stay on their places.
+  When messages have been missing for 0.3 s, the line says `place: NO DATA` and the model `NOT LIVE`, in the same picture. **That is the owner's decision of
+  31 December 2026: a link that loses messages has to be seen over the robot**, earlier than over a camera picture, which has 1 s. The 0.3 s count from when the next
+  message was due, so from 0.37 s after the last one. Once there, `NOT LIVE` stays for 1 s at least, also when the messages are back: shorter, nobody could
+  read it. The line and the robot do not wait for that. The camera eases after the robot, and goes along at once only when it is more than 25 cm further on. What stays a limit:
+  - For up to 1 s `NOT LIVE` can stand over a robot that is live again. A robot that was stopped in a gap is shown with its last legs and the line about the stop at once, below the words.
+  - A link that loses 0.3 s every few seconds shows the words every few seconds. A cut of 0.25 s that meets a link which was late already can show them too.
+  - A walk that alone falls silent, with the angles still coming, is given up after 5 s, and then only the line says so.
   - The angles are on the place of another moment, and the feet can be centimetres off, for about 0.1 s after a window opens, and when angles of the walk
     fitted nowhere for 5 s. A walk that is silent for 5 s is given up, and the legs move without it.
   - A robot that was stopped in a gap is shown as soon as the messages are back, with its last legs on the last place known before the gap: it can have gone further.

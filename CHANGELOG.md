@@ -430,7 +430,8 @@ subjects.
 ### Fixed
 
 - **The feet of the 3D robot no longer slide after a gap in the messages**, as on a phone or over Tailscale: up to 14 cm before, under 4 mm now, with gaps of
-  up to 1 s. The robot stands still in the gap, and then is further on at once. After 0.3 s the panel says `place: NO DATA`, after 1 s `NOT LIVE`. The camera eases
+  up to 1 s. The robot stands still in the gap, and then is further on at once. When messages are missing for 0.3 s the panel says `place: NO DATA` and, over
+  the robot, `NOT LIVE`, which stays for 1 s at least: the owner's decision of 31 December 2026. The camera eases
   after it over up to 25 cm. The station
   needs a new image, the robot nothing. **Tried with gaps cut into recordings, not on a phone**
 

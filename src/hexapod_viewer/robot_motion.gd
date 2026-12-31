@@ -16,7 +16,6 @@ extends RefCounted
 
 const AgedValue := preload("res://aged_value.gd")
 const BodyFit := preload("res://body_fit.gd")
-const PictureState := preload("res://picture_state.gd")
 const RobotModel := preload("res://robot_model.gd")
 const ServoActivation := preload("res://servo_activation.gd")
 const WalkPlace := preload("res://walk_place.gd")
@@ -37,6 +36,9 @@ const LATEST_FOR_MAYA := 9
 ## The one rule for a gap. The walk comes 15 times a second: after this it is silent, nothing is made up
 ## between two moments further apart, and the place of a pair this old is not said to be known.
 const SILENCE_MS := 300
+## Messages are missing for that long when the last one is this old, because the next was only due after one interval
+## of the gateway, feed_rate_hz. A gap of 250 ms mostly leaves more than 300 ms between two messages.
+const LOST_MS := SILENCE_MS + 66
 ## A walk that is silent for longer is no walk any more, and the legs are drawn without it. The angles of the walk that
 ## fit nowhere for as long are drawn as they come, too.
 const GIVEN_UP_MS := AgedValue.LIMIT_MS
@@ -423,23 +425,19 @@ func is_held() -> bool:
 	return _is_held and _is_apart
 
 
-## For how long a robot with a walk has had no new pair, or one of the two feeds was not heard. It is the time since
-## it came and not the age of its moment, which is up to 150 ms more on the best link.
-func _waited_ms(now_ms: int) -> int:
-	if not _is_walk_expected(now_ms) or _frames.is_empty():
-		return 0
-	var heard_ms: int = mini(_frames.back()["at_ms"], _history.back()["at_ms"])
-	return now_ms - (heard_ms if _angles_ms < 0 else mini(heard_ms, _angles_ms))
-
-
-## Whether where the robot is now is not known, because no pair came for a while.
+## Whether where the robot is now is not known: messages are missing, counted from when the last one came, or they come
+## and their angles fitted no moment for as long as one is searched. A pair can be a message or two older than they are.
 func is_waiting(now_ms: int) -> bool:
-	return _waited_ms(now_ms) >= SILENCE_MS
+	if not _is_walk_expected(now_ms) or _frames.is_empty():
+		return false
+	var heard_ms: int = _history.back()["at_ms"] if _angles_ms < 0 else mini(_history.back()["at_ms"], _angles_ms)
+	return now_ms - heard_ms >= LOST_MS or now_ms - _frames.back()["at_ms"] >= HISTORY_MS
 
 
-## Whether what is drawn is as old as a picture that may not look live.
-func is_old(now_ms: int) -> bool:
-	return _waited_ms(now_ms) > PictureState.LIVE_LIMIT_MS
+## Whether what is drawn can be old, because messages are missing. The angles come for ever, also for a robot without a
+## walk, so without them it is the link.
+func is_behind(now_ms: int) -> bool:
+	return is_waiting(now_ms) or (_angles_ms >= 0 and now_ms - _angles_ms >= LOST_MS)
 
 
 ## The newest place of the walk, or empty when it is silent.
