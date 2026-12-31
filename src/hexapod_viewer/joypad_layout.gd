@@ -11,36 +11,39 @@ const Controls := preload("res://joypad_controls.gd")
 enum Side { LEFT, RIGHT, ABOVE, BELOW }
 
 ## The pad is this large, and the places are measured in it from its upper left corner.
-const PAD := Vector2(1000, 710)
+const PAD := Vector2(1000, 760)
+## A line keeps at least this far from every control that is not its own, or it seems to belong to it.
+const BERTH := 24.0
 ## `at` is the middle, `width` that of what is drawn, `side` where its label goes. `exit` is where
 ## the line leaves the pad, a y at the left and the right and an x above and below; without it, as
 ## the middle. The entries of one side stand in the order of their exits.
 ##
-## Between the handles, below y 610, there is room for what is no button but the whole pad, such as
-## its tilt: a place at (370, 650) and Side.LEFT fits.
+## Between the handles, below y 655, there is room for what is no button but the whole pad, such as
+## its tilt: a place at (400, 705) and Side.LEFT fits.
 const PLACES := {
 	"l2": {"at": Vector2(250, 50), "width": 86.0, "side": Side.ABOVE},
 	"r2": {"at": Vector2(750, 50), "width": 86.0, "side": Side.ABOVE},
 	"l1": {"at": Vector2(230, 141), "width": 134.0, "side": Side.LEFT},
-	"select": {"at": Vector2(412, 330), "width": 76.0, "side": Side.LEFT, "exit": 220.0},
-	"arrows": {"at": Vector2(205, 335), "width": 136.0, "side": Side.LEFT},
-	"l3": {"at": Vector2(250, 508), "width": 70.0, "side": Side.LEFT},
-	"left_stick": {"at": Vector2(365, 490), "width": 114.0, "side": Side.LEFT, "exit": 566.0},
+	# Not as high as that of Start: at one height the two lines look like one across the pad.
+	"select": {"at": Vector2(412, 340), "width": 76.0, "side": Side.LEFT, "exit": 248.0},
+	"arrows": {"at": Vector2(205, 350), "width": 136.0, "side": Side.LEFT},
+	"l3": {"at": Vector2(238, 546), "width": 80.0, "side": Side.LEFT},
+	"left_stick": {"at": Vector2(365, 500), "width": 114.0, "side": Side.LEFT, "exit": 612.0},
 	"r1": {"at": Vector2(770, 141), "width": 134.0, "side": Side.RIGHT},
-	"start": {"at": Vector2(588, 330), "width": 76.0, "side": Side.RIGHT, "exit": 220.0},
-	"triangle": {"at": Vector2(795, 271), "width": 68.0, "side": Side.RIGHT},
-	"circle": {"at": Vector2(867, 340), "width": 68.0, "side": Side.RIGHT},
-	"cross": {"at": Vector2(795, 409), "width": 68.0, "side": Side.RIGHT},
-	"square": {"at": Vector2(723, 340), "width": 68.0, "side": Side.RIGHT, "exit": 456.0},
-	"r3": {"at": Vector2(750, 508), "width": 70.0, "side": Side.RIGHT},
-	"right_stick": {"at": Vector2(635, 490), "width": 114.0, "side": Side.RIGHT, "exit": 566.0},
-	"playstation": {"at": Vector2(500, 400), "width": 64.0, "side": Side.BELOW},
+	"start": {"at": Vector2(588, 340), "width": 76.0, "side": Side.RIGHT, "exit": 218.0},
+	"triangle": {"at": Vector2(795, 281), "width": 68.0, "side": Side.RIGHT},
+	"circle": {"at": Vector2(867, 350), "width": 68.0, "side": Side.RIGHT},
+	"cross": {"at": Vector2(795, 419), "width": 68.0, "side": Side.RIGHT},
+	"square": {"at": Vector2(723, 350), "width": 68.0, "side": Side.RIGHT, "exit": 480.0},
+	"r3": {"at": Vector2(762, 546), "width": 80.0, "side": Side.RIGHT},
+	"right_stick": {"at": Vector2(635, 500), "width": 114.0, "side": Side.RIGHT, "exit": 612.0},
+	"playstation": {"at": Vector2(500, 410), "width": 64.0, "side": Side.BELOW},
 }
 ## The left half of the outline, from the middle of the top round to the middle of the bottom.
 const OUTLINE: Array[Vector2] = [
-	Vector2(500, 212), Vector2(390, 208), Vector2(330, 188), Vector2(250, 178), Vector2(160, 188), Vector2(100, 232),
-	Vector2(62, 330), Vector2(34, 460), Vector2(16, 590), Vector2(34, 676), Vector2(92, 704), Vector2(152, 676),
-	Vector2(206, 618), Vector2(280, 594), Vector2(365, 598), Vector2(440, 580), Vector2(500, 574),
+	Vector2(500, 192), Vector2(390, 189), Vector2(330, 182), Vector2(250, 177), Vector2(160, 190), Vector2(100, 238),
+	Vector2(62, 350), Vector2(34, 490), Vector2(16, 630), Vector2(34, 724), Vector2(92, 754), Vector2(152, 726),
+	Vector2(206, 676), Vector2(280, 652), Vector2(365, 650), Vector2(440, 640), Vector2(500, 636),
 ]
 const STEPS_OF_CURVE := 6
 
@@ -52,6 +55,20 @@ const NUMBERS := {"pad_share": 1.0, "pad_most": 440.0, "lane": 16.0, "gap": 1.0,
 const STUB := 8.0
 ## From the line to the words, and from the lane to the labels above and below.
 const CLEAR := 6.0
+
+
+## The controls as they are met going round the pad, clockwise from the top left. The numbers follow
+## it, and so does the list.
+static func in_order(places := PLACES) -> Array:
+	var left := _of_side(places, Side.LEFT)
+	left.reverse()
+	var below := _of_side(places, Side.BELOW)
+	below.reverse()
+	return _of_side(places, Side.ABOVE) + _of_side(places, Side.RIGHT) + below + left
+
+
+static func number(control: String) -> int:
+	return in_order().find(control) + 1
 
 
 static func has_words(width: float) -> bool:

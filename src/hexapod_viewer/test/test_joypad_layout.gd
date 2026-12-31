@@ -3,6 +3,7 @@ extends "res://test/suite.gd"
 const Controls := preload("res://joypad_controls.gd")
 const JoypadDrawing := preload("res://joypad_drawing.gd")
 const JoypadGuide := preload("res://joypad_guide.gd")
+const JoypadIcon := preload("res://joypad_icon.gd")
 const Labels := preload("res://labels.gd")
 const Layout := preload("res://joypad_layout.gd")
 
@@ -11,8 +12,9 @@ const Side := Layout.Side
 const WINDOWS: Array[Vector2] = [Vector2(1440, 900), Vector2(1100, 700), Vector2(800, 900), Vector2(375, 720), Vector2(720, 375)]
 const FRAME := 22.0
 const SCROLL_BAR := 8.0
+const LEAST_BETWEEN_LINES := 1.0
 ## The tilt of the whole pad, which the design has room for.
-const TILT := {"at": Vector2(370, 650), "width": 86.0, "side": Side.LEFT}
+const TILT := {"at": Vector2(400, 705), "width": 86.0, "side": Side.LEFT}
 
 
 ## Of the drawing in each window, with a scroll bar beside it and without.
@@ -39,11 +41,17 @@ func _crosses(line: PackedVector2Array, place: Rect2) -> bool:
 	return false
 
 
+## Two lines that run on top of each other never intersect for the engine, so nearness counts too.
 func _meet(one: PackedVector2Array, other: PackedVector2Array) -> bool:
 	for i in one.size() - 1:
 		for j in other.size() - 1:
 			if Geometry2D.segment_intersects_segment(one[i], one[i + 1], other[j], other[j + 1]) != null:
 				return true
+			for ends: Array in [[one[i], other, j], [one[i + 1], other, j], [other[j], one, i], [other[j + 1], one, i]]:
+				var line: PackedVector2Array = ends[1]
+				var near := Geometry2D.get_closest_point_to_segment(ends[0], line[ends[2]], line[ends[2] + 1])
+				if near.distance_to(ends[0]) < LEAST_BETWEEN_LINES:
+					return true
 	return false
 
 
@@ -52,6 +60,7 @@ func _problems(layout: Dictionary) -> PackedStringArray:
 	var problems := PackedStringArray()
 	var whole := Rect2(Vector2.ZERO, layout["size"]).grow(0.01)
 	var controls: Array = layout["places"].keys()
+	var berth: float = Layout.BERTH * layout["pad"].size.x / Layout.PAD.x - 0.01
 	for control: String in controls:
 		var place: Rect2 = layout["places"][control]
 		var label: Rect2 = layout["labels"][control]
@@ -72,6 +81,8 @@ func _problems(layout: Dictionary) -> PackedStringArray:
 				continue
 			if _crosses(line, layout["places"][other]):
 				problems.append("the line of %s crosses %s" % [control, other])
+			elif _crosses(line, layout["places"][other].grow(berth)):
+				problems.append("the line of %s passes close by %s" % [control, other])
 			if _crosses(line, layout["labels"][other]):
 				problems.append("the line of %s crosses the label of %s" % [control, other])
 			if other < control:
@@ -109,7 +120,8 @@ func test_the_check_finds_what_is_wrong() -> void:
 	var measure := JoypadDrawing.measure.bind(true)
 	for case: Array in [
 		["l3", {"at": Vector2(330, 480)}, "overlap"],
-		["square", {"exit": 409.0}, "crosses cross"],
+		["square", {"exit": 419.0}, "crosses cross"],
+		["square", {"exit": 460.0}, "passes close by cross"],
 		["left_stick", {"exit": 300.0}, "cross"],
 		["circle", {"at": Vector2(990, 340)}, "not on the pad"],
 	]:
@@ -117,6 +129,41 @@ func test_the_check_finds_what_is_wrong() -> void:
 		places[case[0]].merge(case[1], true)
 		var problems := "; ".join(_problems(Layout.arrange(1070.0, measure, 10.0, places)))
 		check(problems.contains(case[2]), "%s: %s" % [case, problems])
+
+
+func test_lines_on_top_of_each_other_meet() -> void:
+	var line := PackedVector2Array([Vector2(0, 10), Vector2(50, 10)])
+	for case: Array in [
+		[Vector2(20, 10), Vector2(90, 10), true], [Vector2(10, 10), Vector2(20, 10), true], [Vector2(-9, 10), Vector2(90, 10), true],
+		[Vector2(20, 0), Vector2(20, 90), true], [Vector2(20, 14), Vector2(90, 14), false], [Vector2(60, 10), Vector2(90, 10), false],
+	]:
+		check_equal(_meet(line, PackedVector2Array([case[0], case[1]])), case[2], "%s" % [case])
+
+
+## At one height they look like one line across the pad.
+func test_the_lines_of_select_and_start_are_two() -> void:
+	var apart := absf(Layout.PLACES["select"]["exit"] - Layout.PLACES["start"]["exit"])
+	check(apart >= Layout.BERTH, "%s apart" % apart)
+
+
+## The marks on the symbols, in every window: large enough to read, and inside what is drawn around them.
+func test_the_marks_can_be_read() -> void:
+	var font: Font = JoypadDrawing.VIEWER_THEME.get_font("font", "Heading")
+	for width in _widths():
+		var places: Dictionary = JoypadDrawing.layout_for(width)["places"]
+		for control: String in places:
+			var mark: String = Controls.CONTROLS[control].get("mark", "")
+			if mark.is_empty():
+				continue
+			var shape: int = Controls.CONTROLS[control]["shape"]
+			var extent := Controls.extent(shape)
+			var zoom: float = places[control].size.x / extent.size.x
+			var room: float = {
+				Controls.Shape.STICK: 2 * JoypadIcon.CAP_RADIUS, Controls.Shape.STICK_PRESS: 2 * JoypadIcon.PRESS_RADIUS,
+			}.get(shape, extent.size.x) * zoom
+			var font_size := JoypadIcon.font_size_at(zoom)
+			var needed := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			check(font_size >= 10 and needed <= room, "%s at %s: %d high, %s wide in %s" % [mark, width, font_size, needed, room])
 
 
 func test_the_words_stand_beside_it_only_where_they_fit() -> void:
@@ -131,7 +178,7 @@ func test_the_words_fit_into_their_labels() -> void:
 		var labels: Dictionary = JoypadDrawing.layout_for(width)["labels"]
 		for control: String in labels:
 			var label: Rect2 = labels[control]
-			var needed := JoypadDrawing.measure(control, label.size.x, true)
+			var needed := JoypadDrawing._size_of(Labels.JOYPAD_CONTROLS[control], label.size.x)
 			check(needed.x <= label.size.x + 0.01 and needed.y <= label.size.y + 0.01, "%s at %d: %s in %s" % [control, width, needed, label.size])
 
 
@@ -148,6 +195,26 @@ func test_the_columns_are_even() -> void:
 				if i > 0:
 					gaps.append(labels[column[i]].position.y - labels[column[i - 1]].end.y)
 			check(gaps.min() > 0.0 and gaps.max() - gaps.min() < 0.01, "gaps at %s: %s" % [width, gaps])
+
+
+## Whoever goes round the drawing clockwise from the top left counts up.
+func test_the_numbers_go_round_the_pad() -> void:
+	for width in _widths():
+		var layout := JoypadDrawing.layout_for(width)
+		var labels: Dictionary = layout["labels"]
+		var order := Layout.in_order()
+		for i in order.size() - 1:
+			var here: Vector2 = labels[order[i]].get_center()
+			var next: Vector2 = labels[order[i + 1]].get_center()
+			var side: int = Layout.PLACES[order[i]]["side"]
+			var next_side: int = Layout.PLACES[order[i + 1]]["side"]
+			var is_onwards: bool = next_side == [Side.LEFT, Side.BELOW, Side.RIGHT, Side.LEFT][side]
+			if side == next_side:
+				is_onwards = {
+					Side.ABOVE: next.x > here.x, Side.RIGHT: next.y > here.y, Side.BELOW: next.x < here.x, Side.LEFT: next.y < here.y,
+				}[side]
+			check(is_onwards, "%s after %s at %s" % [order[i + 1], order[i], width])
+	check_equal(Layout.PLACES[Layout.in_order()[0]]["side"], Side.ABOVE, "from the top")
 
 
 ## A pad is the same on both sides, and so are the places.
@@ -191,13 +258,13 @@ func test_the_drawing_puts_its_symbols_where_the_layout_says() -> void:
 
 
 func test_the_numbers_are_those_of_the_rows() -> void:
-	var numbers := Controls.CONTROLS.keys().map(Controls.number)
-	check_equal(numbers, range(1, Controls.CONTROLS.size() + 1), "each has its own, in the order of the list")
+	var order := Layout.in_order()
+	check_equal(order.map(Layout.number), range(1, Controls.CONTROLS.size() + 1), "each has its own, in the order of the list")
 	var guide := JoypadGuide.new()
 	for i in guide._rows.get_child_count():
 		var row := guide._rows.get_child(i)
 		check_equal(row.get_child(0).text, str(i + 1), "the number of the row")
-		check_equal(row.get_child(1), guide._icons[Controls.CONTROLS.keys()[i]], "and its symbol")
+		check_equal(row.get_child(1), guide._icons[order[i]], "and its symbol")
 	for has_words: bool in [true, false]:
 		guide._drawing.arranged.emit(has_words)
 		check_equal(guide._rows.visible, not has_words, "the list is there when the words are not beside the drawing")

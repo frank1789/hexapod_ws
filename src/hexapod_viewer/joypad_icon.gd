@@ -2,7 +2,7 @@ extends Control
 ## One control of the joypad, drawn here with plain shapes, and lit while the robot hears it pressed.
 ## It is as large as it is made: 44 in a row, and what its place on the drawing of the joypad asks.
 
-# The engine spells it so. cspell:ignore colored
+# The engine spells it so. cspell:ignore clampi colored
 const Controls := preload("res://joypad_controls.gd")
 const Palette := preload("res://palette.gd")
 
@@ -10,14 +10,16 @@ const Shape := Controls.Shape
 const SIDE := Controls.SIDE
 const LINE_WIDTH := 2.0
 const FONT_SIZE := 13
-## Smaller than this nobody reads it.
-const LEAST_FONT_SIZE := 6
+## Smaller than this nobody reads it, also where the drawing of the pad is small.
+const LEAST_FONT_SIZE := 10
 ## A wide shoulder does not shout.
 const MOST_FONT_SIZE := 15
 const ROUND_POINTS := 40
 ## How far the cap of a stick goes from the middle when it leans all the way.
 const LEAN := 9.0
 const CAP_RADIUS := 11.0
+## Of the ring around the mark of a stick that is pressed in.
+const PRESS_RADIUS := 14.0
 ## Less than this is a trigger or a stick at rest.
 const LEAST := 0.05
 
@@ -68,6 +70,10 @@ func _zoom() -> float:
 	return minf(size.x, size.y) / SIDE
 
 
+static func font_size_at(zoom: float) -> int:
+	return clampi(roundi(FONT_SIZE * zoom), LEAST_FONT_SIZE, MOST_FONT_SIZE)
+
+
 func _line_width() -> float:
 	return clampf(LINE_WIDTH * _zoom(), 1.25, LINE_WIDTH)
 
@@ -110,7 +116,7 @@ func _draw() -> void:
 			_write(line, lean() * LEAN)
 		Shape.STICK_PRESS:
 			_round(20.0, Palette.BACKGROUND, line)
-			_round(14.0, fill, line)
+			_round(PRESS_RADIUS, fill, line)
 			_write(line)
 		Shape.ARROWS:
 			for i in 4:
@@ -169,9 +175,7 @@ func _arrowhead(way: Vector2, out: float, half: float, colour: Color) -> void:
 
 
 func _write(colour: Color, off := Vector2.ZERO) -> void:
-	var font_size := mini(roundi(FONT_SIZE * _zoom()), MOST_FONT_SIZE)
-	if font_size < LEAST_FONT_SIZE:
-		return
+	var font_size := font_size_at(_zoom())
 	var font := get_theme_font("font", "Heading")
 	var side := SIDE * _zoom()
 	var baseline := (side + font.get_ascent(font_size) - font.get_descent(font_size)) / 2

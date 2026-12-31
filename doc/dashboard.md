@@ -395,8 +395,9 @@ camera, at every picture, and stays off.
 guide open too. It shows the joypad from above, a plain pad drawn by the viewer: no picture is copied from anywhere.
 
 - **What a control does stands beside the drawing, joined to it by a line**, where the guide has about 930 pixels or more. In a narrower window, a
-  phone among them, the drawing has numbers, and the list below it has the words under the same numbers.
-- The guide is 1100 wide in a wide window. The log fits beside it from 1700 on; below that one takes the place of the other.
+  phone among them, the drawing has numbers, clockwise from the top left, and the list below it has the words in the same order.
+- The guide is 1100 wide in a wide window. The log fits beside it from 1700 on. Below that the one opened last takes the place of the other, also
+  when the window gets smaller, and the other comes back when that one is closed or there is room again.
 - **It is about the joypad the robot reads, and no other.** One that is connected to the device with the window commands nothing, and
   is not looked for. `joypad of the robot: heard` comes from `joypad_state_age_s` of `status`; after a second without it, `NO DATA`. The
   name of the device is not shown, because nothing on the robot publishes it.
@@ -406,8 +407,8 @@ guide open too. It shows the joypad from above, a plain pad drawn by the viewer:
   on a robot without Maya and without `HEXAPOD_WALK_FROM_GAIT=true`. `NO DATA` when the bridge says nothing.
 - What the guide says is what `hexapod_gait` and `hexapod_bridge` do. The arrows, Cross and R3 pressed in do nothing on the robot, and it says so.
 - A control added to `JoypadState` needs its field in `joypad_controls.gd`, its words in `labels.gd` and one entry in `PLACES` of `joypad_layout.gd`:
-  where it is on the pad, how wide, and on which side its words go. The tests fail until it has all three, and when anything then overlaps or two lines
-  cross. Between the handles there is room for what is no button, such as the tilt of the whole pad.
+  where it is on the pad, how wide, and on which side its words go. The tests fail until it has all three, and when anything then overlaps, two lines
+  meet, or a line passes closer than 24 of the 1000 units of the pad by a control that is not its own. Between the handles there is room for what is no button, such as the tilt of the whole pad.
 
 ### The log
 

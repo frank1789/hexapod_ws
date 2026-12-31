@@ -41,6 +41,9 @@ var _link := GatewayLink.new()
 var _pictures := {"colour": PictureFeed.new(), "depth": PictureFeed.new(), "infrared": PictureFeed.new()}
 var _refresh_at_ms := 0
 var _layout := Layout.DEFAULT
+# The guide and the log, the one opened last at the end. One that gave way to the other is still in it.
+var _opened: Array[Control] = []
+var _is_making_room := false
 # One time for all that happens in a frame, so that nothing seems to come from the future.
 var _now_ms := 0
 
@@ -67,8 +70,10 @@ func _ready() -> void:
 	_video.layer_toggled.connect(_robot.toggle)
 	_video.layer_toggled.connect(func(_layer: String, _is_on: bool) -> void: _follow_layers())
 	_top_bar.layout_chosen.connect(_on_layout_chosen)
-	_top_bar.help_asked.connect(_toggle.bind(_guide, _log))
-	_top_bar.log_asked.connect(_toggle.bind(_log, _guide))
+	_top_bar.help_asked.connect(_guide.toggle)
+	_top_bar.log_asked.connect(_log.toggle)
+	for panel: Control in [_guide, _log]:
+		panel.visibility_changed.connect(_on_opened_or_closed.bind(panel))
 	_let_touches_through(self)
 	_layout = Layout.known(Settings.read("window", "layout", Layout.DEFAULT))
 	_top_bar.show_layout(_layout)
@@ -257,6 +262,7 @@ func _arrange() -> void:
 	_video.arrange(is_narrow, is_low, has_small_video, width)
 	_guide.arrange(is_narrow)
 	_log.arrange(is_narrow)
+	_make_room()
 	_robot.arrange(is_narrow, Layout.is_large(_layout, Layout.ROBOT))
 	_servo.arrange(width if is_narrow else width - RIGHT_COLUMN_WIDTH - 2 * MARGIN)
 	_gyro.arrange(is_low or has_small_video)
@@ -264,11 +270,23 @@ func _arrange() -> void:
 	_video.set_in_layout([Labels.LAYER_PATH, Labels.LAYER_FOOTHOLDS], _panels[Layout.ROBOT].visible)
 
 
-## Where the two do not fit beside each other, one takes the place of the other.
-func _toggle(asked: Control, other: Control) -> void:
-	asked.toggle()
-	if asked.visible and size.x < _guide.WIDTH + _log.WIDTH:
-		other.hide()
+func _on_opened_or_closed(panel: Control) -> void:
+	if _is_making_room:
+		return
+	_opened.erase(panel)
+	if panel.visible:
+		_opened.append(panel)
+	_make_room()
+
+
+## Where the guide and the log do not fit beside each other, the one opened last is shown. The other
+## comes back when that one is closed, or when there is room again.
+func _make_room() -> void:
+	var has_room: bool = size.x >= _guide.WIDTH + _log.WIDTH
+	_is_making_room = true
+	for panel in _opened:
+		panel.visible = has_room or panel == _opened.back()
+	_is_making_room = false
 
 
 func _put(panels: Array, place: Container) -> void:

@@ -20,7 +20,7 @@ subjects.
 
 - **The guide of the joypad shows the joypad.** Behind `?` is a drawing of the pad with every control in its place, lit while it is held, and what
   it does beside it, joined by a line. In a narrow window and on a phone the drawing has numbers, and the list below has the words. The guide is wider
-  than it was, so below 1700 pixels it and the log take each other's place. **Not tried in a browser or on a phone**
+  than it was, so below 1700 pixels it and the log take each other's place, and closing one brings the other back. **Not tried in a browser or on a phone**
 - **The sliders of the walk act while they are dragged**, up to eight times a second, and the last value goes when the finger lifts. Beside the
   number of the robot stands the one asked for until the robot has it. Before, a change was sent only at the end of a drag. The station needs a new image
 - **`reset step and speed` in the viewer** puts length, height and speed back to what the robot began with, and leaves the gait. `hexapod_gait` says those

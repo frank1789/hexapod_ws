@@ -127,7 +127,7 @@ func _write(control: String, colour: Color) -> void:
 	var side: int = JoypadLayout.PLACES[control]["side"]
 	if not JoypadLayout.has_words(size.x):
 		var baseline := place.position + Vector2(0, _font(false).get_ascent(NUMBER_SIZE))
-		draw_string(_font(false), baseline, str(Controls.number(control)), HORIZONTAL_ALIGNMENT_CENTER, place.size.x, NUMBER_SIZE, colour)
+		draw_string(_font(false), baseline, str(JoypadLayout.number(control)), HORIZONTAL_ALIGNMENT_CENTER, place.size.x, NUMBER_SIZE, colour)
 		return
 	# Towards the pad, so that a line ends at its words.
 	var alignment := HORIZONTAL_ALIGNMENT_CENTER

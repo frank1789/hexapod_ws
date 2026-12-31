@@ -6,9 +6,9 @@ extends PanelContainer
 ## numbers, and a list below it has the words under the same ones.
 
 const AgedValue := preload("res://aged_value.gd")
-const Controls := preload("res://joypad_controls.gd")
 const JoypadDrawing := preload("res://joypad_drawing.gd")
 const JoypadIcon := preload("res://joypad_icon.gd")
+const JoypadLayout := preload("res://joypad_layout.gd")
 const JoypadState := preload("res://joypad_state.gd")
 const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
@@ -64,7 +64,7 @@ func _init() -> void:
 	page.add_child(_poses)
 	page.add_child(_drawing)
 	_rows.add_theme_constant_override("separation", 10)
-	for control: String in Controls.CONTROLS:
+	for control: String in JoypadLayout.in_order():
 		_rows.add_child(_row(control))
 	page.add_child(_rows)
 	for words: String in [Labels.JOYPAD_NOTE, Labels.JOYPAD_POSES_NOTE, Labels.JOYPAD_BODY_NOTE]:
@@ -99,7 +99,7 @@ func _row(control: String) -> Control:
 	_icons[control] = icon
 	var number := Label.new()
 	number.theme_type_variation = &"Small"
-	number.text = str(Controls.number(control))
+	number.text = str(JoypadLayout.number(control))
 	number.custom_minimum_size = Vector2(NUMBER_WIDTH, JoypadIcon.SIDE)
 	number.size_flags_vertical = SIZE_SHRINK_BEGIN
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

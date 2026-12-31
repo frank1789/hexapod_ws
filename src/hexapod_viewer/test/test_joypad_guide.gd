@@ -5,6 +5,7 @@ const Fixtures := preload("res://test/fixtures.gd")
 const GatewayFrame := preload("res://gateway_frame.gd")
 const JoypadGuide := preload("res://joypad_guide.gd")
 const JoypadIcon := preload("res://joypad_icon.gd")
+const JoypadLayout := preload("res://joypad_layout.gd")
 const Labels := preload("res://labels.gd")
 
 const HEARD_MS := 1000
@@ -26,7 +27,8 @@ func test_every_control_of_the_joypad_has_one_row() -> void:
 	check_equal(fields, sent, "the fields of the rows, and those the robot sends")
 	check_equal(Controls.CONTROLS.keys(), Labels.JOYPAD_CONTROLS.keys(), "each has its words, and no words are left over")
 	var guide := JoypadGuide.new()
-	check_equal(guide.shown()["rows"], Controls.CONTROLS.keys(), "and each is in the guide")
+	check_equal(guide.shown()["rows"], JoypadLayout.in_order(), "and each is in the guide, as it lies on the pad")
+	check_equal(guide.shown()["rows"].size(), Controls.CONTROLS.size(), "none twice, none left out")
 	for control: String in Controls.CONTROLS:
 		var said: Array = guide._words[control].map(func(label: Label) -> String: return label.text)
 		check_equal(said, Labels.JOYPAD_CONTROLS[control], "words of %s" % control)

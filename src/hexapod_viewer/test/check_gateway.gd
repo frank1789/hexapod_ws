@@ -189,17 +189,24 @@ func _check_place(what: String, panel: Control) -> void:
 		_finish("the %s lies over the commands" % what)
 
 
-## Where the guide and the log do not fit beside each other. It leaves the log open.
+## Where the guide and the log do not fit beside each other. It leaves the log open and the guide closed.
 func _check_one_takes_the_place_of_the_other() -> void:
-	root.size = SMALLER_WINDOW
-	_press_in_bar(Labels.HELP)
-	_press_in_bar(Labels.HELP)
-	if not _main._guide.visible or _main._log.visible:
-		_finish("the guide did not take the place of the log")
-		return
-	_press_in_bar(Labels.LOG)
-	if _main._guide.visible or not _main._log.visible:
-		_finish("the log did not take the place of the guide")
+	for step: Array in [
+		["a smaller window", func() -> void: root.size = SMALLER_WINDOW, false, true],
+		["a larger one again", func() -> void: root.size = WINDOW, true, true],
+		["and a smaller one", func() -> void: root.size = SMALLER_WINDOW, false, true],
+		["the log closed", _press_in_bar.bind(Labels.LOG), true, false],
+		["the log opened", _press_in_bar.bind(Labels.LOG), false, true],
+		["the guide asked for", _press_in_bar.bind(Labels.HELP), true, false],
+		["the guide closed with its own button", _main._guide.hide, false, true],
+		["a larger window after that", func() -> void: root.size = WINDOW, false, true],
+	]:
+		step[1].call()
+		var is_open := [_main._guide.visible, _main._log.visible]
+		if is_open != [step[2], step[3]]:
+			_finish("%s: the guide and the log are open: %s" % [step[0], is_open])
+			return
+	print("check_gateway: the guide and the log take each other's place where only one fits")
 
 
 ## The first thing a panel says that is not as expected; empty when all is.

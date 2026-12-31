@@ -16,7 +16,7 @@ const EXTENTS := {
 	Shape.STICK: Rect2(2, 2, 40, 40), Shape.STICK_PRESS: Rect2(2, 2, 40, 40),
 }
 
-## In the order of the guide: what lets the robot move and what stops it come first.
+## What lets the robot move and what stops it come first. The guide lists them as they lie on the pad.
 const CONTROLS := {
 	"start": {"shape": Shape.START, "fields": ["start"]},
 	"playstation": {"shape": Shape.HOME, "fields": ["playstation"]},
@@ -39,8 +39,3 @@ const CONTROLS := {
 
 static func extent(shape: int) -> Rect2:
 	return EXTENTS.get(shape, Rect2(0, 0, SIDE, SIDE))
-
-
-## The number that stands on the drawing and before the row, where the words do not fit beside it.
-static func number(control: String) -> int:
-	return CONTROLS.keys().find(control) + 1

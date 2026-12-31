@@ -94,7 +94,7 @@ outside the dev container, on the image of the services. The other cases of `hex
 | `hexapod_dashboard` | 38 |
 | `hexapod_gateway` | 124 |
 | `hexapod_logger` | 106 |
-| `hexapod_viewer`, outside `colcon test` | 308 |
+| `hexapod_viewer`, outside `colcon test` | 312 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -263,8 +263,8 @@ followed the walk, without a servo node: the button kept its place and size. The
 stopped, also with the gait list open, which the versions before did not do.
 **Not tried: a finger, a phone, Safari, the robot and the running services**; `scripts/check-viewer.sh` was not run.
 
-The guide of the joypad shows the joypad since that day, each control in its place. The viewer: 308 tests, 0 failed, and its window passed `check.sh` against the
-gateway, the bridge and the gait node of the image. The tests lay the drawing out at every ninth width from 300 to 1300: no two labels, places or lines meet. 15
+The guide of the joypad shows the joypad since that day, each control in its place. The viewer: 312 tests, 0 failed, and its window passed `check.sh` against the
+gateway, the bridge and the gait node of the image. The tests lay the drawing out at every ninth width from 300 to 1300: no two labels, places or lines meet. 26
 faults put in on purpose were each found. The drawn window was looked at in five sizes, from 1440×900 to a phone in both directions, with a recorded joypad.
 **Not tried: a browser, a phone and the real joypad**; `scripts/check-viewer.sh` was not run.
 
