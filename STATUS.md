@@ -311,7 +311,7 @@ for a fault put in on purpose. The files are on the workstation. **Not tried: Ma
 On 31 December the feet of the 3D robot stopped sliding after a gap in the messages. Gaps of 100, 250, 400, 550 and 1000 ms, of `gait`, of `joints`, of both and of everything, lost or late in a burst, were
 cut into three recordings. In a separate run at 16 phases of 2.5 s, whose script is not in the repository, the furthest any standing foot slid was **3.2 mm**, and 112 mm before at two of these phases. `test_gaps.gd` has one phase for each length and allows 4. The third recording is new, tripod and wave
 under a pushed body, by the real gateway, bridge, gait, model and dashboard nodes with a made-up joypad and no servo node. The viewer: 371 tests, 0 failed, and `check.sh` passed. Eleven of the new
-tests failed on the code before, and 32 faults put in on purpose were each found, some only after a test was added. **Not tried: a phone, a browser, a real link with gaps, and a walk faster than speed 1.**
+tests failed on the code before, and 31 faults put in on purpose were each found, some only after a test was added. **Not tried: a phone, a browser, a real link with gaps, and a walk faster than speed 1.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.
