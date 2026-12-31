@@ -80,7 +80,8 @@ void TopicWatch::Number(Topic& t_topic, const PublisherId& t_publisher, const st
   }
 }
 
-std::optional<Event> TopicWatch::Expect(Topic& t_topic, const bool t_is_offered, const SteadyTime t_now) const {
+std::optional<Event> TopicWatch::Expect(Topic& t_topic, const bool t_is_offered, const SteadyTime t_now,
+                                        const std::string_view t_usual_reason) const {
   if (!t_is_offered || t_topic.last) {
     t_topic.offered_since.reset();
     t_topic.told_unheard = false;
@@ -94,10 +95,10 @@ std::optional<Event> TopicWatch::Expect(Topic& t_topic, const bool t_is_offered,
     return std::nullopt;
   }
   t_topic.told_unheard = true;
-  return About(
-      t_topic, Level::kWarn, "topic_never_heard",
-      std::format("{}: somebody offers it for {:.0f} s and nothing was ever heard", t_topic.name, Seconds(waited)),
-      Seconds(waited));
+  return About(t_topic, t_usual_reason.empty() ? Level::kWarn : Level::kInfo, "topic_never_heard",
+               std::format("{}: somebody offers it for {:.0f} s and nothing was ever heard{}{}", t_topic.name,
+                           Seconds(waited), t_usual_reason.empty() ? "" : ": ", t_usual_reason),
+               Seconds(waited));
 }
 
 std::vector<Event> TopicWatch::Check(const SteadyTime t_now) {

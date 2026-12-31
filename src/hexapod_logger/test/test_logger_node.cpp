@@ -457,6 +457,45 @@ TEST_F(LoggerNodeTest, SaysHowManyMessagesAFullQueueLost) {
   EXPECT_EQ(missed["data"]["messages"], 30) << "the queue holds fifty";
 }
 
+// The reason of a stop is such a line. A node that says nothing is no event, one line that was lost is.
+TEST_F(LoggerNodeTest, SaysThatLinesOfRosoutWereLost) {
+  const auto said = robot_->create_publisher<rcl_interfaces::msg::Log>("/rosout", rclcpp::RosoutQoS());
+  Start();
+  ASSERT_TRUE(SpinUntil([&] { return said->get_subscription_count() > 0; }));
+  rcl_interfaces::msg::Log line;
+  line.level = rcl_interfaces::msg::Log::WARN;
+  line.name = "hexapod_bridge";
+  SpinFor(2500ms);
+  EXPECT_TRUE(Lines("event", "event", "topic_never_heard").empty());
+  said->publish(line);
+  ASSERT_TRUE(SpinUntil([this] { return !Lines("log", "source", "hexapod_bridge").empty(); }));
+  const std::size_t queue = rclcpp::RosoutQoS().depth();
+  for (std::size_t i = 0; i < queue + 30; ++i) {
+    said->publish(line);
+  }
+  ASSERT_TRUE(WaitForEvent("messages_missed"));
+  const Json missed = Lines("event", "event", "messages_missed")[0];
+  EXPECT_EQ(missed["data"]["topic"], "/rosout");
+  EXPECT_EQ(missed["data"]["messages"], 30);
+}
+
+// One that does not fit must not hide that the one that does is silent.
+TEST_F(LoggerNodeTest, SaysBothThatOneDoesNotFitAndThatTheOtherIsSilent) {
+  const auto other =
+      robot_->create_publisher<hexapod_msgs::msg::GaitState>("gait/state", rclcpp::QoS(10).best_effort());
+  const auto gait = Offer<hexapod_msgs::msg::GaitState>("gait/state");
+  const auto joypad = Offer<hexapod_msgs::msg::JoypadState>("joypad/state");
+  Start();
+  ASSERT_TRUE(SpinUntil([this] { return Lines("event", "event", "topic_never_heard").size() >= 2; }));
+  EXPECT_EQ(Lines("event", "event", "topic_mismatch").size(), 1U);
+  const auto told = Lines("event", "event", "topic_never_heard");
+  EXPECT_EQ(told[0]["data"]["topic"], "/gait/state");
+  EXPECT_EQ(told[0]["level"], "warn");
+  EXPECT_EQ(told[1]["data"]["topic"], "/joypad/state");
+  EXPECT_EQ(told[1]["level"], "info");
+  EXPECT_TRUE(told[1]["text"].get<std::string>().ends_with(": the joypad is off or not paired"));
+}
+
 // Bytes that are no message of their type, on a topic that is taken apart after it was fetched.
 TEST_F(LoggerNodeTest, ASampleThatCannotBeReadIsSaidOnceAndTheRestGoesOn) {
   const auto imu = robot_->create_generic_publisher("d455/gyro/sample", "sensor_msgs/msg/Imu", rclcpp::QoS(10));
@@ -484,7 +523,7 @@ TEST_F(LoggerNodeTest, ASampleThatCannotBeReadIsSaidOnceAndTheRestGoesOn) {
 TEST_F(LoggerNodeTest, ATakeThatFailsIsSaidOnceAndTheOtherTopicsGoOn) {
   const auto motion = Offer<std_msgs::msg::Bool>("motion_enabled");
   const auto pose = Offer<std_msgs::msg::String>("pose_source");
-  Start();
+  Start({{"data_repeat_s", 1.0}});
   ASSERT_TRUE(SpinUntil([&] { return motion->get_subscription_count() > 0 && pose->get_subscription_count() > 0; }));
   failing_topic = "/motion_enabled";
   motion->publish(std_msgs::msg::Bool());
@@ -492,12 +531,15 @@ TEST_F(LoggerNodeTest, ATakeThatFailsIsSaidOnceAndTheOtherTopicsGoOn) {
   walk.data = "walk";
   pose->publish(walk);
   EXPECT_NO_THROW(EXPECT_TRUE(WaitForEvent("pose_source"))) << "it comes after the one that fails";
-  EXPECT_NO_THROW(SpinFor(500ms));
+  EXPECT_NO_THROW(SpinFor(1500ms));
   const auto told = Lines("event", "event", "topic_unreadable");
   ASSERT_EQ(told.size(), 1U);
   EXPECT_EQ(told[0]["data"]["topic"], "/motion_enabled");
   failing_topic.clear();
   EXPECT_TRUE(WaitForEvent("first_heard_stopped")) << "and is read again once it can be";
+  failing_topic = "/motion_enabled";
+  EXPECT_NO_THROW(EXPECT_TRUE(SpinUntil([this] { return Lines("event", "event", "topic_unreadable").size() == 2; })))
+      << "the same failure after it worked is a new one";
 }
 
 TEST_F(LoggerNodeTest, SaysThatAnOldSettingDoesNothing) {

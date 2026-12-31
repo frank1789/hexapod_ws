@@ -154,6 +154,16 @@ def test_a_span_of_the_log_says_what_happened(tmp_path):
     assert "never heard  /never" in said
 
 
+def test_what_was_missed_of_a_topic_is_added_up(tmp_path):
+    lines = [rates(120, True), rates(130, True), rates(140, True)]
+    lines[0]["topics"]["/gait/state"]["missed"] = 3
+    lines[2]["topics"]["/gait/state"]["missed"] = 4
+    write(tmp_path, lines)
+    said = run("--last", "1", tmp_path)[1]
+    (rate,) = [line.split() for line in said.splitlines() if line.endswith("  /gait/state")]
+    assert rate[3] == "7"
+
+
 def test_a_time_alone_is_on_the_day_of_the_last_line(tmp_path):
     write(tmp_path, [event(125, "here"), event(200, "last")])
     assert "here" in run("--from", "14:02", "--to", "14:03", tmp_path)[1]
@@ -214,5 +224,13 @@ def test_the_lines_the_logger_writes():
     assert "hexapod_bridge: ARMED: the poses move the robot" in said
     assert "motion: the robot stopped: STOP (playstation) was pressed" in said
     assert "L_coxaA" in said
-    assert "50.0" in said and "never heard  /robot_description" in said
+    assert "never heard  /robot_description" in said
+    (rate,) = [line.split() for line in said.splitlines() if line.endswith("  /gait/state")]
+    assert rate == [
+        "50.0",
+        "50.0",
+        "0.03",
+        "4",
+        "/gait/state",
+    ], "the last number is what was missed"
     assert "armed: null" in said

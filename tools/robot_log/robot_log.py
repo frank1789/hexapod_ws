@@ -325,15 +325,17 @@ class Report:
             for topic, rate in line["topics"].items():
                 found.setdefault(topic, []).append(rate)
         if found:
-            print(f"  {'mean Hz':>8} {'least':>7} {'pause s':>8}")
+            print(f"  {'mean Hz':>8} {'least':>7} {'pause s':>8} {'missed':>7}")
         for topic, series in sorted(found.items()):
             hertz = [rate["hz"] for rate in series]
             if all(rate["age_s"] is None for rate in series):
-                print(f"  {'never heard':>25}  {topic}")
+                print(f"  {'never heard':>33}  {topic}")
                 continue
             pause = max(rate["gap_s"] for rate in series)
             mean = sum(hertz) / len(hertz)
-            print(f"  {mean:8.1f} {min(hertz):7.1f} {pause:8.2f}  {topic}")
+            # Only written when there were any.
+            missed = sum(rate.get("missed", 0) for rate in series)
+            print(f"  {mean:8.1f} {min(hertz):7.1f} {pause:8.2f} {missed:7}  {topic}")
 
     def pose(self, lines, indent):
         pose = Pose(lines)

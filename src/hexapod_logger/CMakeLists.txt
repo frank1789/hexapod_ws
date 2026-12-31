@@ -49,11 +49,13 @@ add_library(
   src/line.cc
   src/line_budget.cc
   src/log_files.cc
+  src/offer.cc
   src/recent_lines.cc
   src/robot_events.cc
   src/sampler.cc
   src/topic_rules.cc
-  src/topic_watch.cc)
+  src/topic_watch.cc
+  src/trouble.cc)
 target_include_directories(logger_core PUBLIC include)
 target_link_libraries(logger_core PUBLIC nlohmann_json::nlohmann_json)
 
@@ -83,11 +85,13 @@ if(BUILD_TESTING)
     test/test_line.cpp
     test/test_line_budget.cpp
     test/test_log_files.cpp
+    test/test_offer.cpp
     test/test_recent_lines.cpp
     test/test_robot_events.cpp
     test/test_sampler.cpp
     test/test_topic_rules.cpp
-    test/test_topic_watch.cpp)
+    test/test_topic_watch.cpp
+    test/test_trouble.cpp)
   if(TARGET test_logger)
     target_link_libraries(test_logger logger_core)
     # The sample is read by test_robot_log.py as well, and the words of
@@ -102,8 +106,9 @@ if(BUILD_TESTING)
   endif()
 
   # Asks the ROS graph what the node offers and reads, on a graph nobody else is
-  # on.
-  ament_add_gtest(test_logger_node test/test_logger_node.cpp ENV
+  # on. It waits for silences and periods, a minute altogether, and that is the
+  # limit when none is given.
+  ament_add_gtest(test_logger_node test/test_logger_node.cpp TIMEOUT 240 ENV
                   ROS_AUTOMATIC_DISCOVERY_RANGE=OFF ROS_DOMAIN_ID=95)
   if(TARGET test_logger_node)
     target_link_libraries(test_logger_node logger_node)

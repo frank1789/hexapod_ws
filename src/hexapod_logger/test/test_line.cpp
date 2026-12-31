@@ -14,8 +14,6 @@ namespace hexapod::logger {
 namespace {
 
 using namespace std::chrono_literals;
-
-using namespace std::chrono_literals;
 using test::After;
 
 // One of each kind. tools/robot_log/robot_log.py is tested with the same file, so a field that is
@@ -45,7 +43,7 @@ TEST(Line, EachKindIsTheRecordedOne) {
   written += EncodeData("/joint_command", {{"deg", {{"L_coxaA", 90.5}}}, {"messages", 5}}, After(2990ms).wall,
                         After(3s).wall) +
              "\n";
-  written += EncodeRates({{.topic = "/gait/state", .hz = 49.96, .longest_gap_s = 0.031, .age_s = 0.012},
+  written += EncodeRates({{.topic = "/gait/state", .hz = 49.96, .longest_gap_s = 0.031, .age_s = 0.012, .missed = 4},
                           {.topic = "/robot_description"}},
                          10.0, {{"armed", nullptr}}, After(4s).wall) +
              "\n";

@@ -19,6 +19,7 @@
 #include <rcl_interfaces/msg/log.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
+#include <set>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <string>
@@ -34,6 +35,7 @@
 #include "hexapod_logger/robot_events.h"
 #include "hexapod_logger/sampler.h"
 #include "hexapod_logger/topic_watch.h"
+#include "hexapod_logger/trouble.h"
 
 namespace hexapod::logger {
 
@@ -73,6 +75,7 @@ class LoggerNode : public rclcpp::Node {
     Sampler sampler;
     /** @brief Gives the fields, and says in the flag when they must be written though they are the same. */
     std::function<Json(Sampler::Heard& t_heard, bool& t_must)> encode;
+    Trouble trouble;
   };
 
   /** @brief A topic, and how to fetch what came on it. */
@@ -80,12 +83,16 @@ class LoggerNode : public rclcpp::Node {
     rclcpp::SubscriptionBase::SharedPtr subscription;
     std::string type;
     TopicWatch::Topic* topic{};
-    std::function<void()> fetch;
-    /** @brief The robot is not understood without it: that it is lost, or never heard, is an event. */
-    bool is_needed{};
-    /** @brief The last thing told about it, so that each is told once. */
-    std::string told_mismatch{};
-    std::string told_failure{};
+    std::function<void()> fetch{};
+    Trouble trouble;
+    /** @brief Every message of it is read: that one was missed is an event. */
+    bool is_read{};
+    /** @brief Whoever offers it sends something: that nothing was ever heard is an event. */
+    bool must_speak{};
+    /** @brief Why it may never be heard all the same, with nothing wrong. */
+    std::string usual_silence{};
+    /** @brief The mismatches there were at the last look, so that each is told once. */
+    std::set<std::string> told_mismatches{};
   };
 
   /** @brief What to do with a message that was not taken apart. It may take the bytes away. */
@@ -105,7 +112,7 @@ class LoggerNode : public rclcpp::Node {
   /** @brief Count a message that was just taken, and say when it came. */
   Moment Note(TopicWatch::Topic& t_topic, std::size_t t_bytes, const rclcpp::MessageInfo& t_info, const Moment& t_now);
   /** @brief A topic that cannot be read must not end the log of the others. */
-  void TellFailure(const std::string& t_topic, const std::string& t_problem);
+  void TellFailure(const std::string& t_topic, const std::string& t_problem, Trouble& t_trouble);
 
   /**
    * @brief Whether what is listened to can be heard: rclcpp tells it only to who waits in an executor.
@@ -145,7 +152,7 @@ class LoggerNode : public rclcpp::Node {
 
   void Tell(const Event& t_event);
   /** @brief In the log of the container as well: something about the logger itself has to be put right. */
-  void Warn(const Event& t_event);
+  void TellAloud(const Event& t_event);
   /** @brief What the messages say happened when they came, not when they were fetched. */
   void Tell(std::vector<Event> t_events, std::optional<WallTime> t_heard = std::nullopt);
   void ForgetWhatFellSilent(std::string_view t_topic);

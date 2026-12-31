@@ -147,6 +147,16 @@ TEST(TopicWatch, SaysOnceThatATopicSomebodyOffersWasNeverHeard) {
   EXPECT_FALSE(watch.Expect(heard, true, At(60s))) << "that it fell silent is another event";
 }
 
+TEST(TopicWatch, SaysWhyATopicIsNeverHeardWhereThatIsUsual) {
+  TopicWatch watch(2s, {});
+  auto& topic = watch.Add("/joypad/state", At(0ms));
+  EXPECT_FALSE(watch.Expect(topic, true, At(0s), "the joypad is off"));
+  const auto unheard = watch.Expect(topic, true, At(6s), "the joypad is off");
+  ASSERT_TRUE(unheard);
+  EXPECT_EQ(unheard->level, Level::kInfo) << "an alarm at every start teaches to overlook the others";
+  EXPECT_EQ(unheard->text, "/joypad/state: somebody offers it for 6 s and nothing was ever heard: the joypad is off");
+}
+
 TEST(TopicWatch, NeedsALimit) { EXPECT_THROW(TopicWatch(0s, {}), std::invalid_argument); }
 
 }  // namespace

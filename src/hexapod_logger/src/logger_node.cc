@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "hexapod_logger/offer.h"
 #include "hexapod_logger/topic_rules.h"
 
 namespace hexapod::logger {
@@ -263,27 +264,10 @@ WallTime StampOfArrival(const rclcpp::MessageInfo& t_info) {
   return WallTime{std::chrono::duration_cast<WallTime::duration>(stamp)};
 }
 
-struct Difference {
-  std::string offered;
-  std::string asked;
-};
-
-/** @brief Why the middleware does not join the two, when it does not. */
-std::optional<Difference> Mismatch(const rclcpp::TopicEndpointInfo& t_publisher, const std::string& t_type,
-                                   const rclcpp::QoS& t_asked) {
-  const rclcpp::QoS& offered = t_publisher.qos_profile();
-  if (t_publisher.topic_type() != t_type) {
-    return Difference{.offered = t_publisher.topic_type(), .asked = t_type};
-  }
-  if (offered.reliability() == rclcpp::ReliabilityPolicy::BestEffort &&
-      t_asked.reliability() == rclcpp::ReliabilityPolicy::Reliable) {
-    return Difference{.offered = "best effort", .asked = "reliable"};
-  }
-  if (offered.durability() == rclcpp::DurabilityPolicy::Volatile &&
-      t_asked.durability() == rclcpp::DurabilityPolicy::TransientLocal) {
-    return Difference{.offered = "no message to who comes later", .asked = "the last one"};
-  }
-  return std::nullopt;
+Offer OfferOf(const std::string& t_type, const rclcpp::QoS& t_qos) {
+  return {.type = t_type,
+          .is_reliable = t_qos.reliability() == rclcpp::ReliabilityPolicy::Reliable,
+          .keeps_the_last = t_qos.durability() == rclcpp::DurabilityPolicy::TransientLocal};
 }
 
 std::string TextOf(const rmw_gid_t& t_gid) {
@@ -377,22 +361,23 @@ std::string LoggerNode::Hear(const std::string& t_topic, const rclcpp::QoS& t_qo
   TopicWatch::Topic* const topic = &watch_.Add(name, std::chrono::steady_clock::now());
   const auto subscription =
       create_subscription<Message>(name, t_qos, [](const Message& /*message*/) { /* fetched */ }, Unattended());
-  listeners_[name] = {.subscription = subscription,
-                      .type = rosidl_generator_traits::name<Message>(),
-                      .topic = topic,
-                      .fetch =
-                          [this, topic, subscription, handler = t_handler] {
-                            const Moment now = Now();
-                            rclcpp::MessageInfo info;
-                            for (auto message = std::make_shared<Message>(); subscription->take(*message, info);
-                                 message = std::make_shared<Message>()) {
-                              // The size of a message that was taken apart already is not known, so it stays 0.
-                              const Moment came = Note(*topic, 0, info, now);
-                              arrivals_.Add(StampOfArrival(info),
-                                            [handler, message, came] { handler(*message, came); });
-                            }
-                          },
-                      .is_needed = true};
+  Listener listener{.subscription = subscription,
+                    .type = rosidl_generator_traits::name<Message>(),
+                    .topic = topic,
+                    .trouble = Trouble{repeat_after_},
+                    .is_read = true,
+                    .must_speak = true};
+  listener.fetch = [this, topic, subscription, handler = t_handler] {
+    const Moment now = Now();
+    rclcpp::MessageInfo info;
+    for (auto message = std::make_shared<Message>(); subscription->take(*message, info);
+         message = std::make_shared<Message>()) {
+      // The size of a message that was taken apart already is not known, so it stays 0.
+      const Moment came = Note(*topic, 0, info, now);
+      arrivals_.Add(StampOfArrival(info), [handler, message, came] { handler(*message, came); });
+    }
+  };
+  listeners_.insert_or_assign(name, std::move(listener));
   return name;
 }
 
@@ -403,28 +388,36 @@ void LoggerNode::HearBytes(const std::string& t_topic, const std::string& t_type
       t_topic, t_type, t_qos, [](const std::shared_ptr<const rclcpp::SerializedMessage>& /*message*/) { /* fetched */ },
       Unattended());
   TopicWatch::Topic* const topic = &watch_.Add(t_topic, std::chrono::steady_clock::now());
-  listeners_[t_topic] = {.subscription = subscription,
-                         .type = t_type,
-                         .topic = topic,
-                         .fetch = [this, topic, subscription, handler = std::move(t_handler)] {
-                           const Moment now = Now();
-                           rclcpp::MessageInfo info;
-                           while (subscription->take_serialized(bytes_, info)) {
-                             const Moment came = Note(*topic, bytes_.size(), info, now);
-                             if (handler) {
-                               handler(bytes_, info, came);
-                             }
-                           }
-                         }};
+  Listener listener{.subscription = subscription, .type = t_type, .topic = topic, .trouble = Trouble{repeat_after_}};
+  listener.fetch = [this, topic, subscription, handler = std::move(t_handler)] {
+    const Moment now = Now();
+    rclcpp::MessageInfo info;
+    while (subscription->take_serialized(bytes_, info)) {
+      const Moment came = Note(*topic, bytes_.size(), info, now);
+      if (handler) {
+        handler(bytes_, info, came);
+      }
+    }
+  };
+  listeners_.insert_or_assign(t_topic, std::move(listener));
 }
 
 void LoggerNode::Fetch() {
   const Moment begun = Now();
-  for (const auto& [topic, listener] : listeners_) {
+  for (auto& [topic, listener] : listeners_) {
+    const auto messages = listener.topic->messages;
+    std::optional<std::string> problem;
     try {
       listener.fetch();
     } catch (const std::exception& error) {
-      TellFailure(topic, error.what());
+      problem = error.what();
+    }
+    // An empty queue is no proof that it can be read again.
+    if (listener.topic->messages != messages) {
+      listener.trouble.Works();
+    }
+    if (problem) {
+      TellFailure(topic, *problem, listener.trouble);
     }
   }
   fetched_at_ = begun.steady;
@@ -432,16 +425,15 @@ void LoggerNode::Fetch() {
   arrivals_.Handle(begun.wall);
 }
 
-void LoggerNode::TellFailure(const std::string& t_topic, const std::string& t_problem) {
-  std::string& told = listeners_.at(t_topic).told_failure;
-  if (std::exchange(told, t_problem) == t_problem) {
+void LoggerNode::TellFailure(const std::string& t_topic, const std::string& t_problem, Trouble& t_trouble) {
+  if (!t_trouble.Fails(std::chrono::steady_clock::now())) {
     return;
   }
-  Warn({.level = Level::kWarn,
-        .what = "topic_unreadable",
-        .source = "topics",
-        .text = std::format("{}: a message could not be read: {}", t_topic, t_problem),
-        .data = {{"topic", t_topic}, {"problem", t_problem}}});
+  TellAloud({.level = Level::kWarn,
+             .what = "topic_unreadable",
+             .source = "topics",
+             .text = std::format("{}: a message could not be read: {}", t_topic, t_problem),
+             .data = {{"topic", t_topic}, {"problem", t_problem}}});
 }
 
 LoggerNode::Channel& LoggerNode::AddChannel(const std::string& t_topic, const double t_rate_hz,
@@ -449,8 +441,10 @@ LoggerNode::Channel& LoggerNode::AddChannel(const std::string& t_topic, const do
   // Half a tick less, so that a timer that comes a moment early does not make it wait for the next.
   const auto period = Seconds(1.0 / t_rate_hz) - (kTick / 2);
   return channels_
-      .emplace(t_topic,
-               Channel{.topic = t_topic, .sampler = Sampler{period, repeat_after_}, .encode = std::move(t_encode)})
+      .emplace(t_topic, Channel{.topic = t_topic,
+                                .sampler = Sampler{period, repeat_after_},
+                                .encode = std::move(t_encode),
+                                .trouble = Trouble{repeat_after_}})
       .first->second;
 }
 
@@ -461,8 +455,8 @@ void LoggerNode::Listen() {
       "/rosout", rclcpp::RosoutQoS(),
       [this](const rcl_interfaces::msg::Log& t_message, const Moment& t_now) { OnSaid(t_message, t_now); });
 
-  // A node may have nothing to say.
-  listeners_.at("/rosout").is_needed = false;
+  // A node may have nothing to say. A line that was lost may have been the reason of a stop.
+  listeners_.at("/rosout").must_speak = false;
 
   Channel& motion = AddChannel(get_node_topics_interface()->resolve_topic_name("motion_enabled"), data_rate_hz_,
                                [this](Sampler::Heard& /*heard*/, bool& /*must*/) { return Json{{"armed", armed_}}; });
@@ -496,6 +490,8 @@ void LoggerNode::Listen() {
     OnJoypad(t_message, t_now);
     joypad.sampler.Note(t_now);
   })] = RobotEvents::Part::kJoypad;
+  // Its node offers it and has nothing to pass on.
+  listeners_.at(joypad.topic).usual_silence = "the joypad is off or not paired";
 
   Channel& pose = AddChannel(get_node_topics_interface()->resolve_topic_name("joint_command"), data_rate_hz_,
                              [this](Sampler::Heard& /*heard*/, bool& t_must) {
@@ -603,27 +599,32 @@ void LoggerNode::LookAtNodes() {
 void LoggerNode::LookAtPublishers() {
   const SteadyTime now = std::chrono::steady_clock::now();
   for (auto& [topic, listener] : listeners_) {
-    const auto publishers = get_publishers_info_by_topic(topic);
-    std::string mismatch;
-    for (const rclcpp::TopicEndpointInfo& publisher : publishers) {
-      if (const auto found = Mismatch(publisher, listener.type, listener.subscription->get_actual_qos())) {
-        mismatch = std::format("{}: a publisher offers {} and the logger asks {}: nothing will be heard from {}", topic,
-                               found->offered, found->asked, publisher.node_name());
-        break;
+    const Offer asked = OfferOf(listener.type, listener.subscription->get_actual_qos());
+    std::set<std::string> mismatches;
+    bool is_offered = false;
+    for (const rclcpp::TopicEndpointInfo& publisher : get_publishers_info_by_topic(topic)) {
+      const auto found = FindMismatch(OfferOf(publisher.topic_type(), publisher.qos_profile()), asked);
+      if (!found) {
+        is_offered = true;
+        continue;
+      }
+      const std::string text =
+          std::format("{}: a publisher offers {} and the logger asks {}: nothing will be heard from {}", topic,
+                      found->offered, found->asked, publisher.node_name());
+      if (mismatches.insert(text).second && !listener.told_mismatches.contains(text)) {
+        TellAloud({.level = Level::kWarn,
+                   .what = "topic_mismatch",
+                   .source = "topics",
+                   .text = text,
+                   .data = {{"topic", topic}}});
       }
     }
-    if (std::exchange(listener.told_mismatch, mismatch) != mismatch && !mismatch.empty()) {
-      Warn({.level = Level::kWarn,
-            .what = "topic_mismatch",
-            .source = "topics",
-            .text = mismatch,
-            .data = {{"topic", topic}}});
-    }
-    // Nobody sends a pose to a robot that is stopped, and a mismatch says why nothing comes.
-    const bool is_expected = listener.is_needed && !publishers.empty() && mismatch.empty() &&
-                             (topic != pose_topic_ || robot_.armed().value_or(false));
-    if (const auto unheard = watch_.Expect(*listener.topic, is_expected, now)) {
-      Warn(*unheard);
+    listener.told_mismatches = std::move(mismatches);
+    // Nobody sends a pose to a robot that is stopped. Of a publisher that does not fit it is told already.
+    const bool is_expected =
+        listener.must_speak && is_offered && (topic != pose_topic_ || robot_.armed().value_or(false));
+    if (const auto unheard = watch_.Expect(*listener.topic, is_expected, now, listener.usual_silence)) {
+      TellAloud(*unheard);
     }
   }
 }
@@ -633,12 +634,12 @@ void LoggerNode::WarnOfUnknownSettings() {
     if (has_parameter(name)) {
       continue;
     }
-    Warn({.level = Level::kWarn,
-          .what = "setting_unknown",
-          .source = "logger",
-          .text = std::format("the setting {} is not known and does nothing{}", name,
-                              name == "camera_info_topic" ? ": it is the list camera_info_topics now" : ""),
-          .data = {{"setting", name}}});
+    TellAloud({.level = Level::kWarn,
+               .what = "setting_unknown",
+               .source = "logger",
+               .text = std::format("the setting {} is not known and does nothing{}", name,
+                                   name == "camera_info_topic" ? ": it is the list camera_info_topics now" : ""),
+               .data = {{"setting", name}}});
   }
 }
 
@@ -685,9 +686,10 @@ void LoggerNode::WriteData() {
     try {
       data = channel.encode(*heard, must);
     } catch (const std::exception& error) {
-      TellFailure(topic, error.what());
+      TellFailure(topic, error.what(), channel.trouble);
       continue;
     }
+    channel.trouble.Works();
     if (channel.sampler.Keep(Dump(data), must, now.steady)) {
       data["messages"] = heard->messages;
       files_.Write(EncodeData(topic, data, heard->stamp, heard->at), now);
@@ -703,7 +705,7 @@ void LoggerNode::WriteRates() {
   const std::vector<TopicRate> rates = watch_.TakeRates(now.steady);
   files_.Write(EncodeRates(rates, period_s, robot_.State(), now.wall), now);
   for (const TopicRate& rate : rates) {
-    if (rate.missed > 0 && listeners_.at(rate.topic).is_needed) {
+    if (rate.missed > 0 && listeners_.at(rate.topic).is_read) {
       Tell({.level = Level::kWarn,
             .what = "messages_missed",
             .source = "topics",
@@ -764,8 +766,12 @@ void LoggerNode::ReportFiles() {
   reported_problem_ = problem;
 }
 
-void LoggerNode::Warn(const Event& t_event) {
-  RCLCPP_WARN(get_logger(), "%s", t_event.text.c_str());
+void LoggerNode::TellAloud(const Event& t_event) {
+  if (t_event.level == Level::kInfo) {
+    RCLCPP_INFO(get_logger(), "%s", t_event.text.c_str());
+  } else {
+    RCLCPP_WARN(get_logger(), "%s", t_event.text.c_str());
+  }
   Tell(t_event);
 }
 

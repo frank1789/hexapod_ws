@@ -17,6 +17,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -77,8 +78,13 @@ class TopicWatch {
    */
   static void Number(Topic& t_topic, const PublisherId& t_publisher, std::uint64_t t_number);
 
-  /** @brief For a topic that must be heard when somebody offers it: the event when it never was, once. */
-  std::optional<Event> Expect(Topic& t_topic, bool t_is_offered, SteadyTime t_now) const;
+  /**
+   * @brief For a topic that must be heard when somebody offers it: the event when it never was, once.
+   *
+   * @param t_usual_reason why that is nothing out of the ordinary for this one: then it is no warning
+   */
+  std::optional<Event> Expect(Topic& t_topic, bool t_is_offered, SteadyTime t_now,
+                              std::string_view t_usual_reason = {}) const;
 
   /** @brief The topics that fell silent since the last call. `data.topic` names each. */
   std::vector<Event> Check(SteadyTime t_now);

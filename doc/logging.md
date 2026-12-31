@@ -19,7 +19,7 @@ the files; `--local` takes and prints those of the machine. `--info` adds what t
 1. where a file begins, how many lines were lost before it, and **every pause in which nothing was logged**
 2. how the robot was when the span began: armed or not, whose poses, the servo node, the walk; `null` is not known
 3. everything that happened, in order: events, warnings and errors
-4. each topic: its mean and its least rate, and its longest pause
+4. each topic: its mean and its least rate, its longest pause, and how many messages were missed
 5. each walk: from when to when, the gait, which way, how far and how fast, how long it was frozen and by which leg, and
    for the joints their range and their largest jump
 6. the range and the largest jump of the joints in the whole span, which counts for the poses of Maya
@@ -143,14 +143,14 @@ its reason.
 
 ### When a topic cannot be heard
 
-Each of these is a warning, told once and not at every look. All but `messages_missed` are in the log of the container as well.
+All but `messages_missed` are in the log of the container as well.
 
 | `event` | Means |
 |---|---|
-| `topic_mismatch` | a publisher offers less than the logger asks for, best effort where it asks for reliable, or another type. The middleware does not join the two, and nothing will be heard from that node |
-| `topic_never_heard` | a topic whose content is read has a publisher, and nothing came for three times the limit of a silence, six seconds. `/rosout` is left out, for a node may have nothing to say, and `joint_command` while the robot is stopped. Of `joypad/state` it is to be expected **while the joypad is off**: its node offers the topic and has nothing to pass on. Messages that are damaged look the same: the middleware drops them |
-| `messages_missed` | so many messages of a topic whose content is read were sent since the last `rates` and did not come, by the numbers their publishers give them. **An event may be missing here** |
-| `topic_unreadable` | reading a topic failed. The others go on, and it is tried again at each fetch |
+| `topic_mismatch` | a publisher offers less than the logger asks for, best effort where it asks for reliable, or another type. The middleware does not join the two, and nothing will be heard from that node. Told once for each publisher |
+| `topic_never_heard` | a topic whose content is read has a publisher, and nothing came for three times the limit of a silence, six seconds. `/rosout` is left out, for a node may have nothing to say, and `joint_command` while the robot is stopped. Told once. Of `joypad/state` it is information and no warning, for that is how it is **while the joypad is off or not paired**: its node offers the topic and has nothing to pass on. Messages that are damaged look the same: the middleware drops them |
+| `messages_missed` | so many messages of a topic whose content is read were sent since the last `rates` and did not come, by the numbers their publishers give them, `/rosout` included. Told with every `rates` in which there are any. **An event, or the reason of a stop, may be missing here** |
+| `topic_unreadable` | reading a topic failed. The others go on, and it is tried again at each fetch. Told when it begins, and again if it fails after it worked, at most once in ten seconds, `data_repeat_s` |
 
 A topic that is only counted is asked for as best effort: a message lost on the way is not sent again, and `missed` in the `rates` says how good the link is, no more. One that is read is
 asked for as reliable, and then `missed` means that a queue was full, here or at the publisher, or that the link was broken for longer than the publisher keeps its messages.
