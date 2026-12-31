@@ -336,6 +336,65 @@ TEST(WalkReach, WhateverAPersonDoesTheRobotHasAPoseAndAWayOut) {
   }
 }
 
+/** @brief What a drag of the length did to a walk that was frozen. */
+struct Thawed {
+  int frozen{0};       /**< Ticks. */
+  double jump{0.0};    /**< Of a foot, seen from the base, metres in one tick. */
+  double shifted{0.0}; /**< The same, in ticks in which the walk said it was frozen. */
+};
+
+Thawed DragTheLength(BodyWalk* t_walk, const Drive& t_drive, const BodyDrive& t_body) {
+  Thawed thawed;
+  const auto& length = t_walk->engine().limits().length;
+  for (int tick = 0; tick < 300; ++tick) {
+    const double share = std::abs(std::remainder(tick / 150.0, 2.0));
+    t_walk->SetStepLength(length.least + ((length.most - length.least) * share));
+    const auto before = t_walk->engine().feet();
+    t_walk->Advance(t_drive, tick == 0 ? t_body : BodyDrive{}, kTickS);
+    EXPECT_TRUE(HasAPose(t_walk->engine(), t_walk->body().move())) << Say(t_walk->body().move());
+    double move = 0.0;
+    for (std::size_t leg = 0; leg < before.size(); ++leg) {
+      const auto& foot = t_walk->engine().feet().at(leg);
+      move =
+          std::max(move, std::hypot(foot.x - before.at(leg).x, foot.y - before.at(leg).y, foot.z - before.at(leg).z));
+    }
+    thawed.jump = std::max(thawed.jump, move);
+    if (t_walk->frozen_by()) {
+      ++thawed.frozen;
+      thawed.shifted = std::max(thawed.shifted, move);
+    }
+  }
+  return thawed;
+}
+
+TEST(WalkReach, AnotherLengthUnderAFrozenWalkThrowsNoFoot) {
+  // As NothingJumpsWhenTheLengthChangesInTheMiddleOfAStep has it, for this step and this swing.
+  const double fastest = 0.225 / 0.06 * FactoryStep().limits.length.most / FactoryStep().swing_time * kTickS;
+  for (std::size_t gait = 0; gait < kGaits.size(); ++gait) {
+    for (const BodyDrive& held : {BodyDrive{.up = 1.0, .roll = 1.0}, BodyDrive{.up = 1.0, .pitch = -1.0},
+                                  BodyDrive{.up = 1.0, .roll = -1.0, .pitch = 1.0, .yaw = 1.0}}) {
+      const std::string label = std::string{kGaits.at(gait).name} + ", ";
+      BodyWalk walk{GaitEngine{FactoryStep()}, Body()};
+      walk.Select(gait);
+      const Drive drive{.ahead = 1.0};
+      for (int tick = 0; tick < 400; ++tick) {
+        walk.Advance(drive, tick < 200 ? held : BodyDrive{}, kTickS);
+      }
+      ASSERT_TRUE(walk.frozen_by()) << label << Say(walk.body().move());
+      const Thawed frozen = DragTheLength(&walk, drive, {});
+      EXPECT_GT(frozen.frozen, 200) << label << "a length alone does not bring a foot back within reach";
+      EXPECT_EQ(frozen.shifted, 0.0) << label;
+      EXPECT_LT(frozen.jump, fastest) << label;
+      // Recentred, it goes on from where it froze, and the slider is still being dragged.
+      const auto from = walk.engine().base();
+      const Thawed gone_on = DragTheLength(&walk, drive, {.recentre = true});
+      EXPECT_EQ(gone_on.frozen, 0) << label;
+      EXPECT_LT(gone_on.jump, fastest) << label;
+      EXPECT_GT(walk.engine().base().x - from.x, 0.1) << label;
+    }
+  }
+}
+
 // The rule this replaced let the body no further than every step of every direction reached. A lower step may
 // reach less far up, which left the body outside, where each move was refused, those towards the rest as well.
 TEST(WalkReach, ALowerStepUnderARaisedBodyNeverKeepsTheBodyUp) {

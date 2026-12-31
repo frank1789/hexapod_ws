@@ -1,6 +1,6 @@
 # Status
 
-Last updated: **30 December 2026**.
+Last updated: **31 December 2026**.
 
 Every bar counts finished items out of the total beside it; none is an estimate.
 Update the date and the counts in the change that alters them.
@@ -69,7 +69,7 @@ flowchart LR
 | Raspberry Pi 4, Debian 12 | 🟡 | `hexapod-motion` built there in about 1 h 15 min, in about 25 minutes the second time with the cache warm, and runs healthy with the joypad, bridge and gait, servos switched off by choice; never run with the servos on. The camera is on it since 29 December 2026 |
 | URDF model | 🟡 | tests cover the model and its meshes; seven floating joints, placeholder limits and heavy collision meshes are open, see [TODO.md](TODO.md) |
 | Inverse kinematics | 🟡 | `hexapod_model` solves the legs for every step of the walk, and gives the bridge the angles when `HEXAPOD_WALK_FROM_GAIT` is on; the mapping to the servos is unverified on the robot |
-| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services. Triangle brings it back to rest: tests only, not tried with the joypad or in Maya. R2, L2, L1, R1 and R3 move its body as they move that of the rig, and a walk that a leg cannot follow freezes as it does in Maya, which the dashboard says: tests only, the directions seen by nobody |
+| Walking | 🟡 | tripod, ripple and wave in ROS, and the Maya rig follows. Length and height of a step change while it walks, without a stop since 31 December 2026 and so during a drag of the slider as well, within a range worked out and not measured; the real robot cannot follow yet. Since 30 December 2026 it walks without Maya too, off by default, tried with the real nodes and no servos, not in the services. Triangle brings it back to rest: tests only, not tried with the joypad or in Maya. R2, L2, L1, R1 and R3 move its body as they move that of the rig, and a walk that a leg cannot follow freezes as it does in Maya, which the dashboard says: tests only, the directions seen by nobody |
 | CI pipeline | 🔴 | the local checks are the only gate |
 
 ## Tests
@@ -262,6 +262,12 @@ on purpose were each found, eight only after their test was made sharper. The dr
 followed the walk, without a servo node: the button kept its place and size. The page in Chromium, with made-up touches: a cancelled one sent nothing, a tap sent an arm, and a second finger on `STOP`
 stopped, also with the gait list open, which the versions before did not do.
 **Not tried: a finger, a phone, Safari, the robot and the running services**; `scripts/check-viewer.sh` was not run.
+
+On 31 December the walk learnt to take a new length of the step without stopping. `colcon test` for `hexapod_model`, `hexapod_gait` and
+`hexapod_dashboard` in a container: **209 tests, 0 errors, 0 failures**; the tools for Maya: 180 tests, OK. In the engine alone, a drag of 3 s over
+the whole range covered 1.2, 0.9 and 0.4 cm before, in the tripod, the ripple and the wave, and covers 33, 24 and 9 cm now. With the length left alone
+the walk is the same to the last bit, over 60 000 ticks of a stick thrown about with each of three lengths. **Not tried: the viewer against the new walk,
+the running services, Maya, the robot and its servos.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

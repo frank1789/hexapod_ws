@@ -667,7 +667,7 @@ with them off.
 - [x] Add step length and step height to the changes the gait accepts
 - [ ] Make the base change its speed gradually when the gait changes, the stick is thrown the other way and the walk starts:
       up to 0.20 m/s from one tick to the next today, see "Where the base is less smooth" in `doc/gait.md`. A new
-      length already stops first and eases in, in `GaitEngine::AdvanceStretch`
+      length already changes it gradually, by `GaitEngine::LengthToGoBy`
 - [ ] Measure the step the legs can reach on the robot, body supported, and set `step_length_min` to
       `step_height_max` in `gait.yaml` by it: today's range is worked out from the lengths of the leg
 - [ ] Arm and stop with the one button on a phone and in the browsers in use: tried only with made-up events in the desktop window.
@@ -675,7 +675,11 @@ with them off.
 - [ ] **Decision** (owner): when somebody else arms the robot and that word comes late, the button can say `ARM` for up to about 1 s while the robot
       is armed, and a phone has no other stop. Is that acceptable, or does a phone need a second way to stop?
 - [ ] Drag the sliders of the walk on a phone and in the browsers in use, and press the reset: tried only with made-up events in the desktop window
-- [ ] Decide whether dragging `step` should wait for the finger to lift: each new length waits for the feet, so a walking robot nearly stands until then
+- [x] Decide whether dragging `step` should wait for the finger to lift. The owner, 31 December 2026: "no, I want it in real time". The walk takes
+      each new length without stopping, see "Another step while it runs" in `doc/gait.md`
+- [ ] The tooltip of `step` in the viewer, `STEP_LENGTH_TOOLTIP` in `labels.gd`, and the comment at `WISH_LIMIT_MS` in `walk_slider.gd` still say that
+      a new length makes the walk pause
+- [ ] See a drag of `step` on the real robot, body supported, before trusting it: the feet stand less evenly while the length changes, see `doc/gait.md`
 - [ ] Try the step in the Maya panel: its two fields were never opened in Maya
 - [x] Set the servo speed from the window, within `min_write_interval_ms`:
       `max_joint_speed_deg_s` is read at the start only, and has no control

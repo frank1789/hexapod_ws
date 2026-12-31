@@ -196,7 +196,7 @@ directions are those of the robot: after a turn, forward is where it now faces.
   the ripple, which is the default, 15 and the wave 6. The lengths are in
   [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml), on the Raspberry Pi.
 - **Step** and **Lift** ask the robot for steps of another length and height, within the range it
-  gives. A new length counts once the feet in the air are down. They are off with a robot that says
+  gives. Both count from the next foot that lifts. They are off with a robot that says
   no step. *Not tried in Maya yet.*
 - **Letting go**, or a joypad that falls silent, puts every foot down at rest. The robot
   stops within 0.4 s, and the feet follow in turn: up to 2.5 s in the wave.

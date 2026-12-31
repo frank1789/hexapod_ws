@@ -187,10 +187,10 @@ the settings from the factory, in the 0.02 s from one `gait/state` to the next, 
 | letting go | 0 | 0.017 m/s |
 | stick thrown the other way | 0.20 m/s | 0.052 m/s |
 | **a new gait while walking** | **0.20 m/s** | **0.20 m/s** |
-| a new length while walking | 0.017 m/s | 0.017 m/s |
+| a new length while walking | 0.015 m/s | 0.015 m/s |
 
-A turn counts at the foot furthest out. Only the last row has a test for every gait at these settings; the others
-were measured once, on 29 December 2026. The Maya rig follows this walk, and a robot that follows the rig does as well.
+A turn counts at the foot furthest out. Only the last row has a test for every gait at these settings, and was measured on
+31 December 2026; the others were measured once, on 29 December 2026. The Maya rig follows this walk, and a robot that follows the rig does as well.
 
 ## Another step while it runs
 
@@ -201,31 +201,47 @@ Maya panel. **A foot in the air finishes the step it began:**
 | Change | Counts from | Until then |
 |---|---|---|
 | height | the next foot that lifts | the walk goes on without a pause |
-| length | the moment the base stands and every foot is down | the base stops as when the stick is let go, stepping on with the old length |
+| length | the next foot that lifts, each leg at its own turn | the walk goes on; the speed of the base follows gradually |
 | either, with the robot at rest | at once | nothing moves |
 
-The length waits because it is also how fast the base goes and when a foot has to lift. Changed under
-a moving base, it would stop the base dead or make it leap. So the walk stops, takes the new length and starts again.
-At speed 1 the new length counts after 0.7 s at most, and the base is back at full speed 1.3 s after the
-change in the tripod, 1.8 s in the ripple and 2.7 s in the wave; at a lower speed it takes longer.
+**The robot does not stop for a new length**, by the owner's decision of 31 December 2026; before, the base stood still until every foot was down.
+The length is also how fast the base goes, so for a moment the legs walk with steps of different lengths under one base:
 
-**From one tick to the next the speed of the base changes by no more than twice what a steady rise from nothing to full
-speed over the time of a step would give**, two and a half times with a turn in it, for full speed with the longest step.
-From the factory that is 0.024 m/s in the tripod, 0.018 in the ripple and 0.007 in the wave, and a quarter more with a turn. The tests hold it, at speed 1, for every
-gait, to longer and to shorter steps, straight, sideways and turning, and with steps three times as slow as well.
+- **A foot in the air lands where it was going**, as far from its rest as the length it was lifted with says. "Where" is a place on the robot, not on the
+  floor: the floor passes below as fast as the base goes by then.
+- **Shorter:** the base slows down in 0.3 s at most, before a foot with the shorter step lands.
+- **Longer:** the base goes no faster than the feet that landed with the shorter step can follow until they lift again, and no foot is ever left behind.
+  So the full speed is there once every leg has lifted anew.
+
+From the shortest step to the longest, walking straight at speed 1, the full speed is back after 1.0 s at most in the tripod, 1.2 s in the ripple and
+2.2 s in the wave; at a lower speed it takes longer.
+
+**From one tick to the next the speed of the base changes by little more than a steady rise from nothing to full speed over the time of a step would
+give**, for full speed with the longest step: at most 1.3 times that on a straight way, because the speed goes in small steps that do not end with
+the tick. From the factory that is 0.016 m/s in the tripod, 0.012 in the ripple and 0.005 in the wave. A turn is uneven by itself, and has 2.5 times. The tests hold
+it, at speed 1, for every gait, to longer and to shorter steps, straight, sideways and turning, and with steps three times as slow as well.
 At rest a new length moves nothing, and the next start is the ordinary one of that length.
 
-The length in
-use changes nothing when it is asked for again, so a sender may repeat itself. **A sender that keeps asking
-for other lengths keeps the robot nearly standing**, and that is what a [slider of the viewer](dashboard.md#commanding-the-robot) does
-while it is dragged. The last one counts, a second after it at speed 1. A test drags length, height and speed over their whole ranges, one by one and
-together, at the rate of the viewer: no foot jumps or slides.
+The length in use changes nothing when it is asked for again, so a sender may repeat itself. **A sender that keeps asking for other lengths, as
+a [slider of the viewer](dashboard.md#commanding-the-robot) does while it is dragged, has the walk follow it.** Measured in the engine: a drag of
+3 s from 2 cm to 10 cm and back, a new length every 0.12 s, straight ahead at speed 1:
+
+| Gait | Way before | Way now | The same 3 s with 2 cm | With 6 cm, the mean of the drag |
+|---|---|---|---|---|
+| tripod | 1.2 cm | 33 cm | 12 cm | 36 cm |
+| ripple | 0.9 cm | 24 cm | 9 cm | 27 cm |
+| wave | 0.4 cm | 9 cm | 3.6 cm | 11 cm |
+
+The tests hold, in every gait and direction and also for lengths that jump from end to end ten times a second: the base is never slower than a walk
+with the shortest step, no standing foot slides, and each foot lands where it was going.
+**During such a change the centre of the base can come as close as 2.8 cm to the edge between the standing feet**, against 4 cm or more in a
+steady walk of 10 cm steps; a new gait or a stick thrown the other way comes to 2.4 cm.
 
 **A step is taken wherever [the body](#where-the-body-stops) is.** If the legs do not reach it with the body there, the walk
 [freezes](#when-the-walk-freezes) when it comes to that place.
 
-`gait/state` says `step_length` and `step_height` **as they are walked with, not as they were asked
-for**, and beside them the range the node accepts.
+`gait/state` says `step_length` and `step_height` **of the next foot that lifts**, so the new ones as soon as the node has taken them, and beside them
+the range it accepts. The legs that have not lifted since still walk with the ones before.
 
 **`gait/defaults` says what the walk began with**: gait, speed, length and height by the configuration, once a second, whatever was
 changed since. It is a `GaitSettings`, the message a change is made of: sent back on `gait/settings` it undoes the changes, like any other

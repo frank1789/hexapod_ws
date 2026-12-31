@@ -191,8 +191,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         gait_row.addWidget(QtWidgets.QLabel("Gait"))
         gait_row.addWidget(self.gait_combo, 1)
         self.length_spin = self._step_spin(
-            "How far the robot goes on one step.\n"
-            "While walking, the feet in the air come down before it changes."
+            "How far the robot goes on one step. It counts from the next foot that lifts."
         )
         self.height_spin = self._step_spin(
             "How high the robot lifts a foot. It counts from the next foot that lifts."

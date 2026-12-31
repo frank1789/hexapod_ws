@@ -98,7 +98,7 @@ that the hello did not offer.**
 | `status` | the fields of `hexapod_msgs/msg/DashboardStatus` [under their own names](dashboard.md#the-status) |
 | `motion` | `enabled`: whether the bridge lets the servos move |
 | `joints` | `name` and `position`, two lists of equal length: the names of the URDF, and degrees as they were commanded, 90 at rest |
-| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians. `step_length` and `step_height` are the step in use, and `step_length_min` to `step_height_max` [the range the robot accepts](gait.md#which-steps-it-takes). `body_z`, `body_roll`, `body_pitch` and `body_yaw` are [how far the body is from its rest](gait.md#the-body); `frozen_by` is the leg, `L_front` for one, that [freezes the walk](gait.md#when-the-walk-freezes), and empty while it goes on |
+| `gait` | the fields of `hexapod_msgs/msg/GaitState` under their own names, in metres and radians. `step_length` and `step_height` are those of the next foot that lifts, and `step_length_min` to `step_height_max` [the range the robot accepts](gait.md#which-steps-it-takes). `body_z`, `body_roll`, `body_pitch` and `body_yaw` are [how far the body is from its rest](gait.md#the-body); `frozen_by` is the leg, `L_front` for one, that [freezes the walk](gait.md#when-the-walk-freezes), and empty while it goes on |
 | `track` | `x` and `y`, two lists of equal length: the way walked, in metres |
 | `obstacles` | the fields of `hexapod_msgs/msg/DashboardObstacles` [under their own names](dashboard.md#obstacles), without its `stamp` |
 | `gyro` | `x`, `y`, `z`: the angular velocity in rad/s, in the axes of the camera: x to its right, y down, z ahead |

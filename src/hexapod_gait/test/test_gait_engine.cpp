@@ -12,6 +12,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -579,7 +580,7 @@ double MeasuredLength(Walker* t_walker, const Drive& t_way) {
   return 2.0 * Watch(t_walker, t_way, 600, [](int /*tick*/) {}).reach;
 }
 
-TEST(GaitStep, ANewLengthWaitsForTheFeetInTheAirAndThenIsWalkedWith) {
+TEST(GaitStep, ANewLengthCountsAtOnceAndIsWalkedWithSoonAfter) {
   for (const std::size_t gait : kEveryGait) {
     for (const double length : {kShort, kLong}) {
       for (const double seconds : {3.0, 3.3, 4.1, 5.6}) {
@@ -587,22 +588,14 @@ TEST(GaitStep, ANewLengthWaitsForTheFeetInTheAirAndThenIsWalkedWith) {
         Walker walker{gait};
         walker.Run(seconds, {.ahead = 1.0});
         walker.engine.SetStepLength(length);
-        EXPECT_EQ(walker.engine.step_length(), 0.06) << label << ": not before the next tick";
-        double waited = 0.0;
-        while (walker.engine.step_length() == 0.06 && waited < 3.0) {
-          const auto in_the_air = walker.InTheAir();
-          const double from = walker.engine.base().x;
-          walker.engine.Advance({.ahead = 1.0}, 0.001);
-          waited += 0.001;
-          if (walker.engine.base().x == from) {
-            EXPECT_TRUE(std::ranges::includes(in_the_air, walker.InTheAir()))
-                << label << ": it stands, and lifts a foot";
-          }
-        }
         EXPECT_EQ(walker.engine.step_length(), length) << label;
-        EXPECT_TRUE(walker.InTheAir().empty()) << label;
-        EXPECT_LT(waited, 2.01) << label << ": the time of two steps";
-        walker.Run(20.0, {.ahead = 1.0});
+        // One round of the legs, and the time of a step for the base to get there.
+        const double round = Settings().swing_time / kGaits.at(gait).swing;
+        walker.Run(round + Settings().swing_time, {.ahead = 1.0});
+        const double from = walker.engine.base().x;
+        walker.Run(1.0, {.ahead = 1.0});
+        EXPECT_NEAR(walker.engine.base().x - from, length / (round * (1.0 - kGaits.at(gait).swing)), 0.0002) << label;
+        walker.Run(round, {.ahead = 1.0});
         EXPECT_NEAR(MeasuredLength(&walker, {.ahead = 1.0}), length, 0.12 * length) << label;
       }
     }
@@ -669,8 +662,7 @@ Lurch LurchOf(Walker* t_walker, const Drive& t_way, const double t_length) {
   return lurch;
 }
 
-// The base stops as when the stick is let go, and starts from standing: from nothing to full
-// speed takes the time of a step at least. Both the drive and its easing rise, hence the two.
+// From nothing to the speed of the longest step takes the time of a step at least, and the way back too.
 TEST(GaitStep, ANewLengthNeverMakesTheBaseLurch) {
   for (const WalkSettings& settings : {Settings(), Shipped()}) {
     const auto& [least, most] = settings.limits.length;
@@ -690,8 +682,9 @@ TEST(GaitStep, ANewLengthNeverMakesTheBaseLurch) {
             worst.slower = std::max(worst.slower, lurch.slower);
             EXPECT_EQ(walker.engine.step_length(), to);
           }
+          // The speed goes in steps, which end where a foot lifts or lands and not with the tick: a quarter more.
           // A turn is a little uneven by itself, with nothing changed.
-          const double ramps = way.turn == 0.0 ? 2.0 : 2.5;
+          const double ramps = way.turn == 0.0 ? 1.3 : 2.5;
           const double bound = ramps * most * top_per_length * kTick / settings.swing_time;
           const std::string label = Name(gait) + " from " + std::to_string(from) + " to " + std::to_string(to) +
                                     ", swing " + std::to_string(settings.swing_time) + ", way " +
@@ -852,21 +845,29 @@ TEST(GaitStep, AChangeThatIsTakenBackWalksOn) {
       }
     });
     EXPECT_LT(seen.reach, 0.037) << Name(gait);
-    EXPECT_LT(seen.hurry, kTopSpeeds.at(gait)) << Name(gait);
+    // For one tick it was on its way to the speed of the longer steps, as fast as it may.
+    EXPECT_LT(seen.hurry, kTopSpeeds.at(gait) * (1.0 + (kLong * kTick / 0.06))) << Name(gait);
     EXPECT_EQ(walker.engine.step_length(), 0.06);
   }
 }
 
-TEST(GaitStep, ANewLengthAndANewGaitBeginTogether) {
+TEST(GaitStep, ANewLengthDoesNotHurryANewGait) {
   Walker walker{kRipple};
   walker.Run(6.0, {.ahead = 1.0});
   walker.engine.SetStepLength(kLong);
   walker.engine.Select(kTripod);
-  while (walker.engine.current() == kRipple) {
-    EXPECT_EQ(walker.engine.step_length(), 0.06);
-    walker.engine.Advance({.ahead = 1.0}, kTick);
-  }
   EXPECT_EQ(walker.engine.step_length(), kLong);
+  auto was = walker.InTheAir();
+  const auto seen = Watch(&walker, {.ahead = 1.0}, 600, [&walker, &was](int /*tick*/) {
+    if (walker.engine.current() == kRipple) {
+      EXPECT_TRUE(std::ranges::includes(was, walker.InTheAir())) << "it lifts a foot of the old gait";
+      was = walker.InTheAir();
+    }
+  });
+  EXPECT_EQ(walker.engine.current(), kTripod);
+  EXPECT_LT(seen.reach, 0.037 * 2.0);
+  EXPECT_LT(seen.fastest, 0.45);
+  EXPECT_LT(seen.slide, 1e-9);
 }
 
 TEST(GaitStep, LettingGoRightAfterAChangePutsEveryFootDown) {
@@ -994,30 +995,15 @@ struct Hand {
   bool speed{false};
 };
 
-/** @brief What a drag did to the walk. */
-struct Drag {
-  Smoothness seen;
-  /** @brief How often a new length counted while a foot was in the air. */
-  int taken_in_a_step{0};
-};
-
 constexpr hexapod::gait::Range kPaces{.least = GaitEngine::kMinPace, .most = GaitEngine::kMaxPace};
 
 /** @brief Drag over the whole range and back, with a change every 120 ms: the viewer sends one every 125 at the most.
  */
-Drag DragAcross(Walker* t_walker, const Drive& t_way, const Hand& t_hand, const hexapod::gait::StepLimits& t_limits) {
+Smoothness DragAcross(Walker* t_walker, const Drive& t_way, const Hand& t_hand,
+                      const hexapod::gait::StepLimits& t_limits) {
   constexpr int kTicksApart{6};
   constexpr int kChanges{40};
-  Drag drag;
-  double walked_with = t_walker->engine.step_length();
-  auto were_in_the_air = t_walker->InTheAir();
   const auto move = [&](const int t_tick) {
-    const auto in_the_air = t_walker->InTheAir();
-    const bool in_a_step = std::ranges::any_of(
-        in_the_air, [&were_in_the_air](const std::size_t t_leg) { return were_in_the_air.contains(t_leg); });
-    drag.taken_in_a_step += t_walker->engine.step_length() != walked_with && in_a_step ? 1 : 0;
-    walked_with = t_walker->engine.step_length();
-    were_in_the_air = in_the_air;
     if (t_tick % kTicksApart != 0) {
       return;
     }
@@ -1032,8 +1018,7 @@ Drag DragAcross(Walker* t_walker, const Drive& t_way, const Hand& t_hand, const 
       t_walker->engine.SetPace(Dragged(kPaces, change, kChanges));
     }
   };
-  drag.seen = Watch(t_walker, t_way, (kTicksApart * kChanges) + 1, move);
-  return drag;
+  return Watch(t_walker, t_way, (kTicksApart * kChanges) + 1, move);
 }
 
 /** @brief Let go at the least of what was dragged: that is walked with a second later, and it walks on. */
@@ -1069,9 +1054,7 @@ TEST(GaitDrag, AcrossTheWholeRangeNoFootJumpsAndTheLastValueIsWalkedWith) {
                                   std::to_string(way.left) + " " + std::to_string(way.turn);
         Walker walker{gait, 1.0, shipped};
         walker.Run(3.1, way);
-        const auto [seen, taken_in_a_step] = DragAcross(&walker, way, hand, shipped.limits);
-        // So small a change breaks none of the bounds below when it counts too early: only this tells.
-        EXPECT_EQ(taken_in_a_step, 0) << label << ": a new length counted with a foot in the air";
+        const auto seen = DragAcross(&walker, way, hand, shipped.limits);
         // The bounds of NothingJumpsWhenTheLengthChangesInTheMiddleOfAStep, for these steps and this pace.
         const double length = shipped.step_length;
         const double hurry = (hand.speed ? kPaces.most : 1.0) / shipped.swing_time;
@@ -1082,6 +1065,232 @@ TEST(GaitDrag, AcrossTheWholeRangeNoFootJumpsAndTheLastValueIsWalkedWith) {
         EXPECT_LE(seen.highest, shipped.limits.height.most + 1e-9) << label;
         EXPECT_LT(seen.hurry, kTopSpeeds.at(gait) / 0.06 * length * hurry) << label;
         ExpectTheLastValue(&walker, way, hand, label);
+      }
+    }
+  }
+}
+
+/** @brief Ways to ask for another length again and again, each a length for a moment in seconds. */
+struct Wish {
+  std::string name;
+  double (*length)(const hexapod::gait::Range& t_range, double t_seconds);
+  double share{0.75}; /**< Of the way the lengths asked for would give: what the base has to go at least. */
+};
+
+const std::vector<Wish> kWishes{
+    {.name = "up and down",
+     .length = [](const hexapod::gait::Range& t_range,
+                  const double t_seconds) { return Dragged(t_range, static_cast<int>(t_seconds / 0.12) % 26, 26); }},
+    {.name = "up, and again",
+     .length = [](const hexapod::gait::Range& t_range,
+                  const double t_seconds) { return Dragged(t_range, static_cast<int>(t_seconds / 0.12) % 26, 52); }},
+    {.name = "down, and again",
+     .length =
+         [](const hexapod::gait::Range& t_range, const double t_seconds) {
+           return Dragged(t_range, 26 + (static_cast<int>(t_seconds / 0.12) % 26), 52);
+         }},
+    // Nobody drags like this, but ten commands a second are let through.
+    {.name = "from end to end",
+     .length =
+         [](const hexapod::gait::Range& t_range, const double t_seconds) {
+           return static_cast<int>(t_seconds / 0.1) % 2 == 0 ? t_range.least : t_range.most;
+         },
+     .share = 0.65}};
+
+std::string Label(const std::size_t t_gait, const Drive& t_way, const std::string& t_what) {
+  return Name(t_gait) + ", " + t_what + ", way " + std::to_string(t_way.ahead) + " " + std::to_string(t_way.left) +
+         " " + std::to_string(t_way.turn);
+}
+
+/** @brief A walk at full speed with this length, in the middle of its steps. */
+Walker WalkingWith(const std::size_t t_gait, const Drive& t_way, const double t_length) {
+  WalkSettings settings = Shipped();
+  settings.step_length = t_length;
+  Walker walker{t_gait, 1.0, settings};
+  walker.Run(6.1, t_way);
+  return walker;
+}
+
+/** @brief How far the base goes in one tick, a turn counted at the foot furthest out. */
+double Progress(Walker* t_walker, const Drive& t_way) {
+  constexpr double kWidest{0.1963};
+  const Pose2 before = t_walker->engine.base();
+  t_walker->engine.Advance(t_way, kTick);
+  const Pose2 after = t_walker->engine.base();
+  return std::hypot(after.x - before.x, after.y - before.y) + (std::abs(after.yaw - before.yaw) * kWidest);
+}
+
+// The owner drags the slider and wants the walk to follow. Two bounds: at no moment is it slower than a walk with
+// the least length of the range, and over the drag it goes most of the way the lengths asked for would give.
+TEST(GaitDrag, TheBaseGoesOnWalkingAndFollowsTheLength) {
+  constexpr int kTicks{470};  // three times up and down
+  for (const std::size_t gait : kEveryGait) {
+    for (const Drive& way : kWays) {
+      Walker shortest = WalkingWith(gait, way, Shipped().limits.length.least);
+      double least = std::numeric_limits<double>::infinity();
+      double way_of_the_shortest = 0.0;
+      for (int tick = 0; tick < kTicks; ++tick) {
+        const double progress = Progress(&shortest, way);
+        least = std::min(least, progress);
+        way_of_the_shortest += progress;
+      }
+      for (const auto& [name, length, share] : kWishes) {
+        const std::string label = Label(gait, way, name);
+        Walker walker = WalkingWith(gait, way, Shipped().step_length);
+        double slowest = std::numeric_limits<double>::infinity();
+        double gone = 0.0;
+        double asked = 0.0;
+        for (int tick = 0; tick < kTicks; ++tick) {
+          const double now = length(Shipped().limits.length, tick * kTick);
+          walker.engine.SetStepLength(now);
+          const double progress = Progress(&walker, way);
+          slowest = std::min(slowest, progress);
+          gone += progress;
+          asked += now / Shipped().limits.length.least * way_of_the_shortest / kTicks;
+        }
+        EXPECT_GT(slowest, 0.99 * least) << label;
+        EXPECT_GT(gone, share * asked) << label;
+        EXPECT_LT(gone, 1.1 * asked) << label;
+      }
+    }
+  }
+}
+
+/** @brief Every foot that lands in a walk: where, from its rest, and with which length it had lifted. */
+template <typename Visitor>
+void ForEveryLanding(Walker* t_walker, const Drive& t_way, const Wish* t_wish, const Visitor& t_visit) {
+  constexpr double kFine{0.002};
+  std::array<std::optional<double>, kLegCount> lifted_with{};
+  for (int tick = 0; tick < 3000; ++tick) {
+    if (t_wish != nullptr) {
+      t_walker->engine.SetStepLength(t_wish->length(t_walker->engine.limits().length, tick * kFine));
+    }
+    const auto was = t_walker->InTheAir();
+    t_walker->engine.Advance(t_way, kFine);
+    for (std::size_t leg = 0; leg < kLegCount; ++leg) {
+      if (t_walker->engine.stepping(leg) && !was.contains(leg)) {
+        lifted_with.at(leg) = t_walker->engine.step_length();
+      } else if (!t_walker->engine.stepping(leg) && was.contains(leg) && lifted_with.at(leg)) {
+        t_visit(leg, t_walker->engine.feet().at(leg), *lifted_with.at(leg));
+      }
+    }
+  }
+}
+
+TEST(GaitDrag, AFootLandsWhereItWasGoingWhenItLifted) {
+  const double longest = Shipped().step_length;
+  for (const std::size_t gait : kEveryGait) {
+    for (const Drive& way : kWays) {
+      // Where each leg comes down, seen from the base, in a walk whose length nobody changes.
+      std::array<FootOffset, kLegCount> places{};
+      Walker steady = WalkingWith(gait, way, longest);
+      ForEveryLanding(&steady, way, nullptr,
+                      [&places](const std::size_t t_leg, const FootOffset& t_foot, const double /*length*/) {
+                        places.at(t_leg) = t_foot;
+                      });
+      for (const Wish& wish : kWishes) {
+        Walker walker = WalkingWith(gait, way, longest);
+        double furthest_off = 0.0;
+        int landings = 0;
+        ForEveryLanding(
+            &walker, way, &wish, [&](const std::size_t t_leg, const FootOffset& t_foot, const double t_length) {
+              const FootOffset& place = places.at(t_leg);
+              const double share = t_length / longest;
+              furthest_off =
+                  std::max(furthest_off, Distance(t_foot, {.x = place.x * share, .y = place.y * share, .z = 0.0}));
+              ++landings;
+            });
+        EXPECT_GT(landings, 6) << Label(gait, way, wish.name);
+        // What the ground runs under a foot in the rest of the tick it lands in.
+        EXPECT_LT(furthest_off, 0.0006) << Label(gait, way, wish.name);
+      }
+    }
+  }
+}
+
+TEST(GaitDrag, HoweverTheLengthIsAskedForNoFootSlidesOrJumpsAndTheBaseDoesNotLurch) {
+  const WalkSettings shipped = Shipped();
+  const double most = shipped.limits.length.most;
+  for (const std::size_t gait : kEveryGait) {
+    const double swing = kGaits.at(gait).swing;
+    const double most_a_tick = most * swing / (1.0 - swing) / shipped.swing_time * kTick / shipped.swing_time;
+    for (const Drive& way : kWays) {
+      for (const auto& [name, length, share] : kWishes) {
+        const std::string label = Label(gait, way, name);
+        Walker walker = WalkingWith(gait, way, shipped.step_length);
+        const auto seen = Watch(&walker, way, 900, [&, ask = length](const int t_tick) {
+          walker.engine.SetStepLength(ask(shipped.limits.length, t_tick * kTick));
+        });
+        EXPECT_LT(seen.slide, 1e-9) << label;
+        EXPECT_LT(seen.reach, 0.063) << label;
+        EXPECT_LT(seen.fastest, 0.225 / 0.06 * most / shipped.swing_time) << label;
+
+        Walker again = WalkingWith(gait, way, shipped.step_length);
+        double last = Progress(&again, way);
+        double lurch = 0.0;
+        double margin = std::numeric_limits<double>::infinity();
+        for (int tick = 0; tick < 900; ++tick) {
+          again.engine.SetStepLength(length(shipped.limits.length, tick * kTick));
+          const double progress = Progress(&again, way);
+          lurch = std::max(lurch, std::abs(progress - last) / kTick);
+          last = progress;
+          margin = std::min(margin, again.Margin());
+        }
+        // From one tick to the next, as ANewLengthNeverMakesTheBaseLurch has it for a straight way.
+        EXPECT_LT(lurch, (way.turn == 0.0 ? 1.3 : 1.5) * most_a_tick) << label;
+        // With steps of different lengths the feet stand less evenly: nearly 4 cm and more in a steady walk of these
+        // steps.
+        EXPECT_GT(margin, 0.025) << label;
+      }
+    }
+  }
+}
+
+TEST(GaitDrag, ThePaceChangesWhenAFootIsSomewhereAndNeverWhere) {
+  for (const std::size_t gait : kEveryGait) {
+    for (const Wish& wish : kWishes) {
+      Walker usual = WalkingWith(gait, {.ahead = 1.0, .turn = 0.3}, Shipped().step_length);
+      Walker slow = usual;
+      slow.engine.SetPace(0.5);
+      for (int tick = 0; tick < 500; ++tick) {
+        const double length = wish.length(Shipped().limits.length, tick * kTick);
+        usual.engine.SetStepLength(length);
+        slow.engine.SetStepLength(length);
+        usual.engine.Advance({.ahead = 1.0, .turn = 0.3}, kTick);
+        slow.engine.Advance({.ahead = 1.0, .turn = 0.3}, 2.0 * kTick);
+        ASSERT_LT(slow.LongestMove(usual.engine.feet()), 1e-9) << Name(gait) << ", " << wish.name << ", " << tick;
+        ASSERT_NEAR(slow.engine.base().x, usual.engine.base().x, 1e-9) << Name(gait) << ", " << wish.name;
+      }
+    }
+  }
+}
+
+TEST(GaitDrag, AStickThrownAboutMeanwhileNeitherSlidesAFootNorKeepsTheBase) {
+  const std::vector<Drive> sticks{{.ahead = 1.0}, {.ahead = -1.0},
+                                  {.left = 1.0},  {.turn = -1.0},
+                                  {.ahead = 0.1}, {},
+                                  {.turn = 1.0},  {.ahead = 1.0, .left = -1.0}};
+  for (const std::size_t gait : kEveryGait) {
+    for (const Wish& wish : kWishes) {
+      for (const int hold : {3, 7, 17, 41}) {
+        const std::string label = Name(gait) + ", " + wish.name + ", held for " + std::to_string(hold);
+        Walker walker = WalkingWith(gait, {.ahead = 1.0}, Shipped().step_length);
+        for (int tick = 0; tick < 3000; ++tick) {
+          walker.engine.SetStepLength(wish.length(Shipped().limits.length, tick * kTick));
+          const auto before = walker.engine.feet();
+          const auto seen =
+              Watch(&walker, sticks.at(static_cast<std::size_t>(tick / hold) % sticks.size()), 1, [](int /*tick*/) {});
+          ASSERT_LT(seen.slide, 1e-9) << label << ", tick " << tick;
+          ASSERT_LT(seen.reach, 0.063) << label << ", tick " << tick;
+          ASSERT_LT(walker.LongestMove(before) / kTick, 0.225 / 0.06 * 0.10 / Shipped().swing_time) << label;
+        }
+        walker.engine.SetStepLength(Shipped().limits.length.least);
+        walker.Run(3.0, {.ahead = 1.0});
+        const Pose2 from = walker.engine.base();
+        walker.Run(1.0, {.ahead = 1.0});
+        const Pose2& end = walker.engine.base();
+        const double usual = Shipped().limits.length.least / 0.06 * kTopSpeeds.at(gait) / Shipped().swing_time;
+        EXPECT_NEAR(std::hypot(end.x - from.x, end.y - from.y), usual, 0.02 * usual) << label;
       }
     }
   }

@@ -9,8 +9,8 @@ string selected   # asked for: it begins once the feet in the air are down
 float64 speed     # of the steps, 1 is the speed in gait.yaml
 bool walking      # false when every foot stands at rest
 
-# The step being walked with, not the one asked for: a new length begins once the feet in
-# the air are down, a new height with the next foot that lifts.
+# The step the next foot is lifted for. A foot in the air finishes the one it began, so the
+# legs may differ for one round after a change.
 float64 step_length
 float64 step_height
 

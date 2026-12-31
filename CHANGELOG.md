@@ -88,8 +88,8 @@ subjects.
   `.glb`. Faces that close a gap the robot does not fit into are a mesh of their own, `invented`. A seed in
   something solid is an error. Tried on made-up splats only, see `doc/voxel.md`
 - **The step can be set while the robot walks**, its length and its height, from the viewer, from ZeroMQ port
-  5559 and from the Maya panel, where it was not tried. A foot in the air finishes the step it began: a height counts from
-  the next foot that lifts, a length once the robot has stopped for it, by itself and gradually, and all feet are down. Outside the range it is refused, not cut to fit. The range,
+  5559 and from the Maya panel, where it was not tried. A foot in the air finishes the step it began: both count from
+  the next foot that lifts, and the walk goes on. Outside the range it is refused, not cut to fit. The range,
   2 to 10 cm long and 2 to 5 cm high, is worked out from the leg and **not measured on the robot**: new parameters
   `step_length_min`, `step_length_max`, `step_height_min` and `step_height_max` in `gait.yaml`, without which `hexapod_gait` does not
   start. `gait/state`, port 5558 and the feed `gait` say the step in use and the range. `GaitState` and `GaitSettings` grew,
@@ -299,6 +299,11 @@ subjects.
   stopped, and `STOP`, in red, otherwise, also when nobody knows. A press does what the button said when it began. The space bar stops as before.
   Once an arm went out it says `STOP`, so that the next tap stops. A cancelled touch, or a window that loses the keyboard, does not arm. A second finger stops while the first rests on the page, also with a list open. The station needs a new image.
   **Tried in Chromium with made-up touches, not with a finger or in Safari**
+- **The robot walks on while the length of its step changes**, and follows the `step` slider while it is dragged. Before, the base stopped for each new
+  length until every foot was down, so a drag kept the robot nearly standing. Now each foot takes the newest length when it lifts, a foot in the air
+  lands where it was going, and the speed follows gradually. **This changes what the real robot does when it walks**: it no longer
+  stops for a new length, and until each leg has lifted again its feet stand less evenly. **Not tried on the robot, with servos or in Maya.** No message
+  changed its fields; `step_length` in `gait/state` is now that of the next foot that lifts, so a change shows at once. The robot needs a new image
 - The udev rule of the camera, `docker/99-hexapod-realsense-imu.rules`, also keeps it out of USB autosuspend
   (`power/control` `on`). **A trial**: the IMU stopped twice on the Pi and autosuspend is a suspect, not a proven
   cause. Install the file again on a host that has the old one

@@ -170,8 +170,7 @@ class LinkSession(QtCore.QObject):
         if any(self._asked_step) and now > self._asked_step_until:
             self.message.emit(
                 "info",
-                "The robot does not walk with the step asked for yet. A new length waits for "
-                "the feet in the air.",
+                "The robot does not walk with the step asked for.",
             )
             self._asked_step = (None, None)
         return self._asked_step

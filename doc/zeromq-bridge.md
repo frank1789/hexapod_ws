@@ -202,7 +202,7 @@ port 5558, fifty times a second, and every message is complete:
 
 Metres and radians, x ahead, y to the left, z up. `base` is x, y and yaw from where the node
 started. `feet` are seen from the base. `gait` differs from `selected` until the feet in the
-air are down. `step_length` and `step_height` are the step in use, not the one asked for, and the
+air are down. `step_length` and `step_height` are those of the next foot that lifts, and the
 four numbers after them [the range the walk accepts](gait.md#which-steps-it-takes). A receiver must
 not count on the six: a robot from before 29 December 2026 does not send them.
 

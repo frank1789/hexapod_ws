@@ -60,8 +60,12 @@ using FootPlaces = std::array<FootOffset, kLegCount>;
  * A foot on the ground keeps its place in the world. A foot in the air leaves
  * and meets the ground at the speed of the ground, so that it does not drag.
  *
- * Steps have a fixed length and a variable pace. When a foot would leave the
+ * Steps have the length asked for and a variable pace. When a foot would leave the
  * end of its step before the cycle lifts it, the base waits.
+ *
+ * Another length does not stop the walk. Each leg takes it at its own next lift, and the base
+ * comes to the speed of the new length gradually, going no faster than the legs that still
+ * stand, or will land, with a shorter step can bear until they lift again.
  */
 class GaitEngine {
  public:
@@ -117,9 +121,10 @@ class GaitEngine {
   /**
    * @brief How far the base goes while a foot stands, from now on.
    *
-   * The base first stops as when nothing is wanted any more, then the feet in the air come
-   * down, and it starts again with the new length: gradually, both times. The length already
-   * in use changes nothing.
+   * It counts from the next foot that lifts, and the walk goes on. A foot in the air lands where it was
+   * going, as far from its rest as the length it was lifted with says. The speed of the base follows
+   * gradually: down to a shorter step in the time of a step at most, up to a longer one once every leg
+   * has lifted with it. Asked for again and again, it is the newest that counts.
    *
    * @throws std::invalid_argument outside the limits; the step stays as it was
    */
@@ -134,7 +139,7 @@ class GaitEngine {
    */
   void SetStepHeight(double t_height);
 
-  /** @brief The length being walked with: the old one until the base stands and the feet are down. */
+  /** @brief The length the next foot is lifted for: the one asked for last. */
   [[nodiscard]] double step_length() const noexcept { return settings_.step_length; }
   /** @brief The height the next foot is lifted to. */
   [[nodiscard]] double step_height() const noexcept { return settings_.step_height; }
@@ -174,6 +179,12 @@ class GaitEngine {
     std::optional<Vector2> target; /**< Where it comes down, as an offset from its rest. */
   };
 
+  /** @brief The lengths a leg has to do with, from one lift to the next. */
+  struct Stride {
+    double lifted_with{0.0}; /**< The length when it lifted: where it lands follows from it. */
+    double longest{0.0};     /**< The longest walked with since: how far from its rest it may stand follows from it. */
+  };
+
   /** @brief The speeds for one gait, and what follows from them. */
   struct Flow {
     Twist2 twist;                            /**< Speed of the base. */
@@ -197,12 +208,10 @@ class GaitEngine {
                  double t_seconds);
   [[nodiscard]] bool AnyInTheAir() const noexcept;
   [[nodiscard]] bool AtRest(std::size_t t_leg) const;
-  /** @brief Whether a new gait or length waits for the feet in the air. */
-  [[nodiscard]] bool Changing() const noexcept { return current_ != selected_ || asked_length_; }
-  /** @brief Walk with the gait and the length asked for, from standing feet; whether the length is new. */
-  bool TakeChange();
-  /** @brief After a new length: let the base have more of its speed again, of which it had `t_share`. */
-  void EaseIn(double t_share, double t_cycles, double t_seconds);
+  /** @brief Whether a new gait waits for the feet in the air. */
+  [[nodiscard]] bool Changing() const noexcept { return current_ != selected_; }
+  /** @brief The longest step whose speed every leg can bear until it lifts again, up to the one asked for. */
+  [[nodiscard]] double LengthToGoBy(const std::array<double, kLegCount>& t_since, const Flow& t_flow) const;
   /** @brief One stretch of the walk with no foot lifting or landing inside it; returns its length. */
   double AdvanceStretch(double t_left);
 
@@ -217,9 +226,8 @@ class GaitEngine {
   double pace_{1.0};
   std::size_t current_{0};
   std::size_t selected_{0};
-  std::optional<double> asked_length_; /**< Until the base stands and the feet are down. */
-  double eased_{1.0};                  /**< The share of its speed the base may have; below 1 after a wait. */
-  double easing_{0.0}; /**< Cycles until every foot has stepped with a new length: so long waits end gently. */
+  std::array<Stride, kLegCount> strides_{};
+  double base_length_{0.0}; /**< The length the speed of the base belongs to: on its way to the one asked for. */
   bool walking_{false};
   bool fresh_{true}; /**< A gait that has not lifted a foot yet. */
 };
