@@ -7,13 +7,16 @@ extends RefCounted
 ##
 ## A press means what the button showed when it began, whatever it shows when it ends. A stop goes out
 ## as the finger comes down; an arm as it lifts, with the ticket held when it came down, and not at
-## all when the robot was armed or stopped in between.
+## all when the robot was armed or stopped in between, or the system broke the press off. Once an arm
+## went out it is STOP again: the next tap has to stop what that arm may have set going.
 
 enum Outcome { NOTHING, ARM, OVERTAKEN }
 
 const STOP := "stop"
 const ARM := "arm"
-## Longer than between two taps, and than it takes to see the word change and hold back.
+## Longer than between two taps, and than it takes to see the word change and hold back. And never
+## shorter than ARMED_LIMIT_MS of command_panel.gd: a report is out of date by the time it has settled, so
+## one alone never makes an ARM. A test holds the two together.
 const SETTLED_MS := 1000
 const NEVER := -1
 
@@ -29,8 +32,7 @@ var _outcome := Outcome.NOTHING
 ## `can_arm`: the robot says that it is stopped, and an arm could be sent.
 func see(can_arm: bool, now_ms: int) -> void:
 	if not can_arm:
-		_can_arm_since_ms = NEVER
-		shown = STOP
+		restart()
 		return
 	if _can_arm_since_ms == NEVER:
 		_can_arm_since_ms = now_ms
@@ -49,6 +51,17 @@ func press(held_ticket: String) -> String:
 func overtake() -> void:
 	if _outcome == Outcome.ARM:
 		_outcome = Outcome.OVERTAKEN
+
+
+## The press ended without anybody lifting a finger. Returns whether that kept an arm back.
+func break_off() -> bool:
+	return let_go() != Outcome.NOTHING
+
+
+## STOP from now on, until it settles anew.
+func restart() -> void:
+	_can_arm_since_ms = NEVER
+	shown = STOP
 
 
 ## The finger was lifted. Returns what is left to do.

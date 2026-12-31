@@ -474,6 +474,7 @@ words:
   - printerr
   - rfind
   - tres
+  - touchcancel
   - tscn
   - usockets
   - optin

@@ -509,11 +509,12 @@ func test_a_lost_connection_leaves_nothing_behind() -> void:
 func test_an_arm_carries_the_ticket_held_as_the_finger_came_down() -> void:
 	var panel := _on()
 	var asked := _record(panel)
-	panel._button.button_down.emit()
+	panel._button.came_down.emit()
 	check_equal(asked, [], "not before the finger lifts")
 	panel.take_ticket(_ticket("8"), HEARD_MS)
 	_lift(panel)
 	check_equal(asked, [["arm", {"ticket": TICKET}]], "the one of then")
+	_stay_stopped(panel, HEARD_MS + 3000, "8")
 	_press(panel)
 	check_equal(asked.back(), ["arm", {"ticket": "8"}], "the one of now")
 	panel.free()
@@ -591,6 +592,121 @@ func test_the_button_lets_go_of_the_keyboard_when_it_turns_to_arm() -> void:
 	panel.free()
 
 
+# On a slow link the robot moves long before the window hears of it.
+func test_the_tap_after_an_arm_stops() -> void:
+	var panel := _on()
+	var asked := _record(panel)
+	_press(panel)
+	check_equal(panel.shown()["button"], "STOP · space bar", "as the arm goes out")
+	panel.note_asked("arm", 1, HEARD_MS)
+	_press(panel)
+	check_equal(asked, [["arm", {"ticket": TICKET}], ["stop", {}]], "before the answer and before the robot says a word")
+	panel.free()
+
+
+func test_no_second_arm_is_offered_while_the_first_is_not_answered() -> void:
+	for is_answered: bool in [true, false]:
+		var panel := _on()
+		_press(panel)
+		panel.note_asked("arm", 1, HEARD_MS)
+		var until_ms := 1200 if is_answered else CommandPanel.ANSWER_LIMIT_MS
+		var offered_after := NAN
+		for after_ms in range(0, 6000, 100):
+			if is_answered and after_ms == until_ms:
+				panel.take_answer(_refused(1))
+			panel.take_motion({"enabled": false}, HEARD_MS + after_ms, 0.0)
+			panel.take_ticket(_ticket("8"), HEARD_MS + after_ms)
+			panel.refresh(HEARD_MS + after_ms, true, _commands("hello"))
+			if panel.shown()["can_arm"] and is_nan(offered_after):
+				offered_after = after_ms
+		check_equal(offered_after, float(until_ms + ArmOrStop.SETTLED_MS), "settled anew after it, answered: %s" % is_answered)
+		panel.free()
+
+
+# With events, in the way they come to the button.
+func test_every_press_on_stop_stops_whatever_became_of_the_one_before() -> void:
+	var panel := _on()
+	panel._button.size = CommandPanel.BUTTON_SIZE
+	var asked := _record(panel)
+	panel._button._gui_input(_enter(true))
+	# It is released in another window, and the robot is not heard any more.
+	panel.refresh(HEARD_MS + CommandPanel.ARMED_LIMIT_MS, true, _commands("hello"))
+	for time in 2:
+		panel._button._gui_input(_click(true))
+		panel._button._gui_input(_click(false))
+	check_equal(asked, [["stop", {}], ["stop", {}]], "every one, and no arm of the Enter")
+	panel._button._gui_input(_enter(true))
+	panel._button._gui_input(_enter(true))
+	check_equal(asked.size(), 4, "nor does a key that was never let go keep one back")
+	panel.free()
+
+
+func test_only_a_lift_on_the_button_arms() -> void:
+	var cancelled := _click(false)
+	cancelled.canceled = true
+	var made_up := _click(false)
+	made_up.device = -2
+	var to_window := func(panel: CommandPanel) -> void: panel._button.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	var to_focus := func(panel: CommandPanel) -> void: panel._button.notification(Control.NOTIFICATION_FOCUS_EXIT)
+	var by := func(event: InputEvent) -> Callable: return func(panel: CommandPanel) -> void: panel._button._gui_input(event)
+	var not_sent := "arm: NOT SENT, " + Labels.BROKEN_OFF
+	for case: Array in [["lifted", by.call(_click(false)), 1, ""], ["slid off", by.call(_click(false, Vector2(-5, 5))), 0, ""],
+			["cancelled", by.call(cancelled), 0, not_sent], ["made up by the engine", by.call(made_up), 0, not_sent],
+			["the window lost the keyboard", to_window, 0, not_sent], ["the button did", to_focus, 0, not_sent]]:
+		var panel := _on()
+		panel._button.size = CommandPanel.BUTTON_SIZE
+		var asked := _record(panel)
+		panel._button._gui_input(_click(true))
+		case[1].call(panel)
+		check_equal([asked.size(), panel.shown()["arm"]], [case[2], case[3]], case[0])
+		panel._button._gui_input(_click(false))
+		check_equal(asked.size(), case[2], "nothing is left of it: " + case[0])
+		panel.free()
+
+
+func test_a_link_lost_under_the_finger_ends_the_arm() -> void:
+	var panel := _on()
+	panel._button.size = CommandPanel.BUTTON_SIZE
+	var asked := _record(panel)
+	panel._button._gui_input(_click(true))
+	panel.refresh(HEARD_MS, false, {})
+	panel._button._gui_input(_click(false))
+	panel._button._gui_input(_click(true))
+	check_equal([asked, panel.shown()["arm"]], [[], "arm: NOT SENT, " + Labels.OVERTAKEN], "said, and the button is off")
+	panel.free()
+
+
+func test_losing_the_window_without_a_press_says_nothing() -> void:
+	var panel := _on()
+	panel._button.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	check_equal(panel.shown()["arm"], "", "nothing was kept back")
+	panel.free()
+
+
+func test_one_report_alone_never_offers_an_arm() -> void:
+	check(CommandPanel.ARMED_LIMIT_MS <= ArmOrStop.SETTLED_MS, "it is out of date before it has settled")
+	var panel := CommandPanel.new()
+	panel.take_motion({"enabled": false}, HEARD_MS, 0.0)
+	for after_ms in range(0, 3000, 10):
+		panel.take_ticket(_ticket(TICKET), HEARD_MS + after_ms)
+		panel.refresh(HEARD_MS + after_ms, true, _commands("hello"))
+		if panel.shown()["can_arm"]:
+			check(false, "an arm after %d ms" % after_ms)
+			break
+	panel.free()
+
+
+func test_stop_works_as_soon_as_the_gateway_said_hello() -> void:
+	var panel := CommandPanel.new()
+	var asked := _record(panel)
+	panel.take_commands(_commands("hello"))
+	_press(panel)
+	check_equal([panel._button.disabled, asked], [false, [["stop", {}]]], "without a refresh")
+	panel.take_commands({})
+	check(panel._button.disabled, "and is off with the link")
+	panel.free()
+
+
 func test_no_arm_is_offered_while_a_stop_is_not_confirmed() -> void:
 	var panel := _on()
 	panel.note_asked("stop", 1, HEARD_MS)
@@ -611,13 +727,13 @@ func test_a_press_means_what_the_button_said_when_it_began() -> void:
 	var panel := _on()
 	var asked := _record(panel)
 	panel.take_motion({"enabled": true}, HEARD_MS, FRESH_MS)
-	panel._button.button_down.emit()
+	panel._button.came_down.emit()
 	check_equal(asked, [["stop", {}]], "a stop does not wait for the finger to lift")
 	_stay_stopped(panel, HEARD_MS + 3000, "8")
 	check_equal(panel.shown()["button"], "ARM", "the word changed under the finger")
 	_lift(panel)
 	check_equal(asked, [["stop", {}]], "and it lifts from what was a stop")
-	panel._button.button_down.emit()
+	panel._button.came_down.emit()
 	panel.take_motion({"enabled": true}, HEARD_MS + 3000, FRESH_MS)
 	check_equal(panel.shown()["button"], "STOP · space bar", "somebody else armed it")
 	_lift(panel)
@@ -629,7 +745,7 @@ func test_a_press_means_what_the_button_said_when_it_began() -> void:
 func test_a_stop_under_the_finger_ends_the_arm() -> void:
 	var panel := _on()
 	var asked := _record(panel)
-	panel._button.button_down.emit()
+	panel._button.came_down.emit()
 	panel.stop()
 	_lift(panel)
 	check_equal(asked, [["stop", {}]], "the space bar during the press")
@@ -639,9 +755,9 @@ func test_a_stop_under_the_finger_ends_the_arm() -> void:
 func test_a_finger_that_slid_off_does_not_arm() -> void:
 	var panel := _on()
 	var asked := _record(panel)
-	panel._button.button_down.emit()
-	panel._button.button_up.emit()
-	panel._button.pressed.emit()
+	panel._button.came_down.emit()
+	panel._button.slid_off.emit()
+	panel._button.lifted.emit()
 	check_equal(asked, [], "nothing is left of that press")
 	panel.free()
 
@@ -794,15 +910,29 @@ func _has_ticket(panel: CommandPanel) -> bool:
 	return panel.shown()["why_not"] != Labels.CANNOT_ARM % Labels.NO_TICKET
 
 
-# In the order of the engine, see BaseButton. test/check_commands.gd presses with a real mouse.
+# test/check_commands.gd presses with a real mouse.
 func _press(panel: CommandPanel) -> void:
-	panel._button.button_down.emit()
+	panel._button.came_down.emit()
 	_lift(panel)
 
 
+func _click(is_down: bool, at := Vector2(5, 5)) -> InputEventMouseButton:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = at
+	click.pressed = is_down
+	return click
+
+
+func _enter(is_down: bool) -> InputEventKey:
+	var key := InputEventKey.new()
+	key.keycode = KEY_ENTER
+	key.pressed = is_down
+	return key
+
+
 func _lift(panel: CommandPanel) -> void:
-	panel._button.pressed.emit()
-	panel._button.button_up.emit()
+	panel._button.lifted.emit()
 
 
 # As a robot at rest does it, ten times a second, for long enough to be offered an arm at `until_ms`.

@@ -291,7 +291,8 @@ subjects.
 
 - **One button in the viewer arms or stops**, in the place of `STOP` and `Arm`. It says `ARM`, in blue, only when the robot has said for a second that it is
   stopped, and `STOP`, in red, otherwise, also when nobody knows. A press does what the button said when it began. The space bar stops as before.
-  The station needs a new image. **Not tried in a browser or with a finger**
+  Once an arm went out it says `STOP`, so that the next tap stops. A cancelled touch, or a window that loses the keyboard, does not arm. The station needs a new image.
+  **Tried in Chromium with made-up touches, not with a finger or in Safari**
 - The udev rule of the camera, `docker/99-hexapod-realsense-imu.rules`, also keeps it out of USB autosuspend
   (`power/control` `on`). **A trial**: the IMU stopped twice on the Pi and autosuspend is a suspect, not a proven
   cause. Install the file again on a host that has the old one

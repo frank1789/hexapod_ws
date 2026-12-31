@@ -97,6 +97,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_now_ms = Time.get_ticks_msec()
 	_link.poll(_now_ms)
+	_commands.take_commands(_link.commands)
 	_commands.send_due(_now_ms)
 	_show_newest_pictures()
 	if _now_ms >= _refresh_at_ms:

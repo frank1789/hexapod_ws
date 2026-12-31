@@ -55,6 +55,29 @@ func _steps_of_a_friend() -> Array:
 		[func() -> void: pass, func(said: Dictionary) -> bool:
 			return said["can_arm"] and said["button"] == "ARM" and root.gui_get_focus_owner() == null \
 					and _main._commands._button.get_global_rect() == _button_at],
+		# A finger that slides off changes its mind; a window that loses the keyboard under it is no lift.
+		[func() -> void:
+			_point(true)
+			_point(false, Vector2(0, 300)), func(said: Dictionary) -> bool: return _asked.is_empty() and said["arm"].is_empty()],
+		[func() -> void:
+			_point(true)
+			root.propagate_notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+			_point(false), func(said: Dictionary) -> bool:
+			return _asked.is_empty() and said["arm"] == "arm: NOT SENT, " + Labels.BROKEN_OFF],
+		# The second tap comes before any answer to the arm.
+		[func() -> void:
+			_click()
+			_click(), func(said: Dictionary) -> bool:
+			return _asked == ["arm", "stop"] and said["stop"] == "stop: accepted" and said["arm"].contains("REFUSED")],
+		# An Enter whose release went to another window keeps no stop back.
+		[func() -> void:
+			_main._commands._button.grab_focus()
+			_press_enter()
+			root.propagate_notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+			_click()
+			_press_enter()
+			_click(), func(_said: Dictionary) -> bool: return _asked == ["stop", "stop", "stop", "stop"]],
+		[func() -> void: pass, func(said: Dictionary) -> bool: return said["can_arm"]],
 		[func() -> void: _click(), func(said: Dictionary) -> bool:
 			return _asked == ["arm"] and said["arm"].contains("no valid pose is arriving") and said["robot"] == "robot stopped"],
 		[func() -> void: _main._commands._gait.item_selected.emit(WAVE), func(said: Dictionary) -> bool:
@@ -175,19 +198,32 @@ func _go_there_again() -> void:
 
 ## On the way a real mouse takes, on whatever the button says now.
 func _click() -> void:
+	_point(true)
+	_point(false)
+
+
+func _point(is_down: bool, beside := Vector2.ZERO) -> void:
 	_listen()
-	var at: Vector2 = _main._commands._button.get_global_rect().get_center()
+	var at: Vector2 = _main._commands._button.get_global_rect().get_center() + beside
 	var move := InputEventMouseMotion.new()
 	move.position = at
 	move.global_position = at
 	root.push_input(move)
-	for is_down: bool in [true, false]:
-		var press := InputEventMouseButton.new()
-		press.position = at
-		press.global_position = at
-		press.button_index = MOUSE_BUTTON_LEFT
-		press.pressed = is_down
-		root.push_input(press)
+	var press := InputEventMouseButton.new()
+	press.position = at
+	press.global_position = at
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = is_down
+	root.push_input(press)
+
+
+## Down, and never up.
+func _press_enter() -> void:
+	_listen()
+	var key := InputEventKey.new()
+	key.keycode = KEY_ENTER
+	key.pressed = true
+	root.push_input(key)
 
 
 ## On the way a real key takes.

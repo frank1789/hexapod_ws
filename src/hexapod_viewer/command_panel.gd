@@ -14,6 +14,7 @@ const AgedValue := preload("res://aged_value.gd")
 const ArmOrStop := preload("res://arm_or_stop.gd")
 const Chip := preload("res://chip.gd")
 const GatewayLink := preload("res://gateway_link.gd")
+const HoldButton := preload("res://hold_button.gd")
 const JsonValues := preload("res://json_values.gd")
 const Labels := preload("res://labels.gd")
 const Palette := preload("res://palette.gd")
@@ -43,7 +44,8 @@ const MILLIMETRES_PER_METRE := 1000.0
 const SPEED := "speed"
 const STEP_LENGTH := "step_length"
 const STEP_HEIGHT := "step_height"
-# The bridge says it ten times a second, so it is not shown from memory.
+# The bridge says it ten times a second, so it is not shown from memory. At most SETTLED_MS of
+# arm_or_stop.gd, which says why.
 const ARMED_LIMIT_MS := 1000
 ## How long after the first word of the walk its defaults are due, which the robot repeats once a second.
 const DEFAULTS_DUE_MS := 1500
@@ -60,7 +62,7 @@ const ANSWER_LIMIT_MS := 1500
 ## report ends long before ANSWER_LIMIT_MS.
 const REPORT_MARGIN_MS := 500
 
-var _button := Button.new()
+var _button := HoldButton.new()
 var _armed_chip := Chip.new()
 var _gait := OptionButton.new()
 var _speed := WalkSlider.new(Labels.TIMES, SPEED_STEP)
@@ -112,10 +114,10 @@ func _init() -> void:
 	_button.custom_minimum_size = BUTTON_SIZE
 	# Not as high as the row, which grows with what is said at its end.
 	_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_button.button_down.connect(_on_button_down)
-	_button.pressed.connect(_on_button_released)
-	# Comes after `pressed`, and also when the finger slid off: then nothing is left of the press.
-	_button.button_up.connect(_choice.let_go)
+	_button.came_down.connect(_on_button_down)
+	_button.lifted.connect(_on_button_lifted)
+	_button.slid_off.connect(_choice.let_go)
+	_button.broken_off.connect(_on_button_broken_off)
 	_look_like(STOP)
 	# As wide for either word, so that nothing beside it moves when the robot arms.
 	_armed_chip.custom_minimum_size.x = STATE_WIDTH
@@ -301,6 +303,14 @@ func take_answer(answer: Dictionary) -> void:
 			return
 
 
+## What the gateway takes. Call once per rendered frame, so that STOP works as soon as there is a hello.
+func take_commands(commands: Dictionary) -> void:
+	var types: Dictionary = commands.get("types", {})
+	if types != _types:
+		_types = types
+		_show_button()
+
+
 ## `commands` as GatewayFrame.commands_of() has them.
 func refresh(now_ms: int, is_connected: bool, commands: Dictionary) -> void:
 	_now_ms = now_ms
@@ -385,23 +395,38 @@ func _on_button_down() -> void:
 		stop()
 
 
-func _on_button_released() -> void:
+func _on_button_lifted() -> void:
 	var outcome := _choice.let_go()
 	if outcome == ArmOrStop.Outcome.NOTHING:
 		return
 	if outcome == ArmOrStop.Outcome.ARM and not _choice.ticket.is_empty():
+		_choice.restart()
 		asked.emit(ARM, {"ticket": _choice.ticket})
+		_show_button()
 		return
+	_say_arm_not_sent(Labels.OVERTAKEN if outcome == ArmOrStop.Outcome.OVERTAKEN else Labels.NO_TICKET)
+
+
+func _on_button_broken_off() -> void:
+	if _choice.break_off():
+		_say_arm_not_sent(Labels.BROKEN_OFF)
+
+
+func _say_arm_not_sent(why: String) -> void:
 	_await_no_more(ARM)
-	_say(_arm_said, Labels.NOT_SENT_BECAUSE % [Labels.COMMAND_NAMES[ARM],
-			Labels.OVERTAKEN if outcome == ArmOrStop.Outcome.OVERTAKEN else Labels.NO_TICKET], Palette.ALARM)
+	_say(_arm_said, Labels.NOT_SENT_BECAUSE % [Labels.COMMAND_NAMES[ARM], why], Palette.ALARM)
+
+
+## Whether an arm went out and its answer may still come. Not for ever: an entry that waits stays.
+func _is_arm_pending() -> bool:
+	return _waiting.has(_arm_said) and _now_ms - _waiting[_arm_said]["asked_ms"] < ANSWER_LIMIT_MS
 
 
 ## Let the button say what the robot is known to be. A stop the robot has not confirmed is no
-## time to offer an arm, whatever a report from before it says.
+## time to offer an arm, whatever a report from before it says, and neither is an arm on its way.
 func _show_button() -> void:
 	_choice.see(_types.has(ARM) and _is_stopped() and not _held_ticket().is_empty()
-			and _unconfirmed_stops.is_empty(), _now_ms)
+			and _unconfirmed_stops.is_empty() and not _is_arm_pending(), _now_ms)
 	_button.disabled = _choice.shown == STOP and not _types.has(STOP)
 	if _button.theme_type_variation != _look_of(_choice.shown):
 		_look_like(_choice.shown)

@@ -418,11 +418,17 @@ it: there is no password**, see [SECURITY.md](../SECURITY.md).
 
 - **One button arms or stops.** It says `ARM` only when the robot has said for a second that it is stopped, and could be armed; else
   `STOP`: while the robot is armed, before it said anything, when it fell silent or its word is more than a second old, while a stop
-  is not confirmed, and while the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with. Why there is no `ARM` stands beside it. To `STOP` it turns at once. The
+  is not confirmed, and while the bridge hands out no [ticket](gateway-protocol.md#commands) to arm with. It is `STOP` too from the moment an arm goes out, until its answer
+  came, or 1.5 s without one, and a second more: the next tap stops what the arm set going. Why there is no `ARM` stands beside it. To `STOP` it turns at once. The
   second is there for the finger that comes down to stop just as somebody else did, or taps twice: it must not find `ARM`.
 - **A press means what the button said when it began.** One that began on `STOP` has stopped already. One that began on `ARM` arms when it lifts, with
-  the ticket of its beginning, but not if the robot was armed or stopped in between, which the strip says, nor if the finger slid off. Held for more than about half a
+  the ticket of its beginning, but not if the robot was armed or stopped in between, which the strip says, nor if the finger slid off, nor if the system
+  took the press away: a touch that was cancelled, or a window that lost the keyboard. Then it says `arm: NOT SENT, the press was interrupted`. Held for more than about half a
   second, its ticket can be out of date, and the bridge refuses it.
+- **Known limits of the button.** When somebody else arms the robot and that word comes late, **it can say `ARM` for up to about 1 s while the robot is armed**.
+  A phone has no space bar, so for that time it has no stop here: use the joypad. In a browser the engine does not tell a cancelled touch from a lifted finger, so the page
+  listens for `touchcancel` itself; tried in Chromium only. A touch cancelled within the same picture it began in, which on a slow device can be a tenth
+  of a second or more, is not noticed and can arm. Neither is one that a system ends without saying that it was cancelled.
 - **The strip never shows what was asked as if it were so.** A gait that was chosen appears only when `gait/state` has it. A slider goes with
   the hand, and beside it stand two numbers: that of the robot, and after an arrow, in amber, the one asked for, `60 mm → 80 mm`.
   The arrow goes when the robot says the same. When it does not within 3 s, or refuses, the slider goes back to the robot; a length
