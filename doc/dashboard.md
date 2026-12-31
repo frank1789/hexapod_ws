@@ -241,7 +241,8 @@ With the servos off that is a simulation of the robot.
   - A foot in the air can be drawn up to 2 cm from the place that `gait` gives it, where angles were missing for 0.2 s or more: the legs turn evenly from one message to
     the next, so the foot goes in a curve, and that place in a straight line. The feet that stand are not affected.
 - **The camera follows the robot** and keeps the turn and the distance you gave it. `follow` switches that off and on; `reset view` finds
-  the robot again. When the count starts again, at a restart of `hexapod_gait`, robot and camera are at the new place at once.
+  the robot again. When the count starts again, at a restart of `hexapod_gait`, the robot is at the new place at once; the camera too, unless the restart took
+  longer than 0.3 s and the new place is nearer than 0.25 m: then it eases there.
 - The ground has a line every 0.10 m and a brighter one every 0.50 m, which stay where they are while the robot passes. `Path` and
   `Footholds` are drawn on it too. Without `gait` the robot stays where it is, and the line says `place: NO DATA`.
 - **The directions of the joints are those of the URDF, and are as unconfirmed as they are there**: `joint_signs`
