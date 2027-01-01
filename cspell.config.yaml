@@ -528,3 +528,11 @@ words:
   - gdshader
   - SMAA
   - PREDELETE
+  # numpy, in tools/splat
+  - allclose
+  - errstate
+  - itemsize
+  - keepdims
+  - mgrid
+  - newaxis
+  - rtol

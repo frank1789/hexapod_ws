@@ -13,8 +13,11 @@ flowchart LR
   E --> V["carve"] --> M["mesh"] --> G[".glb<br/>seen, invented"]
 ```
 
-**Do not plan the robot's way on it yet.** It has only seen splats made up by a program, never a
-real one, and nothing reads its mesh yet. See [Limits](#limits).
+**Do not plan the robot's way on it yet.** It has seen splats made up by a program and
+[the depth of the camera from one viewpoint](splat-from-camera.md), never a trained one, and nothing reads
+its mesh yet. See [Limits](#limits).
+
+A splat of `tools/splat` has y down, so it needs `--up -y`; the camera is at `0,0,0`.
 
 ## Running it
 
@@ -135,7 +138,8 @@ priority beside the camera services and other work. The scene was **made up**: a
   floor came out 4 to 14 cm high, 90% of the floor at 2 cm was invented and 48% at 5 cm. Left out of the
   navigation mesh as planned, hardly any floor would remain. To be settled before a navigation mesh is made.
 - **A place never seen but within reach is free.** A splat does not say what nobody looked at.
-- **Only made-up splats were tried**, no real one, and splat-transform was not run beside it.
+- **No trained splat was tried**, only made-up ones and, on 1 January 2027,
+  [one from the depth camera](splat-from-camera.md#what-was-tried), where nobody checked the mesh. splat-transform was not run beside it.
 - **Windows was not built.** The library uses the standard library alone, but no MSVC has compiled it.
 - Nobody has loaded the `.glb` into Godot. The tests take it apart by the rules of the format.
 

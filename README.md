@@ -416,6 +416,7 @@ controller, follow [this guide](https://pimylifeup.com/raspberry-pi-playstation-
 | [Running in a container](doc/docker.md) | The multistage image, the four services and their profiles, two machines, what each container is given |
 | [The dashboard](doc/dashboard.md) | The viewer in a browser, on Linux and on Windows, what the robot publishes for it, the previews, the obstacles |
 | [The gateway](doc/gateway-protocol.md) | The port the viewer connects to: its protocol, who may command the robot and how, and its settings |
+| [A splat from the camera](doc/splat-from-camera.md) | `tools/splat`: a test splat out of the depth and the colour of the D455, not trained |
 | [From a splat to a mesh](doc/voxel.md) | `hexapod_voxelise`: its steps, options and files, what it costs, and its limits |
 | [The ZeroMQ bridge](doc/zeromq-bridge.md) | The animation link, the joypad override, the message format, parameters |
 | [Maya and Blender transport](doc/maya-blender-bridge.md) | Why ZeroMQ rather than gRPC, and where the bridge belongs |

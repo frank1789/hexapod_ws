@@ -217,8 +217,11 @@ Splats and maps in the viewer:
       web page by measurement only
 - [ ] Align the splat with the robot: today its origin is where the walk began, and nothing measures
       that. Needs a pose of the robot in the map of the splat
-- [ ] Say where splats come from: no splat of the robot's surroundings exists, see "Places as Gaussian
-      splats" below. Then settle which axis is up: a file is taken to have y down
+- [x] Make a splat to test with from the D455 itself (owner, 1 January 2027): `tools/splat`, one viewpoint,
+      not trained, y down by gravity. See [the page](doc/splat-from-camera.md)
+- [ ] **Look at that splat in the Windows program on the workstation**: is it the right way up, not mirrored, are the
+      colours right, and are there gaps between the Gaussians? Nobody has seen one drawn
+- [ ] Say where the splats of a whole room come from, see "Places as Gaussian splats" below
 - [ ] Find out why GDGS hangs the Intel UHD graphics, and try a card of AMD. Until then the viewer
       asks for a graphics card of its own
 - [ ] Read a splat faster: 2 minutes for 1M on the LattePanda, in GDScript
@@ -570,7 +573,8 @@ the D455, to get a mesh for collisions and paths. See
       told from the floor
 - [x] Write `voxel_core` in C++20, without ROS or Godot: density, threshold, carve, mesh, with
       tests on known grids. The full pass, see [doc/voxel.md](doc/voxel.md)
-- [ ] Run `hexapod_voxelise` on a real splat of known scale, beside `splat-transform` with the same
+- [x] Run `hexapod_voxelise` on a splat of the depth camera: it takes it, and nobody checked the mesh
+- [ ] Run `hexapod_voxelise` on a trained splat of known scale, beside `splat-transform` with the same
       voxels, capsule and seed, and compare the solid voxels and the free space
 - [ ] Build it on Windows with MSVC, and time it at 2 cm on the workstation
 - [ ] **Settle what a rough floor is.** The carve rests on the highest voxel under the robot, so in a
@@ -587,8 +591,11 @@ the D455, to get a mesh for collisions and paths. See
 - [ ] Add a GPU backend only if a measured tile takes over 100 ms on the workstation
 - [ ] Keep footholds on a fresh 2.5D elevation map, never on the splat or the mesh
 
-Places as Gaussian splats:
+Places as Gaussian splats. `tools/splat` makes one from a camera that stands still; what it lacks is below: poses, so that more
+than one viewpoint counts, training on the workstation, and a splat that grows:
 
+- [ ] Record once more with the floor in sight: in the recording of 1 January 2027 the camera looked 6 degrees up from
+      a surface 4 cm below it, and the splat has hardly any floor
 - [ ] Record one room by hand, on the machine with the camera: colour, lossless depth,
       `camera_info` and tf to MCAP, with boxes of 3, 5 and 10 cm, three known distances, a
       white wall and chair legs

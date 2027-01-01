@@ -408,7 +408,9 @@ Without `--splat` the program is what it was before there were splats: OpenGL, t
 at 372 frames a second with 1,000,000 Gaussians. Here only what is around it was checked, see below.
 
 - **Where the splat is beside the robot is not measured, and the line below the model says so.** It stands in the frame of the view, with the origin of the file where the walk
-  began, and at the scale of the file. The robot walks through it by its counted steps. Nothing aligns the two, and no splat of the robot's surroundings exists.
+  began, and at the scale of the file. The robot walks through it by its counted steps. Nothing aligns the two.
+- **A splat to try it with comes from the camera of the robot itself**: [`tools/splat`](splat-from-camera.md) turns its depth and its colour into one, from one viewpoint and not trained.
+  It has y down by gravity, so its floor lies flat, as far below the robot as it was below the camera.
 - **The file is taken to have y down**, as the usual training programs write it, and is turned by half a turn around z, as the plugin does. One with z up, such as the courtyard of the trial, lies on its side.
 - `splat`, beside `follow`, switches it off and on. Off, or without a file, the view is drawn as if there were no plugin.
 - **Reading is slow**: on the LattePanda the exported program took 12 s for 100,000 Gaussians and 2 minutes for 1,000,000. The window can be used meanwhile. It is closed at once when you

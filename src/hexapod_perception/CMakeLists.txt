@@ -96,6 +96,13 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_depth_preset test/test_depth_preset.py
                         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
+  # The splat made from a recording of the camera. The tools are outside src,
+  # where the image has nothing: only the test may look for them, when it runs.
+  # With the viewer or hexapod_voxel at hand it asks them too, which takes time.
+  ament_add_pytest_test(
+    test_splat_from_camera test/test_splat_from_camera.py TIMEOUT 600
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
   # What the node reads and publishes and when, on a graph nobody else is on.
   ament_add_gtest(
     test_preview_node test/test_preview_node.cpp src/calibration_reader.cc

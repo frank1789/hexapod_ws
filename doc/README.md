@@ -15,6 +15,7 @@
 | [The gateway and its protocol](gateway-protocol.md) | `hexapod_gateway`: the port the viewer connects to, every frame it sends, what a client may command and who may, what a slow client gets, and its settings |
 | [The log of the robot](logging.md) | `hexapod_logger`: what it writes down and what it never listens to, the format of the files, reading them with `robot_log.py`, how much disk and processor it takes |
 | [Converting the description of the robot](convert.md) | `hexapod_convert`: deriving mass and inertia from the meshes, checking a model, writing it as USD, and the plan for FBX |
+| [A splat from the depth camera](splat-from-camera.md) | `tools/splat`: recording the D455 while it stands still, one Gaussian for each depth pixel, the format of the recording, the axes, what is left out and why, and its limits |
 | [From a Gaussian splat to a collision mesh](voxel.md) | `hexapod_voxel`: the steps from a splat to a mesh, every option and where its default comes from, the two parts of the `.glb`, what it costs, and its limits |
 | [The servos](servos.md) | What is known about the HXT12K, how to tune the update speed, and the bench procedure |
 | [The PCA9685 servo board](pca9685.md) | How the hardware generates PWM, its registers and timing, the wiring, and what the driver validates |

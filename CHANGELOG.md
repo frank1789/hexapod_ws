@@ -18,6 +18,10 @@ subjects.
 
 ### Added
 
+- **A splat out of the robot's own camera, to test with.** `tools/splat/capture.sh` records the depth, the colour and the calibration of the D455, which has to stand still, and
+  `tools/splat/splat_from_recording.py` makes one Gaussian for each depth pixel that has a colour. It is in metres, with y down by the accelerometer, so the viewer and
+  `hexapod_voxelise --up -y` take it as it is, and a `.json` beside it says what was left out and why. **Not trained, one viewpoint, not aligned to the robot, and nobody has seen it drawn.**
+  Nothing on the robot or the station has to be updated. See [doc/splat-from-camera.md](doc/splat-from-camera.md)
 - **The Linux and the Windows program can show a Gaussian splat around the robot**, when started for it: `hexapod-viewer-splat.sh <file.ply>` or `.bat`, two scripts that `scripts/export-viewer.sh` writes beside
   the programs. There is a switch beside `follow`, and a line that says which file, how many Gaussians, or why there is none. It is drawn by the plugin GDGS v3.3.0 (MIT), which is now in `src/hexapod_viewer/addons/gdgs`.
   **Where it is beside the robot is not measured: nothing aligns the two.** It needs Vulkan and a graphics card of its own, and takes at most 1,000,000 Gaussians. **Nobody has seen a splat drawn in the viewer
