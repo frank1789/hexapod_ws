@@ -95,9 +95,10 @@ func _ready() -> void:
 		get_window().min_size = SMALLEST_WINDOW
 		_top_bar.set_address(arguments.get("server", _saved_address()))
 		_open(GatewayAddress.url_of(_top_bar.address()))
-		var splat: Node3D = load(SPLAT_LAYER).new()
-		_robot.take_splat(splat)
-		splat.open(arguments.get("splat", ""))
+		if _asks_for_splat():
+			var splat: Node3D = load(SPLAT_LAYER).new()
+			_robot.take_splat(splat)
+			splat.open(arguments.get("splat", ""))
 	if arguments.has("capture"):
 		var capture := Capture.new()
 		capture.path = arguments["capture"]
@@ -326,6 +327,15 @@ func shown() -> Dictionary:
 		"servo": _servo.shown(), "telemetry": _telemetry.shown(), "commands": _commands.shown(),
 		"guide": _guide.shown(), "log": _log.shown(),
 	}
+
+
+## Whether the program was started for a splat, if only with a slip: then the view says what is missing. Otherwise it
+## is as if there were none.
+static func _asks_for_splat(given := OS.get_cmdline_user_args()) -> bool:
+	for argument in given:
+		if argument.get_slice("=", 0) == "--splat":
+			return true
+	return false
 
 
 ## What stands after `--` on the command line, as name -> value. A name without a value is left out.

@@ -14,6 +14,8 @@ const PROPERTIES := ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "sc
 		"rot_0", "rot_1", "rot_2", "rot_3"]
 const PLACES: Array[Vector3] = [Vector3(1, 2, 3), Vector3(4, 2, 3), Vector3(1, 8, 6)]
 const Problem := SplatState.Problem
+const DISCRETE := RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
+const LAUNCHER := "res://launchers/hexapod-viewer-splat."
 
 
 ## As if the window could draw splats.
@@ -44,9 +46,9 @@ static func _write_bytes(bytes: PackedByteArray) -> void:
 func test_the_line_says_what_is_shown_or_why_nothing_is() -> void:
 	var state := SplatState.new()
 	check_equal(state.words(), Labels.SPLAT_NOT_ASKED, "at first")
-	check(not state.ask("", "forward_plus", true), "no file is read")
-	check_equal(state.words(), "none, no file was given: start with -- --splat=<file.ply>", "no file")
-	check(state.ask("/home/me/room.ply", "forward_plus", true), "a file is read")
+	check(not state.ask("", "forward_plus", "vulkan", DISCRETE), "no file is read")
+	check_equal(state.words(), "none, no file was given: start with --rendering-method forward_plus -- --splat=<file.ply>", "no file")
+	check(state.ask("/home/me/room.ply", "forward_plus", "vulkan", DISCRETE), "a file is read")
 	check(state.take_beginning(Problem.NONE, 3), "to its end")
 	check_equal(state.words(), "reading room.ply, 3 Gaussians. A large file takes minutes", "reading")
 	check(state.is_reading() and not state.can_be_switched() and not state.is_shown(), "nothing to switch yet")
@@ -59,7 +61,7 @@ func test_the_line_says_what_is_shown_or_why_nothing_is() -> void:
 	state.take_no_backend()
 	check_equal(state.words(), "none, room.ply: the plugin that draws splats does not start here", "no backend")
 	check(not state.can_be_switched(), "nothing to switch")
-	state.ask("C:\\splats\\yard.ply", "forward_plus", true)
+	state.ask("C:\\splats\\yard.ply", "forward_plus", "vulkan", DISCRETE)
 	state.take_beginning(Problem.NOT_FOUND, 0)
 	check_equal(state.words(), "none, yard.ply: there is no such file. Give the whole path", "a path of Windows")
 
@@ -71,7 +73,7 @@ func test_every_problem_of_a_file_has_its_words() -> void:
 			continue
 		for is_late: bool in [false, true]:
 			var state := SplatState.new()
-			state.ask("room.ply", "forward_plus", true)
+			state.ask("room.ply", "forward_plus", "vulkan", DISCRETE)
 			if is_late:
 				state.take_beginning(Problem.NONE, 3)
 				state.take_whole(Problem[problem], 7)
@@ -87,14 +89,36 @@ func test_every_problem_of_a_file_has_its_words() -> void:
 
 func test_a_window_that_cannot_draw_splats_says_so_and_reads_nothing() -> void:
 	_write()
-	for case: Array in [["gl_compatibility", true, "drawn with gl_compatibility, and a splat needs forward_plus"],
-			["mobile", true, "drawn with mobile"], ["forward_plus", false, "needs a graphics card of its own"]]:
+	for case: Array in [["gl_compatibility", "opengl3", RenderingDevice.DEVICE_TYPE_OTHER, "drawn with gl_compatibility. "],
+			["mobile", "vulkan", DISCRETE, "drawn with mobile. "],
+			# Direct3D 12 calls every card with memory of its own discrete.
+			["forward_plus", "d3d12", DISCRETE, "drawn through d3d12, and a splat was only ever tried through vulkan"],
+			["forward_plus", "", DISCRETE, "only ever tried through vulkan"],
+			["forward_plus", "vulkan", RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU, "needs a graphics card of its own"],
+			["forward_plus", "vulkan", RenderingDevice.DEVICE_TYPE_CPU, "needs a graphics card of its own"],
+			["forward_plus", "vulkan", RenderingDevice.DEVICE_TYPE_VIRTUAL_GPU, "needs a graphics card of its own"],
+			["forward_plus", "vulkan", RenderingDevice.DEVICE_TYPE_OTHER, "needs a graphics card of its own"]]:
 		var layer := SplatLayer.new()
-		layer.open_with(PATH, case[0], case[1])
-		check(layer._thread == null, "%s: the file is not read" % case[0])
-		check(layer.state.words().contains(case[2]), layer.state.words())
+		layer.open_with(PATH, case[0], case[1], case[2])
+		check(layer._thread == null, "%s: the file is not read" % [case])
+		check(layer.state.words().contains(case[3]), layer.state.words())
 		check(not layer.state.is_shown() and layer.compositor == null, "nothing is shown")
 		layer.free()
+	DirAccess.remove_absolute(PATH)
+
+
+## The program starts without Vulkan, so this is what somebody reads who only adds the file.
+func test_the_words_hold_the_command_that_shows_the_splat() -> void:
+	var state := SplatState.new()
+	state.program = "hexapod-viewer.exe"
+	check(not state.ask("C:\\my splats\\room.ply", "gl_compatibility", "opengl3", RenderingDevice.DEVICE_TYPE_OTHER), "not read")
+	check_equal(state.words(), "none, room.ply: this window is drawn with gl_compatibility. For a splat start it with\n"
+			+ "hexapod-viewer.exe --rendering-method forward_plus -- \"--splat=C:\\my splats\\room.ply\"\n"
+			+ "If that was done, this computer has no Vulkan", "the command")
+	var layer := SplatLayer.new()
+	layer.open("/a/room.ply")
+	check(layer.state.words().contains("\n%s --rendering-method" % OS.get_executable_path().get_file()), layer.state.words())
+	layer.free()
 
 
 func test_a_missing_or_broken_file_is_told_apart() -> void:
@@ -128,6 +152,16 @@ func test_a_missing_or_broken_file_is_told_apart() -> void:
 	_write()
 	_write_bytes(" ".to_utf8_buffer() + FileAccess.get_file_as_bytes(PATH))
 	check_equal(SplatFile.look_at(PATH)["problem"], Problem.NOT_A_SPLAT, "the plugin would read a first line of any length")
+	# The window waits while the header is read, and the plugin would read all of it.
+	_write(PLACES, -1, PROPERTIES, "binary_little_endian", "comment %s\n" % "x".repeat(SplatFile.LONGEST_HEADER))
+	check_equal(SplatFile.look_at(PATH)["problem"], Problem.NOT_A_SPLAT, "a header that is too long")
+	_write(PLACES, -1, PROPERTIES, "binary_little_endian", "comment end_header\n")
+	check_equal(SplatFile.look_at(PATH)["problem"], Problem.NONE, "a comment does not end it")
+	_write()
+	var text := FileAccess.get_file_as_bytes(PATH)
+	var body := text.slice(-PLACES.size() * 4 * PROPERTIES.size())
+	_write_bytes(text.slice(0, text.size() - body.size()).get_string_from_ascii().replace("\n", "\r\n").to_ascii_buffer() + body)
+	check_equal(SplatFile.look_at(PATH)["problem"], Problem.NONE, "the line ends of Windows")
 	_write(PLACES, SplatState.MOST_GAUSSIANS)
 	check_equal(SplatFile.look_at(PATH)["problem"], Problem.CUT_SHORT, "the most that is read")
 	for claimed: int in [SplatState.MOST_GAUSSIANS + 1, 9223372036854775807]:
@@ -135,8 +169,47 @@ func test_a_missing_or_broken_file_is_told_apart() -> void:
 		var answer := SplatFile.look_at(PATH)
 		check_equal([answer["problem"], answer["count"]], [Problem.TOO_MANY, claimed], "too many")
 	_write([Vector3(1, 2, 3), Vector3(1, NAN, 3)])
-	check_equal(SplatFile.read(PATH)["problem"], Problem.BAD_PLACES, "a place that is no number")
+	check_equal(SplatFile.read(PATH)["problem"], Problem.BAD_VALUES, "a place that is no number")
 	DirAccess.remove_absolute(PATH)
+
+
+## Each of them once reached the memory of the graphics card, or was replaced by a small number without a word.
+func test_a_value_that_is_no_number_is_refused_wherever_it_stands() -> void:
+	var good := {"x": 1.0, "y": 2.0, "z": 3.0, "f_dc_0": 1.0, "f_dc_1": 0.0, "f_dc_2": 0.0, "opacity": 2.0,
+			"scale_0": -3.0, "scale_1": -3.0, "scale_2": -3.0, "rot_0": 1.0, "rot_1": 0.0, "rot_2": 0.0, "rot_3": 0.0}
+	for i in 45:
+		good["f_rest_%d" % i] = 0.1
+	_write_values(good)
+	check_equal(SplatFile.read(PATH)["problem"], Problem.NONE, "a good one")
+	for name: String in good:
+		for value: float in [NAN, INF]:
+			# No limit to how solid it is: that is a plain 1.
+			if name == "opacity" and value == INF:
+				continue
+			_write_values(good.merged({name: value}, true))
+			check_equal(SplatFile.read(PATH)["problem"], Problem.BAD_VALUES, "%s is %s" % [name, value])
+	for i in 3:
+		for value: float in [1000.0, 60.0]:
+			_write_values(good.merged({"scale_%d" % i: value}, true))
+			check_equal(SplatFile.read(PATH)["problem"], Problem.BAD_VALUES, "scale_%d is e to the %s" % [i, value])
+	_write_values(good.merged({"rot_0": 0.0}, true))
+	check_equal(SplatFile.read(PATH)["problem"], Problem.BAD_VALUES, "a turn of length 0")
+	var bytes := PackedByteArray()
+	bytes.resize(SplatFile.BYTES_OF_A_GAUSSIAN * (SplatFile.GAUSSIANS_AT_A_TIME + 2))
+	check(SplatFile._is_finite(bytes), "more than are looked at in one go")
+	bytes.encode_float(bytes.size() - 4, NAN)
+	check(not SplatFile._is_finite(bytes), "the very last number of many")
+	DirAccess.remove_absolute(PATH)
+
+
+static func _write_values(values: Dictionary) -> void:
+	var file := FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string("ply\nformat binary_little_endian 1.0\nelement vertex 1\n")
+	for name: String in values:
+		file.store_string("property float %s\n" % name)
+	file.store_string("end_header\n")
+	for name: String in values:
+		file.store_float(values[name])
 
 
 ## Through the real decoder, in its thread, up to where the plugin would draw.
@@ -144,7 +217,7 @@ func test_a_broken_file_ends_in_words_and_not_in_a_crash() -> void:
 	for case: Array in [[4, "ends before its last"], [1000, "ends before its last"], [0, "no Gaussian"]]:
 		_write(PLACES, case[0])
 		var layer := DrawingLayer.new()
-		layer.open_with(PATH, "forward_plus", true)
+		layer.open_with(PATH, "forward_plus", "vulkan", DISCRETE)
 		layer.finish()
 		check(layer.state.words().contains(case[1]), layer.state.words())
 		check(layer.compositor == null and layer.get_child_count() == 0, "nothing to draw")
@@ -156,7 +229,7 @@ func test_a_splat_stands_where_its_file_says() -> void:
 	_write()
 	check_equal(SplatFile.look_at(PATH), {"problem": Problem.NONE, "count": 3}, "the beginning")
 	var layer := DrawingLayer.new()
-	layer.open_with(PATH, "forward_plus", true)
+	layer.open_with(PATH, "forward_plus", "vulkan", DISCRETE)
 	check(layer.state.is_reading(), "in a thread")
 	layer.finish()
 	check(layer.state.words().begins_with("test_splat.ply, 3 Gaussians"), layer.state.words())
@@ -178,7 +251,7 @@ func test_a_splat_stands_where_its_file_says() -> void:
 func test_a_plugin_that_does_not_start_is_said() -> void:
 	_write()
 	var layer := SplatLayer.new()
-	layer.open_with(PATH, "forward_plus", true)
+	layer.open_with(PATH, "forward_plus", "vulkan", DISCRETE)
 	layer.finish()
 	check_equal(layer.state.words(), "none, test_splat.ply: the plugin that draws splats does not start here", "words")
 	check(layer.compositor == null and layer.get_child_count() == 0, "nothing is left of it")
@@ -191,11 +264,11 @@ func test_the_view_has_a_switch_and_a_line_for_it() -> void:
 	var view := RobotView.new()
 	var layer := DrawingLayer.new()
 	view.take_splat(layer)
-	layer.open_with("", "forward_plus", true)
+	layer.open_with("", "forward_plus", "vulkan", DISCRETE)
 	check_equal(view._note.text, "%s\nsplat: %s" % [Labels.ROBOT_NOTE, Labels.SPLAT_NOT_ASKED], "no file")
 	check(view._splat_switch.disabled and not view._splat_switch.button_pressed, "nothing to switch")
 	_check_camera(view, false, "no file")
-	layer.open_with(PATH, "forward_plus", true)
+	layer.open_with(PATH, "forward_plus", "vulkan", DISCRETE)
 	check(view._note.text.contains("reading test_splat.ply"), view._note.text)
 	_check_camera(view, false, "reading")
 	layer.finish()
@@ -225,14 +298,56 @@ func test_the_file_is_named_on_the_command_line() -> void:
 	check_equal(Main._arguments(PackedStringArray(["--splat=/a/room=1.ply", "--server=robot"])),
 			{"splat": "/a/room=1.ply", "server": "robot"}, "as the address is")
 	check_equal(Main._arguments(PackedStringArray(["--splat", "room.ply"])), {}, "without = nothing was given")
+	check(not Main._asks_for_splat(PackedStringArray(["--server=robot", "--splatter=1", "splat"])), "nobody asked")
+	check(Main._asks_for_splat(PackedStringArray(["--splat=/a/room.ply"])), "asked")
+	check(Main._asks_for_splat(PackedStringArray(["--server=robot", "--splat", "room.ply"])), "a slip is told what is missing")
 
 
-## Godot asks for the setting with the name of the platform behind it first.
-func test_the_browser_keeps_its_renderer() -> void:
+## Whoever asks for no splat gets the renderer the robot was tuned in, and no Vulkan: a program as well as the browser.
+func test_every_export_starts_with_gl_compatibility() -> void:
 	var project := ConfigFile.new()
 	check_equal(project.load("res://project.godot"), OK, "project.godot")
-	check_equal(project.get_value("rendering", "renderer/rendering_method"), "forward_plus", "the programs")
-	check_equal(project.get_value("rendering", "renderer/rendering_method.web"), "gl_compatibility", "the web viewer")
+	check_equal(project.get_value("rendering", "renderer/rendering_method"), "gl_compatibility", "where nothing else is said")
+	for key in project.get_section_keys("rendering"):
+		if key.begins_with("renderer/rendering_method"):
+			check_equal(project.get_value("rendering", key), "gl_compatibility", key)
+
+
+## By itself the plugin goes by the renderer of project.godot, which is not the one a splat is started with.
+func test_the_plugin_is_told_to_sort_on_the_graphics_card() -> void:
+	var selector: GDScript = load(SplatLayer.SELECTOR)
+	check_equal(selector._read_setting(), SplatLayer.BACKEND, "the setting under the name the plugin reads")
+	check_equal(selector._candidate_order(selector._read_setting())[0], SplatLayer.BACKEND, "what it tries first")
+	check_equal(load(selector.COMPUTE_BACKEND_PATH).new().get_display_name(), SplatLayer.BACKEND, "what that calls itself")
+
+
+## On its own, because the file is only written out when the function ends.
+static func _write_text(path: String, text: String) -> void:
+	FileAccess.open(path, FileAccess.WRITE).store_string(text)
+
+
+func test_the_launchers_start_the_program_for_a_splat() -> void:
+	var bat := FileAccess.get_file_as_string(LAUNCHER + "bat").replace("\r", "")
+	var command := Labels.SPLAT_COMMAND % ['"%~dp0hexapod-viewer.exe"', SplatState.RENDERER, "%~f1"]
+	check(bat.contains('\nstart "" %s\n' % command), "Windows starts %s" % command)
+	# The one for Linux is run, with something beside it that only writes down what it was given.
+	var home := ProjectSettings.globalize_path("user://a launcher")
+	DirAccess.make_dir_recursive_absolute(home)
+	var script := home.path_join("hexapod-viewer-splat.sh")
+	_write_text(script, FileAccess.get_file_as_string(LAUNCHER + "sh"))
+	var program := home.path_join("hexapod-viewer.x86_64")
+	_write_text(program, "#!/bin/sh\nprintf '%s|' \"$@\"\n")
+	# From another directory, in a file because OS.execute has a shell of its own that reads every $.
+	var elsewhere := home.path_join("elsewhere.sh")
+	_write_text(elsewhere, "#!/bin/sh\ncd /usr && exec '%s' \"$@\" 2>/dev/null\n" % script)
+	OS.execute("chmod", ["+x", script, program, elsewhere])
+	for case: Array in [["/a b/room.ply", "/a b/room.ply"], ["my room.ply", "/usr/my room.ply"]]:
+		var output := []
+		check_equal(OS.execute(elsewhere, [case[0]], output), 0, "it starts")
+		check_equal(output[0], "--rendering-method|forward_plus|--|--splat=%s|" % case[1], "what the program is given")
+	check_equal(OS.execute(elsewhere, []), 2, "without a file")
+	for file in [script, program, elsewhere, home]:
+		DirAccess.remove_absolute(file)
 
 
 func test_the_web_viewer_has_neither_the_plugin_nor_its_scripts() -> void:

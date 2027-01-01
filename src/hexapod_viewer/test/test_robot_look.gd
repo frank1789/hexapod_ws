@@ -97,8 +97,7 @@ func test_the_robot_is_lit_by_the_picture_of_a_studio() -> void:
 	# It is drawn once and may then rest for long: a sky that takes several pictures is not ready.
 	check_equal(environment.sky.process_mode if environment.sky != null else -1, Sky.PROCESS_MODE_QUALITY, "worked out at once")
 	check_equal(view._viewport.render_target_update_mode, SubViewport.UPDATE_DISABLED, "and drawn only when something moves")
-	# The renderer of a test without a window is that of the programs.
-	var studio := RobotView._studio("gl_compatibility").sky_material as PanoramaSkyMaterial
+	var studio := environment.sky.sky_material as PanoramaSkyMaterial if environment.sky != null else null
 	check(studio != null and studio.panorama != null, "a panorama")
 	if studio != null and studio.panorama != null:
 		var picture := studio.panorama.get_image()

@@ -169,8 +169,7 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] Give the guide more height on a phone held sideways: the strip with `STOP` leaves it 160 of 375 pixels
 - [ ] Open the guide of the joypad on an iPhone and in Opera, press every button of the real joypad and look at its symbol
 - [ ] Publish the name of the joypad on the robot, so that the guide can say which one is read: nothing does today
-- [ ] Start the Windows program on the workstation of the owner: it was only ever exported, and draws with
-      Vulkan since 1 January 2027
+- [ ] Start the Windows program on the workstation of the owner: it was only ever exported
 - [ ] Leave the viewer open for hours: stability and memory were watched for minutes
 - [ ] Open the web viewer on a real tablet and phone, and in Firefox and Safari
 - [x] An image built on the station starved the camera: colcon now takes one package and two files
@@ -208,13 +207,13 @@ Splats and maps in the viewer:
       237 ms (editor build; an exported one about 0.72 of that, an estimate). **At 1M the sort
       fails the limit of 100 ms; at 300k it passes.** The Compute backend on Forward+ draws 1M at
       372 fps and sorts on the card. Numbers in `docs/research/09h-gdgs-trial-results.txt`
-- [x] **Decision** (owner, 1 January 2027): the programs on Forward+ with the Compute backend. For the
+- [x] **Decision** (owner, 1 January 2027): a program on Forward+ with the Compute backend. For the
       web page it is to be evaluated
-- [x] The programs take a splat from a file, `--splat=<file.ply>`, and say what they show
-- [ ] **Look at a splat in the Windows program on the workstation**: nobody has seen one drawn in the
-      viewer. Start with the 100k scene of the trial, which lies on its side, and look at the switch, at
+- [x] The programs take a splat from a file when started for it, and say what they show. Without one they stay on OpenGL
+- [ ] **Look at a splat in the Windows program on the workstation**, by dropping one onto
+      `hexapod-viewer-splat.bat`: nobody has seen one drawn in the viewer. Start with the 100k scene of the trial, which lies on its side, and look at the switch, at
       the robot inside it and at how long `STOP` stands still when 1M are there
-- [ ] Look at the robot in the same program without a splat: its light on Forward+ was matched to the
+- [ ] Look at the robot there with the splat switched off: its light on Forward+ was matched to the
       web page by measurement only
 - [ ] Align the splat with the robot: today its origin is where the walk began, and nothing measures
       that. Needs a pose of the robot in the map of the splat

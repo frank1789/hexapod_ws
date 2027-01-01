@@ -32,13 +32,14 @@ var _settled_at_ms := 0
 
 ## Show the file at `path`; an empty one for none.
 func open(path: String) -> void:
-	open_with(path, RenderingServer.get_current_rendering_method(),
-			RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU)
+	state.program = OS.get_executable_path().get_file()
+	open_with(path, RenderingServer.get_current_rendering_method(), RenderingServer.get_current_rendering_driver_name(),
+			RenderingServer.get_video_adapter_type())
 
 
 ## The same with the renderer said, for a test: without a window there is none.
-func open_with(path: String, renderer: String, has_own_card: bool) -> void:
-	if state.ask(path, renderer, has_own_card):
+func open_with(path: String, renderer: String, driver: String, device: RenderingDevice.DeviceType) -> void:
+	if state.ask(path, renderer, driver, device):
 		var beginning := SplatFile.look_at(path)
 		if state.take_beginning(beginning["problem"], beginning["count"]):
 			_thread = Thread.new()

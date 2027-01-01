@@ -19,7 +19,7 @@ const MARGIN := 6
 const AMBIENT_ENERGY := 1.0
 const LIGHT_ENERGY := 0.8
 const STUDIO_ENERGY := 2.0
-## The same studio in Forward+, which does not cut the lamps off at white as gl_compatibility does: a quarter of the robot
+## The same studio in Forward+, which a program is started with for a splat. It does not cut the lamps off at white as gl_compatibility does: a quarter of the robot
 ## was burnt out there. Measured until the robot looked as it does in the other, see doc/dashboard.md.
 const FORWARD_STUDIO := "res://studio/studio_forward.gdshader"
 const FORWARD_STUDIO_ENERGY := 1.2

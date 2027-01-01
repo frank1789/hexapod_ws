@@ -165,15 +165,18 @@ const RESET_VIEW := "reset view"
 const RESET_VIEW_TOOLTIP := "Look at the robot again, wherever it is, as when the window opened"
 ## The switch and the line of the Gaussian splat, which only the programs have.
 const SPLAT := "splat"
-const SPLAT_TOOLTIP := "Show the Gaussian splat this program was started with, as -- --splat=<file.ply>"
+const SPLAT_TOOLTIP := "Show the Gaussian splat this program was started with"
 const SPLAT_LINE := "splat: %s"
-const SPLAT_NOT_ASKED := "none, no file was given: start with -- --splat=<file.ply>"
+const SPLAT_NOT_ASKED := "none, no file was given: start with --rendering-method forward_plus -- --splat=<file.ply>"
 const SPLAT_READING := "reading %s, %d Gaussians. A large file takes minutes"
 const SPLAT_SHOWN := "%s, %d Gaussians; where it is beside the robot is not measured: nothing aligns the two"
 const SPLAT_HIDDEN := "%s, %d Gaussians, switched off"
 ## The name of the file, and why nothing of it is shown.
 const SPLAT_NONE := "none, %s: %s"
-const SPLAT_OTHER_RENDERER := "this window is drawn with %s, and a splat needs %s"
+## The renderer, and the command.
+const SPLAT_OTHER_RENDERER := "this window is drawn with %s. For a splat start it with\n%s\nIf that was done, this computer has no Vulkan"
+const SPLAT_COMMAND := "%s --rendering-method %s -- \"--splat=%s\""
+const SPLAT_OTHER_DRIVER := "this window is drawn through %s, and a splat was only ever tried through %s"
 const SPLAT_NO_CARD := "a splat needs a graphics card of its own, and this window is drawn by the processor or its graphics"
 const SPLAT_NO_BACKEND := "the plugin that draws splats does not start here"
 ## By the names of Problem in splat_state.gd.
@@ -184,7 +187,7 @@ const SPLAT_PROBLEMS := {
 	"CUT_SHORT": "the file ends before its last Gaussian",
 	"EMPTY": "there is no Gaussian in it",
 	"TOO_MANY": "%d Gaussians, and more than %d were never tried",
-	"BAD_PLACES": "some of its places are not numbers",
+	"BAD_VALUES": "some of its values are not numbers, or too large to draw",
 }
 const MODEL_UNREADABLE := "no model: the file cannot be read"
 const MODEL_WITHOUT_SKELETON := "no model: the file does not have one skeleton"

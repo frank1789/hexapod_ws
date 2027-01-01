@@ -130,7 +130,8 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   when their node starts, so treat a change to them like a change to the C++.
 - **`--splat=<file>` makes the Linux or the Windows program read a file that a person named**, with the rights of that
   person. Nothing of it is sent, and no gateway or web page can name one. The viewer checks the header before it makes room for the
-  Gaussians, and takes at most 1,000,000. The file then goes through the plugin GDGS to the driver of the graphics card, which
+  Gaussians, and takes at most 1,000,000. It refuses a file in which any number for the graphics card is none or infinite. **A number that is only absurd
+  passes**, such as a Gaussian a million kilometres wide, and the plugin does not check how much work that makes. The file goes through the plugin GDGS to the driver of the graphics card, which
   nobody has checked against a hostile file: **open only splats you trust**. A splat of a home is a map of it, so keep it off the repository
 - **The dev container's browser desktop has no password.** It is meant to be published
   on the loopback interface of the host only; keep it that way.

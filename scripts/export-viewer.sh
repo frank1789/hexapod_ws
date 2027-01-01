@@ -6,6 +6,8 @@
 #
 #   hexapod-viewer.x86_64    Linux
 #   hexapod-viewer.exe       Windows
+#   hexapod-viewer-splat.sh, hexapod-viewer-splat.bat
+#                            the same with a Gaussian splat, from a file they are given
 #
 # Godot runs in a container, at the version and checksum docker/Dockerfile pins, so
 # nothing is installed here. The first run downloads 1.4 GB. The web viewer needs none
@@ -22,4 +24,8 @@ fi
 
 output="${1:-dist/viewer}"
 docker build -f docker/Dockerfile --target viewer-apps --output "type=local,dest=${output}" .
+readonly LAUNCHERS=src/hexapod_viewer/launchers
+install -m 755 "${LAUNCHERS}/hexapod-viewer-splat.sh" "${output}/"
+# Windows wants its own line ends in a batch file, whatever this checkout has.
+sed 's/\r*$/\r/' "${LAUNCHERS}/hexapod-viewer-splat.bat" >"${output}/hexapod-viewer-splat.bat"
 ls -l "${output}"
