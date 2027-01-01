@@ -163,6 +163,29 @@ const FOLLOW := "follow"
 const FOLLOW_TOOLTIP := "Let the view go along with the robot"
 const RESET_VIEW := "reset view"
 const RESET_VIEW_TOOLTIP := "Look at the robot again, wherever it is, as when the window opened"
+## The switch and the line of the Gaussian splat, which only the programs have.
+const SPLAT := "splat"
+const SPLAT_TOOLTIP := "Show the Gaussian splat this program was started with, as -- --splat=<file.ply>"
+const SPLAT_LINE := "splat: %s"
+const SPLAT_NOT_ASKED := "none, no file was given: start with -- --splat=<file.ply>"
+const SPLAT_READING := "reading %s, %d Gaussians. A large file takes minutes"
+const SPLAT_SHOWN := "%s, %d Gaussians; where it is beside the robot is not measured: nothing aligns the two"
+const SPLAT_HIDDEN := "%s, %d Gaussians, switched off"
+## The name of the file, and why nothing of it is shown.
+const SPLAT_NONE := "none, %s: %s"
+const SPLAT_OTHER_RENDERER := "this window is drawn with %s, and a splat needs %s"
+const SPLAT_NO_CARD := "a splat needs a graphics card of its own, and this window is drawn by the processor or its graphics"
+const SPLAT_NO_BACKEND := "the plugin that draws splats does not start here"
+## By the names of Problem in splat_state.gd.
+const SPLAT_PROBLEMS := {
+	"NOT_FOUND": "there is no such file. Give the whole path",
+	"UNREADABLE": "the file cannot be opened",
+	"NOT_A_SPLAT": "not a splat this viewer reads, which is a binary .ply with 3D Gaussians",
+	"CUT_SHORT": "the file ends before its last Gaussian",
+	"EMPTY": "there is no Gaussian in it",
+	"TOO_MANY": "%d Gaussians, and more than %d were never tried",
+	"BAD_PLACES": "some of its places are not numbers",
+}
 const MODEL_UNREADABLE := "no model: the file cannot be read"
 const MODEL_WITHOUT_SKELETON := "no model: the file does not have one skeleton"
 const MODEL_WITHOUT_BONE := "no model: no bone where\n%s belongs"

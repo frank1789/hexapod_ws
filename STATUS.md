@@ -61,7 +61,7 @@ flowchart LR
 | People and object detection | 🔴 | researched: about 80 ms for each picture on this Pi |
 | Visual SLAM | 🔴 | researched: not proven to fit a Pi 4 |
 | Places as Gaussian splats | 🔴 | researched on 28 December 2026, nothing run: record on the machine with the camera, train on the workstation from colour and depth. The splat is to grow while the robot moves: a producer for that was researched on 29 December 2026, nothing run. The one found ready for ROS 2 closes no loops and holds 60,000 Gaussians; proposed are poses from RTAB-Map and a small mapper of our own, each route with a one-day trial in `TODO.md` |
-| Splats in the viewer | 🟡 | tried on 1 January 2027, outside the viewer: GDGS v3.3.0 starts on Godot 4.8 and draws in `gl_compatibility`, 441 fps at 1M splats on the workstation (an RTX 3080 Laptop, not the 2080 Super written elsewhere). Its sort on the CPU takes 79 ms at 300k and 237 ms at 1M, over the limit of 100 ms: the owner has to choose between at most 300k, a desktop viewer on Forward+ (372 fps at 1M, sorted on the card), or no GDGS. Nothing is in the viewer; the browser was not tried. See [the results](docs/research/09h-gdgs-trial-results.txt) |
+| Splats in the viewer | 🟡 | since 1 January 2027 the Linux and the Windows program take a splat from a file and hand it to GDGS v3.3.0, Compute backend on Forward+, by the owner's decision of that day. **Nobody has seen one drawn in the viewer**: the plugin hung the Intel graphics here, so the viewer asks for a graphics card of its own. In the trial of the plugin alone the workstation drew 1M splats at 372 fps, see [the results](docs/research/09h-gdgs-trial-results.txt). Nothing aligns the splat with the robot, and no splat of its surroundings exists. The web page has none of it |
 | Voxels and mesh from the splat | 🟡 | `hexapod_voxelise` turns a splat into a collision mesh, in one full pass, since 29 December 2026: tried on made-up splats only, on Linux only. In a made-up room most of a rough floor came out as invented, which has to be settled before a navmesh, see [doc/voxel.md](doc/voxel.md). The incremental version is designed, not built; `splat-transform` itself was not run |
 | Paths and goals from the client | 🔴 | decided, nothing built but the step, which can be set: click a goal; the LattePanda is the fallback. The gait cannot follow a path yet |
 | Write path of the gateway | 🟡 | a client of the local network or Tailscale can arm, stop, set the gait, its speed and the step and slow the servos down, without a password; a stop wins, and no client can send a pose. Tried on 28 December 2026 with the real bridge, gait and servo nodes against simulated boards, from a desktop window and a web page, on a ROS domain of its own. **Not on the robot and not in the services**, which run an older, read-only image. Arming needs a stream of poses, from Maya or, where switched on, from the walk |
@@ -94,7 +94,7 @@ outside the dev container, on the image of the services. The other cases of `hex
 | `hexapod_dashboard` | 39 |
 | `hexapod_gateway` | 124 |
 | `hexapod_logger` | 137 |
-| `hexapod_viewer`, outside `colcon test` | 376 |
+| `hexapod_viewer`, outside `colcon test` | 389 |
 | `hexapod_msgs` | 13 |
 | `hexapod_perception` | 82 |
 | `hexapod_voxel` | 83 |
@@ -313,6 +313,10 @@ cut into three recordings. In a separate run at 16 phases of 2.5 s, whose script
 under a pushed body, by the real gateway, bridge, gait, model and dashboard nodes with a made-up joypad and no servo node. The viewer: 376 tests, 0 failed, and `check.sh` passed. Eleven of the new
 tests failed on the code before, and 43 faults put in on purpose were each found, some only after a test was added. **Not tried: a phone, a browser, a real link with gaps, and a walk faster than speed 1.**
 By the owner's decision of the same day `NOT LIVE` now stands over the robot when messages have been missing for 0.3 s, and for 1 s at least, where the review had asked for 1 s of silence first.
+
+On 1 January 2027 the programs learnt to take a splat, and moved to Forward+. The viewer: 389 tests, 0 failed, and `scripts/check-viewer.sh` passed; 24 faults put in on purpose were each found, three only after cases
+were added. That check draws nothing, so the window was looked at by hand, in the Linux project: Forward+ on the Intel graphics of the LattePanda, `gl_compatibility` on its processor, and the web page in Chromium, whose picture did
+not change by one pixel. **Not tried: a splat on the screen, the Windows program, any graphics card with its own memory, and the light of the robot by the owner's eye.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

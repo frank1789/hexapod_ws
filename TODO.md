@@ -169,7 +169,8 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 - [ ] Give the guide more height on a phone held sideways: the strip with `STOP` leaves it 160 of 375 pixels
 - [ ] Open the guide of the joypad on an iPhone and in Opera, press every button of the real joypad and look at its symbol
 - [ ] Publish the name of the joypad on the robot, so that the guide can say which one is read: nothing does today
-- [ ] Start the Windows program on a Windows machine: it was only ever exported
+- [ ] Start the Windows program on the workstation of the owner: it was only ever exported, and draws with
+      Vulkan since 1 January 2027
 - [ ] Leave the viewer open for hours: stability and memory were watched for minutes
 - [ ] Open the web viewer on a real tablet and phone, and in Firefox and Safari
 - [x] An image built on the station starved the camera: colcon now takes one package and two files
@@ -207,8 +208,21 @@ Splats and maps in the viewer:
       237 ms (editor build; an exported one about 0.72 of that, an estimate). **At 1M the sort
       fails the limit of 100 ms; at 300k it passes.** The Compute backend on Forward+ draws 1M at
       372 fps and sorts on the card. Numbers in `docs/research/09h-gdgs-trial-results.txt`
-- [ ] **Decision** (owner): splats in the viewer at no more than about 300k in `gl_compatibility`,
-      or a desktop viewer on Forward+ with the Compute backend, or no GDGS
+- [x] **Decision** (owner, 1 January 2027): the programs on Forward+ with the Compute backend. For the
+      web page it is to be evaluated
+- [x] The programs take a splat from a file, `--splat=<file.ply>`, and say what they show
+- [ ] **Look at a splat in the Windows program on the workstation**: nobody has seen one drawn in the
+      viewer. Start with the 100k scene of the trial, which lies on its side, and look at the switch, at
+      the robot inside it and at how long `STOP` stands still when 1M are there
+- [ ] Look at the robot in the same program without a splat: its light on Forward+ was matched to the
+      web page by measurement only
+- [ ] Align the splat with the robot: today its origin is where the walk began, and nothing measures
+      that. Needs a pose of the robot in the map of the splat
+- [ ] Say where splats come from: no splat of the robot's surroundings exists, see "Places as Gaussian
+      splats" below. Then settle which axis is up: a file is taken to have y down
+- [ ] Find out why GDGS hangs the Intel UHD graphics, and try a card of AMD. Until then the viewer
+      asks for a graphics card of its own
+- [ ] Read a splat faster: 2 minutes for 1M on the LattePanda, in GDScript
 - [ ] Splats in the browser: not tried. The sort at 300k is 79 ms on the i9 outside a browser,
       against a limit of 33 ms, so it is not expected to pass; try it or write it off
 - [ ] Correct "RTX 2080 Super" where the workstation is meant, once the owner says which machine

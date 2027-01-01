@@ -12,7 +12,7 @@ run/flush_stdout_on_print=true
 ; Draws when something changed, and looks at the network a hundred times a second.
 run/low_processor_mode=true
 run/low_processor_mode_sleep_usec=10000
-config/features=PackedStringArray("4.8", "GL Compatibility")
+config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(0.0784314, 0.0901961, 0.101961, 1)
 boot_splash/show_image=false
 
@@ -28,7 +28,9 @@ theme/custom="res://viewer_theme.tres"
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
+; The programs need Forward+ for splats. A browser has no Vulkan, and the web viewer was tuned on the other.
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.web="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=1
 environment/defaults/default_clear_color=Color(0.0784314, 0.0901961, 0.101961, 1)

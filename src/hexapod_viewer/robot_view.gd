@@ -19,6 +19,11 @@ const MARGIN := 6
 const AMBIENT_ENERGY := 1.0
 const LIGHT_ENERGY := 0.8
 const STUDIO_ENERGY := 2.0
+## The same studio in Forward+, which does not cut the lamps off at white as gl_compatibility does: a quarter of the robot
+## was burnt out there. Measured until the robot looked as it does in the other, see doc/dashboard.md.
+const FORWARD_STUDIO := "res://studio/studio_forward.gdshader"
+const FORWARD_STUDIO_ENERGY := 1.2
+const FORWARD_STUDIO_BRIGHTEST := 0.6
 ## Turned until the plates reflect a lamp in the view the panel opens with.
 const STUDIO_DEGREES := 120.0
 ## The brightest parts of the robot in the first picture, 0 to 1: above 0.5 in the light of the
@@ -29,6 +34,8 @@ const SAMPLES := 64
 ## What is reflected instead, and the lamp beside it.
 const PLAIN_LIGHT := Color(0.72, 0.72, 0.74)
 const PLAIN_LAMP_ENERGY := 1.6
+## How far the camera sees without a splat.
+const FAR_M := 10.0
 # Around every place the camera can be, and nearer than it sees.
 const WALLS_M := 8.0
 const LIGHT_DEGREES := Vector3(-50.0, -150.0, 0.0)
@@ -47,6 +54,9 @@ var _state_label := Label.new()
 var _buttons := HBoxContainer.new()
 var _follow := Button.new()
 var _reset := Button.new()
+# Of splat_layer.gd, and its switch; null in the web viewer.
+var _splat: Node3D
+var _splat_switch: Button
 var _model: Node3D
 var _walls_box: MeshInstance3D
 var _skeleton: Skeleton3D
@@ -85,7 +95,7 @@ func _init() -> void:
 	_viewport.add_child(_lamp)
 	_viewport.add_child(ground)
 	_camera.near = 0.02
-	_camera.far = 10.0
+	_camera.far = FAR_M
 	_viewport.add_child(_camera)
 	add_child(_viewport)
 	_picture.texture = _viewport.get_texture()
@@ -153,15 +163,29 @@ static func _surroundings() -> Environment:
 
 ## What lights the robot and what the metal reflects: without it metal is black. It is never seen itself, and is worked
 ## out once, in the first picture, because there may be no second one for a long time.
-static func _studio() -> Sky:
-	var material := PanoramaSkyMaterial.new()
-	material.panorama = STUDIO
-	material.energy_multiplier = STUDIO_ENERGY
+static func _studio(renderer := RenderingServer.get_current_rendering_method()) -> Sky:
 	var sky := Sky.new()
-	sky.sky_material = material
+	sky.sky_material = _forward_studio() if renderer == "forward_plus" else _panorama()
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	return sky
+
+
+static func _panorama() -> PanoramaSkyMaterial:
+	var material := PanoramaSkyMaterial.new()
+	material.panorama = STUDIO
+	material.energy_multiplier = STUDIO_ENERGY
+	return material
+
+
+static func _forward_studio() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	# By its path: the web viewer leaves the file out.
+	material.shader = load(FORWARD_STUDIO)
+	material.set_shader_parameter("panorama", STUDIO)
+	material.set_shader_parameter("energy", FORWARD_STUDIO_ENERGY)
+	material.set_shader_parameter("brightest", FORWARD_STUDIO_BRIGHTEST)
+	return material
 
 
 static func _light() -> DirectionalLight3D:
@@ -293,6 +317,35 @@ func show_feet(place: Dictionary, is_silent: bool) -> void:
 		_draw_again()
 
 
+## Have a Gaussian splat around the robot, with a switch and a line that says what is shown. For the programs only.
+func take_splat(layer: Node3D) -> void:
+	_splat = layer
+	_viewport.add_child(layer)
+	_splat_switch = Button.new()
+	_splat_switch.text = Labels.SPLAT
+	_splat_switch.tooltip_text = Labels.SPLAT_TOOLTIP
+	_splat_switch.focus_mode = FOCUS_NONE
+	_splat_switch.toggle_mode = true
+	_splat_switch.toggled.connect(layer.switch)
+	_buttons.add_child(_splat_switch)
+	_buttons.move_child(_splat_switch, 0)
+	layer.changed.connect(_show_splat)
+	_show_splat()
+
+
+func _show_splat() -> void:
+	var is_shown: bool = _splat.state.is_shown()
+	_splat_switch.disabled = not _splat.state.can_be_switched()
+	_splat_switch.set_pressed_no_signal(is_shown)
+	_camera.compositor = _splat.compositor if is_shown else null
+	_camera.far = _splat.FAR_M if is_shown else FAR_M
+	# The plugin draws into the picture that MSAA then replaces by its own, without the splat.
+	_viewport.msaa_3d = Viewport.MSAA_DISABLED if is_shown else Viewport.MSAA_4X
+	_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if is_shown else Viewport.SCREEN_SPACE_AA_DISABLED
+	_tell()
+	_draw_again()
+
+
 ## Where on the ground the robot is said to be from, in words.
 func say_place(words: String) -> void:
 	if words != _place_words:
@@ -319,7 +372,7 @@ func _look() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _is_due:
+	if _is_due or (_splat != null and _splat.is_settling(Time.get_ticks_msec())):
 		_draw_if_seen()
 
 
@@ -429,6 +482,8 @@ func _tell() -> void:
 	var lines := PackedStringArray([Labels.ROBOT_NOTE])
 	if not _place_words.is_empty():
 		lines.append(Labels.PLACE % _place_words)
+	if _splat != null:
+		lines.append(Labels.SPLAT_LINE % _splat.state.words())
 	if not _device.is_empty() and _studio_light >= 0.0:
 		var words := Labels.STUDIO_MISSING if _studio_light < STUDIO_LEAST_LIGHT else Labels.STUDIO_THERE
 		lines.append(Labels.ROBOT_LIGHT % [_device, _studio_light, words])

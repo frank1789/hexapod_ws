@@ -66,6 +66,10 @@ func tell_light(device: String) -> void:
 	_view.tell_light(device)
 
 
+func take_splat(layer: Node3D) -> void:
+	_view.take_splat(layer)
+
+
 func take_joints(data: Dictionary, now_ms: int) -> void:
 	_pose.take_joints(data, now_ms)
 	_motion.hear_angles(now_ms)

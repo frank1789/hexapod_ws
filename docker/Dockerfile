@@ -204,6 +204,9 @@ WORKDIR /viewer
 # The first import opens the theme before it has imported the fonts the theme
 # names, and complains; they are in the exports all the same. So its words are
 # dropped, and a second import, where everything is there, must have none.
+#
+# The names of the files of an export stand in it as plain text: the web page has
+# nothing of the plugin for splats, and the programs have it with its licence.
 RUN mkdir -p /out/web /out/linux /out/windows \
     && if [ ! -x /opt/godot/godot ]; then \
         echo "no Godot on $(uname -m): the image will have no web viewer"; \
@@ -216,6 +219,9 @@ RUN mkdir -p /out/web /out/linux /out/windows \
         && /opt/godot/godot --headless --export-release Windows /out/windows/hexapod-viewer.exe \
         && test -s /out/web/index.wasm -a -s /out/web/index.pck \
         && test -s /out/linux/hexapod-viewer.x86_64 -a -s /out/windows/hexapod-viewer.exe \
+        && ! grep -aoE 'addons/gdgs|splat_[a-z]+\.gd' /out/web/index.pck \
+        && grep -aqF addons/gdgs/LICENSE /out/linux/hexapod-viewer.x86_64 \
+        && grep -aqF addons/gdgs/LICENSE /out/windows/hexapod-viewer.exe \
         && gzip -9 -k /out/web/*.wasm /out/web/*.js /out/web/*.pck /out/web/*.html \
         && ls -l /out/*; \
     fi

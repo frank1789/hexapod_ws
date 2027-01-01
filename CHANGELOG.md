@@ -18,6 +18,10 @@ subjects.
 
 ### Added
 
+- **The Linux and the Windows program can show a Gaussian splat around the robot**: `-- --splat=<file.ply>`, with a switch beside `follow` and a line that says which file, how many Gaussians, or why
+  there is none. It is drawn by the plugin GDGS v3.3.0 (MIT), which is now in `src/hexapod_viewer/addons/gdgs`. **Where it is beside the robot is not measured: nothing aligns the two.** It needs Vulkan and a
+  graphics card of its own, and takes at most 1,000,000 Gaussians. **Nobody has seen a splat drawn in the viewer yet.** The web page has none of this. See [doc/dashboard.md](doc/dashboard.md#a-splat-around-the-robot)
+
 - **A body moved in Maya moves on the 3D robot, and its feet stand.** Before, the body stood still and level, and the six feet slid under it, up to 9 cm. The viewer
   now works the body out from the angles, so that the feet that stand stay where the walk has them, and says below the model by how many of the six: it is not measured. Feet that are
   lifted move alone. When nobody can tell which feet stand, as with a whole side lifted, the body is level as before, and the line says that feet can slide. While a walk steps
@@ -322,6 +326,8 @@ subjects.
 
 ### Changed
 
+- **The Linux and the Windows program draw with Vulkan (Forward+) now, not with OpenGL.** The web page stays on WebGL 2. Where the program ends at its start, as with a software Vulkan, start it with
+  `--rendering-method gl_compatibility`. The robot is lit by the same studio with a limit for its lamps, or a quarter of it would be white; it looks nearly as before, by measurement and not yet by the owner's eye
 - **The Maya panel no longer switches Rig → robot off when a joint of the rig goes further than its servo can.** It
   [sends the last pose in range again](tools/maya/README.md#when-the-rig-goes-further-than-a-servo-can), so the robot
   holds still, names the joint in the box and marks it red in the table, and resumes by itself. No angle is clamped.

@@ -18,6 +18,8 @@ const NAME_OF_GPU := """(() => {
 	const names = gl && gl.getExtension("WEBGL_debug_renderer_info");
 	return gl ? gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "no WebGL 2";
 })()"""
+## Not in the web viewer, which leaves it out with the plugin: see export_presets.cfg.
+const SPLAT_LAYER := "res://splat_layer.gd"
 const SMALLEST_WINDOW := Vector2i(1100, 700)
 ## Below this all panels stand under each other.
 const NARROW_WIDTH := 1100.0
@@ -93,6 +95,9 @@ func _ready() -> void:
 		get_window().min_size = SMALLEST_WINDOW
 		_top_bar.set_address(arguments.get("server", _saved_address()))
 		_open(GatewayAddress.url_of(_top_bar.address()))
+		var splat: Node3D = load(SPLAT_LAYER).new()
+		_robot.take_splat(splat)
+		splat.open(arguments.get("splat", ""))
 	if arguments.has("capture"):
 		var capture := Capture.new()
 		capture.path = arguments["capture"]
@@ -323,10 +328,10 @@ func shown() -> Dictionary:
 	}
 
 
-## What stands after `--` on the command line, as name -> value.
-static func _arguments() -> Dictionary:
+## What stands after `--` on the command line, as name -> value. A name without a value is left out.
+static func _arguments(given := OS.get_cmdline_user_args()) -> Dictionary:
 	var arguments := {}
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--"):
+	for argument in given:
+		if argument.begins_with("--") and argument.contains("="):
 			arguments[argument.get_slice("=", 0).trim_prefix("--")] = argument.substr(argument.find("=") + 1)
 	return arguments

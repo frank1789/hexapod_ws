@@ -97,7 +97,8 @@ func test_the_robot_is_lit_by_the_picture_of_a_studio() -> void:
 	# It is drawn once and may then rest for long: a sky that takes several pictures is not ready.
 	check_equal(environment.sky.process_mode if environment.sky != null else -1, Sky.PROCESS_MODE_QUALITY, "worked out at once")
 	check_equal(view._viewport.render_target_update_mode, SubViewport.UPDATE_DISABLED, "and drawn only when something moves")
-	var studio := environment.sky.sky_material as PanoramaSkyMaterial if environment.sky != null else null
+	# The renderer of a test without a window is that of the programs.
+	var studio := RobotView._studio("gl_compatibility").sky_material as PanoramaSkyMaterial
 	check(studio != null and studio.panorama != null, "a panorama")
 	if studio != null and studio.panorama != null:
 		var picture := studio.panorama.get_image()
@@ -108,6 +109,21 @@ func test_the_robot_is_lit_by_the_picture_of_a_studio() -> void:
 				brightest = maxf(brightest, picture.get_pixel(x, y).get_luminance())
 		check(brightest > 4.0, "lamps brighter than white, or it is no HDR: %.1f" % brightest)
 	view.free()
+
+
+## Forward+ does not cut the lamps off at white. Without a limit a quarter of the robot was pure white there.
+func test_forward_plus_gets_the_same_studio_with_a_limit() -> void:
+	check(RobotView._studio("gl_compatibility").sky_material is PanoramaSkyMaterial, "as it always was in a browser")
+	var sky := RobotView._studio("forward_plus")
+	check_equal(sky.process_mode, Sky.PROCESS_MODE_QUALITY, "worked out at once")
+	var studio := sky.sky_material as ShaderMaterial
+	check(studio != null and studio.shader != null, "a shader of its own")
+	if studio != null and studio.shader != null:
+		check_equal(studio.get_shader_parameter("panorama"), RobotView.STUDIO, "the same picture")
+		var names := studio.shader.get_shader_uniform_list().map(func(uniform: Dictionary) -> String: return uniform["name"])
+		for name: String in ["panorama", "energy", "brightest"]:
+			check(names.has(name), "the shader knows %s" % name)
+		check(studio.get_shader_parameter("brightest") < 1.0, "no lamp is white")
 
 
 ## A device that cannot make the reflections must not leave the metal black.

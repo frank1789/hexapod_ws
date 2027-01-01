@@ -93,6 +93,17 @@ Leave the display driver alone: with `--display-driver wayland` Godot 4.8 did no
 when the window closed in 3 runs of 17 here. With X11 it ended in all of 11. The cause was not
 found.
 
+**The programs draw with Vulkan (Forward+), the web page with WebGL 2 (Compatibility)**, since 1 January 2027, because [a splat](#a-splat-around-the-robot)
+needs the first and a browser has only the second. Both are set in `project.godot`; `rendering_method.web` is the one of the page. Without
+Vulkan the program goes back to OpenGL by itself, and a line in the terminal says so. Where it ends at its start, ask for OpenGL:
+
+```sh
+./hexapod-viewer.x86_64 --rendering-method gl_compatibility -- --server=192.168.1.63
+```
+
+That is needed where a processor imitates the graphics card: with Mesa's software Vulkan, 25.2.8 and 24.0.5, Godot 4.8 crashed inside the driver before its first
+picture, without any splat.
+
 `--capture=<file.png> --seconds=30` beside it prints the rates every five seconds, saves what
 the window shows, and closes it.
 
@@ -323,8 +334,8 @@ bright it is, and `STUDIO_DEGREES`, how far it is turned; at 120° the upper pla
 - **It may cost about a millisecond a frame on the LattePanda.** Two rounds took 23.1 and 22.2 ms a frame with the studio, and 20.4 and 21.9 with the
   painted sky. The two sides do not overlap, and two rounds are too few to tell the cost from the noise: earlier timings, with the
   pictures at 1024, spread from 21 to 29 ms. As before, a frame is drawn only when a joint or the view moves.
-- **The web page shows the same reflections as the programs.** Both use the Compatibility renderer: in the panel no pixel of the robot differed by
-  more than 12 levels. Neither has reflections of one part of the robot in another, nor shadows.
+- **The web page shows nearly the same reflections as the programs.** Until 1 January 2027 both used the Compatibility renderer, and no pixel of the robot
+  differed by more than 12 levels. For the difference now see [the light of the programs](#the-light-of-the-programs). Neither has reflections of one part of the robot in another, nor shadows.
 
 A round is the time by the clock for 200 frames, divided by 200: the view of the model alone, 1440×900, all joints at 90°, seen from 80° above and
 turning by 1° a frame, without waiting for the screen. The rounds took turns, painted sky first. The program ran at the lowest
@@ -332,6 +343,24 @@ priority (`nice -n 19`) beside the other work of the machine, whose load was not
 
 The rest was measured as the figures above, on 29 December 2026; *blown* is a pixel with all three colours above 250. The web page was Firefox on the
 LattePanda, **drawing on the processor**: a phone, or a browser with a graphics card, was not tried.
+
+#### The light of the programs
+
+The studio was tuned in the Compatibility renderer, which cuts its lamps off at white. Forward+ keeps them as bright as they are, and **a quarter of the robot was
+pure white there**. So the programs light the robot with the same picture through a shader of their own, `studio/studio_forward.gdshader`, with a limit:
+`FORWARD_STUDIO_ENERGY` 1.2 and `FORWARD_STUDIO_BRIGHTEST` 0.6. The web page keeps what it had.
+
+Measured on 1 January 2027, the view of the model alone, 900×700, at rest: Forward+ on the Intel UHD graphics of the LattePanda against Compatibility on its processor. *Differs* is the mean over
+the three colours and the pixels of the robot, in levels of 255; *lightest* is the brightness that 5 % of them pass.
+
+| | Differs | Middle | Lightest | Pure white |
+|---|---|---|---|---|
+| Compatibility, the web page | | 110 | 154 | 0 % |
+| Forward+ with the numbers of Compatibility | 66.5 | 180 | 255 | 25 % |
+| Forward+ with the limit | 6.4 | 123 | 146 | 0 % |
+
+What the renderer changes besides: Forward+ computes light in linear colour and Compatibility in sRGB, the lamp of the edges included, so the two cannot agree
+everywhere. The grid and the background have no light and look the same by eye. The numbers of the lamp, the surroundings and the materials are the same for both. **The owner has not seen it.**
 
 #### Without the studio
 
@@ -354,6 +383,62 @@ light colour, which needs no picture and no cubemap, and makes the lamp as stron
 The missing features were hidden from the page by a script that ran before the engine. In the shape of a phone, 390×844 with three pixels in one,
 the light read was 0.53, and 0.14 without the cubemaps. It imitates an iPhone and is none. In a window of 1090×800, where the view is more than three times as
 wide as high, it was 0.56 and 0.17. There the first version, which read the whole picture with all its background, read 0.23 and took the studio for missing.
+
+#### A splat around the robot
+
+The Linux and the Windows program can show a Gaussian splat in this view, from a file on the computer they run on. The web page cannot.
+
+```sh
+./hexapod-viewer.x86_64 -- --server=192.168.1.63 --splat=/home/me/room.ply
+hexapod-viewer.exe -- --server=192.168.1.63 --splat=C:\splats\room.ply
+```
+
+**Nobody has seen a splat drawn in the viewer yet.** The plugin drew one on the owner's workstation on 1 January 2027, [by itself](../docs/research/09h-gdgs-trial-results.txt),
+at 372 frames a second with 1,000,000 Gaussians. Here only what is around it was checked, see below.
+
+- **Where the splat is beside the robot is not measured, and the line below the model says so.** It stands in the frame of the view, with the origin of the file where the walk
+  began, and at the scale of the file. The robot walks through it by its counted steps. Nothing aligns the two, and no splat of the robot's surroundings exists.
+- **The file is taken to have y down**, as the usual training programs write it, and is turned by half a turn around z, as the plugin does. One with z up, such as the courtyard of the trial, lies on its side.
+- `splat`, beside `follow`, switches it off and on. Off, or without a file, the view is drawn as if there were no plugin.
+- **Reading is slow**: on the LattePanda the exported program took 12 s for 100,000 Gaussians and 2 minutes for 1,000,000. The window can be used meanwhile. It is closed at once when you
+  close it, by ending the process. **When a large splat is there the window stands still for a moment, `STOP` included**: for about half a second at 1,000,000 in the trial. The joypad does not wait for it.
+- With a splat the camera sees 100 m far instead of 10, and the edges are smoothed by SMAA instead of MSAA: Godot puts the picture of MSAA over that of the plugin.
+
+| The line says `splat: ...` | When |
+|---|---|
+| `room.ply, 250000 Gaussians; where it is beside the robot is not measured: nothing aligns the two` | the plugin was given it to draw. Whether it appears on the screen the viewer cannot know |
+| `room.ply, 250000 Gaussians, switched off` | the switch is off |
+| `reading room.ply, 250000 Gaussians. A large file takes minutes` | the number is what the file claims, until it is read |
+| `none, no file was given: ...` | there was no `--splat=<file>`; `--splat <file>`, without `=`, is none either |
+| `none, room.ply: there is no such file. Give the whole path` | a path that does not begin with `/` or a drive counts from the directory of the program, not from that of the shell |
+| `none, room.ply: not a splat this viewer reads, ...` | it wants a binary little-endian `.ply` with the properties of 3D Gaussian Splatting. No compressed `.ply`, `.splat` or `.sog` |
+| `none, room.ply: the file ends before its last Gaussian`, `there is no Gaussian in it`, `some of its places are not numbers` | the file is damaged |
+| `none, room.ply: 3892259 Gaussians, and more than 1000000 were never tried` | `MOST_GAUSSIANS` in `splat_state.gd` |
+| `none, room.ply: this window is drawn with gl_compatibility, and a splat needs forward_plus` | `--rendering-method`, or no Vulkan. The file is not read |
+| `none, room.ply: a splat needs a graphics card of its own, ...` | the graphics inside a processor, or a processor alone. The file is not read |
+| `none, room.ply: the plugin that draws splats does not start here` | its backend `Compute` was not chosen |
+
+**A graphics card of its own is asked for because the plugin hung another.** On 1 January 2027 the Intel UHD graphics of the LattePanda stopped responding with 100,000 Gaussians
+(`GPU HANG`, `Vulkan device was lost`), and that ends the program. Why was not looked into, and it was not repeated: the desktop of the station is on the same graphics. Of the cards with their own memory only the NVIDIA one of the trial is known to work; on AMD and Intel
+ones it is not tried, and a hang there would end the program too.
+
+**What was checked without a splat on the screen**: the program draws the robot with Forward+ on that Intel graphics; a red square, written at the moment and into the picture where
+the plugin writes its own, appears with the settings of a splat, vanishes with MSAA, and follows the switch. Reading, placing and every line of the table are tested.
+
+**The plugin** is GDGS, kept as it was released in `src/hexapod_viewer/addons/gdgs/`, and not changed:
+
+| | |
+|---|---|
+| Version | **v3.3.0**, 30 July 2026 |
+| Source | <https://github.com/ReconWorldLab/godot-gaussian-splatting/releases/tag/v3.3.0>, `gdgs-3.3.0.zip`, sha256 `5180b041e750f0c244e30b11ddf58548a9f1f815f69576d1005a0917f2cf8afa` |
+| Licence | MIT, in its `LICENSE`, which the programs carry inside |
+| States | Godot 4.3 or newer; its own tests run on 4.3 and 4.7.1. On 4.8 it was tried here |
+| Why this one | its `Compute` backend sorts on the graphics card. Its `Raster` backend would run in a browser, but sorts on the processor: 237 ms at 1,000,000, over the limit of 100 |
+
+- It is not switched on as a plugin of the editor: that would only import splats into the project. The viewer loads what it needs by path.
+- **The web page has none of it.** `export_presets.cfg` leaves `addons/`, the scripts `splat_*.gd` and the shader of the studio out, a test holds the list, and the build of the image fails when the names are in the page. The page has the same 141
+  files as before, and grew from 5,260,310 to 5,263,770 bytes, compressed, by words and by the switch it never shows.
+- To update it, put the files of the new release in its place, and the version, the date and the checksum here.
 
 #### Why the robot was dark
 
