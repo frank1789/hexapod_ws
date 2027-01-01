@@ -200,10 +200,19 @@ The viewer is a Godot project, `src/hexapod_viewer`, that reads the robot throug
 
 Splats and maps in the viewer:
 
-- [ ] **One day: splats.** GDGS, Raster backend, on a copy of the viewer with a public scene of
-      100k, 300k and 1M splats. Drop it if it does not start on Godot 4.8, draws under 60 fps
-      at 1M on the RTX 2080 Super or sorts for over 100 ms; no splats in the browser if the
-      sort passes 33 ms at 300k or the mean is under 20 fps
+- [x] **One day: splats.** Done on 1 January 2027 on the workstation, which has an RTX 3080 Laptop
+      and an i9-11980HK, not the RTX 2080 Super the limits were written for. GDGS v3.3.0, Raster
+      backend, in `gl_compatibility`, on a project of its own with a public courtyard cut to 100k,
+      300k and 1M splats: it starts on Godot 4.8; 331, 402 and 441 fps; the sort takes 28, 79 and
+      237 ms (editor build; an exported one about 0.72 of that, an estimate). **At 1M the sort
+      fails the limit of 100 ms; at 300k it passes.** The Compute backend on Forward+ draws 1M at
+      372 fps and sorts on the card. Numbers in `docs/research/09h-gdgs-trial-results.txt`
+- [ ] **Decision** (owner): splats in the viewer at no more than about 300k in `gl_compatibility`,
+      or a desktop viewer on Forward+ with the Compute backend, or no GDGS
+- [ ] Splats in the browser: not tried. The sort at 300k is 79 ms on the i9 outside a browser,
+      against a limit of 33 ms, so it is not expected to pass; try it or write it off
+- [ ] Correct "RTX 2080 Super" where the workstation is meant, once the owner says which machine
+      that was
 - [ ] Define tiles (splat, mesh) and their manifest in `doc/gateway-protocol.md`, with recorded
       fixtures
 - [ ] Serve them from the gateway, with no way out of their folder, with tests

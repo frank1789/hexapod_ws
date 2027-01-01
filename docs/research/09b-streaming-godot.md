@@ -270,3 +270,31 @@ e [note della 4.8](https://godotengine.org/releases/4.8/) (pagine lette solo in 
 blog di Spark 2.0; pagine SOG e formati di PlayCanvas; repository SPZ; registro glTF; codice di
 `hexapod_gateway`. **[NV]**: byte per splat di `.splat` e `.compressed.ply`, data di ratifica di
 KHR, Streamed SOG, nvblox, ink2godot, godot_rviz2 (letti come riassunti di ricerca).
+
+## 10. Esito del primo esperimento (1 gennaio 2027)
+
+Eseguito sulla workstation del proprietario: i9-11980HK, **RTX 3080 Laptop 16 GB** (non la 2080
+Super ipotizzata sopra), Windows, Godot 4.8 ufficiale, GDGS v3.3.0, finestra 1440x900, V-sync
+spento, 20 s di orbita. Scena: GSPB_11 Courtyard (Zenodo, CC BY 4.0), tagliata a caso a 100 k,
+300 k e 1 M. Progetto di prova a sé, non il viewer. Numeri completi in
+[09h-gdgs-trial-results.txt](09h-gdgs-trial-results.txt). Tutto misurato [V].
+
+| Splat | Raster `gl_compatibility`: FPS medi / 1 % peggiore | Sort CPU medio / max | Compute Forward+: FPS medi |
+|---|---|---|---|
+| 100 k | 331 / 35 | 28 / 46 ms | 864 |
+| 300 k | 402 / 76 | 79 / 113 ms | 722 |
+| 1 M | 441 / 125 | 237 / 342 ms | 372 |
+
+- **Parte su 4.8**: sì, import senza errori, i cinque test headless del plugin passano.
+- **60 FPS a 1 M**: sì, con ampio margine.
+- **Sort entro 100 ms**: sì a 300 k, **no a 1 M** (237 ms con l'editor; circa 171 ms stimati per
+  un export, fattore 0,72 misurato sull'N5105 [R]). Il sort è asincrono: i fotogrammi non
+  rallentano, ma l'ordine arriva in ritardo di quel tempo mentre la camera ruota.
+- **Compute su Forward+** funziona sulla NVIDIA con la 4.8 e ordina sulla scheda; il viewer oggi
+  è `gl_compatibility`, e l'export Web non può usarlo.
+- Sull'N5105, senza disegnare: sort medio 67, 164 e 523 ms.
+- **Non provato**: export Web, Linux nativo, uno splat vero di una stanza, i tagli non casuali.
+  I tagli casuali sono radi: a 100 k e 300 k coprono meno schermo e lusingano gli FPS.
+
+Secondo le soglie scritte, il Raster va abbandonato a 1 M e regge a 300 k. Resta al proprietario
+scegliere fra un tetto di circa 300 k, un viewer desktop su Forward+ con Compute, o nessun GDGS.

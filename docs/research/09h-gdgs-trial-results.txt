@@ -1,0 +1,71 @@
+GDGS v3.3.0 on Godot 4.8-stable (official), Windows 10.0.26300
+2027-01-01T12:17:32, 20 s on the orbit after 3 s
+
+DROP CRITERIA (raster_gl)
+  starts on this Godot: yes
+  at least 60 fps at 1M: yes, 440.6
+  sort within 100 ms at 1M: NO, mean 236.88, max 341.5
+    an exported viewer would take about 171 ms: an ESTIMATE, 0.72 of the mean
+
+CPU ALONE: loading and sorting, nothing drawn
+  courtyard_100k: ok
+    sort ms mean 20.93, max 24.17, count 20
+    PLY read by the script of GDGS 7137.36 ms, peak memory 115.5 MiB
+    imported resource loaded in 18.57 ms, then 33.38 ms to textures
+  courtyard_300k: ok
+    sort ms mean 73.03, max 84.99, count 20
+    PLY read by the script of GDGS 21597.3 ms, peak memory 255.9 MiB
+    imported resource loaded in 47.98 ms, then 117.06 ms to textures
+  courtyard_1m: ok
+    sort ms mean 254.85, max 275.63, count 20
+    PLY read by the script of GDGS 92463.52 ms, peak memory 747.2 MiB
+    imported resource loaded in 246.38 ms, then 656.92 ms to textures
+
+RASTER on gl_compatibility: what the real viewer would run. THE TRIAL
+  courtyard_100k: ok
+    GPU NVIDIA GeForce RTX 3080 Laptop GPU (NVIDIA), gl_compatibility/opengl3, 3.3.0 NVIDIA 591.74
+    fps mean 330.5, 1% low 35.0, min 6.8 (6611 frames in 20.01 s)
+    window 1440x900, screen (3840, 2160), V-sync mode 0, covered 63.3 %
+    sort ms mean 27.75, max 45.84, count 314
+    late by ms mean 32.16, max 148.2
+    imported resource loaded in 29.3 ms, then 1048.97 ms to textures
+    static memory 107.3 MiB (peak 131.2), video memory 35.9 MiB (textures 29.8, buffers 6.2)
+  courtyard_300k: ok
+    GPU NVIDIA GeForce RTX 3080 Laptop GPU (NVIDIA), gl_compatibility/opengl3, 3.3.0 NVIDIA 591.74
+    fps mean 402.1, 1% low 75.6, min 42.2 (8042 frames in 20.0 s)
+    window 1440x900, screen (3840, 2160), V-sync mode 0, covered 89.0 %
+    sort ms mean 79.16, max 112.51, count 242
+    late by ms mean 82.51, max 114.35
+    imported resource loaded in 88.02 ms, then 269.29 ms to textures
+    static memory 205.8 MiB (peak 297.2), video memory 73.4 MiB (textures 67.1, buffers 6.2)
+  courtyard_1m: ok
+    GPU NVIDIA GeForce RTX 3080 Laptop GPU (NVIDIA), gl_compatibility/opengl3, 3.3.0 NVIDIA 591.74
+    fps mean 440.6, 1% low 125.0, min 19.7 (8813 frames in 20.0 s)
+    window 1440x900, screen (3840, 2160), V-sync mode 0, covered 99.4 %
+    sort ms mean 236.88, max 341.5, count 84
+    late by ms mean 240.18, max 345.57
+    imported resource loaded in 216.91 ms, then 720.97 ms to textures
+    static memory 548.4 MiB (peak 870.0), video memory 204.5 MiB (textures 198.0, buffers 6.5)
+
+COMPUTE on Forward+ (Vulkan): OPTIONAL, the real viewer does not use it
+  courtyard_100k: ok
+    GPU NVIDIA GeForce RTX 3080 Laptop GPU (NVIDIA), forward_plus/vulkan, 1.4.325
+    fps mean 863.5, 1% low 238.6, min 86.2 (17270 frames in 20.0 s)
+    window 1440x900, screen (3840, 2160), V-sync mode 0, covered 69.1 %
+    imported resource loaded in 21.31 ms, then 383.89 ms to textures
+    static memory 117.3 MiB (peak 140.0), video memory 179.6 MiB (textures 57.8, buffers 63.4)
+  courtyard_300k: ok
+    GPU NVIDIA GeForce RTX 3080 Laptop GPU (NVIDIA), forward_plus/vulkan, 1.4.325
+    fps mean 721.7, 1% low 218.2, min 26.1 (14435 frames in 20.0 s)
+    window 1440x900, screen (3840, 2160), V-sync mode 0, covered 84.8 %
+    imported resource loaded in 64.93 ms, then 234.45 ms to textures
+    static memory 214.9 MiB (peak 283.3), video memory 414.9 MiB (textures 57.8, buffers 154.7)
+  courtyard_1m: ok
+    GPU NVIDIA GeForce RTX 3080 Laptop GPU (NVIDIA), forward_plus/vulkan, 1.4.325
+    fps mean 372.2, 1% low 268.0, min 102.9 (7444 frames in 20.0 s)
+    window 1440x900, screen (3840, 2160), V-sync mode 0, covered 99.0 %
+    imported resource loaded in 292.43 ms, then 490.09 ms to textures
+    static memory 551.3 MiB (peak 780.0), video memory 917.8 MiB (textures 57.8, buffers 474.1)
+
+1% low: the mean rate of the slowest hundredth of the frames. min: the slowest frame.
+sort: sort_into of GDGS. late by: from the order to sort to the frame that uses it.
