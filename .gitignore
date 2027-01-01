@@ -99,6 +99,9 @@ compile_commands.json
 
 # What Godot writes into a project it opens
 .godot/
+# The same, in a plugin that is kept as it was released, but for the two files that came with it
+/src/hexapod_viewer/addons/**/*.uid
+/src/hexapod_viewer/addons/**/*.glsl.import
 
 # The viewer as programs, written by scripts/export-viewer.sh
 /dist/

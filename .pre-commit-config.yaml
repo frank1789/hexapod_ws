@@ -10,11 +10,12 @@
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
 
-# Generated/binary assets: reformatting them is pure noise.
+# Generated/binary assets: reformatting them is pure noise. The plugin under addons/ is somebody else's, kept as released.
 exclude: |
   (?x)^(
     src/hexapod_description/meshes/.*|
-    src/reference_img/.*
+    src/reference_img/.*|
+    src/hexapod_viewer/addons/.*
   )$
 
 repos:
