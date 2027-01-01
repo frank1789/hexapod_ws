@@ -222,8 +222,13 @@ Splats and maps in the viewer:
 - [ ] Find out why GDGS hangs the Intel UHD graphics, and try a card of AMD. Until then the viewer
       asks for a graphics card of its own
 - [ ] Read a splat faster: 2 minutes for 1M on the LattePanda, in GDScript
-- [ ] Splats in the browser: not tried. The sort at 300k is 79 ms on the i9 outside a browser,
-      against a limit of 33 ms, so it is not expected to pass; try it or write it off
+- [x] Splats in the browser, tried on 1 January 2027 in the owner's Opera and iPhone: a web
+      export has WebGL 2 alone, so no Compute; GDGS Raster needs a patch of a few lines and sorts
+      on the main thread. At 300k: 9 fps turning and 108 ms a sort in Opera, 0.7 fps and 1.5 s on
+      the iPhone, against limits of 20 fps and 33 ms. **No GDGS splats in the web dashboard**;
+      see section 11 of `docs/research/09b-streaming-godot.md`
+- [ ] **Decision** (owner): the web dashboard without splats, or a JavaScript splat renderer
+      beside the Godot canvas (Spark, PlayCanvas, SuperSplat: none tried), or points and mesh only
 - [ ] Correct "RTX 2080 Super" where the workstation is meant, once the owner says which machine
       that was
 - [ ] Define tiles (splat, mesh) and their manifest in `doc/gateway-protocol.md`, with recorded

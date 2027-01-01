@@ -298,3 +298,31 @@ spento, 20 s di orbita. Scena: GSPB_11 Courtyard (Zenodo, CC BY 4.0), tagliata a
 
 Secondo le soglie scritte, il Raster va abbandonato a 1 M e regge a 300 k. Resta al proprietario
 scegliere fra un tetto di circa 300 k, un viewer desktop su Forward+ con Compute, o nessun GDGS.
+
+## 11. Esito nel browser (1 gennaio 2027)
+
+Export Web del progetto di prova, stesse impostazioni del viewer (senza thread, `gl_compatibility`,
+WebGL 2), GDGS v3.3.0 Raster con una correzione di poche righe: così com'è pubblicato nel browser
+non disegna, perché chiama `get_rendering_device()`. Servito dalla station, aperto dal proprietario
+su Opera (Windows, RTX 3080 Laptop, finestra 3750x1870) e su Safari (iPhone, iOS 18.7). Tutto
+misurato [V], dai browser stessi.
+
+| Dispositivo | Splat | FPS ruotando (medi) | FPS a camera ferma | Sort medio / max |
+|---|---|---|---|---|
+| Opera | 100 k | 70 | 101 | 39 / 58 ms |
+| Opera | 300 k | 9 | 98 | 108 / 135 ms |
+| iPhone | 100 k | 0,4 | 59 | 524 / 533 ms |
+| iPhone | 300 k | 0,7 | 60 | 1516 / 1534 ms |
+
+- **Forward+ e Compute nel browser non esistono**: la documentazione della 4.8 dice che l'export
+  Web usa solo WebGL 2 e che WebGPU non è supportato [V, letto].
+- Senza thread il sort gira sul thread principale e **tiene fermo il fotogramma** per tutta la sua
+  durata. Un export con thread richiede HTTPS e intestazioni che il gateway oggi non dà.
+- Soglie scritte (sort entro 33 ms a 300 k, almeno 20 FPS medi): **fallite su entrambi**. Sull'iPhone
+  il sort è oltre dieci volte più lento che su Opera; la pagina è stata nascosta almeno una volta
+  durante la misura, ma il sort da solo dà gli stessi tempi.
+- Sull'N5105, in Chromium con disegno software: sort mediano 89, 229-251 e 732-753 ms.
+
+**Niente splat di GDGS nella dashboard online.** Restano, non provati: un visualizzatore in
+JavaScript accanto al canvas di Godot (Spark, PlayCanvas, SuperSplat; MIT; ordinano fuori dal
+thread principale), oppure solo punti o mesh.
