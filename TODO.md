@@ -227,8 +227,11 @@ Splats and maps in the viewer:
       on the main thread. At 300k: 9 fps turning and 108 ms a sort in Opera, 0.7 fps and 1.5 s on
       the iPhone, against limits of 20 fps and 33 ms. **No GDGS splats in the web dashboard**;
       see section 11 of `docs/research/09b-streaming-godot.md`
-- [ ] **Decision** (owner): the web dashboard without splats, or a JavaScript splat renderer
-      beside the Godot canvas (Spark, PlayCanvas, SuperSplat: none tried), or points and mesh only
+- [x] **Decision** (owner, 1 January 2027): the web dashboard shows a point cloud or a mesh, no
+      splats; splats stay in the desktop programs
+- [ ] A point cloud or a mesh in the web viewer, from the colour and depth of the camera: first
+      from a file, measured on the N5105 and on the phone (the research proposed 9 bytes a point;
+      drop it under 30 fps at 500k points)
 - [ ] Correct "RTX 2080 Super" where the workstation is meant, once the owner says which machine
       that was
 - [ ] Define tiles (splat, mesh) and their manifest in `doc/gateway-protocol.md`, with recorded
