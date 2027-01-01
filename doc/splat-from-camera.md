@@ -17,8 +17,8 @@ flowchart LR
 On the station, with the camera running and **the robot and the room standing still**:
 
 ```sh
-tools/splat/capture.sh ~/splats/recording-1
-python3 tools/splat/splat_from_recording.py ~/splats/recording-1 ~/splats/room.ply --count 100000
+tools/splat/capture.sh splats/recording-1
+python3 tools/splat/splat_from_recording.py splats/recording-1 splats/room.ply --count 100000
 ```
 
 Then, on a computer with a graphics card of its own, `hexapod-viewer-splat.sh room.ply`, or drop the file onto the `.bat`. For a mesh:
@@ -29,7 +29,7 @@ hexapod_voxelise room.ply room.glb --seed 0,0,0 --up -y --box -3,-3,-0.5,4.5,1.3
 
 The seed is the camera itself. Where it has less room around it than the capsule, give a point ahead of it, such as `0,0,0.5`.
 
-**Keep both out of the repository**: they show the room.
+**Keep both out of the repository**: they show the room. Git ignores the folder `splats/` at its root, and no other place.
 
 `capture.sh` needs Docker and the `dashboard` container; the converter needs Python 3.10 and numpy, and runs anywhere.
 Both end with 1 and the reason when something is missing or not as it should be, and then there is no recording and no splat.
@@ -46,6 +46,7 @@ Both end with 1 and the reason when something is missing or not as it should be,
 | `--count` | all | at most so many Gaussians, spread evenly over the picture, the same ones every time |
 | `--farthest` | 6 | metres. Intel gives [0.6 to 6 m](https://www.intelrealsense.com/depth-camera-d455/) as the ideal range |
 | `--axes` | `level` | `camera` leaves them as the lens looks |
+| `--overwrite` | | replaces a `.ply` and a `.json` of that name, which is refused otherwise. Nothing is ever written into the recording |
 
 ### What the capture does to the robot
 
@@ -85,7 +86,7 @@ The capture refuses another encoding, a picture of another size than its `camera
 4. **Its shape**: a disc across the ray. One standard deviation is 0.6 of the distance to its neighbour, `depth / focal length`, and a tenth of that
    along the ray. With `--count` the ones that are left grow to cover the gaps. The opacity is 0.95.
 
-What gives no Gaussian is counted in the `.json`, and together with the Gaussians it makes up all the pixels:
+The `.json` also names the recording, its time and its topics. What gives no Gaussian is counted there, and together with the Gaussians it makes up all the pixels:
 
 | `dropped` | |
 |---|---|
@@ -113,6 +114,9 @@ the shortest way that puts what the accelerometer feels at -y; the matrix is in 
 | the viewer | (-x, -y, z), half a turn around z | below, flat; the camera looks along +z |
 | `hexapod_voxelise --up -y` | (x, -y, -z), half a turn around x | below, flat; the camera looks along -z |
 
+**In the viewer the room stands upright beside the robot, but turned by a quarter.** What the camera saw ahead is along +z of the viewer, and that is the
+robot's **right**: the robot looks along +x, and its left is -z. That is no fault of the file. It is the alignment that nobody has measured, and nothing in the code makes up for it.
+
 Both are turns, so nothing is mirrored, and the two differ by half a turn about the vertical. In the viewer the depth lens is where the walk began, on the grid: the floor of the splat is below the
 grid by the height of the camera.
 
@@ -130,8 +134,7 @@ On 1 January 2027, one recording of the real camera: 30 pictures of each, heard 
 | **Gaussians** | **173,689** |
 
 - So **300,000 cannot be had from one viewpoint of this room**, and nothing makes up the rest: `--count` is a limit, not a promise.
-- They are 0.33 to 5.94 m away. The ceiling, 2.57 m above the camera, came out level within 0.9°, and the surface 4 cm below it within 1.0°; the three
-  largest walls stand upright within 1.4°. That holds the axes and the accelerometer against each other. **Hardly any floor is in it.**
+- They are 0.33 to 5.94 m away. The ceiling, 2.57 m above the camera, came out level within 0.9°. That holds the axes and the accelerometer against each other. **Hardly any floor is in it.**
 - The reader of the viewer took both files, in 24 s for 100,000 and 41 s for all, the start of Godot included, without a window on the LattePanda.
 - `hexapod_voxelise` took the one of 100,000 at 5 cm, in 0.2 s. Nobody looked at the mesh. 97 % of the grid came out free: from one viewpoint
   the walls have gaps, and the capsule goes through them to where nothing was seen.
@@ -144,6 +147,8 @@ On 1 January 2027, one recording of the real camera: 30 pictures of each, heard 
 - **The noise of the depth is in it, and grows with the distance.** In that recording a pixel varied from picture to picture by 2 mm at about 1 m, 10 mm at 2 m, 20 mm at 3 m and 70 mm beyond 4.5 m
   (standard deviation, the middle pixel). The median cuts that; an error that stays the same from picture to picture it leaves.
 - At the edges of things some pixels have a depth between the thing and what is behind it, in every picture, and stay.
+- **A thing without a depth hides nothing.** Where the camera measured none, on glass or something dark or shiny, nothing says that it stands before what is behind it, and its colour may land on
+  the background.
 - **Not aligned to the robot**, and two recordings are not aligned to each other. That needs poses, see `TODO.md`.
 - No distance was checked with a tape.
 

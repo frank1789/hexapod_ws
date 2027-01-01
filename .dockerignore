@@ -12,6 +12,7 @@ install/
 log/
 dist/
 robot_logs/
+splats/
 
 # History, editor and tooling state: never read during a build.
 .git/

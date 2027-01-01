@@ -322,7 +322,8 @@ light of the robot with a splat by the owner's eye.**
 
 The same day `tools/splat` made a splat of the real D455, and no window drew it. `colcon test` for `hexapod_perception`, in the image of the viewer check: **200 tests, 0 errors, 0 failures, 0 skipped**, 42 of them for
 the splat, among them the reader of the viewer and `hexapod_voxelise`; clang-tidy was not run, as no C++ changed. 35 faults put in on purpose were each found, one of them, a splat upside down
-in `hexapod_voxelise`, only after its test was made stricter. **Not tried: the splat on a screen, and any distance in it against a tape.**
+in `hexapod_voxelise`, only after its test was made stricter. After a review the converter no longer writes into the recording or over a file unasked: four more tests, the 46 of the splat pass there, the rest
+of the package was not run again, and eight more faults were each found. **Not tried: the splat on a screen, and any distance in it against a tape.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

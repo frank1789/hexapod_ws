@@ -9,6 +9,7 @@ numpy, no ROS. The axes, the sums and the limits are in doc/splat-from-camera.md
 """
 
 import argparse
+import datetime
 import json
 import pathlib
 import sys
@@ -302,6 +303,29 @@ def write_ply(path, splat):
         file.write(splat.astype("<f4").tobytes())
 
 
+def check_output(recording, output, may_overwrite):
+    """Refuse an output that would destroy something, in the recording whatever was asked."""
+    sheet = output.with_suffix(".json")
+    for path in (output, sheet):
+        if path.resolve().is_relative_to(recording.resolve()):
+            raise RecordingError(f"{path} is inside the recording, which stays as it was heard")
+    for path in (output, sheet):
+        if path.exists() and not may_overwrite:
+            raise RecordingError(f"{path} is there already; --overwrite replaces it")
+
+
+def source_of(sheet, recording):
+    """Say which recording it was, when, and what was listened to."""
+    began = datetime.datetime.fromtimestamp(
+        min(sheet["depth"]["stamps_ns"]) // 10**9, datetime.timezone.utc
+    )
+    return {
+        "recording": recording.resolve().name,
+        "recorded_utc": began.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "topics": sheet["source"],
+    }
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("recording", type=pathlib.Path, help="the folder of a recording")
@@ -314,14 +338,18 @@ def main(arguments=None):
         default="level",
         help="level: y is down by the accelerometer. camera: as the depth lens looks",
     )
+    parser.add_argument("--overwrite", action="store_true", help="replace a .ply and its .json")
     options = parser.parse_args(arguments)
     if options.output.suffix != ".ply":
         parser.error("the output has to end in .ply")
     try:
+        check_output(options.recording, options.output, options.overwrite)
+        sheet, depth, colour = read(options.recording)
         splat, report = make_splat(
-            *read(options.recording), options.count, options.farthest, options.axes
+            sheet, depth, colour, options.count, options.farthest, options.axes
         )
-        report = {"file": options.output.name, "recording": options.recording.name, **report}
+        source = source_of(sheet, options.recording)
+        report = {"file": options.output.name, **source, **report}
         write_ply(options.output, splat)
         text = json.dumps(report, indent=2) + "\n"
         options.output.with_suffix(".json").write_text(text, encoding="utf-8")

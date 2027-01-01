@@ -246,6 +246,9 @@ def read(folder):
             raise RecordingError("the depth is not in millimetres")
         if sheet["colour"]["encoding"] not in COLOUR_ENCODINGS:
             raise RecordingError(f"the colour is '{sheet['colour']['encoding']}'")
+        stamps = sheet["depth"]["stamps_ns"]
+        if not stamps or not all(isinstance(stamp, int) for stamp in stamps) or not sheet["source"]:
+            raise RecordingError(f"{path} does not say when or from what it was recorded")
         depth = _load(folder / DEPTH_FILE, sheet["depth"], "<u2", 3)
         colour = _load(folder / COLOUR_FILE, sheet["colour"], "u1", 4)
     except (KeyError, TypeError) as error:

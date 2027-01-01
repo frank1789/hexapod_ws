@@ -498,6 +498,7 @@ def test_a_damaged_recording_is_refused(recording):
 
     refuses("version", version=2)
     refuses("lacks", depth=None)
+    refuses("when", depth={**sheet["depth"], "stamps_ns": []})
     refuses("millimetres", depth={**sheet["depth"], "metres_per_unit": 1})
     refuses("32FC1", depth={**sheet["depth"], "encoding": "32FC1"})
     refuses("yuv", colour={**sheet["colour"], "encoding": "yuv"})
@@ -541,6 +542,8 @@ def test_the_file_is_a_splat_with_a_sheet_beside_it(recording, tmp_path):
     assert splat["rot_0"].min() > 0.7
     sheet = json.loads((tmp_path / "room.json").read_text())
     assert (sheet["file"], sheet["recording"]) == ("room.ply", "recording")
+    assert sheet["recorded_utc"] == "1970-01-01T00:00:07Z"
+    assert sheet["topics"] == {"depth": "/a/depth"}
     assert sheet["gaussians"] == 3000 and "not trained" in sheet["not_done"][0]
 
 
@@ -549,6 +552,35 @@ def test_a_failure_ends_with_1_and_writes_no_splat(recording, tmp_path):
     done = convert(recording, tmp_path / "room.ply")
     assert done.returncode == 1 and "depth.npy cannot be read" in done.stderr
     assert not (tmp_path / "room.ply").exists()
+
+
+def contents(folder):
+    return {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
+
+
+@pytest.mark.parametrize("options", [[], ["--overwrite"]])
+def test_the_recording_is_never_written_into(recording, tmp_path, options):
+    before = contents(recording)
+    (tmp_path / "link").symlink_to(recording)
+    # The sheet of the first would be recording.json.
+    for output in (recording / "recording.ply", recording / "a.ply", tmp_path / "link" / "a.ply"):
+        done = convert(recording, output, *options)
+        assert done.returncode == 1 and "inside the recording" in done.stderr
+    assert contents(recording) == before
+    # Beside it, under a name that only begins like it, is fine.
+    assert convert(recording, tmp_path / "recording.ply", *options).returncode == 0
+
+
+@pytest.mark.parametrize("there", ["room.ply", "room.json"])
+def test_a_file_that_is_there_is_replaced_only_when_asked(recording, tmp_path, there):
+    (tmp_path / there).write_text("somebody's")
+    before = contents(tmp_path)
+    done = convert(recording, tmp_path / "room.ply")
+    assert done.returncode == 1 and f"{there} is there already" in done.stderr
+    assert contents(tmp_path) == before
+    assert convert(recording, tmp_path / "room.ply", "--overwrite").returncode == 0
+    assert len(read_ply(tmp_path / "room.ply")["x"]) > 1000
+    assert json.loads((tmp_path / "room.json").read_text())["file"] == "room.ply"
 
 
 @pytest.mark.skipif("GODOT" not in os.environ, reason="GODOT does not name the engine")

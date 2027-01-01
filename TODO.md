@@ -220,7 +220,8 @@ Splats and maps in the viewer:
 - [x] Make a splat to test with from the D455 itself (owner, 1 January 2027): `tools/splat`, one viewpoint,
       not trained, y down by gravity. See [the page](doc/splat-from-camera.md)
 - [ ] **Look at that splat in the Windows program on the workstation**: is it the right way up, not mirrored, are the
-      colours right, and are there gaps between the Gaussians? Nobody has seen one drawn
+      colours right, and are there gaps between the Gaussians? Nobody has seen one drawn.
+      **Expect it turned by a quarter**: what the camera saw ahead lies to the right of the robot. That is the alignment nobody has measured, not a fault of the file
 - [ ] Say where the splats of a whole room come from, see "Places as Gaussian splats" below
 - [ ] Find out why GDGS hangs the Intel UHD graphics, and try a card of AMD. Until then the viewer
       asks for a graphics card of its own

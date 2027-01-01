@@ -105,3 +105,6 @@ compile_commands.json
 
 # The viewer as programs, written by scripts/export-viewer.sh
 /dist/
+
+# Recordings of the camera and the splats made of them, which show the home: doc/splat-from-camera.md
+/splats/
