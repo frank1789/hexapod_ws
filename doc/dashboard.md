@@ -384,11 +384,11 @@ wide as high, it was 0.56 and 0.17. There the first version, which read the whol
 `points`, above the model, shows a room around the robot as the camera saw it once: coloured points, from a file that
 [a tool makes of a recording](points-from-camera.md) and the gateway serves. In the browser and in both programs.
 
-**It is never live, and the line below the model begins with its date**: `points: 174172, recorded 2027-01-02 07:43 UTC, 3 h ago, not live. One viewpoint, to the right of the robot: turn the view. ...`
+**It is never live, and the line below the model begins with its date**: `points: 174172, recorded 2027-01-02 07:43 UTC, 3 h ago, not live. One viewpoint. They begin where the walk began: drag the view to find them. ...`
 The age is counted with the clock of the gateway.
 
-- **Where they are beside the robot is not measured.** Nothing aligns the two: the lens of the camera is put where the walk began, so the room begins to the **right** of the robot and its
-  floor is below the grid. The view opens looking ahead, past the points: drag it.
+- **Where they are beside the robot is not measured.** Nothing aligns the two: the lens of the camera is put where the walk began, so the room begins there, to the right of where the robot looked then, and its
+  floor is below the grid. It stays there while the robot walks and turns. The view opens looking ahead, past the points: drag it.
 - Nothing is fetched before the switch is pressed; then it is 1 to 9 MB, over HTTP, beside the connection that carries `STOP`. Switched off, the points stay in the memory of the page. Switched on again, only the
   sheet is asked for, and the points again when they are others. So a new recording is shown after `points` was switched off and on.
 - While they are fetched the robot and `STOP` go on. Reading 500,000 points and handing them over took the iPhone 0.1 s in the trial, and for that long the window stands still.

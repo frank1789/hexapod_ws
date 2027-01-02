@@ -117,7 +117,7 @@ the shortest way that puts what the accelerometer feels at -y; the matrix is in 
 | `hexapod_voxelise --up -y` | (x, -y, -z), half a turn around x | below, flat; the camera looks along -z |
 
 **In the viewer the room stands upright beside the robot, but turned by a quarter.** What the camera saw ahead is along +z of the viewer, and that is the
-robot's **right**: the robot looks along +x, and its left is -z. That is no fault of the file. It is the alignment that nobody has measured, and nothing in the code makes up for it.
+robot's **right** as it stood when the walk began: it looked along +x then, with its left at -z. The splat stays there while the robot walks and turns. That is no fault of the file. It is the alignment that nobody has measured, and nothing in the code makes up for it.
 
 Both are turns, so nothing is mirrored, and the two differ by half a turn about the vertical. In the viewer the depth lens is where the walk began, on the grid: the floor of the splat is below the
 grid by the height of the camera.

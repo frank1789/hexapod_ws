@@ -222,7 +222,7 @@ Splats and maps in the viewer:
 - [ ] **Look at that splat in the Windows program on the workstation**: is it the right way up, not mirrored, are the
       colours right, and are there gaps between the Gaussians? Seen drawn once, dark; the recording with the lights on
       (2 January 2027) is on the workstation and not yet looked at.
-      **Expect it turned by a quarter**: what the camera saw ahead lies to the right of the robot. That is the alignment nobody has measured, not a fault of the file
+      **Expect it turned by a quarter**: what the camera saw ahead lies to the right of the robot until it turns. That is the alignment nobody has measured, not a fault of the file
 - [ ] Say where the splats of a whole room come from, see "Places as Gaussian splats" below
 - [ ] Find out why GDGS hangs the Intel UHD graphics, and try a card of AMD. Until then the viewer
       asks for a graphics card of its own
@@ -248,7 +248,7 @@ Splats and maps in the viewer:
 - [ ] **Look at the points in the viewer**, in Opera, on the iPhone and in the Windows program: are
       they there, the right way up and not mirrored, are the colours right, does the robot hide
       them and they the robot, does the view stay smooth, and can the line be read on a phone
-- [ ] Align the points with the robot, as the splat above: both begin to its right, with the floor
+- [ ] Align the points with the robot, as the splat above: both begin where the walk began, with the floor
       below the grid
 - [ ] Correct "RTX 2080 Super" where the workstation is meant, once the owner says which machine
       that was

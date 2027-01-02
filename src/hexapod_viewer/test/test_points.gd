@@ -14,7 +14,7 @@ const TAG := "c44fca77"
 const HOUR_MS := 3_600_000.0
 ## 2026-12-31T18:02:00Z, when the sheet of the fixture says it was recorded.
 const RECORDED_MS := 1_798_740_120_000.0
-const WHERE := ", not live. One viewpoint, to the right of the robot: turn the view. Where they are beside it is not measured: nothing aligns the two"
+const WHERE := ", not live. One viewpoint. They begin where the walk began: drag the view to find them. Where they are beside the robot is not measured: nothing aligns the two"
 
 
 ## As if it were connected: it writes down what it asks for, and is told the answers.

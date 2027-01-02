@@ -191,14 +191,14 @@ const SPLAT_PROBLEMS := {
 }
 ## The switch and the line of the points of the room, which every viewer has.
 const POINTS := "points"
-const POINTS_TOOLTIP := "Show the room as the camera saw it once, from one place: coloured points, up to some megabytes, fetched from the gateway when this is pressed. They begin to the right of the robot, so turn the view to see them."
+const POINTS_TOOLTIP := "Show the room as the camera saw it once, from one place: coloured points, up to some megabytes, fetched from the gateway when this is pressed. They begin where the walk began, and stay there while the robot moves: drag the view to find them. Where they are beside the robot is not measured."
 const POINTS_LINE := "points: %s"
 const POINTS_OFF := "off"
 const POINTS_HIDDEN := "%d, switched off"
 const POINTS_ASKING := "asking the gateway"
 const POINTS_LOADING := "fetching them"
 ## What they are and when they were recorded.
-const POINTS_SHOWN := "%s, %s, not live. One viewpoint, to the right of the robot: turn the view. Where they are beside it is not measured: nothing aligns the two"
+const POINTS_SHOWN := "%s, %s, not live. One viewpoint. They begin where the walk began: drag the view to find them. Where they are beside the robot is not measured: nothing aligns the two"
 const POINTS_MEASURED := "%d"
 const POINTS_MADE_UP := "%d, most of them made up between the measured ones"
 const POINTS_RECORDED := "recorded %s UTC, %s"

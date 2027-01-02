@@ -91,7 +91,7 @@ after the half turn the viewer gives a splat, so the two lie on each other.
 - **Nobody has seen the points in the viewer yet.** In the trial page they come from, the owner saw the room and said that it looked right, on 2 January 2027;
   see section 12 of [the research](../docs/research/09b-streaming-godot.md), in Italian.
 - **Where they are beside the robot is not measured.** The lens is put where the walk began, on the grid, so the floor of the room is below the grid by the height of the camera, and what the camera saw ahead
-  is to the **right** of the robot.
+  is to the right of where the robot looked then. They stay there while the robot walks and turns.
 - **500,000 points were drawn on the iPhone in another way than the viewer uses.** The way of the viewer was measured there with fewer only.
 - One viewpoint, and the noise of the depth: as for [a splat](splat-from-camera.md#limits).
 
