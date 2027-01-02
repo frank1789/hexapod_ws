@@ -379,6 +379,34 @@ The missing features were hidden from the page by a script that ran before the e
 the light read was 0.53, and 0.14 without the cubemaps. It imitates an iPhone and is none. In a window of 1090×800, where the view is more than three times as
 wide as high, it was 0.56 and 0.17. There the first version, which read the whole picture with all its background, read 0.23 and took the studio for missing.
 
+#### The points of a room
+
+`points`, above the model, shows a room around the robot as the camera saw it once: coloured points, from a file that
+[a tool makes of a recording](points-from-camera.md) and the gateway serves. In the browser and in both programs.
+
+**It is never live, and the line below the model begins with its date**: `points: 174172, recorded 2027-01-02 07:43 UTC, 3 h ago, not live. One viewpoint, to the right of the robot: turn the view. ...`
+The age is counted with the clock of the gateway.
+
+- **Where they are beside the robot is not measured.** Nothing aligns the two: the lens of the camera is put where the walk began, so the room begins to the **right** of the robot and its
+  floor is below the grid. The view opens looking ahead, past the points: drag it.
+- Nothing is fetched before the switch is pressed; then it is 1 to 9 MB, over HTTP, beside the connection that carries `STOP`. Switched off, the points stay in the memory of the page. Switched on again, only the
+  sheet is asked for, and the points again when they are others. So a new recording is shown after `points` was switched off and on.
+- While they are fetched the robot and `STOP` go on. Reading 500,000 points and handing them over took the iPhone 0.1 s in the trial, and for that long the window stands still.
+- With them the camera sees 100 m far instead of 10.
+
+| The line says `points: ...` | When |
+|---|---|
+| `off`, or `174172, switched off` | the switch is off; the second, when they are still here |
+| `asking the gateway`, `fetching them` | on their way |
+| `..., recorded n/a, ...` | no sheet came that belongs to these points |
+| `..., most of them made up between the measured ones, ...` | the file says so. The tool of this repository never adds any |
+| `n/a, this gateway has none` | no file is served, by default, or it was refused: the log of the gateway says why. An older gateway says this too |
+| `n/a, the gateway does not know itself by this name: ...` | a program that was given a name instead of an IP address: [which names](gateway-protocol.md#which-pages-may-read-it) |
+| `n/a, the gateway did not answer, or not to the end`, `n/a, the gateway answered 503` | the network; after 10 s for the sheet, 180 s for the points |
+| `n/a, what came is no file of points this viewer reads`, and others | the file, which a gateway of this version would have refused |
+
+After every `n/a` the switch is off again, and pressing it asks again. **Nobody has seen the points drawn in the viewer yet**, only in the trial page before it.
+
 #### A splat around the robot
 
 The Linux and the Windows program can show a Gaussian splat in this view, from a file on the computer they run on. The web page cannot.

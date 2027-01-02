@@ -70,6 +70,10 @@ func take_splat(layer: Node3D) -> void:
 	_view.take_splat(layer)
 
 
+func take_points(layer: Node3D) -> void:
+	_view.take_points(layer)
+
+
 func take_joints(data: Dictionary, now_ms: int) -> void:
 	_pose.take_joints(data, now_ms)
 	_motion.hear_angles(now_ms)
@@ -185,5 +189,5 @@ func shown() -> Dictionary:
 	return {
 		"caption": _heading.caption(), "track": _plot._drawn_track, "pose": _plot._drawn_pose,
 		"model": _view.shown(), "degrees": _view._shown_degrees,
-		"place": _view.shown_place(),
+		"place": _view.shown_place(), "points": _view.shown_points(),
 	}

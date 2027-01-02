@@ -45,7 +45,7 @@ run_engine 240 --script res://test/run_tests.gd
 
 # Late on purpose: the viewer is there first, finds nobody, and has to try again.
 (sleep 8 && exec ros2 run hexapod_gateway hexapod_gateway_node --ros-args \
-  -p address:=127.0.0.1 -p port:="${PORT}") &
+  -p address:=127.0.0.1 -p port:="${PORT}" -p points_file:="${FIXTURES}/points.pts") &
 python3 "${here}/publish_sample.py" --fixtures "${FIXTURES}" --seconds 8 &
 sender=$!
 run_engine 100 --script res://test/check_gateway.gd -- --server="127.0.0.1:${PORT}"

@@ -34,10 +34,12 @@ const SAMPLES := 64
 ## What is reflected instead, and the lamp beside it.
 const PLAIN_LIGHT := Color(0.72, 0.72, 0.74)
 const PLAIN_LAMP_ENERGY := 1.6
-## How far the camera sees without a splat.
+## How far the camera sees without a splat or the points of a room.
 const FAR_M := 10.0
 # Around every place the camera can be, and nearer than it sees.
 const WALLS_M := 8.0
+# So many times as far where there is a room inside them.
+const WALLS_OF_A_ROOM := 5.0
 const LIGHT_DEGREES := Vector3(-50.0, -150.0, 0.0)
 
 var ground := Ground.new()
@@ -54,6 +56,9 @@ var _state_label := Label.new()
 var _buttons := HBoxContainer.new()
 var _follow := Button.new()
 var _reset := Button.new()
+# Of points_layer.gd, and its switch; null until main.gd gives it one.
+var _points: Node3D
+var _points_switch: Button
 # Of splat_layer.gd, and its switch; null in the web viewer.
 var _splat: Node3D
 var _splat_switch: Button
@@ -338,12 +343,52 @@ func _show_splat() -> void:
 	_splat_switch.disabled = not _splat.state.can_be_switched()
 	_splat_switch.set_pressed_no_signal(is_shown)
 	_camera.compositor = _splat.compositor if is_shown else null
-	_camera.far = _splat.FAR_M if is_shown else FAR_M
+	_look_far()
 	# The plugin draws into the picture that MSAA then replaces by its own, without the splat.
 	_viewport.msaa_3d = Viewport.MSAA_DISABLED if is_shown else Viewport.MSAA_4X
 	_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if is_shown else Viewport.SCREEN_SPACE_AA_DISABLED
 	_tell()
 	_draw_again()
+
+
+## Have the points of the room around the robot, with a switch and a line that says what is shown.
+func take_points(layer: Node3D) -> void:
+	_points = layer
+	_viewport.add_child(layer)
+	_points_switch = Button.new()
+	_points_switch.text = Labels.POINTS
+	_points_switch.tooltip_text = Labels.POINTS_TOOLTIP
+	_points_switch.focus_mode = FOCUS_NONE
+	_points_switch.toggle_mode = true
+	_points_switch.toggled.connect(layer.switch)
+	_buttons.add_child(_points_switch)
+	_buttons.move_child(_points_switch, 0)
+	layer.changed.connect(_show_points)
+	_show_points()
+
+
+func _show_points() -> void:
+	_points_switch.set_pressed_no_signal(_points.state.is_wanted())
+	_look_far()
+	_tell()
+	_draw_again()
+
+
+## As far as what is shown around the robot needs.
+func _look_far() -> void:
+	var has_points: bool = _points != null and _points.state.is_shown()
+	_camera.far = FAR_M
+	if _splat != null and _splat.state.is_shown():
+		_camera.far = _splat.FAR_M
+	if has_points:
+		_camera.far = maxf(_camera.far, _points.FAR_M)
+	if _walls_box != null:
+		_walls_box.scale = Vector3.ONE * (WALLS_OF_A_ROOM if has_points else 1.0)
+
+
+## What is said of the points, and whether they are drawn, for a test.
+func shown_points() -> Dictionary:
+	return {"said": _points.state.words(), "on": _points_switch.button_pressed, "drawn": _points.state.is_shown()} if _points != null else {}
 
 
 ## Where on the ground the robot is said to be from, in words.
@@ -450,6 +495,7 @@ func _light_plainly() -> void:
 	if _walls_box == null:
 		_walls_box = _walls()
 		_viewport.add_child(_walls_box)
+		_look_far()
 	_look()
 
 
@@ -482,6 +528,8 @@ func _tell() -> void:
 	var lines := PackedStringArray([Labels.ROBOT_NOTE])
 	if not _place_words.is_empty():
 		lines.append(Labels.PLACE % _place_words)
+	if _points != null:
+		lines.append(Labels.POINTS_LINE % _points.state.words())
 	if _splat != null:
 		lines.append(Labels.SPLAT_LINE % _splat.state.words())
 	if not _device.is_empty() and _studio_light >= 0.0:

@@ -18,6 +18,11 @@ subjects.
 
 ### Added
 
+- **The room as coloured points around the robot, in the browser too.** `tools/splat/points_from_recording.py` makes them of a recording of the camera, one for each depth pixel, the gateway
+  serves that file, and `points` in the robot panel fetches and shows it, with its date, its age and the words that it is not live. **Off by default**: set `HEXAPOD_POINTS_FILE` in `.env`, and
+  read in [SECURITY.md](SECURITY.md) who can then fetch the room. One viewpoint, and **where it is beside the robot is not measured**. Only the station needs a new image; the programs have to be exported again.
+  **Nobody has seen it drawn in the viewer yet.** See [doc/points-from-camera.md](doc/points-from-camera.md)
+
 - **A splat out of the robot's own camera, to test with.** `tools/splat/capture.sh` records the depth, the colour and the calibration of the D455, which has to stand still, and
   `tools/splat/splat_from_recording.py` makes one Gaussian for each depth pixel that has a colour. It is in metres, with y down by the accelerometer, so the viewer and
   `hexapod_voxelise --up -y` take it as it is, and a `.json` beside it says what was left out and why. **Not trained, one viewpoint, not aligned to the robot, and nobody has seen it drawn.**

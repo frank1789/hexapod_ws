@@ -206,7 +206,8 @@ WORKDIR /viewer
 # dropped, and a second import, where everything is there, must have none.
 #
 # The names of the files of an export stand in it as plain text: the web page has
-# nothing of the plugin for splats, and the programs have it with its licence.
+# nothing of the plugin for splats, and the programs have it with its licence. All
+# three have the points of the room.
 RUN mkdir -p /out/web /out/linux /out/windows \
     && if [ ! -x /opt/godot/godot ]; then \
         echo "no Godot on $(uname -m): the image will have no web viewer"; \
@@ -220,6 +221,9 @@ RUN mkdir -p /out/web /out/linux /out/windows \
         && test -s /out/web/index.wasm -a -s /out/web/index.pck \
         && test -s /out/linux/hexapod-viewer.x86_64 -a -s /out/windows/hexapod-viewer.exe \
         && ! grep -aoE 'addons/gdgs|splat_[a-z]+\.gd' /out/web/index.pck \
+        && grep -aqF points.gdshader /out/web/index.pck \
+        && grep -aqF points.gdshader /out/linux/hexapod-viewer.x86_64 \
+        && grep -aqF points.gdshader /out/windows/hexapod-viewer.exe \
         && grep -aqF addons/gdgs/LICENSE /out/linux/hexapod-viewer.x86_64 \
         && grep -aqF addons/gdgs/LICENSE /out/windows/hexapod-viewer.exe \
         && gzip -9 -k /out/web/*.wasm /out/web/*.js /out/web/*.pck /out/web/*.html \

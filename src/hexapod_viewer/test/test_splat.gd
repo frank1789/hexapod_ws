@@ -365,7 +365,7 @@ func test_the_web_viewer_has_neither_the_plugin_nor_its_scripts() -> void:
 			# Notes of the editor, which no export takes along.
 			if file.get_extension() in ["uid", "import"]:
 				continue
-			if file.begins_with("addons/") or file.begins_with("splat_") or file.ends_with(".gdshader"):
+			if file.begins_with("addons/") or file.begins_with("splat_") or file.match("studio/*.gdshader"):
 				check_equal(_matches(file, left_out), is_web, "%s leaves out %s" % [platform, file])
 			elif is_web and file.get_extension() == "gd" and not _matches(file, left_out):
 				var script := FileAccess.get_file_as_string("res://" + file)

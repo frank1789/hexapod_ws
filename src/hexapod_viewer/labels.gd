@@ -189,6 +189,37 @@ const SPLAT_PROBLEMS := {
 	"TOO_MANY": "%d Gaussians, and more than %d were never tried",
 	"BAD_VALUES": "some of its values are not numbers, or too large to draw",
 }
+## The switch and the line of the points of the room, which every viewer has.
+const POINTS := "points"
+const POINTS_TOOLTIP := "Show the room as the camera saw it once, from one place: coloured points, up to some megabytes, fetched from the gateway when this is pressed. They begin to the right of the robot, so turn the view to see them."
+const POINTS_LINE := "points: %s"
+const POINTS_OFF := "off"
+const POINTS_HIDDEN := "%d, switched off"
+const POINTS_ASKING := "asking the gateway"
+const POINTS_LOADING := "fetching them"
+## What they are and when they were recorded.
+const POINTS_SHOWN := "%s, %s, not live. One viewpoint, to the right of the robot: turn the view. Where they are beside it is not measured: nothing aligns the two"
+const POINTS_MEASURED := "%d"
+const POINTS_MADE_UP := "%d, most of them made up between the measured ones"
+const POINTS_RECORDED := "recorded %s UTC, %s"
+const POINTS_NO_DATE := "recorded n/a"
+const POINTS_NO_AGE := "age n/a"
+const POINTS_AGE := {"min": "%d min ago", "h": "%d h ago", "d": "%d days ago"}
+## Why there are none.
+const POINTS_NONE := "n/a, %s"
+const POINTS_NO_FILE := "this gateway has none"
+const POINTS_NO_ANSWER := "the gateway did not answer, or not to the end"
+const POINTS_UNKNOWN_NAME := "the gateway does not know itself by this name: use its IP address, or add the name to HEXAPOD_GATEWAY_HOSTS"
+const POINTS_OTHER_ANSWER := "the gateway answered %d"
+const POINTS_TOO_LONG := "the file is longer than %d points"
+## By the names of Problem in points_file.gd.
+const POINTS_PROBLEMS := {
+	"NOT_POINTS": "what came is no file of points this viewer reads",
+	"CUT_SHORT": "the file has not as many points as it says",
+	"EMPTY": "there is no point in the file",
+	"TOO_MANY": "%d points, and more than %d were never tried",
+	"BAD_VALUES": "the size of the room in the file is no number",
+}
 const MODEL_UNREADABLE := "no model: the file cannot be read"
 const MODEL_WITHOUT_SKELETON := "no model: the file does not have one skeleton"
 const MODEL_WITHOUT_BONE := "no model: no bone where\n%s belongs"

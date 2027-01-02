@@ -28,3 +28,8 @@ static func url_of(typed: String) -> String:
 ## The gateway that served the page this runs in.
 static func url_of_page(protocol: String, host: String) -> String:
 	return "%s://%s%s" % ["wss" if protocol == "https:" else "ws", host, PATH]
+
+
+## Where a file of the gateway is, from the URL of its WebSocket: `path` begins with a slash.
+static func file_of(url: String, path: String) -> String:
+	return "http" + url.trim_prefix("ws").trim_suffix(PATH) + path

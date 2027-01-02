@@ -7,6 +7,7 @@ const GatewayAddress := preload("res://gateway_address.gd")
 const GatewayLink := preload("res://gateway_link.gd")
 const PictureFeed := preload("res://picture_feed.gd")
 const PictureState := preload("res://picture_state.gd")
+const PointsLayer := preload("res://points_layer.gd")
 const Labels := preload("res://labels.gd")
 const Layout := preload("res://layout.gd")
 const RobotView := preload("res://robot_view.gd")
@@ -41,6 +42,7 @@ var pictures_shown: int:
 
 var _link := GatewayLink.new()
 var _pictures := {"colour": PictureFeed.new(), "depth": PictureFeed.new(), "infrared": PictureFeed.new()}
+var _points := PointsLayer.new()
 var _refresh_at_ms := 0
 var _layout := Layout.DEFAULT
 # The guide and the log, the one opened last at the end. One that gave way to the other is still in it.
@@ -76,6 +78,7 @@ func _ready() -> void:
 	_top_bar.log_asked.connect(_log.toggle)
 	for panel: Control in [_guide, _log]:
 		panel.visibility_changed.connect(_on_opened_or_closed.bind(panel))
+	_robot.take_points(_points)
 	_let_touches_through(self)
 	_layout = Layout.known(Settings.read("window", "layout", Layout.DEFAULT))
 	_top_bar.show_layout(_layout)
@@ -182,6 +185,7 @@ func _on_address_typed(typed: String) -> void:
 
 func _open(url: String) -> void:
 	_commands.forget()
+	_points.come_from(url)
 	_link.open(url)
 
 
@@ -236,6 +240,7 @@ func _refresh(now_ms: int) -> void:
 			_pictures[base].age_ms(now_ms, _link.clock), _pictures[base].rate_hz, tilt)
 	_commands.refresh(now_ms, _link.state == GatewayLink.State.CONNECTED, _link.commands)
 	_robot.refresh(now_ms)
+	_points.refresh(_link.clock.clock_ms(now_ms))
 	_guide.refresh(now_ms)
 	_log.refresh(now_ms)
 	_gyro.refresh(now_ms, _link.source_of("gyro"))

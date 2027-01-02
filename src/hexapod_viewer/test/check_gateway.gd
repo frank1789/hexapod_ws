@@ -3,10 +3,11 @@ extends SceneTree
 ##   1. found no gateway, and tried again until there was one,
 ##   2. shown in every panel what came through it, the depth over the picture included, and then
 ##      the infrared picture in the place of the colour one,
-##   3. put its panels where each layout has them, the right ones hidden, with STOP on top, and the
+##   3. fetched the points of the room over HTTP when their switch was pressed, and not before,
+##   4. put its panels where each layout has them, the right ones hidden, with STOP on top, and the
 ##      guide of the joypad and the log open below STOP in all of them,
-##   4. taken all of it back after the topics stopped,
-##   5. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
+##   5. taken all of it back after the topics stopped,
+##   6. stayed CONNECTED for longer than the link endures silence: the topics are quiet, the
 ##      gateway is not.
 ## Started by check.sh, which also starts the gateway and sends the recorded messages.
 ##
@@ -42,6 +43,7 @@ const EXPECTED := {
 	"robot": {
 		"caption": "Walk from above · ripple", "model": "",
 		"place": {"at": Vector3(0.25, 0.0, 0.1), "said": Labels.PLACE_COUNTED},
+		"points": {"said": Labels.POINTS_OFF, "on": false, "drawn": false},
 	},
 	"guide": {
 		"open": true, "joypad": Labels.JOYPAD_OF_ROBOT % Labels.JOYPAD_HEARD, "buttons": Labels.JOYPAD_BUTTONS % Labels.JOYPAD_LIVE,
@@ -72,6 +74,7 @@ const EXPECTED_INFRARED := {
 		"note": Labels.NOTE_SHORT_INFRARED_ALIGNED,
 	},
 }
+const EXPECTED_POINTS := "5, recorded 2026-12-31 18:02 UTC, "
 const EXPECTED_SILENT := {
 	"bar": {
 		"link": Labels.CONNECTED, "camera": "camera NO DATA", "infrared": "IR NO DATA", "imu": "IMU NO DATA",
@@ -101,6 +104,7 @@ const EXPECTED_SILENT := {
 var _retried := false
 var _arrived := false
 var _saw_infrared := false
+var _saw_points := false
 var _has_pressed := false
 var _quiet_until_ms := 0
 var _deadline_ms := 0
@@ -149,6 +153,7 @@ func _process(_delta: float) -> bool:
 			print("check_gateway: every panel shows what was sent; %s" % said["video"]["caption"])
 			if _main != null:
 				_press(Labels.LAYER_INFRARED)
+				_main._robot._view._points_switch.button_pressed = true
 		elif late:
 			_finish("%d pictures shown; %s" % [_main.pictures_shown, missing])
 	elif not _saw_infrared:
@@ -158,6 +163,13 @@ func _process(_delta: float) -> bool:
 			print("check_gateway: the infrared picture is in the place of the colour one; %s" % said["video"]["caption"])
 		elif late:
 			_finish("no infrared picture; %s; %s" % [said["video"]["caption"], _difference(said, EXPECTED_INFRARED)])
+	elif not _saw_points:
+		var points: Dictionary = said["robot"]["points"]
+		if points["drawn"] and points["said"].begins_with(EXPECTED_POINTS) and points["said"].contains(" ago, "):
+			_saw_points = true
+			print("check_gateway: the points of the room came over HTTP; %s" % points["said"])
+		elif late or not points["on"]:
+			_finish("no points of the room: %s" % points)
 	elif link != Labels.CONNECTED:
 		_finish("the viewer left a gateway whose topics were quiet: %s" % link)
 	elif _quiet_until_ms > 0:

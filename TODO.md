@@ -236,13 +236,20 @@ Splats and maps in the viewer:
       splats; splats stay in the desktop programs
 - [x] Points in a web export, tried on 2 January 2027 in the owner's Opera and iPhone: 9 bytes a
       point, 500k points at 59 fps in Opera (3750x1870) and 60 fps on the iPhone, against a limit of
-      30. **On the iPhone the page started three times and never reached its end**, and the one
-      way of drawing meant for the viewer was not measured there at 500k; see section 12 of
+      30. The page started three times on the iPhone: the owner had reloaded it. So the one way of
+      drawing meant for the viewer was not measured there at 500k; see section 12 of
       `docs/research/09b-streaming-godot.md`
-- [ ] Find out why the trial page starts again on the iPhone (the screen lock, or Safari ending a
-      page that is too large) before 500k points are promised there
-- [ ] A point cloud in the web viewer, from the colour and depth of the camera: the layer in the
-      viewer, and how the file reaches the page through the gateway
+- [x] Find out why the trial page started again on the iPhone: the owner reloaded it (said on
+      2 January 2027), and nothing was wrong
+- [ ] Measure `points_once`, the way the viewer draws, with 500k points on the iPhone before that
+      many are promised there
+- [x] A point cloud in the viewer, the web page too, from the colour and depth of the camera, as a
+      file the gateway serves: see [the page](doc/points-from-camera.md)
+- [ ] **Look at the points in the viewer**, in Opera, on the iPhone and in the Windows program: are
+      they there, the right way up and not mirrored, are the colours right, does the robot hide
+      them and they the robot, does the view stay smooth, and can the line be read on a phone
+- [ ] Align the points with the robot, as the splat above: both begin to its right, with the floor
+      below the grid
 - [ ] Correct "RTX 2080 Super" where the workstation is meant, once the owner says which machine
       that was
 - [ ] Define tiles (splat, mesh) and their manifest in `doc/gateway-protocol.md`, with recorded
