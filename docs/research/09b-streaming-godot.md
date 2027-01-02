@@ -326,3 +326,33 @@ misurato [V], dai browser stessi.
 **Niente splat di GDGS nella dashboard online.** Restano, non provati: un visualizzatore in
 JavaScript accanto al canvas di Godot (Spark, PlayCanvas, SuperSplat; MIT; ordinano fuori dal
 thread principale), oppure solo punti o mesh.
+
+## 12. Nuvola di punti nel browser (2 gennaio 2027)
+
+Dopo la decisione del proprietario (punti o mesh nella dashboard online), una pagina di prova fuori
+dal repository: export Web di Godot 4.8, file a 9 byte per punto (tre u16 di posizione nel
+riquadro, tre u8 di colore), errore massimo di posizione 0,08 mm, tre modi di disegno (`points`,
+`points_once`, `quads`). La nuvola vera viene da una registrazione della D455 con le luci accese
+(174.172 punti); 500 k è densità aggiunta sulle stesse superfici, non misura.
+
+| | Opera, RTX 3080, 3750x1870 | iPhone, Safari, 1206x2142 |
+| --- | --- | --- |
+| 100 k, FPS medi (1 % peggiore) | 54-58 (21-31) | 60 (45-51) |
+| nuvola vera | 58-60 (24-31) | non arrivata alla fine |
+| 500 k `points` | 60 (36) | 60 (48), una sola corsa |
+| 500 k `points_once` | 59 (29) | **non misurato** |
+| 500 k `quads` | 59 (31) | **non misurato** |
+| decodifica di 500 k | 14 ms | 107 ms |
+
+- Soglia scritta prima: almeno 30 FPS medi a 500 k. **Superata su Opera; sull'iPhone solo con
+  `points`**, in una corsa [M, risultati della pagina].
+- **Sull'iPhone la pagina è ripartita tre volte e non è mai arrivata in fondo**: si è fermata dopo
+  500 k `points`, poi due volte dopo aver scaricato la nuvola vera. La causa non è nota: blocco
+  dello schermo, o Safari che chiude una pagina troppo grande (heap 106 MiB). Da capire prima di
+  promettere 500 k sul telefono.
+- Su Opera ogni riga porta «the picture is empty»: la pagina chiede che la nuvola copra almeno il
+  5 % della finestra e in quella finestra larga copre il 3,3 % in orbita e il 20 % da dentro,
+  uguale nei tre modi. È la soglia del controllo a essere stretta per uno schermo 2:1; che
+  l'immagine fosse giusta lì lo può dire solo chi l'ha guardata.
+- L'iPhone ha usato l'indirizzo senza `light=1`, quindi colori schiariti 8 volte: non cambia i
+  tempi, ma l'aspetto su quel telefono non è giudicabile da questa prova.

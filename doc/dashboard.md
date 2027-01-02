@@ -404,7 +404,7 @@ Without `--splat` the program is what it was before there were splats: OpenGL, t
   `--gpu-index <number>` before the `--`; with `--verbose` there the program lists the cards with their numbers.
 - **On a software Vulkan the program ends at its start**: with Mesa's, 25.2.8 and 24.0.5, Godot 4.8 crashed inside the driver before its first picture, without any splat.
 
-**Nobody has seen a splat drawn in the viewer yet.** The plugin drew one on the owner's workstation on 1 January 2027, [by itself](../docs/research/09h-gdgs-trial-results.txt),
+**One splat was seen drawn in the viewer**, by the owner in the Windows program on 1 January 2027: the room as `tools/splat` recorded it, dark because the room was. Its shape, its colours in the light and the robot beside it nobody has judged. The plugin drew one on the owner's workstation on 1 January 2027, [by itself](../docs/research/09h-gdgs-trial-results.txt),
 at 372 frames a second with 1,000,000 Gaussians. Here only what is around it was checked, see below.
 
 - **Where the splat is beside the robot is not measured, and the line below the model says so.** It stands in the frame of the view, with the origin of the file where the walk

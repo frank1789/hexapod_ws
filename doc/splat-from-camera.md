@@ -3,7 +3,7 @@
 `tools/splat` makes a Gaussian splat to test with out of the robot's own camera, the D455: its depth says where,
 its colour says which colour. The [viewer](dashboard.md#a-splat-around-the-robot) and [`hexapod_voxelise`](voxel.md) read it.
 
-**It is not trained.** Every Gaussian is one pixel of the depth, seen from one place. **Nobody has seen one drawn yet.**
+**It is not trained.** Every Gaussian is one pixel of the depth, seen from one place. The owner saw one drawn in the Windows program on 1 January 2027: it was dark, because the room was (mean colour 21 of 255). A recording with the lights on (mean 100) followed on 2 January and nobody has looked at it yet.
 
 ```mermaid
 flowchart LR
@@ -141,7 +141,7 @@ On 1 January 2027, one recording of the real camera: 30 pictures of each, heard 
 
 ## Limits
 
-- **Nobody has seen it drawn**: not whether it looks like the room, nor whether the colours are right or the discs leave gaps.
+- **Nobody has judged the picture**: the owner saw a dark one drawn, but not whether it looks like the room, nor whether the colours are right or the discs leave gaps.
 - **One viewpoint.** Behind what the camera saw there is nothing, and from the side things are shells with gaps. Surfaces seen at a slant, such as a floor far
   ahead, have their Gaussians further apart than they are wide.
 - **The noise of the depth is in it, and grows with the distance.** In that recording a pixel varied from picture to picture by 2 mm at about 1 m, 10 mm at 2 m, 20 mm at 3 m and 70 mm beyond 4.5 m

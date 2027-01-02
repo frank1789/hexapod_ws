@@ -211,7 +211,7 @@ Splats and maps in the viewer:
       web page it is to be evaluated
 - [x] The programs take a splat from a file when started for it, and say what they show. Without one they stay on OpenGL
 - [ ] **Look at a splat in the Windows program on the workstation**, by dropping one onto
-      `hexapod-viewer-splat.bat`: nobody has seen one drawn in the viewer. Start with the 100k scene of the trial, which lies on its side, and look at the switch, at
+      `hexapod-viewer-splat.bat`: the owner saw the dark room drawn on 1 January 2027, and no more was judged. Go on with the 100k scene of the trial, which lies on its side, and look at the switch, at
       the robot inside it and at how long `STOP` stands still when 1M are there
 - [ ] Look at the robot there with the splat switched off: its light on Forward+ was matched to the
       web page by measurement only
@@ -220,7 +220,8 @@ Splats and maps in the viewer:
 - [x] Make a splat to test with from the D455 itself (owner, 1 January 2027): `tools/splat`, one viewpoint,
       not trained, y down by gravity. See [the page](doc/splat-from-camera.md)
 - [ ] **Look at that splat in the Windows program on the workstation**: is it the right way up, not mirrored, are the
-      colours right, and are there gaps between the Gaussians? Nobody has seen one drawn.
+      colours right, and are there gaps between the Gaussians? Seen drawn once, dark; the recording with the lights on
+      (2 January 2027) is on the workstation and not yet looked at.
       **Expect it turned by a quarter**: what the camera saw ahead lies to the right of the robot. That is the alignment nobody has measured, not a fault of the file
 - [ ] Say where the splats of a whole room come from, see "Places as Gaussian splats" below
 - [ ] Find out why GDGS hangs the Intel UHD graphics, and try a card of AMD. Until then the viewer
@@ -233,9 +234,15 @@ Splats and maps in the viewer:
       see section 11 of `docs/research/09b-streaming-godot.md`
 - [x] **Decision** (owner, 1 January 2027): the web dashboard shows a point cloud or a mesh, no
       splats; splats stay in the desktop programs
-- [ ] A point cloud or a mesh in the web viewer, from the colour and depth of the camera: first
-      from a file, measured on the N5105 and on the phone (the research proposed 9 bytes a point;
-      drop it under 30 fps at 500k points)
+- [x] Points in a web export, tried on 2 January 2027 in the owner's Opera and iPhone: 9 bytes a
+      point, 500k points at 59 fps in Opera (3750x1870) and 60 fps on the iPhone, against a limit of
+      30. **On the iPhone the page started three times and never reached its end**, and the one
+      way of drawing meant for the viewer was not measured there at 500k; see section 12 of
+      `docs/research/09b-streaming-godot.md`
+- [ ] Find out why the trial page starts again on the iPhone (the screen lock, or Safari ending a
+      page that is too large) before 500k points are promised there
+- [ ] A point cloud in the web viewer, from the colour and depth of the camera: the layer in the
+      viewer, and how the file reaches the page through the gateway
 - [ ] Correct "RTX 2080 Super" where the workstation is meant, once the owner says which machine
       that was
 - [ ] Define tiles (splat, mesh) and their manifest in `doc/gateway-protocol.md`, with recorded
