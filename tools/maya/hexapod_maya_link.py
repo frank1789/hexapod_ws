@@ -203,6 +203,13 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         step_row.addWidget(self.height_spin, 1)
         self.walk_label = QtWidgets.QLabel()
         self.walk_label.setWordWrap(True)
+        self.tilt_label = QtWidgets.QLabel()
+        self.tilt_label.setWordWrap(True)
+        self.tilt_label.setToolTip(
+            "Roll: positive with the left side of the joypad up. Pitch: positive with its far\n"
+            "side down. The rig should lean the same way. Nobody has checked these directions\n"
+            "with a real joypad yet."
+        )
         self.place_label = QtWidgets.QLabel()
         self.place_label.setWordWrap(True)
         self.place_label.setToolTip(
@@ -220,6 +227,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         column.addLayout(step_row)
         column.addWidget(self.walk_label)
         column.addWidget(self.joypad_box)
+        column.addWidget(self.tilt_label)
         column.addLayout(place_row)
         column.addWidget(self.input_label)
 
@@ -409,6 +417,7 @@ class HexapodLinkPanel(QtWidgets.QWidget):
         self.gait_combo.setCurrentIndex(self.gait_combo.findData(s.gait))
         self._show_step(s)
         self.walk_label.setText(s.walk_text())
+        self.tilt_label.setText(s.tilt_text())
         self._show_place(s)
         self._show_inputs(s)
         self._show_robot(s)

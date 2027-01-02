@@ -8,6 +8,7 @@ hint for the colour; the words always carry the meaning on their own.
 
 from __future__ import annotations
 
+import math
 from collections import namedtuple
 
 #: ``out_of_range`` and ``held`` are the robot's alone, for the line at the top: the joints no
@@ -59,18 +60,50 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
         return Status(
             HELD,
             "Rig held: leg out of reach",
-            "%s cannot reach further. Let go of L3, or press Select to recentre the body of "
-            "the rig. On a robot that follows its own walk, Select switches the tilt instead."
+            "%s cannot reach further. Let go of L3, hold the joypad level if the body follows its "
+            "tilt, or press Triangle, which recentres the body and brings the walk to rest."
             % ", ".join(blocked),
         )
     return Status(
         ACTIVE,
         "The joypad is driving the rig",
         "L3 walks and turns, and pressed in it changes the gait. Square and Circle walk "
-        "sideways, the arrows move the body, Select recentres it, and Triangle also brings "
-        "the walk to rest. A robot that follows its own walk takes Select as the switch for the "
-        "tilt of the joypad.",
+        "sideways, the arrows move the body, Select makes it follow the tilt of the joypad and "
+        "a second press ends that, and Triangle recentres it and brings the walk to rest.",
     )
+
+
+def tilt_text(connected, enabled, tilt, on, button="Select"):
+    """Whether the body of the rig follows the tilt of the joypad, for a line of its own.
+
+    :param enabled: whether the joypad moves the rig
+    :param tilt: the :class:`hexapod_link_core.Tilt` of the last message, ``None`` if the joypad
+        is silent
+    :param on: whether the body follows it
+    :param button: what switches it, ``None`` if the settings name no button
+    """
+    what = "Tilt of the joypad: "
+    if not connected:
+        return what + "not connected"
+    if tilt is None:
+        return what + "nothing received"
+    if not tilt.sent:
+        return what + "not there. The robot does not send it. Is its software up to date?"
+    if not tilt.known:
+        return what + "not known. Its motion sensor says nothing"
+    held = "roll %+.1f\u00b0, pitch %+.1f\u00b0" % tuple(
+        round(math.degrees(angle), 1) + 0.0 for angle in (tilt.roll, tilt.pitch)  # no "-0.0"
+    )
+    if on:
+        return (
+            "The body follows the tilt of the joypad: %s. Press %s again before you put it down"
+            % (held, button)
+        )
+    if not enabled:
+        return what + "off (%s). The joypad does not move the rig" % held
+    if button is None:
+        return what + "off (%s). The joypad settings name no button for it" % held
+    return what + "off (%s). %s makes the body follow it" % (held, button)
 
 
 def walk_text(connected, walk, age, waiting, silence=0.5):

@@ -6,6 +6,7 @@ import itertools
 import unittest
 
 import hexapod_link_status as status
+from hexapod_link_core import Tilt
 
 
 class Joypad(unittest.TestCase):
@@ -25,6 +26,36 @@ class Joypad(unittest.TestCase):
     def test_a_blocked_leg_and_an_error_are_named(self):
         self.assertIn("R_Back_Leg", status.joypad_status(True, True, 0.1, ["R_Back_Leg"]).detail)
         self.assertIn("boom", status.joypad_status(True, False, 0.1, stopped="boom").detail)
+
+    def test_the_help_tilts_with_select_and_recentres_with_triangle(self):
+        held = status.joypad_status(True, True, 0.1, ["R_Back_Leg"]).detail
+        self.assertIn("Triangle, which recentres", held)
+        self.assertNotIn("Select", held)
+        driving = status.joypad_status(True, True, 0.1).detail
+        self.assertIn("Select makes it follow the tilt of the joypad", driving)
+        self.assertIn("Triangle recentres it", driving)
+
+
+class TheTilt(unittest.TestCase):
+    def test_each_state(self):
+        known = Tilt(True, True, 0.1, -0.05)
+        for arguments, expected in (
+            ((False, False, None, False), "not connected"),
+            ((True, True, None, False), "nothing received"),
+            ((True, True, Tilt(), False), "not there. The robot does not send it"),
+            ((True, True, Tilt(sent=True), False), "not known"),
+            (
+                (True, False, known, False),
+                "off (roll +5.7\u00b0, pitch -2.9\u00b0). The joypad does",
+            ),
+            ((True, True, known, False, None), "name no button"),
+            ((True, True, known, False), "Select makes the body follow it"),
+            ((True, True, known, True), "The body follows the tilt of the joypad: roll +5.7\u00b0"),
+        ):
+            self.assertIn(expected, status.tilt_text(*arguments))
+        self.assertIn(
+            "pitch +0.0", status.tilt_text(True, True, Tilt(True, True, 0.0, -1e-9), True)
+        )
 
 
 class Walk(unittest.TestCase):

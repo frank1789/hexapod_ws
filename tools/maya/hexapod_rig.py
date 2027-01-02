@@ -131,23 +131,40 @@ class Rig:
             errors[leg] = math.dist(a, b)
         return errors
 
-    def move(self, layout, inputs, elapsed, speed=1.0):
+    def move(self, layout, inputs, elapsed, speed=1.0, tilt=None):
         """Move the body. It stays where it is if a leg cannot reach that far.
+
+        :param tilt: the :class:`core.TiltMode` the body leans by. Nobody can let go of a tilt as
+            of a stick, so it holds up nothing else: the other moves go first and alone
 
         Returns the legs that blocked it.
         """
         self.require_units()
-        return self._move_body(layout, inputs, elapsed, speed)
+        current = self._read_body(layout)
+        leaning = tilt is not None and tilt.begin(layout, inputs, current)
+        changed = core.integrate(layout, inputs, current, elapsed, speed, leaning)
+        blocked = self._write(changed, current) if changed else []
+        return sorted({*blocked, *self._lean(layout, elapsed, speed, tilt)}) if leaning else blocked
 
-    def _move_body(self, layout, inputs, elapsed, speed):
+    def _read_body(self, layout):
         import maya.cmds as cmds
 
         current = {}
         for axis in layout["axes"]:
             self._require(axis["attribute"])
             current[axis["attribute"]] = cmds.getAttr(axis["attribute"])
-        changed = core.integrate(layout, inputs, current, elapsed, speed)
-        return self._write(changed, current) if changed else []
+        return current
+
+    def _lean(self, layout, elapsed, speed, tilt):
+        """One step towards the tilt. Returns the legs that held it, even if a part of it went."""
+        current, held = self._read_body(layout), []
+        for changed in tilt.leans(layout, current, elapsed, speed):
+            blocked = self._write(changed, current)
+            held = held or blocked
+            if not blocked:
+                break
+        tilt.arrived(self._read_body(layout))
+        return held
 
     def follow(self, follower, walk, elapsed):
         """Walk as the robot does. The rig stays as it is if a leg cannot reach that far.

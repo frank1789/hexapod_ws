@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+from collections import namedtuple
 
 JOYPAD_SCHEMA = 1
 STICKS = ("L3", "R3")
@@ -32,8 +33,8 @@ BUTTONS = (
     "Left",
     "Right",
 )
-#: Brings the walk back to its rest pose on the Raspberry Pi. The body moves exist only
-#: here, so it also recentres the body, whatever ``reset_button`` says.
+#: Brings the walk back to its rest pose on the Raspberry Pi, and recentres the body there and
+#: here. It is the only button that does.
 REST_BUTTON = "Triangle"
 
 #: Handled by the Raspberry Pi itself. Never bound to anything here: Start would
@@ -48,6 +49,12 @@ RESERVED = {
     "Square": "walking",
     REST_BUTTON: "the rest pose",
 }
+
+#: How the joypad is held, by its motion sensor, in radians. The signs are those of the body in
+#: GaitState.msg: a positive roll has the left side up, a positive pitch the far side down.
+#: ``sent`` is False with a bridge from before the tilt. Where it is not ``known``, the two
+#: angles say nothing.
+Tilt = namedtuple("Tilt", "sent known roll pitch", defaults=(False, False, 0.0, 0.0))
 
 #: How far a foot may be from its IK target, in cm, before the leg counts as
 #: out of reach. At rest the error is 0.0; solver noise stays near 0.0001.
@@ -130,7 +137,7 @@ def decode_joypad(payload, y_sign=1.0):
     :param payload: ``bytes`` or ``str`` holding one JSON object
     :param y_sign: +1 or -1, applied to both sticks' y (its sign is unconfirmed)
     :return: ``{"seq", "sticks": {name: (x, y)}, "triggers": {name: v},
-        "buttons": {name: 0|1}}``
+        "buttons": {name: 0|1}, "tilt": Tilt}``
     :raises LinkError: on anything malformed. Nothing is guessed or repaired.
     """
     if isinstance(payload, (bytes, bytearray)):
@@ -186,7 +193,27 @@ def decode_joypad(payload, y_sign=1.0):
     seq = message.get("seq")
     if seq is not None and (isinstance(seq, bool) or not isinstance(seq, int)):
         raise LinkError("seq is not an integer")
-    return {"seq": seq, "sticks": sticks, "triggers": triggers, "buttons": buttons}
+    return {
+        "seq": seq,
+        "sticks": sticks,
+        "triggers": triggers,
+        "buttons": buttons,
+        "tilt": _decode_tilt(message),
+    }
+
+
+def _decode_tilt(message):
+    """The tilt of a joypad message. A bridge from before it sends none, which is no fault."""
+    if "tilt" not in message:
+        return Tilt()
+    tilt = message["tilt"]
+    if not isinstance(tilt, dict) or not isinstance(tilt.get("known"), bool):
+        raise LinkError("tilt must be a JSON object that says whether it is known")
+    if not tilt["known"]:
+        return Tilt(sent=True)
+    return Tilt(
+        True, True, number(tilt.get("roll"), "tilt roll"), number(tilt.get("pitch"), "tilt pitch")
+    )
 
 
 def stick_curve(config):
@@ -247,15 +274,51 @@ def validate_layout(layout):
                 problems.append(label + ": %s must be a number" % key)
         if not problems and axis["min"] > axis["max"]:
             problems.append(label + ": min is above max")
-    reset = layout.get("reset_button")
-    if reset in RESERVED:
-        problems.append("reset_button: %s is reserved for %s" % (reset, RESERVED[reset]))
-    elif reset is not None and reset not in BUTTONS:
-        problems.append("reset_button: unknown button %r" % (reset,))
+        if "tilt" in axis:
+            problems += [label + ": " + problem for problem in _tilt_problems(axis["tilt"])]
+    if "reset_button" in layout:
+        problems.append(
+            "reset_button: only Triangle recentres the body now, and Select follows the tilt of "
+            "the joypad. Take the link_config.json that comes with this panel"
+        )
+    button = layout.get("tilt_button")
+    if button in RESERVED:
+        problems.append("tilt_button: %s is reserved for %s" % (button, RESERVED[button]))
+    elif button is not None and button not in BUTTONS:
+        problems.append("tilt_button: unknown button %r" % (button,))
+    elif button is not None and not any("tilt" in axis for axis in axes):
+        problems.append("tilt_button: no axis says what the tilt does to it")
     return problems
 
 
-def integrate(layout, inputs, current, elapsed, speed=1.0):
+def _tilt_problems(terms):
+    if not isinstance(terms, dict) or not terms:
+        return ["tilt must name roll or pitch"]
+    problems = []
+    for name, factor in terms.items():
+        if name not in ("roll", "pitch"):
+            problems.append("unknown tilt %r" % (name,))
+        try:
+            number(factor, "tilt " + str(name))
+        except LinkError as error:
+            problems.append(str(error))
+    return problems
+
+
+def _drive(axis, inputs):
+    """How much of its full speed the joypad asks of an axis."""
+    return sum(float(k) * inputs.get(name, 0.0) for name, k in axis["terms"].items())
+
+
+def _step(elapsed):
+    return max(0.0, min(float(elapsed), MAX_STEP_SECONDS))
+
+
+def _within(axis, value):
+    return min(max(value, axis["min"]), axis["max"])
+
+
+def integrate(layout, inputs, current, elapsed, speed=1.0, leaning=False):
     """Advance the driven attributes by ``elapsed`` seconds of joypad input.
 
     Motion is ``rate`` units per second at full deflection, so it depends on
@@ -264,24 +327,145 @@ def integrate(layout, inputs, current, elapsed, speed=1.0):
 
     :param current: ``{attribute: value}`` read from the rig
     :param speed: multiplies every ``rate``
+    :param leaning: leave the axes of the tilt to :meth:`TiltMode.leans`. Triangle still takes them
     :return: ``{attribute: new_value}`` for the attributes that changed
     """
-    step = max(0.0, min(float(elapsed), MAX_STEP_SECONDS))
+    step = _step(elapsed)
     changed = {}
-    reset = layout.get("reset_button")
-    recentre = inputs.get(REST_BUTTON) or (reset and inputs.get(reset))
+    recentre = inputs.get(REST_BUTTON)
     for axis in layout["axes"]:
         attribute = axis["attribute"]
         value = current[attribute]
         if recentre:
-            target = min(max(axis.get("rest", 0.0), axis["min"]), axis["max"])
+            target = _within(axis, axis.get("rest", 0.0))
+        elif leaning and "tilt" in axis:
+            continue
         else:
-            drive = sum(float(k) * inputs.get(name, 0.0) for name, k in axis["terms"].items())
-            target = value + drive * axis["rate"] * speed * step
-            target = min(max(target, axis["min"]), axis["max"])
+            target = _within(axis, value + _drive(axis, inputs) * axis["rate"] * speed * step)
         if abs(target - value) > 1e-9:
             changed[attribute] = target
     return changed
+
+
+class TiltMode:
+    """Whether the body of the rig follows the tilt of the joypad, and how it gets there.
+
+    The rules are those of the robot, ``TiltMode`` and ``BodyMoves`` of ``hexapod_gait``. A press
+    of Select switches it on, and off again. Triangle, Playstation, a motion sensor that says
+    nothing and a joypad that falls silent end it, and only a new press brings it back. The body
+    goes to the tilt at the speed of R3 and within its limits, never at once, and when the mode
+    ends it goes back the same way to where it was, unless R3 takes over or Triangle recentres it.
+
+    One rule is the robot's alone: there it is on only while the armed robot follows the walk.
+    Here the box of the panel decides, and :meth:`reset` is for when it is unticked.
+    """
+
+    #: Maya keeps an angle in radians, so a value read back is not the one written, by far less.
+    ARRIVED = 1e-6
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        """Nothing moves the rig any more: it stays as it is, with no way back to go."""
+        self._tilt, self._before, self._news = None, None, ""
+        self._down = None  # the button, None while nobody knows
+
+    @property
+    def on(self):
+        return self._tilt is not None
+
+    @property
+    def leaning(self):
+        """Whether the body follows a tilt or is on its way back from one."""
+        return self.on or self._before is not None
+
+    def update(self, layout, state):
+        """Take the newest state of the joypad. The same one again changes nothing."""
+        button = layout.get("tilt_button")
+        if button is None:
+            return
+        buttons, tilt = state["buttons"], state["tilt"]
+        down = bool(buttons[button])
+        pressed, self._down = down and self._down is False, down
+        if buttons[REST_BUTTON] or buttons["Playstation"]:
+            self._end("")
+        elif not tilt.known:
+            self._end(": its motion sensor is silent")
+            if pressed:
+                self._news = "%s does nothing: %s" % (
+                    button,
+                    (
+                        "the motion sensor of the joypad says nothing"
+                        if tilt.sent
+                        else "the robot does not send the tilt of the joypad. Is its software up "
+                        "to date?"
+                    ),
+                )
+        elif pressed and self.on:
+            self._end(": " + button)
+        elif pressed or self.on:
+            if not self.on:
+                self._news = "The body follows the tilt of the joypad"
+            self._tilt = tilt
+
+    def forget(self):
+        """The joypad is silent: a button held when it is back was not pressed."""
+        self._down = None
+        self._end(": the joypad is silent")
+
+    def take_news(self):
+        """What happened to the mode last, for a person; told once, then empty."""
+        news, self._news = self._news, ""
+        return news
+
+    def _end(self, why):
+        if self.on:
+            self._tilt = None
+            self._news = "The body no longer follows the tilt of the joypad" + why
+
+    def begin(self, layout, inputs, current):
+        """Before the body moves: keep where it was, or give the way back up.
+
+        :return: whether the tilt has the axes of R3 now
+        """
+        axes = [axis for axis in layout["axes"] if "tilt" in axis]
+        if inputs.get(REST_BUTTON):
+            self._before = None
+        elif self.on and self._before is None:
+            self._before = {a["attribute"]: _within(a, current[a["attribute"]]) for a in axes}
+        elif not self.on and any(_drive(axis, inputs) for axis in axes):
+            self._before = None
+        return self._before is not None
+
+    def leans(self, layout, current, elapsed, speed=1.0):
+        """The next step towards the tilt, or back: what to try, in order, until the legs reach.
+
+        Both ways together, then each alone, so that a leg that holds one leaves the other.
+        """
+        both = {}
+        for axis in layout["axes"]:
+            if "tilt" not in axis:
+                continue
+            attribute = axis["attribute"]
+            goal, value = self._before[attribute], current[attribute]
+            if self.on:
+                goal = sum(
+                    factor * math.degrees(getattr(self._tilt, name))
+                    for name, factor in axis["tilt"].items()
+                )
+            away = _within(axis, goal) - value
+            most = axis["rate"] * speed * _step(elapsed)
+            if abs(away) > 1e-9:
+                both[attribute] = value + min(max(away, -most), most)
+        alone = [{attribute: value} for attribute, value in both.items()]
+        return ([both] if both else []) + (alone if len(alone) > 1 else [])
+
+    def arrived(self, current):
+        """After the body moved: the way back ends where it began."""
+        if not self.on and self._before is not None:
+            if all(abs(current[a] - value) <= self.ARRIVED for a, value in self._before.items()):
+                self._before = None
 
 
 def legs_out_of_reach(before, after, tolerance=REACH_TOLERANCE):

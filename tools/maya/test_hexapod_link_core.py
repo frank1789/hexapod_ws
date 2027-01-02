@@ -22,6 +22,7 @@ def joypad(**changes):
         "sticks": {"L3": [0.0, 0.0], "R3": [0.0, 0.0]},
         "triggers": {"L2": 0.0, "R2": 0.0},
         "buttons": {name: 0 for name in core.BUTTONS},
+        "tilt": {"known": False, "roll": 0.0, "pitch": 0.0},
     }
     message.update(changes)
     return message
@@ -77,6 +78,13 @@ class DecodeJoypad(unittest.TestCase):
             json.dumps(joypad(buttons={"Cross": 2})),
             json.dumps(joypad(buttons={"Cross": "1"})),
             json.dumps(joypad(seq="x")),
+            json.dumps(joypad(tilt=None)),
+            json.dumps(joypad(tilt=[0.1, 0.2])),
+            json.dumps(joypad(tilt={"roll": 0.1, "pitch": 0.2})),
+            json.dumps(joypad(tilt={"known": 1, "roll": 0.1, "pitch": 0.2})),
+            json.dumps(joypad(tilt={"known": True, "roll": 0.1})),
+            json.dumps(joypad(tilt={"known": True, "roll": float("nan"), "pitch": 0.2})),
+            json.dumps(joypad(tilt={"known": True, "roll": "0.1", "pitch": 0.2})),
         ]
         for payload in bad:
             with self.assertRaises(core.LinkError, msg=repr(payload)):
@@ -88,6 +96,27 @@ class DecodeJoypad(unittest.TestCase):
             self.assertIn(token, payload)
             with self.assertRaises(core.LinkError):
                 core.decode_joypad(payload)
+
+    def test_the_tilt_is_kept_in_radians_and_y_sign_leaves_it_alone(self):
+        raw = json.dumps(joypad(tilt={"known": True, "roll": 0.1, "pitch": -0.05}))
+        for y_sign in (1, -1):
+            self.assertEqual(core.decode_joypad(raw, y_sign)["tilt"], (True, True, 0.1, -0.05))
+
+    def test_a_tilt_that_is_not_known_keeps_no_angle(self):
+        raw = json.dumps(joypad(tilt={"known": False, "roll": 0.3, "pitch": 0.3}))
+        self.assertEqual(core.decode_joypad(raw)["tilt"], (True, False, 0.0, 0.0))
+
+    def test_a_bridge_from_before_the_tilt_is_still_understood(self):
+        message = joypad(buttons={"Cross": 1})
+        del message["tilt"]
+        state = core.decode_joypad(json.dumps(message))
+        self.assertEqual(state["buttons"]["Cross"], 1)
+        self.assertEqual(state["tilt"], (False, False, 0.0, 0.0))
+
+    def test_the_simulator_sends_the_tilt_as_the_bridge_does(self):
+        self.assertEqual(json.loads(fake_joypad.message(42)), joypad())
+        sent = core.decode_joypad(fake_joypad.message(1, tilt=(0.1, 0.2)))
+        self.assertEqual(sent["tilt"], (True, True, 0.1, 0.2))
 
     def test_bad_y_sign(self):
         with self.assertRaises(core.LinkError):
@@ -178,7 +207,6 @@ class StickCurve(unittest.TestCase):
 
 class Layout(unittest.TestCase):
     LAYOUT = {
-        "reset_button": "Select",
         "axes": [
             {"attribute": "Body.tx", "terms": {"L3.y": 1.0}, "rate": 4.0, "min": -3, "max": 3},
             {
@@ -243,8 +271,30 @@ class Layout(unittest.TestCase):
             }
             self.assertTrue(any(button in p for p in core.validate_layout(layout)))
             self.assertTrue(
-                core.validate_layout({"axes": self.LAYOUT["axes"], "reset_button": button})
+                any(
+                    "tilt_button: %s is reserved" % button in p
+                    for p in core.validate_layout(
+                        {"axes": self.LAYOUT["axes"], "tilt_button": button}
+                    )
+                )
             )
+
+    def test_a_tilt_that_makes_no_sense_is_refused(self):
+        def problems(tilt, button="Select"):
+            axis = {"attribute": "a_ctrl.b", "terms": {"R3.x": 1}, "rate": 1, "min": 0, "max": 1}
+            axis = dict(axis, tilt=tilt) if tilt is not ... else axis
+            return core.validate_layout({"axes": [axis], "tilt_button": button})
+
+        self.assertEqual(problems({"roll": 1.0}), [])
+        for tilt in (None, {}, [1.0], {"yaw": 1.0}, {"roll": "1"}, {"roll": True}, ...):
+            self.assertEqual(len(problems(tilt)), 1, tilt)
+        self.assertIn("unknown button", problems({"roll": 1.0}, "Cross.x")[0])
+
+    def test_the_settings_from_before_the_tilt_are_refused_with_what_to_do(self):
+        problems = core.validate_layout({"axes": self.LAYOUT["axes"], "reset_button": None})
+        problems = [p for p in problems if "reset_button" in p]
+        self.assertEqual(len(problems), 1)
+        self.assertIn("link_config.json that comes with this panel", problems[0])
 
     def test_unknown_input_and_empty(self):
         layout = {
@@ -272,19 +322,21 @@ class Layout(unittest.TestCase):
             self.assertAlmostEqual(out["Body.tx"], expected)
         near = {"Body.tx": 2.95, "Body.ty": 0.0}
         self.assertEqual(core.integrate(self.LAYOUT, inputs, near, 0.05, 2.0)["Body.tx"], 3)
-        reset = self.inputs(buttons={"Select": 1})
+        reset = self.inputs(buttons={"Triangle": 1})
         out = core.integrate(self.LAYOUT, reset, {"Body.tx": 2.0, "Body.ty": 0.0}, 0.01, 0.1)
         self.assertEqual(out["Body.tx"], 0.0)
 
-    def test_triangle_recentres_the_body_as_select_does(self):
-        # On the Raspberry Pi it brings the walk to rest; the body moves exist only here.
+    def test_triangle_alone_recentres_the_body(self):
+        # On the Raspberry Pi it also brings the walk to rest.
         layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
         away = {axis["attribute"]: 1.0 for axis in layout["axes"]}
         centred = {name: 0.0 for name in away}
         inputs = self.inputs(buttons={"Triangle": 1, "R2": 1}, triggers={"L2": 0.0, "R2": 1.0})
         self.assertEqual(core.integrate(layout, inputs, away, 0.05), centred)
-        layout = dict(layout, reset_button=None)
-        self.assertEqual(core.integrate(layout, inputs, away, 0.05), centred)
+        self.assertEqual(core.integrate(layout, inputs, away, 0.05, leaning=True), centred)
+        for button in set(core.BUTTONS) - {"Triangle", "L1", "R1", "Up", "Down", "Left", "Right"}:
+            inputs = self.inputs(buttons={button: 1})
+            self.assertEqual(core.integrate(layout, inputs, away, 0.05), {}, button)
 
     def test_centred_stick_changes_nothing(self):
         inputs = self.inputs(sticks={"L3": [0.1, 0.2], "R3": [0, 0]})
@@ -303,9 +355,206 @@ class Layout(unittest.TestCase):
         inputs = self.inputs(triggers={"L2": 1.0, "R2": 0.0})
         out = core.integrate(self.LAYOUT, inputs, {"Body.tx": 0.0, "Body.ty": 0.0}, 0.1)
         self.assertAlmostEqual(out["Body.ty"], -0.2)
-        inputs = self.inputs(buttons={"Select": 1})
+        inputs = self.inputs(buttons={"Triangle": 1})
         out = core.integrate(self.LAYOUT, inputs, {"Body.tx": 2.0, "Body.ty": -0.5}, 0.01)
         self.assertEqual(out, {"Body.tx": 0.0, "Body.ty": 0.0})
+
+
+class Tilt(unittest.TestCase):
+    """The rules of TiltMode and BodyMoves in hexapod_gait, on the shipped settings."""
+
+    ROLL, PITCH = "Body_01_ctrl.rotateX", "Body_01_ctrl.rotateZ"
+    HEIGHT = "Body_01_ctrl.translateY"
+
+    def setUp(self):
+        self.layout = core.load_json(os.path.join(HERE, "link_config.json"))["layout"]
+        self.body = {axis["attribute"]: 0.0 for axis in self.layout["axes"]}
+        self.mode = core.TiltMode()
+        self.news = []
+        self.tick()  # Select is seen up first: only then is it a press
+
+    def tick(self, *pressed, tilt=(0.0, 0.0), sent=True, seconds=0.02, speed=1.0, **message):
+        """One tick of the panel with every leg in reach. :param tilt: degrees, None if unknown"""
+        buttons = {name: int(name in pressed) for name in core.BUTTONS}
+        known = {"known": tilt is not None, "roll": 0.0, "pitch": 0.0}
+        if tilt is not None:
+            known.update(roll=math.radians(tilt[0]), pitch=math.radians(tilt[1]))
+        message = joypad(buttons=buttons, tilt=known, **message)
+        if not sent:
+            del message["tilt"]
+        state = core.decode_joypad(json.dumps(message))
+        self.mode.update(self.layout, state)
+        self.move(core.joypad_inputs(state), seconds, speed)
+
+    def silent(self, seconds=0.02):
+        self.mode.forget()
+        self.move({}, seconds, 1.0)
+
+    def move(self, inputs, seconds, speed):
+        self.news += filter(None, [self.mode.take_news()])
+        leaning = self.mode.begin(self.layout, inputs, self.body)
+        self.body.update(
+            core.integrate(self.layout, inputs, self.body, seconds, speed, leaning=leaning)
+        )
+        if leaning:
+            tries = self.mode.leans(self.layout, self.body, seconds, speed)
+            self.body.update(tries[0] if tries else {})
+            self.mode.arrived(self.body)
+
+    def settle(self, **held):
+        for _ in range(30):  # 0.6 s: 10 degrees take 0.22
+            self.tick(**held)
+
+    def leans(self, roll, pitch):
+        """Whether the rig has this roll and this pitch of the body, in degrees."""
+        self.assertAlmostEqual(self.body[self.ROLL], roll, places=6)
+        self.assertAlmostEqual(self.body[self.PITCH], -pitch, places=6)
+
+    def test_select_switches_it_on_and_off(self):
+        self.settle(tilt=(5.0, 3.0))
+        self.leans(0.0, 0.0)
+        self.tick("Select", tilt=(5.0, 3.0))
+        self.assertTrue(self.mode.on)
+        for _ in range(30):  # held down, it is one press
+            self.tick("Select", tilt=(5.0, 3.0))
+        self.leans(5.0, 3.0)
+        self.settle(tilt=(-2.0, 4.0))
+        self.leans(-2.0, 4.0)
+        self.tick("Select", tilt=(-2.0, 4.0))
+        self.assertFalse(self.mode.on)
+        self.settle(tilt=(-2.0, 4.0))
+        self.leans(0.0, 0.0)
+        self.assertEqual(
+            self.news,
+            [
+                "The body follows the tilt of the joypad",
+                "The body no longer follows the tilt of the joypad: Select",
+            ],
+        )
+
+    def test_the_rig_leans_with_the_signs_of_the_robot(self):
+        """The left of the rig is -Z and ahead is +X: turned about X by a positive angle the left
+        side goes up, as with a positive roll; about Z the front goes up, which is a pitch below 0.
+        """
+        self.tick("Select", tilt=(5.0, 5.0))
+        self.settle(tilt=(5.0, 5.0))
+        roll, pitch = (math.radians(self.body[a]) for a in (self.ROLL, self.PITCH))
+        left, front = -math.sin(roll) * -1.0, math.sin(pitch) * 1.0
+        self.assertGreater(left, 0.0)
+        self.assertLess(front, 0.0)
+
+    def test_it_leans_at_the_speed_of_r3_and_no_further_than_it(self):
+        self.tick("Select", tilt=(40.0, -40.0))
+        self.leans(0.9, -0.9)  # 45 degrees a second for 0.02 s
+        self.tick(tilt=(40.0, -40.0), speed=0.5)
+        self.leans(1.35, -1.35)
+        self.tick(tilt=(40.0, -40.0), seconds=30.0)
+        self.leans(5.85, -5.85)  # a stall counts as 0.1 s
+        self.settle(tilt=(40.0, -40.0))
+        self.leans(10.0, -10.0)
+        self.tick("Select", tilt=(40.0, -40.0))
+        self.leans(9.1, -9.1)  # the way back is no jump either
+
+    def test_it_goes_back_to_where_r3_had_the_body(self):
+        self.tick(sticks={"L3": [0, 0], "R3": [1.0, 0.0]}, seconds=0.1)
+        self.leans(-4.5, 0.0)
+        for end in (
+            lambda: self.tick("Select", tilt=(8.0, 2.0)),
+            lambda: self.tick("Playstation", tilt=(8.0, 2.0)),
+            lambda: self.tick(tilt=None),
+            lambda: self.tick(sent=False),
+            self.silent,
+        ):
+            self.tick("Select", tilt=(8.0, 2.0))
+            self.settle(tilt=(8.0, 2.0))
+            self.leans(8.0, 2.0)
+            end()
+            self.assertFalse(self.mode.on)
+            self.assertTrue(self.mode.leaning)
+            self.settle(tilt=(8.0, 2.0))
+            self.assertFalse(self.mode.leaning)
+            self.leans(-4.5, 0.0)
+
+    def test_r3_tilts_nothing_while_it_follows_and_takes_over_on_the_way_back(self):
+        pushed = {"L3": [0, 0], "R3": [0.0, 1.0]}
+        self.tick("Select", tilt=(8.0, 2.0))
+        self.settle(tilt=(8.0, 2.0), sticks=pushed)
+        self.leans(8.0, 2.0)
+        self.tick("Select", tilt=(8.0, 2.0), sticks=pushed)
+        self.assertFalse(self.mode.leaning)
+        self.leans(8.0, 1.1)
+        self.settle(tilt=(8.0, 2.0))
+        self.leans(8.0, 1.1)  # kept where R3 let it go
+
+    def test_the_other_moves_go_on_beside_it(self):
+        self.tick("Select", tilt=(8.0, 2.0))
+        self.settle(tilt=(8.0, 2.0), triggers={"L2": 0.0, "R2": 0.5})
+        self.leans(8.0, 2.0)
+        self.assertAlmostEqual(self.body[self.HEIGHT], 30 * 0.02 * 4.5)
+
+    def test_triangle_ends_it_and_recentres_at_once(self):
+        self.tick(sticks={"L3": [0, 0], "R3": [1.0, 0.0]}, seconds=0.1)  # not where it goes back to
+        self.tick("Select", tilt=(8.0, 2.0))
+        self.settle(tilt=(8.0, 2.0))
+        self.tick("Triangle", tilt=(8.0, 2.0))
+        self.leans(0.0, 0.0)
+        self.assertFalse(self.mode.leaning)
+        self.settle(tilt=(8.0, 2.0))
+        self.leans(0.0, 0.0)
+
+    def test_triangle_and_playstation_win_over_select(self):
+        for button in ("Triangle", "Playstation"):
+            self.tick("Select", button, tilt=(8.0, 2.0))
+            self.assertFalse(self.mode.on, button)
+            self.tick("Select", tilt=(8.0, 2.0))
+            self.assertFalse(self.mode.on, "that press is over")
+            self.tick()
+
+    def test_without_a_tilt_select_does_nothing_and_says_why(self):
+        self.tick("Select", tilt=None)
+        self.tick(tilt=(5.0, 0.0))
+        self.tick("Select", sent=False)
+        self.assertFalse(self.mode.on)
+        self.assertEqual(len(self.news), 2)
+        self.assertIn("the motion sensor of the joypad says nothing", self.news[0])
+        self.assertIn("the robot does not send the tilt", self.news[1])
+        self.settle(tilt=(5.0, 0.0))
+        self.leans(0.0, 0.0)  # a tilt that comes later does not switch it on
+
+    def test_only_a_new_press_brings_it_back(self):
+        self.tick("Select", tilt=(8.0, 2.0))
+        self.silent()
+        self.tick("Select", tilt=(8.0, 2.0))  # held through the silence, or so it may be
+        self.assertFalse(self.mode.on)
+        self.tick(tilt=(8.0, 2.0))
+        self.assertFalse(self.mode.on)
+        self.silent()
+        self.tick("Select", tilt=(8.0, 2.0))  # nobody saw it go down
+        self.assertFalse(self.mode.on)
+        self.tick(tilt=(8.0, 2.0))
+        self.tick("Select", tilt=(8.0, 2.0))
+        self.assertTrue(self.mode.on)
+
+    def test_a_reset_leaves_the_body_where_it_is(self):
+        self.tick("Select", tilt=(8.0, 2.0))
+        self.settle(tilt=(8.0, 2.0))
+        self.mode.reset()
+        self.assertFalse(self.mode.leaning)
+        self.settle(tilt=(8.0, 2.0))
+        self.leans(8.0, 2.0)
+
+    def test_settings_without_a_button_have_no_tilt(self):
+        del self.layout["tilt_button"]
+        self.tick("Select", tilt=(8.0, 2.0))
+        self.assertFalse(self.mode.leaning)
+
+    def test_what_to_try_when_a_leg_does_not_reach(self):
+        self.tick("Select", tilt=(8.0, 2.0))
+        both, *alone = self.mode.leans(self.layout, self.body, 0.02)
+        self.assertEqual(set(both), {self.ROLL, self.PITCH})
+        self.assertEqual(alone, [{name: value} for name, value in both.items()])
+        self.settle(tilt=(8.0, 2.0))
+        self.assertEqual(self.mode.leans(self.layout, self.body, 0.02), [])
 
 
 class Reach(unittest.TestCase):

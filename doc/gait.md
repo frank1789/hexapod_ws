@@ -29,7 +29,7 @@ flowchart LR
 | L1, R1 | twist the body to the left, to the right |
 | R3 | tilts the body |
 | Arrows | push the body ahead, back, to the left, to the right |
-| Select | makes the body [follow the tilt of the joypad](#the-tilt-of-the-joypad), and a second press ends it. **It no longer recentres the body here; in the Maya panel it still does** |
+| Select | makes the body [follow the tilt of the joypad](#the-tilt-of-the-joypad), and a second press ends it. It does [the same to the rig](../tools/maya/README.md#the-tilt-of-the-joypad) in the Maya panel |
 | Triangle | [brings the walk back to its rest pose](#back-to-the-rest-pose), and recentres the body |
 
 ## The body
@@ -47,7 +47,7 @@ long as the control is held, is kept when it is let go, and Triangle takes it ba
 | tilt, side to side | R3 `x`: positive lifts the right side | 45°/s | 10° each way | `body_roll`, positive with the left side up |
 
 - **The numbers are in `gait.yaml`.** The panel has a copy in `link_config.json`, since it runs without this workspace;
-  `test_panel_agrees` fails when the two differ. R3 has the dead zone and the curve of L3, the triggers
+  `test_panel_agrees` fails when the two differ, in the way the tilt of the joypad leans them as well. R3 has the dead zone and the curve of L3, the triggers
   count evenly, and the speed of the steps multiplies that of the body, as **Rig speed** does in the panel.
 - **How the axes of the rig became those of the walk.** The walk goes along +X of the rig with its left on -Z. So translateX is
   ahead and translateZ the left the other way round; rotateX is the roll, rotateY the yaw, and rotateZ the pitch the other way
@@ -64,15 +64,15 @@ long as the control is held, is kept when it is let go, and Triangle takes it ba
 ### The tilt of the joypad
 
 A press of Select, and the body leans as the joypad is held: its left side up lifts the left side of the body, its far side down
-lowers the front. A level joypad is a level body. A second press, and the body goes back to the tilt R3 had given it. **On the robot only
-Triangle recentres**, by the owner's decision of 30 December 2026.
+lowers the front. A level joypad is a level body. A second press, and the body goes back to the tilt R3 had given it. **Only
+Triangle recentres**, by the owner's decision of 30 December 2026 for the robot, and since 2 January 2027 in the Maya panel too.
 
 - **It is the body of the walk that leans, by the rules of R3**: 10° each way, at 45°/s times the speed of the walk, only as far as
   every leg reaches. So it never jumps, whether it is switched on, switched off or held further than 10°. Where both tilts
   together are out of reach, one of them goes on alone. R3 tilts nothing meanwhile; height, yaw and the arrows go on working beside it.
 - **There is no yaw in it.** Gravity does not tell a turn about itself.
 - **Select switches it on only while the robot is armed and follows the walk**, by `motion_enabled` and `pose_source` of the bridge. While
-  Maya is followed Select is the button that recentres the rig, and prepares nothing here. A bridge that says nothing for half a second counts
+  Maya is followed Select makes [the rig follow the tilt](../tools/maya/README.md#the-tilt-of-the-joypad), and the robot with it, and prepares nothing here. A bridge that says nothing for half a second counts
   as neither armed nor following, and the log says that it was not heard, since nobody knows whether the robot was stopped. The log says why a press did nothing, too.
 - **It ends at any stop of the robot, when Maya takes over, after Triangle or PlayStation, and when the motion sensor, the joypad or the bridge falls
   silent.** Only a new press of Select brings it back: not a new arm, and not Maya falling silent.
@@ -392,7 +392,7 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
   far from its rest. Nobody has tried whether it keeps its balance, or whether the servos hold it. Let go, or press Triangle, before
   going near it: both make it move.
 - **The body can be moved while the robot is stopped, and arming goes to where it is then.** `gait/state` shows it, the robot does
-  not. Press Triangle before arming. **Not Select**, which recentres only the rig; before arming it does nothing here.
+  not. Press Triangle before arming. **Not Select**, which recentres nothing; before arming it does nothing here.
 - **After Select the real body moves whenever somebody tilts the joypad**, with the servos on, also when it is only put down or
   handed to somebody. **Press Select again, or stop the robot, before letting it out of the hand**: a joypad that lies on a table may leave the mode on, and then
   whoever picks it up moves the robot. Not tried with the servos on.
@@ -401,7 +401,8 @@ publishes `joint_command`, and only while the robot is [armed](zeromq-bridge.md#
 - **There are two bodies while Maya is alive, and they know nothing of each other.** The panel moves the body of the rig, this
   node its own, by the same joypad. Maya is followed, so the body of the walk is not shown. They are apart once the rig was
   moved by hand, a box was unticked, or a leg stopped one of them; the robot then jumps from one to the other when the source changes.
-  The tilt of the joypad is no part of that: it is on only while the walk is followed, and has to be switched on again after Maya.
+  Each has its own switch for the tilt of the joypad, and one Select reaches both. That of the walk is on only while the walk is followed, and has to be
+  switched on again after Maya; the rig keeps its own, so **one can be on while the other is off**. Triangle ends both.
 - **The robot stays armed for as long as the walk is alive, and it is alive while standing**: a joypad that is gone puts the
   feet down and does not disarm.
 

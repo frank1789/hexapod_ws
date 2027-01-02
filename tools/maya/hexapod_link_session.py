@@ -54,6 +54,8 @@ class LinkSession(QtCore.QObject):
         self._asked_step, self._asked_step_until = (None, None), 0.0
         self._walk_refused, self._followed = False, 0.0
         self._body_blocked, self._walk_blocked = [], []
+        #: Whether the body follows the tilt of the joypad.
+        self.tilt = core.TiltMode()
         #: ``[(rig name, degrees past)]`` of the joints no servo can follow now. While there is
         #: one, the last pose sent goes out again, so that the robot holds still.
         self.out_of_range = []
@@ -101,6 +103,16 @@ class LinkSession(QtCore.QObject):
             self.blocked,
             self.joypad_error,
             self.silence,
+        )
+
+    def tilt_text(self):
+        fresh = self.joypad_state is not None and self.joypad_age() <= self.silence
+        return status.tilt_text(
+            self.connected,
+            self.joypad_enabled,
+            self.joypad_state["tilt"] if fresh else None,
+            self.tilt.on,
+            self.config.get("layout", {}).get("tilt_button"),
         )
 
     @property
@@ -328,6 +340,7 @@ class LinkSession(QtCore.QObject):
             )
         self.joypad_enabled, self.joypad_error, self.blocked = on, error, []
         self.follower.forget()
+        self.tilt.reset()  # off, and the rig stays as it leans: the joypad no longer moves it
         self._body_blocked, self._walk_blocked = [], []
         self.changed.emit()
 
@@ -444,15 +457,7 @@ class LinkSession(QtCore.QObject):
         self._ask(now)
         if self.joypad_enabled:
             try:
-                if fresh:
-                    inputs = core.joypad_inputs(
-                        self.joypad_state,
-                        float(self.config.get("dead_zone", 0.25)),
-                        core.stick_curve(self.config),
-                    )
-                    self._body_blocked = self.rig.move(
-                        self.config["layout"], inputs, elapsed, self.rig_speed
-                    )
+                self._move_body(fresh, elapsed)
                 if walked:
                     blocked = self.rig.follow(self.follower, self.walk, now - self._followed)
                     self._followed = now
@@ -490,6 +495,25 @@ class LinkSession(QtCore.QObject):
                     self.robot_stats.add(now, pose, held=bool(self.out_of_range))
             except Exception as error:  # noqa: BLE001 - refuse, do not clamp
                 self.set_robot(False, error=str(error))
+
+    def _move_body(self, fresh, elapsed):
+        """What the joypad asks of the body. One that is silent asks for nothing, and all that
+        then moves is a body that followed its tilt, back to where it was, as on the robot."""
+        layout, inputs = self.config["layout"], {}
+        if fresh:
+            inputs = core.joypad_inputs(
+                self.joypad_state,
+                float(self.config.get("dead_zone", 0.25)),
+                core.stick_curve(self.config),
+            )
+            self.tilt.update(layout, self.joypad_state)
+        else:
+            self.tilt.forget()
+        news = self.tilt.take_news()
+        if news:
+            self.message.emit("info", news)
+        if fresh or self.tilt.leaning:
+            self._body_blocked = self.rig.move(layout, inputs, elapsed, self.rig_speed, self.tilt)
 
     def _receive(self, now):
         try:

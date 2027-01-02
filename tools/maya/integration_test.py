@@ -398,9 +398,9 @@ def main(scene):
             "the rig can move back from the limit",
             move({"Up": 1.0}, 0.1) == [] and cmds.getAttr(tx) > x,
         )
+        x = cmds.getAttr(tx)
         move({"Select": 1.0}, 0.02)
-        check("Select returns the body to zero", all(abs(cmds.getAttr(a)) < 1e-9 for a in body))
-        move({"Up": 1.0}, 0.1)
+        check("Select does not recentre the body", cmds.getAttr(tx) == x)
         move({"Triangle": 1.0}, 0.02)
         check("Triangle returns the body to zero", all(abs(cmds.getAttr(a)) < 1e-9 for a in body))
         cmds.setAttr("Body_01_ctrl.translateY", 8.0)
@@ -409,6 +409,38 @@ def main(scene):
             "a rig left out of reach by hand can come back",
             cmds.getAttr("Body_01_ctrl.translateY") < 8.0,
         )
+        zero_body()
+
+        # --- Select: the body follows the tilt of the joypad, and goes back when it ends
+        pump(0.6)
+        lean = ("--tilt", "5", "-4", "--press", "Select", "--press-after", "1.5")
+        joypad = spawn("fake_joypad.py", *lean)
+        panel.joypad_check.click()
+        pump(1.0)
+        check(
+            "before Select the tilt moves nothing, and the panel says so",
+            all(abs(cmds.getAttr(a)) < 1e-9 for a in body) and "off" in panel.tilt_label.text(),
+            panel.tilt_label.text(),
+        )
+        pump(2.0)
+        roll, pitch = cmds.getAttr("Body_01_ctrl.rotateX"), -cmds.getAttr(tilt)
+        check(
+            "after Select the body has the roll and the pitch of the joypad",
+            abs(roll - 5.0) < 1e-3 and abs(pitch + 4.0) < 1e-3,
+            "roll %.3f, pitch %.3f" % (roll, pitch),
+        )
+        check(
+            "the panel says that the body follows the tilt",
+            "follows the tilt" in panel.tilt_label.text(),
+            panel.tilt_label.text(),
+        )
+        stop(joypad)
+        pump(1.2)
+        check(
+            "a silent joypad ends it and the body goes back",
+            not session.tilt.leaning and all(abs(cmds.getAttr(a)) < 1e-5 for a in body),
+        )
+        panel.joypad_check.click()
         zero_body()
 
         # --- walking: the secondary control of the base goes over feet that stay put

@@ -58,6 +58,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))  # hexapod_pose_sender.py is one folder up
 
 import fake_gait  # noqa: E402
+import fake_joypad  # noqa: E402
 import hexapod_link_core as core  # noqa: E402
 import hexapod_link_status as link_status  # noqa: E402
 
@@ -78,7 +79,7 @@ class Rig:
             if motor in core.MOTORS
         }
         self.places = {leg: core.LEG_PLACES[at] for at, leg in core.LEG_NAMES.items()}
-        self.followed = []
+        self.followed, self.moved = [], []
 
     def read_leg_places(self):
         return self.places
@@ -96,6 +97,13 @@ class Rig:
             for leg in new
             if attribute.startswith(leg)
         }
+
+    def move(self, layout, inputs, elapsed, speed, tilt):
+        self.moved.append(inputs)
+        current = {axis["attribute"]: 0.0 for axis in layout["axes"]}
+        if tilt.begin(layout, inputs, current):
+            tilt.arrived(current)
+        return []
 
     def follow(self, _, walk, __):
         self.followed.append(walk)
@@ -325,6 +333,53 @@ class Sending(unittest.TestCase):
             self.session.set_joypad(True)
             self.assertTrue(self.session.joypad_enabled, self.session.joypad_error)
             self.session.set_joypad(False)
+
+    def joypad_says(self, *pressed, tilt=(0.1, 0.0), old=False):
+        """One message of the joypad and the tick that reads it, without its socket."""
+        message = json.loads(fake_joypad.message(1, pressed=pressed, tilt=tilt))
+        if old:
+            del message["tilt"]
+        self.session.joypad_state = core.decode_joypad(json.dumps(message))
+        self.session.joypad_time = time.monotonic()
+        self.session.tick()
+        return self.session.tilt_text()
+
+    def test_select_makes_the_rig_follow_the_tilt(self):
+        self.connect()
+        self.assertIn("nothing received", self.session.tilt_text())
+        self.joypad_says()
+        self.assertIn("does not move the rig", self.joypad_says("Select"))
+        self.session.set_joypad(True)
+        self.assertIn("off", self.joypad_says("Select"), "held since before the box was ticked")
+        self.joypad_says()
+        self.assertIn("The body follows the tilt", self.joypad_says("Select"))
+        self.assertIn(("info", "The body follows the tilt of the joypad"), self.said)
+        self.session.set_joypad(False)
+        self.assertFalse(self.session.tilt.leaning)
+
+    def test_a_silent_joypad_ends_the_tilt_and_the_body_goes_back(self):
+        self.connect()
+        self.session.set_joypad(True)
+        self.joypad_says()
+        self.joypad_says("Select", "Up")
+        self.session.joypad_time -= 1.0
+        before = len(self.session.rig.moved)
+        self.session.tick()
+        self.assertFalse(self.session.tilt.on)
+        self.assertEqual(self.session.rig.moved[before:], [{}], "nothing held counts any more")
+        self.assertIn("nothing received", self.session.tilt_text())
+        self.session.tick()
+        self.assertEqual(len(self.session.rig.moved), before + 1, "back, it moves no more")
+        self.assertIn("the joypad is silent", self.said[-1][1])
+
+    def test_a_robot_that_sends_no_tilt_still_moves_the_rig(self):
+        self.connect()
+        self.session.set_joypad(True)
+        self.assertIn("not there", self.joypad_says(old=True))
+        self.assertIn("not there", self.joypad_says("Select", "Up", old=True))
+        self.assertEqual(self.session.rig.moved[-1]["Up"], 1.0)
+        self.assertTrue(self.session.joypad_enabled, self.session.joypad_error)
+        self.assertIn("Select does nothing", self.said[-1][1])
 
     def test_a_mapping_from_before_the_new_rig_is_refused(self):
         path = os.path.join(self.folder, core.TEST_FILE)

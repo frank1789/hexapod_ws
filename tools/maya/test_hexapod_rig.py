@@ -91,6 +91,8 @@ class Scene:
                 turned(37.0 * len(self.controls), (100.0 * x, 0.0, -100.0 * y)) * turned(base)
             ).flat()
             self.switches[name + "_ik_fk_switch_ctrl.ik_fk_switch"] = 0.0
+        self.written = []  #: every control set, in order
+        self.out = lambda pushed: False  #: whether a leg is out of reach with the body there
         self.pushed = dict.fromkeys((axis["attribute"] for axis in LAYOUT["axes"]), 0.0)
         self.fixed[rig.BODY_JOINT + ".worldInverseMatrix[0]"] = self.body.inverse().flat()
 
@@ -130,6 +132,7 @@ class Scene:
         return self.fixed[attribute]
 
     def setAttr(self, attribute, value):  # noqa: N802
+        self.written.append(attribute)
         node, channel = attribute.split(".")
         if node == rig.WALK_CONTROL:
             self.walk["." + channel] = value
@@ -139,7 +142,9 @@ class Scene:
             self.controls[node]["XYZ".index(channel[-1])] = value
 
     def xform(self, node, **_):
-        return (0.0, 0.0, 0.0)  # every foot reaches its target
+        """Every foot reaches its target, but for one leg where ``out`` says so."""
+        off = node == self.names["L_front"] + "_tip_jnt" and self.out(self.pushed)
+        return (1.0 if off else 0.0, 0.0, 0.0)
 
     def undoInfo(self, **_):  # noqa: N802
         pass
@@ -169,6 +174,64 @@ class InAScene(unittest.TestCase):
         walk = gait.decode_gait(json.dumps(self.robot.message()))
         self.assertEqual(model.follow(self.follower, walk, 0.02), [])
         return walk
+
+
+class Lean(InAScene):
+    """The body of the rig and the tilt of the joypad."""
+
+    ROLL, PITCH = "Body_01_ctrl.rotateX", "Body_01_ctrl.rotateZ"
+
+    def follow(self, scene, ticks, inputs=None, roll=8.0, pitch=-8.0):
+        """A press of Select, then so many ticks. Returns what held the body in the last one."""
+        model, mode = self.use(scene), core.TiltMode()
+        self.model, self.mode = model, mode
+        buttons = dict.fromkeys(core.BUTTONS, 0)
+        tilt = core.Tilt(True, True, math.radians(roll), math.radians(pitch))
+        for down in (0, 1):
+            mode.update(LAYOUT, {"buttons": {**buttons, "Select": down}, "tilt": tilt})
+        for _ in range(ticks):
+            blocked = model.move(LAYOUT, inputs or {}, 0.02, 1.0, mode)
+        return blocked
+
+    def test_the_body_leans_as_the_joypad_does(self):
+        scene = Scene()
+        self.assertEqual(self.follow(scene, 1), [])
+        self.assertAlmostEqual(scene.pushed[self.ROLL], 0.9)
+        self.assertEqual(sorted(scene.written), [self.ROLL, self.PITCH], "set once each")
+        self.assertEqual(self.follow(scene, 20), [])
+        self.assertAlmostEqual(scene.pushed[self.ROLL], 8.0)
+        self.assertAlmostEqual(scene.pushed[self.PITCH], 8.0)
+
+    def test_it_goes_back_and_then_rests(self):
+        scene = Scene()
+        self.follow(scene, 20)
+        self.mode.forget()
+        for _ in range(20):
+            self.model.move(LAYOUT, {}, 0.02, 1.0, self.mode)
+        self.assertEqual((scene.pushed[self.ROLL], scene.pushed[self.PITCH]), (0.0, 0.0))
+        self.assertFalse(self.mode.leaning)
+
+    def test_where_both_tilts_are_out_of_reach_one_goes_on(self):
+        for stuck, free in ((self.ROLL, self.PITCH), (self.PITCH, self.ROLL)):
+            scene = Scene()
+            scene.out = lambda pushed, stuck=stuck: pushed[stuck] > 3.0
+            for ticks in (5, 20):  # while the other still goes, and once it is there
+                held = self.follow(scene, ticks)
+                self.assertEqual(held, [scene.names["L_front"]], "and it is said")
+            self.assertAlmostEqual(scene.pushed[free], 8.0)
+            self.assertAlmostEqual(scene.pushed[stuck], 2.7)
+
+    def test_a_tilt_out_of_reach_holds_up_no_other_move(self):
+        scene = Scene()
+        scene.out = lambda pushed: pushed[self.ROLL] > 3.0 or pushed[self.PITCH] > 3.0
+        self.follow(scene, 20, {"R2": 1.0})
+        self.assertAlmostEqual(scene.pushed["Body_01_ctrl.translateY"], 20 * 0.18)
+
+    def test_a_move_out_of_reach_holds_up_no_tilt(self):
+        scene = Scene()
+        scene.out = lambda pushed: pushed["Body_01_ctrl.translateY"] > 1.0
+        self.assertEqual(self.follow(scene, 20, {"R2": 1.0}), [scene.names["L_front"]])
+        self.assertAlmostEqual(scene.pushed[self.ROLL], 8.0)
 
 
 class Legs(InAScene):

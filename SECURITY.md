@@ -157,6 +157,8 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   second press ends it, and so do every stop, a joypad that is out of range for 3 s, and Maya when it takes over. **A joypad that is put down may leave it on**: lying still
   should end it after 3 s, which was not tried, and until then whoever picks it up moves the robot. Press Select, or stop the robot, before putting it down. A change of source never switches it on:
   it goes on only while the armed robot follows the walk. See [the tilt of the joypad](doc/gait.md#the-tilt-of-the-joypad).
+- **The Maya rig follows the same tilt, and a robot that follows the rig goes with it.** The panel has a switch of its own, by the same button: it may be on before the robot is armed
+  or before the rig is sent, and it does not know whether the robot is stopped, except for `playstation`. Its box 2 says whether it is on. Press Triangle before arming or ticking **Rig → robot**.
 - **Walking with the body pushed by the arrows can tip the robot over: do it only on the 3D robot, or with the real body supported** (the owner, 31 December 2026). The reach of the legs is checked, the
   balance is not. Least distance of the centre of the body from the edge of the standing feet, in the worst direction found; below zero it is outside:
 

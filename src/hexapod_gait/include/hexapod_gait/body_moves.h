@@ -76,11 +76,11 @@ struct BodySettings {
  * within reach to the rest there may be one that is not. The body then goes past it, closer to its rest
  * in every direction, by as little as it takes.
  *
- * And one thing the panel does not have: **a tilt to follow**, @ref BodyDrive::lean. The body goes there at
- * the speed of its tilts and within their limits, never at once. When there is none any more it goes back
- * the same way to the tilt it had before, unless a control of the tilt takes over from where it is. Nobody
- * can let go of a tilt as of a stick, so it holds up nothing else: the other moves are asked for first and
- * alone, and where both tilts together have no pose, one of them may.
+ * And **a tilt to follow**, @ref BodyDrive::lean, which `TiltMode` of the panel copies from here. The body goes there
+ * at the speed of its tilts and within their limits, never at once. When there is none any more it goes back the same
+ * way to the tilt it had before, unless a control of the tilt takes over from where it is. Nobody can let go of a tilt
+ * as of a stick, so it holds up nothing else: the other moves are asked for first and alone, and where both tilts
+ * together have no pose, one of them may.
  */
 class BodyMoves {
  public:

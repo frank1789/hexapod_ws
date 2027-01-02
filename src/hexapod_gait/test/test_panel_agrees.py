@@ -82,10 +82,31 @@ def test_the_sticks_answer_the_same_in_both():
     assert 1000 * CONFIG["silence_timeout_s"] == GAIT["joypad_timeout_ms"]
 
 
-def test_select_is_the_one_control_that_differs():
-    """Select recentres the panel and makes the robot follow the tilt of the joypad.
+@pytest.mark.parametrize(
+    "attribute, tilt",
+    [
+        # Turned about +X the left side of the rig, -Z, goes up: a positive roll. Turned about +Z
+        # its front, +X, goes up, and a positive pitch has the front down.
+        ("rotateX", {"roll": 1.0}),
+        ("rotateZ", {"pitch": -1.0}),
+    ],
+)
+def test_the_tilt_of_the_joypad_leans_both_alike(attribute, tilt):
+    """Each follows it at the rate and within the limits of R3, as BodyMoves::LeanTo does."""
+    axis = AXES["Body_01_ctrl." + attribute]
+    assert axis["tilt"] == tilt
+    assert axis["rate"] == pytest.approx(GAIT["body_tilt_rate_deg_s"])
+    assert (axis["min"], axis["max"]) == (-GAIT["body_tilt_max_deg"], GAIT["body_tilt_max_deg"])
 
-    So the owner decided on 30 December 2026. Whoever changes the panel changes doc/gait.md,
-    tools/maya/README.md and TODO.md with it, which say so.
-    """
-    assert CONFIG["layout"]["reset_button"] == "Select"
+
+def test_nothing_but_r3_has_the_tilt():
+    assert {name for name, axis in AXES.items() if "tilt" in axis} == {
+        "Body_01_ctrl.rotateX",
+        "Body_01_ctrl.rotateZ",
+    }
+
+
+def test_select_follows_the_tilt_and_only_triangle_recentres_in_both():
+    """The owner's word of 2 January 2027, after the robot had it alone since 31 December 2026."""
+    assert CONFIG["layout"]["tilt_button"] == "Select"
+    assert "reset_button" not in CONFIG["layout"]

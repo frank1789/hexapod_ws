@@ -49,7 +49,7 @@ flowchart LR
 | --- | --- | --- |
 | Joypad remapping | 🟡 | every button is mapped, in the order of the driver; not all pressed yet to check |
 | Poses from Maya or Blender | 🟡 | follows slowly at the default speed; a faster one has to be proven on the bench |
-| Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked |
+| Joypad to Maya | 🟡 | moves the rig with the real controller; `start` and `playstation` not checked. Since 2 January 2027 the tilt of the joypad goes along, and Select makes the rig follow it: tests only |
 | Maya panel | 🟡 | sends to the simulated robot, and with a worked-out mapping to the 3D robot of a robot without servos; holds the last valid pose while the rig is out of a servo's range (neither tried in Maya); the mapping to the real one is not measured |
 | Containers | 🟡 | four services; all four ran on one machine, about 17 % of a core with nobody watching. `scripts/configure-machine.sh` chose rightly on the LattePanda and on the Pi. The two machines were joined into one graph over a cable on 27 December 2026: `gait/state` of the Pi reached the dashboard on the station at 50 Hz. Since 29 December the raw pictures of the camera on the Pi do too, once ROS was kept off Tailscale. The servos were off |
 | Camera | 🟡 | 30 Hz colour and depth on USB 3; raw pictures only, aligned depth and infrared on request. The depth preset can be set by name, `HEXAPOD_DEPTH_PRESET`; on 29 December 2026 the camera of the LattePanda read 4 back after a start with `high_density`. Size and rate can be set, `HEXAPOD_DEPTH_PROFILE` and `HEXAPOD_COLOR_PROFILE`; 15 Hz for the depth ran for twenty minutes |
@@ -330,6 +330,12 @@ On 2 January 2027 the points of a room came into the viewer. `colcon test` for `
 in the new files. The viewer: 412 tests, 0 failed, and `scripts/check-viewer.sh` passed, with the points fetched by the real window from the real gateway. The tools for points and splats: 59 tests passed in the same image; the rest of
 `hexapod_perception` was not run again. Of 59 faults put in on purpose 56 were found; of the other three one became a test, and two change nothing, as another check holds the same. The points of the real recording went through gateway and viewer without a window, and are
 byte for byte those the owner looked at in the trial page. **Not tried: the points on any screen, in a browser or on a phone, and `HEXAPOD_POINTS_FILE` in the running service.**
+
+On 2 January 2027 the Maya rig learnt to follow the tilt of the joypad. `colcon test` for `hexapod_bridge` and `hexapod_gait`, in a container with the dependencies of the system: **299 tests, 0 errors, 0 failures**, 293 of them cases, and clang-tidy 18 found nothing in the two files of the bridge that changed.
+The tools for Maya: 233 tests, OK, and the viewer, where one line of help changed: 393 tests, 0 failed. The mode of the panel and that of the robot, `TiltMode` and `BodyMoves` in C++, went through the same
+20 000 made-up ticks with every leg in reach: never one on and the other off, and the body in the same place to a millionth of a millionth of a degree. 42 faults put in on purpose were each found, six only after the tests were made sharper.
+The real bridge sent a made-up tilt on port 5557, and the panel from before it read those messages without a fault.
+**Not tried: Maya itself, `integration_test.py` included, a real joypad, and so which way the rig leans, and the running services.**
 
 A lesson of 29 December: `pre-commit run --all-files` sees tracked files only. Six new files of
 `hexapod_perception` and four words were committed unchecked, and corrected afterwards.

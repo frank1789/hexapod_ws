@@ -698,8 +698,10 @@ The walk reaches `joint_command` without Maya since 30 December 2026, off by def
 - [ ] A push of the whole joypad counts as a tilt, since the accelerometer cannot tell them apart. The driver gives no usable gyroscope for the PS3 controller
 - [ ] The tilt has no zero offset: a joypad whose sensor is a few degrees off, or a person who holds it so, tilts the body by as much. Take the
       tilt at the press of Select as level, or calibrate
-- [ ] Decide what Select does in the Maya panel: there it recentres the body, on the robot it switches the tilt. For the same in both the
-      bridge has to send `tilt_known`, `tilt_roll` and `tilt_pitch` on port 5557, and the rig has to follow them
+- [x] Let the Maya rig follow the tilt as well: the bridge sends it on port 5557, and Select switches it in the panel as on the robot
+- [ ] **The owner's trial of the tilt in Maya, with the real joypad and the rig**, nothing sent to the robot: tick **Joypad → rig**, press Select, and look that
+      [the left side up and the far side down](doc/gait.md#the-tilt-of-the-joypad) lean the rig that way, as the 3D robot does; that it goes back at a second press;
+      that Triangle recentres; that Maya stays quick meanwhile, since each step of the tilt is one more check of the six legs. Run `integration_test.py`, changed for it and not run
 - [x] Carry the arrows into the walk as well, which pushed the body to a side in the Maya panel alone
 - [ ] Try the arrows with the real joypad on the 3D robot, and with the servos on only with the body supported
 - [ ] **The body pushed while the robot walks: 3 cm stays, and that is walked only on the 3D robot or with the real body supported** (the owner,

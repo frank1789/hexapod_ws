@@ -53,6 +53,7 @@ Start the simulators with `mayapy`, press **Connect** in the panel and tick a bo
 ```sh
 mayapy fake_robot.py --changes
 mayapy fake_joypad.py --script demo
+mayapy fake_joypad.py --tilt 5 0 --press Select --press-after 5   # Select goes down after 5 s
 mayapy fake_gait.py --ahead 1 --wait 20 --walk 5
 ```
 
@@ -193,9 +194,9 @@ the Raspberry Pi: see [the update speed](../../doc/servos.md#the-update-speed).
 | R2, L2 | raise, lower the body: up to 5 cm above the resting height and 6 cm below it |
 | L1, R1 | twist the body to the left, right |
 | R3 | tilts the body |
-| Select | recentres the body. It does not move the robot back to its start. **Only here**: on the robot it makes the body [follow the tilt of the joypad](../../doc/gait.md#the-tilt-of-the-joypad) |
+| Select | makes the body [follow the tilt of the joypad](#the-tilt-of-the-joypad); a second press ends it. It recentres nothing |
 | L3 pressed in | goes to the next gait |
-| Triangle | [brings the walk to rest](../../doc/gait.md#back-to-the-rest-pose), and recentres the body as Select does |
+| Triangle | [brings the walk to rest](../../doc/gait.md#back-to-the-rest-pose), and recentres the body. It does not move the robot back to its start |
 
 Playstation (stop), Start (arming), Triangle and everything that walks belong to the Raspberry Pi. The
 rest can be changed in `link_config.json`. Cross and R3 pressed in are free.
@@ -207,7 +208,26 @@ follows, and the panel recentres the body of the rig, only with **Joypad → rig
 **The Raspberry Pi moves a body of its own by the same controls**, the arrows among them, for the
 [robot that walks without Maya](../../doc/gait.md#the-body). The panel neither reads nor sets it, so a control counts once on the rig and once on the robot. Its speeds and limits
 are in [`gait.yaml`](../../src/hexapod_gait/config/gait.yaml): a change to any line of `Body_01_ctrl` in `link_config.json`, to
-`dead_zone` or to `stick_curve` belongs there too, and a test of `hexapod_gait` fails until it is made.
+its `tilt`, to `dead_zone` or to `stick_curve` belongs there too, and a test of `hexapod_gait` fails until it is made.
+
+### The tilt of the joypad
+
+A press of Select, and the body of the rig leans as the joypad is held, by its motion sensor: left side up, far side down, as
+[the body of the robot does](../../doc/gait.md#the-tilt-of-the-joypad). A second press, and it goes back to where R3 had it.
+
+- **The rules are those of the robot**: 45°/s times **Rig speed**, up to 10° each way, and never a jump. R3 tilts nothing meanwhile; the arrows, the height
+  and the yaw go on. Where a leg does not reach with both tilts, one of them goes on alone.
+- **It ends** at a second press, at Triangle, which also recentres, at Playstation, and when the motion sensor or the joypad falls silent.
+  Only a new press brings it back. With a silent joypad the body still goes back to where it was, and nothing else moves.
+- **Unticking the box ends it too, and leaves the rig leaning as it is**: nothing moves it then. Triangle levels it once the box is ticked again.
+- **Box 2 says which it is**: following, with the two angles, off, not known, or not there. Not there is a Raspberry Pi with software from
+  before 2 January 2027; everything else works with it.
+- **While the rig is sent to the robot, the robot leans with the joypad in your hand**, also when it is put down or handed on. One that
+  lies still [may stay followed](../../doc/gait.md#the-tilt-of-the-joypad): press Select again before letting go of it.
+- **Nobody has checked which way it leans with a real joypad.** If the rig leans the wrong way the robot does too: correct
+  [the sign on the Raspberry Pi](../../doc/gait.md#the-tilt-of-the-joypad), not here.
+
+It needs the `link_config.json` that comes with this panel. One with `reset_button`, from before, is refused. *Not tried in Maya yet.*
 
 ## Walk
 
@@ -231,8 +251,7 @@ directions are those of the robot: after a turn, forward is where it now faces.
   or a leg could not reach, let go of L3: it follows from the next walk.
 - **With the body raised more than about 4 cm**, or raised and pushed to a side, a leg may not
   reach a step. That is worked out from the lengths of the leg, not played on the rig.
-  The panel names it and the rig stops: press Select to recentre the body of the rig. On a robot that
-  [follows its own walk](#beside-a-robot-that-walks-by-itself) Select switches the tilt of the joypad instead.
+  The panel names it and the rig stops: let go of L3, or press Triangle, which recentres the body and brings the walk to rest.
 - **The walk of the robot can stand still too**, in the middle of a step, when a leg of the robot does not reach with the robot's own body
   where the joypad put it: [it freezes](../../doc/gait.md#when-the-walk-freezes). The rig then waits with it, and the panel does not say why.
 - **A leg in FK cannot walk.** The panel names it and stops.
@@ -264,8 +283,11 @@ With `HEXAPOD_WALK_FROM_GAIT=true` on the Raspberry Pi the armed robot
 [follows the walk itself](../../doc/zeromq-bridge.md#two-sources-of-poses) while the panel sends nothing. Tick **Rig → robot** and
 it follows the rig after half a second, **without a new arm**; untick it and it goes on with the walk instead of stopping. Both
 changes are a jump in the pose, so bring the rig near the pose of the robot first. That goes for the body as well: press Triangle,
-which recentres both. **Select recentres that of the rig alone, not that of the robot.** While the robot follows its own walk, armed, the same press makes its body follow the tilt of the joypad, which the
-rig does not: the panel reads no motion sensor. While it follows the rig Select does nothing on the robot, and a tilt that was on ends when the rig takes over.
+which recentres both.
+
+**Select reaches both, and each has its own switch.** While the robot follows its own walk, armed, one press makes its body and that of the rig follow
+the tilt of the joypad. While it follows the rig Select does nothing on the robot itself, which leans because the rig does. Not armed, or with the box unticked, only one of the two hears the press, and the
+next one then turns one on and the other off: Triangle ends both.
 
 ## How the sticks set the speed
 

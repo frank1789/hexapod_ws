@@ -43,11 +43,16 @@ subjects.
   new fields, `body_x` and `body_y`, so **update the robot and the station together**; the log has them in `body_shift`. **With the servos on and
   `HEXAPOD_WALK_FROM_GAIT=true` they move the real body, and the weight comes closer to the edge of the standing feet**, see
   [how close](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet). Not tried with a joypad, nor on the robot
+- **The Maya rig follows the tilt of the joypad too.** The bridge sends `tilt` on port 5557, `known`, `roll` and `pitch` in radians, and in the panel Select now switches it on and off, by the rules
+  of the robot: the speed and the limits of R3, back to where it was at a second press, and the end at Triangle, Playstation, or a sensor or joypad that falls silent. **Select no longer recentres the body of the rig, Triangle
+  alone does.** In `link_config.json` `tilt_button` replaces `reset_button`, which is refused, and the two axes of R3 have a `tilt`: **copy that file to the workstation with the panel**. The
+  panel works with a bridge from before this and says that the tilt is not there, and the panel from before takes no notice of the new field. **While the rig is sent to the robot, whoever tilts the joypad moves the robot.** Which
+  way the sensor points is still not checked. **Not tried in Maya nor with a real joypad**
 - **Select makes the body lean as the joypad is held**, from the accelerometer of the PS3 controller, and a second press lets it go back to where R3 had it.
   The limits, the speed and the reach are those of R3. It works only while the armed robot follows the walk, and ends at Triangle, at a stop, when Maya takes over, and when the values of the sensor
   stand still for 3 s, as out of range. **A joypad put down on a table may leave it on, not tried: press Select, or stop the robot, first.**
   With two joypads connected there is no tilt. **On the robot Select
-  no longer recentres the body, Triangle alone does**; the Maya panel is as before. **With the servos on and `HEXAPOD_WALK_FROM_GAIT=true` it moves the real body whenever
+  no longer recentres the body, Triangle alone does**. **With the servos on and `HEXAPOD_WALK_FROM_GAIT=true` it moves the real body whenever
   somebody tilts the joypad.** `JoypadState` has three new fields and `GaitState` one, so **update the robot and the station together**. The container needs no new
   device. New variables `HEXAPOD_JOYPAD_TILT_ROLL_SIGN` and `HEXAPOD_JOYPAD_TILT_PITCH_SIGN`: **which way the axes point is worked out and not checked**,
   see [the two lines to check it](doc/gait.md#the-tilt-of-the-joypad). **Not tried with a joypad**

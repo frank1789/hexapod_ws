@@ -1,18 +1,18 @@
 {
-  "_comment": "Joypad to rig settings. Rates are units per second at full deflection (cm or degrees). stick_curve shapes the speed of the sticks, from 1 (even) to 5 (slowest near the centre). min and max are the travel limits: the rig has none, so these are provisional and can be tightened. Ahead is +X in the rig and right is +Z, as the owner asked after trying the controller: the arrows and the walk both follow that. Playstation (STOP) and Start (arming) belong to the Raspberry Pi and may not appear here, nor may L3, Square and Circle: they walk the robot, and the Raspberry Pi says how in src/hexapod_gait/config/gait.yaml. Triangle brings the walk to rest and recentres the body, like the reset button, and may not appear here either. The robot that walks without Maya moves its own body the same way, by the numbers in gait.yaml: change an axis of the body, dead_zone or stick_curve in both files, a test of hexapod_gait compares them.",
+  "_comment": "Joypad to rig settings. Rates are units per second at full deflection (cm or degrees). stick_curve shapes the speed of the sticks, from 1 (even) to 5 (slowest near the centre). min and max are the travel limits: the rig has none, so these are provisional and can be tightened. Ahead is +X in the rig and right is +Z, as the owner asked after trying the controller: the arrows and the walk both follow that. Playstation (STOP) and Start (arming) belong to the Raspberry Pi and may not appear here, nor may L3, Square and Circle: they walk the robot, and the Raspberry Pi says how in src/hexapod_gait/config/gait.yaml. Triangle brings the walk to rest and is the only button that recentres the body, and may not appear here either. tilt_button makes the body follow the tilt of the joypad, and a second press ends it: tilt says which way each of the two axes of R3 then goes, with the rate, the min and the max of that axis. Roll is positive with the left side of the joypad up, pitch with its far side down. Nobody has checked these signs with a real joypad: correct a wrong one on the Raspberry Pi, with HEXAPOD_JOYPAD_TILT_ROLL_SIGN or HEXAPOD_JOYPAD_TILT_PITCH_SIGN, so that the robot and the rig go on leaning the same way. The robot that walks without Maya moves its own body the same way, by the numbers in gait.yaml: change an axis of the body, its tilt, dead_zone or stick_curve in both files, a test of hexapod_gait compares them.",
   "y_sign": 1,
   "dead_zone": 0.25,
   "stick_curve": 2.0,
   "silence_timeout_s": 0.5,
   "layout": {
-    "reset_button": "Select",
+    "tilt_button": "Select",
     "axes": [
       {"attribute": "Body_01_ctrl.translateZ", "terms": {"Right": 1.0, "Left": -1.0}, "rate": 12.0, "min": -3.0, "max": 3.0},
       {"attribute": "Body_01_ctrl.translateX", "terms": {"Up": 1.0, "Down": -1.0}, "rate": 12.0, "min": -3.0, "max": 3.0},
       {"attribute": "Body_01_ctrl.translateY", "terms": {"R2": 1.0, "L2": -1.0}, "rate": 9.0, "min": -6.0, "max": 5.0},
       {"attribute": "Body_01_ctrl.rotateY", "terms": {"R1": -1.0, "L1": 1.0}, "rate": 60.0, "min": -15.0, "max": 15.0},
-      {"attribute": "Body_01_ctrl.rotateZ", "terms": {"R3.y": 1.0}, "rate": 45.0, "min": -10.0, "max": 10.0},
-      {"attribute": "Body_01_ctrl.rotateX", "terms": {"R3.x": -1.0}, "rate": 45.0, "min": -10.0, "max": 10.0}
+      {"attribute": "Body_01_ctrl.rotateZ", "terms": {"R3.y": 1.0}, "tilt": {"pitch": -1.0}, "rate": 45.0, "min": -10.0, "max": 10.0},
+      {"attribute": "Body_01_ctrl.rotateX", "terms": {"R3.x": -1.0}, "tilt": {"roll": 1.0}, "rate": 45.0, "min": -10.0, "max": 10.0}
     ]
   }
 }
