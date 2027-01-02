@@ -346,10 +346,10 @@ riquadro, tre u8 di colore), errore massimo di posizione 0,08 mm, tre modi di di
 
 - Soglia scritta prima: almeno 30 FPS medi a 500 k. **Superata su Opera; sull'iPhone solo con
   `points`**, in una corsa [M, risultati della pagina].
-- **Sull'iPhone la pagina è ripartita tre volte e non è mai arrivata in fondo**: si è fermata dopo
-  500 k `points`, poi due volte dopo aver scaricato la nuvola vera. La causa non è nota: blocco
-  dello schermo, o Safari che chiude una pagina troppo grande (heap 106 MiB). Da capire prima di
-  promettere 500 k sul telefono.
+- **Sull'iPhone la pagina è ripartita tre volte perché il proprietario l'ha ricaricata** (detto da
+  lui il 2 gennaio 2027): non è un guasto né un limite di memoria. Per questo la prova lì non è
+  arrivata in fondo, e resta aperto un punto solo: `points_once` a 500 k, il modo che usa il
+  visualizzatore, sull'iPhone non è mai stato misurato.
 - Su Opera ogni riga porta «the picture is empty»: la pagina chiede che la nuvola copra almeno il
   5 % della finestra e in quella finestra larga copre il 3,3 % in orbita e il 20 % da dentro,
   uguale nei tre modi. È la soglia del controllo a essere stretta per uno schermo 2:1; che
