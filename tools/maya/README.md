@@ -218,7 +218,8 @@ A press of Select, and the body of the rig leans as the joypad is held, by its m
 - **The rules are those of the robot**: 45°/s times **Rig speed**, up to 10° each way, and never a jump. R3 tilts nothing meanwhile; the arrows, the height
   and the yaw go on. Where a leg does not reach with both tilts, one of them goes on alone.
 - **It ends** at a second press, at Triangle, which also recentres, at Playstation, and when the motion sensor or the joypad falls silent.
-  Only a new press brings it back. With a silent joypad the body still goes back to where it was, and nothing else moves.
+  Only a new press brings it back. With a silent joypad the body still goes back to where it was, and nothing else moves. **If a leg holds it
+  for a second in all it stays where it is**, and box 2 says so: it does not move later by itself.
 - **Unticking the box ends it too, and leaves the rig leaning as it is**: nothing moves it then. Triangle levels it once the box is ticked again.
 - **Box 2 says which it is**: following, with the two angles, off, not known, or not there. Not there is a Raspberry Pi with software from
   before 2 January 2027; everything else works with it.

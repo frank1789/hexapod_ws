@@ -14,6 +14,13 @@ from collections import namedtuple
 #: ``out_of_range`` and ``held`` are the robot's alone, for the line at the top: the joints no
 #: servo can follow, and whether the last pose in range is being sent meanwhile.
 Status = namedtuple("Status", "tone headline detail out_of_range held", defaults=((), False))
+#: What a silent joypad leaves of the tilt, by :attr:`hexapod_link_core.TiltMode.way_back`.
+WAY_BACK = {
+    "going": " The body goes back from the tilt to where it was.",
+    "held": " The body has still to go back from the tilt: a leg holds it. That is given up in a "
+    "moment.",
+    "given up": " The body stays tilted, since a leg held its way back. Triangle recentres it.",
+}
 OFF, WAITING, ACTIVE, HELD, ERROR = "off", "waiting", "active", "held", "error"
 
 
@@ -29,10 +36,11 @@ def cell_tone(joint, out_of_range):
     return ERROR if joint in (name for name, _ in out_of_range) else None
 
 
-def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5):
+def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5, way_back=""):
     """:param age: seconds since the last valid message, ``None`` if there was none
     :param blocked: legs that would go out of reach
-    :param stopped: why the link switched itself off, if it did"""
+    :param stopped: why the link switched itself off, if it did
+    :param way_back: of a body that followed the tilt, a key of :data:`WAY_BACK`"""
     if not connected:
         return Status(OFF, "Not connected", "Press Connect to listen for the joypad.")
     if stopped:
@@ -49,7 +57,8 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
             return Status(
                 WAITING, headline, "Is it switched on? The box is off, so it does not move the rig."
             )
-        return Status(HELD, headline, "The rig puts its feet down and waits for the joypad.")
+        waits = "The rig puts its feet down and waits for the joypad."
+        return Status(HELD, headline, waits + WAY_BACK.get(way_back, ""))
     if not enabled:
         return Status(
             WAITING,
@@ -73,7 +82,7 @@ def joypad_status(connected, enabled, age, blocked=(), stopped=None, silence=0.5
     )
 
 
-def tilt_text(connected, enabled, tilt, on, button="Select"):
+def tilt_text(connected, enabled, tilt, on, button="Select", way_back=""):
     """Whether the body of the rig follows the tilt of the joypad, for a line of its own.
 
     :param enabled: whether the joypad moves the rig
@@ -81,12 +90,13 @@ def tilt_text(connected, enabled, tilt, on, button="Select"):
         is silent
     :param on: whether the body follows it
     :param button: what switches it, ``None`` if the settings name no button
+    :param way_back: as for :func:`joypad_status`
     """
     what = "Tilt of the joypad: "
     if not connected:
         return what + "not connected"
     if tilt is None:
-        return what + "nothing received"
+        return what + "nothing received" + WAY_BACK.get(way_back, "").replace(" The", ". The", 1)
     if not tilt.sent:
         return what + "not there. The robot does not send it. Is its software up to date?"
     if not tilt.known:

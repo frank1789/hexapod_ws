@@ -163,7 +163,7 @@ class Rig:
             held = held or blocked
             if not blocked:
                 break
-        tilt.arrived(self._read_body(layout))
+        tilt.arrived(self._read_body(layout), elapsed)
         return held
 
     def follow(self, follower, walk, elapsed):

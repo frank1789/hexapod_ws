@@ -44,7 +44,7 @@ subjects.
   `HEXAPOD_WALK_FROM_GAIT=true` they move the real body, and the weight comes closer to the edge of the standing feet**, see
   [how close](doc/gait.md#how-close-the-body-comes-to-the-edge-of-the-feet). Not tried with a joypad, nor on the robot
 - **The Maya rig follows the tilt of the joypad too.** The bridge sends `tilt` on port 5557, `known`, `roll` and `pitch` in radians, and in the panel Select now switches it on and off, by the rules
-  of the robot: the speed and the limits of R3, back to where it was at a second press, and the end at Triangle, Playstation, or a sensor or joypad that falls silent. **Select no longer recentres the body of the rig, Triangle
+  of the robot: the speed and the limits of R3, back to where it was at a second press, and the end at Triangle, Playstation, or a sensor or joypad that falls silent. With a silent joypad a way back that a leg holds for a second is given up. **Select no longer recentres the body of the rig, Triangle
   alone does.** In `link_config.json` `tilt_button` replaces `reset_button`, which is refused, and the two axes of R3 have a `tilt`: **copy that file to the workstation with the panel**. The
   panel works with a bridge from before this and says that the tilt is not there, and the panel from before takes no notice of the new field. **While the rig is sent to the robot, whoever tilts the joypad moves the robot.** Which
   way the sensor points is still not checked. **Not tried in Maya nor with a real joypad**

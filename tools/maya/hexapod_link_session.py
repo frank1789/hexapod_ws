@@ -103,6 +103,7 @@ class LinkSession(QtCore.QObject):
             self.blocked,
             self.joypad_error,
             self.silence,
+            self.tilt.way_back,
         )
 
     def tilt_text(self):
@@ -113,6 +114,7 @@ class LinkSession(QtCore.QObject):
             self.joypad_state["tilt"] if fresh else None,
             self.tilt.on,
             self.config.get("layout", {}).get("tilt_button"),
+            self.tilt.way_back,
         )
 
     @property
@@ -498,7 +500,8 @@ class LinkSession(QtCore.QObject):
 
     def _move_body(self, fresh, elapsed):
         """What the joypad asks of the body. One that is silent asks for nothing, and all that
-        then moves is a body that followed its tilt, back to where it was, as on the robot."""
+        then moves is a body that followed its tilt, back to where it was, as on the robot, but
+        not for ever: see :class:`core.TiltMode`."""
         layout, inputs = self.config["layout"], {}
         if fresh:
             inputs = core.joypad_inputs(

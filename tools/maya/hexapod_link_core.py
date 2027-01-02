@@ -356,12 +356,19 @@ class TiltMode:
     goes to the tilt at the speed of R3 and within its limits, never at once, and when the mode
     ends it goes back the same way to where it was, unless R3 takes over or Triangle recentres it.
 
+    With a silent joypad nobody asks for that way back any more. So it is given up once a leg has
+    held it for :attr:`PATIENCE`, and the body stays where it is: it must not move by itself when
+    the leg is free, however much later. That limit is the panel's, the robot has none.
+
     One rule is the robot's alone: there it is on only while the armed robot follows the walk.
     Here the box of the panel decides, and :meth:`reset` is for when it is unticked.
     """
 
     #: Maya keeps an angle in radians, so a value read back is not the one written, by far less.
     ARRIVED = 1e-6
+    #: Seconds without getting any closer, added up over one silence of the joypad. Enough for
+    #: the feet of a walk to come down.
+    PATIENCE = 1.0
 
     def __init__(self):
         self.reset()
@@ -370,6 +377,13 @@ class TiltMode:
         """Nothing moves the rig any more: it stays as it is, with no way back to go."""
         self._tilt, self._before, self._news = None, None, ""
         self._down = None  # the button, None while nobody knows
+        self._heard()
+
+    def _heard(self):
+        """Somebody holds the joypad: the way back may wait for a leg."""
+        self._stuck = None  # seconds held up since the joypad is silent, None while it is not
+        self._left = math.inf  # how far the way back was at the last look
+        self._stays = False
 
     @property
     def on(self):
@@ -380,8 +394,18 @@ class TiltMode:
         """Whether the body follows a tilt or is on its way back from one."""
         return self.on or self._before is not None
 
+    @property
+    def way_back(self):
+        """Of a body that no longer follows: "going", "held" by a leg, "given up", or ""."""
+        if self._stays:
+            return "given up"
+        if self.on or self._before is None:
+            return ""
+        return "held" if self._stuck else "going"
+
     def update(self, layout, state):
         """Take the newest state of the joypad. The same one again changes nothing."""
+        self._heard()
         button = layout.get("tilt_button")
         if button is None:
             return
@@ -412,6 +436,7 @@ class TiltMode:
     def forget(self):
         """The joypad is silent: a button held when it is back was not pressed."""
         self._down = None
+        self._stuck = self._stuck or 0.0
         self._end(": the joypad is silent")
 
     def take_news(self):
@@ -461,11 +486,22 @@ class TiltMode:
         alone = [{attribute: value} for attribute, value in both.items()]
         return ([both] if both else []) + (alone if len(alone) > 1 else [])
 
-    def arrived(self, current):
-        """After the body moved: the way back ends where it began."""
-        if not self.on and self._before is not None:
-            if all(abs(current[a] - value) <= self.ARRIVED for a, value in self._before.items()):
-                self._before = None
+    def arrived(self, current, elapsed):
+        """After the body moved: the way back ends where it began, or is given up."""
+        if self.on or self._before is None:
+            return
+        left = sum(abs(current[a] - value) for a, value in self._before.items())
+        if left <= self.ARRIVED:
+            self._before = None
+        elif self._stuck is not None:
+            if left > self._left - self.ARRIVED:
+                self._stuck += elapsed
+            self._left = left
+            if self._stuck >= self.PATIENCE:
+                self._before, self._stays = None, True
+                self._news = (
+                    "The body stays tilted: a leg held its way back, and the joypad is silent"
+                )
 
 
 def legs_out_of_reach(before, after, tolerance=REACH_TOLERANCE):

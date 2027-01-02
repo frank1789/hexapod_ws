@@ -183,6 +183,7 @@ without it. **Which way the axes of the sensor point was not checked with a real
 **Silence means the joypad is gone.** Nothing is repeated to fill a gap, so a
 receiver that hears nothing for half a second must stop moving the rig. A body that followed the tilt is the one exception in the
 panel, as on the robot: it goes back to where it was before, at most 20° at 45°/s times **Rig speed**, and stops there.
+Where a leg holds that way back for a second in all, the panel gives it up and the body stays where it is: it does not move later, when the leg is free.
 
 ## The walk
 

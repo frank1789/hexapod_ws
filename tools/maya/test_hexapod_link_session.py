@@ -79,7 +79,7 @@ class Rig:
             if motor in core.MOTORS
         }
         self.places = {leg: core.LEG_PLACES[at] for at, leg in core.LEG_NAMES.items()}
-        self.followed, self.moved = [], []
+        self.followed, self.moved, self.held = [], [], False
 
     def read_leg_places(self):
         return self.places
@@ -102,7 +102,8 @@ class Rig:
         self.moved.append(inputs)
         current = {axis["attribute"]: 0.0 for axis in layout["axes"]}
         if tilt.begin(layout, inputs, current):
-            tilt.arrived(current)
+            lean = {name: 5.0 for name in current} if self.held else current
+            tilt.arrived(lean, elapsed)
         return []
 
     def follow(self, _, walk, __):
@@ -371,6 +372,35 @@ class Sending(unittest.TestCase):
         self.session.tick()
         self.assertEqual(len(self.session.rig.moved), before + 1, "back, it moves no more")
         self.assertIn("the joypad is silent", self.said[-1][1])
+
+    def test_a_way_back_that_a_leg_holds_is_shown_and_given_up(self):
+        self.connect()
+        self.session.set_joypad(True)
+        self.joypad_says()
+        self.joypad_says("Select")
+        self.session.rig.held = True
+        self.session.joypad_time -= 1.0
+
+        def words():
+            self.session.tick()
+            return self.session.tilt_text(), self.session.joypad_status().detail
+
+        for text in words():
+            self.assertIn("The body goes back", text)
+        self.session._last_tick -= 0.5
+        for text in words():
+            self.assertIn("a leg holds it", text)
+        self.session._last_tick -= 0.5
+        for text in words():
+            self.assertIn("The body stays tilted", text)
+        self.assertFalse(self.session.tilt.leaning)
+        moves = len(self.session.rig.moved)
+        self.session.rig.held = False
+        for text in words():
+            self.assertIn("The body stays tilted", text)
+        self.assertEqual(len(self.session.rig.moved), moves, "nothing resumes by itself")
+        self.assertIn("The body stays tilted", self.said[-1][1])
+        self.assertNotIn("stays", self.joypad_says())
 
     def test_a_robot_that_sends_no_tilt_still_moves_the_rig(self):
         self.connect()

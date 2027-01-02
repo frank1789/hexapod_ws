@@ -332,8 +332,9 @@ in the new files. The viewer: 412 tests, 0 failed, and `scripts/check-viewer.sh`
 byte for byte those the owner looked at in the trial page. **Not tried: the points on any screen, in a browser or on a phone, and `HEXAPOD_POINTS_FILE` in the running service.**
 
 On 2 January 2027 the Maya rig learnt to follow the tilt of the joypad. `colcon test` for `hexapod_bridge` and `hexapod_gait`, in a container with the dependencies of the system: **299 tests, 0 errors, 0 failures**, 293 of them cases, and clang-tidy 18 found nothing in the two files of the bridge that changed.
-The tools for Maya: 233 tests, OK, and the viewer, where one line of help changed: 393 tests, 0 failed. The mode of the panel and that of the robot, `TiltMode` and `BodyMoves` in C++, went through the same
+The tools for Maya: 239 tests, OK, and the viewer, where one line of help changed: 393 tests, 0 failed. The mode of the panel and that of the robot, `TiltMode` and `BodyMoves` in C++, went through the same
 20 000 made-up ticks with every leg in reach: never one on and the other off, and the body in the same place to a millionth of a millionth of a degree. 42 faults put in on purpose were each found, six only after the tests were made sharper.
+After a review a way back that a leg holds is given up after a second when the joypad is silent: it was pending for ever, and moved the rig whenever the leg came free.
 The real bridge sent a made-up tilt on port 5557, and the panel from before it read those messages without a fault.
 **Not tried: Maya itself, `integration_test.py` included, a real joypad, and so which way the rig leans, and the running services.**
 

@@ -211,6 +211,74 @@ class Lean(InAScene):
         self.assertEqual((scene.pushed[self.ROLL], scene.pushed[self.PITCH]), (0.0, 0.0))
         self.assertFalse(self.mode.leaning)
 
+    def silent(self, seconds, speed=1.0):
+        for _ in range(round(seconds / 0.02)):  # as the session: it asks for moves while it leans
+            self.mode.forget()
+            if self.mode.leaning:
+                self.model.move(LAYOUT, {}, 0.02, speed, self.mode)
+
+    def test_a_silent_joypad_does_not_leave_a_way_back_for_later(self):
+        scene = Scene()
+        self.follow(scene, 20)
+        scene.out = lambda pushed: min(pushed[self.ROLL], pushed[self.PITCH]) < 5.0
+        self.silent(1.0)
+        self.assertTrue(self.mode.leaning, "a foot may still come down")
+        self.silent(0.5)
+        self.assertFalse(self.mode.leaning)
+        stays = dict(scene.pushed)
+        self.assertGreater(stays[self.ROLL], 5.0)
+        scene.out = lambda pushed: False  # the leg is free, and the joypad as silent as before
+        self.silent(5.0)
+        self.assertEqual(scene.pushed, stays)
+        # Nor does it go on once the joypad is back: nobody asked for it.
+        tilt = core.Tilt(True, True, 0.1, 0.1)
+        self.mode.update(LAYOUT, {"buttons": dict.fromkeys(core.BUTTONS, 0), "tilt": tilt})
+        self.model.move(LAYOUT, {}, 0.02, 1.0, self.mode)
+        self.assertEqual(scene.pushed, stays)
+
+    def test_a_leg_that_is_free_in_time_lets_it_go_back(self):
+        scene = Scene()
+        self.follow(scene, 20)
+        scene.out = lambda pushed: min(pushed[self.ROLL], pushed[self.PITCH]) < 5.0
+        self.silent(0.8)
+        scene.out = lambda pushed: False
+        self.silent(0.5)
+        self.assertEqual((scene.pushed[self.ROLL], scene.pushed[self.PITCH]), (0.0, 0.0))
+
+    def test_a_slow_way_back_is_not_taken_for_a_held_one(self):
+        scene = Scene()
+        self.follow(scene, 20)
+        self.silent(4.0, speed=0.05)  # 8 degrees at 2.25 a second
+        self.assertEqual((scene.pushed[self.ROLL], scene.pushed[self.PITCH]), (0.0, 0.0))
+
+    def test_short_holds_add_up(self):
+        """Or a leg that lets go now and then would leave it open for ever."""
+        scene = Scene()
+        self.follow(scene, 20)
+        for hold in range(4):
+            at = dict(scene.pushed)
+            scene.out = lambda pushed, at=at: pushed != at
+            self.silent(0.3)
+            self.assertEqual(self.mode.leaning, hold < 3)
+            scene.out = lambda pushed: False
+            self.silent(0.02)
+        self.assertGreater(scene.pushed[self.ROLL], 4.0)
+
+    def test_while_somebody_holds_the_joypad_it_waits_for_the_leg(self):
+        scene = Scene()
+        self.follow(scene, 20)
+        scene.out = lambda pushed: min(pushed[self.ROLL], pushed[self.PITCH]) < 5.0
+        state = {"buttons": dict.fromkeys(core.BUTTONS, 0), "tilt": core.Tilt(sent=True)}
+        for _ in range(150):
+            self.mode.update(LAYOUT, state)
+            held = self.model.move(LAYOUT, {}, 0.02, 1.0, self.mode)
+        self.assertEqual(held, [scene.names["L_front"]], "and the leg is named")
+        self.assertTrue(self.mode.leaning)
+        for _ in range(3):  # each silence has its own second
+            self.silent(0.8)
+            self.assertTrue(self.mode.leaning)
+            self.mode.update(LAYOUT, state)
+
     def test_where_both_tilts_are_out_of_reach_one_goes_on(self):
         for stuck, free in ((self.ROLL, self.PITCH), (self.PITCH, self.ROLL)):
             scene = Scene()

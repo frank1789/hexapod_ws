@@ -399,7 +399,7 @@ class Tilt(unittest.TestCase):
         if leaning:
             tries = self.mode.leans(self.layout, self.body, seconds, speed)
             self.body.update(tries[0] if tries else {})
-            self.mode.arrived(self.body)
+            self.mode.arrived(self.body, seconds)
 
     def settle(self, **held):
         for _ in range(30):  # 0.6 s: 10 degrees take 0.22
