@@ -85,7 +85,8 @@ nobody knows where the joints are. Only then do they approach the pose, never fa
 
 **Arming goes to the pose of that moment, wherever it is.** With `walk_from_gait` that includes the body: R2, L2, L1, R1 and R3
 [move it](gait.md#the-body) while the robot is stopped, too, and only the dashboard shows it. Press Triangle before arming. The [tilt of the joypad](gait.md#the-tilt-of-the-joypad) is
-never part of it: that is off after every arm, and off while Maya is followed.
+never part of it: that is off after every arm, and off while Maya is followed. The rig has [a tilt of its own](../tools/maya/README.md#the-tilt-of-the-joypad), and a robot
+that follows the rig leans with it.
 
 ## Two sources of poses
 
@@ -164,7 +165,8 @@ and the workstation connects to:
   "buttons": {"Cross": 0, "Circle": 0, "Triangle": 0, "Square": 0,
               "L1": 0, "R1": 0, "Select": 0, "Start": 0, "Playstation": 0,
               "L3": 0, "R3": 0,
-              "Up": 0, "Down": 0, "Left": 0, "Right": 0}
+              "Up": 0, "Down": 0, "Left": 0, "Right": 0},
+  "tilt": {"known": true, "roll": 0.1, "pitch": -0.05}
 }
 ```
 
@@ -173,8 +175,14 @@ one does no harm. Sticks run from -1 to 1 with x positive to the right (the joyp
 from 0 to 1. `L3` and `R3` among the buttons are the sticks pressed in. Treat a missing
 button as released: a bridge from before 25 December 2026 does not send those two. `seq` restarts from zero with the bridge.
 
+`tilt` is [how the joypad is held](gait.md#the-tilt-of-the-joypad), by its motion sensor, **in radians** unlike the poses: `roll` is
+positive with its left side up, `pitch` with its far side down. Look at `known` first. While it is false the sensor says
+nothing, and both angles are 0, which does not mean level. A bridge from before 2 January 2027 does not send `tilt`: go on
+without it. **Which way the axes of the sensor point was not checked with a real joypad.**
+
 **Silence means the joypad is gone.** Nothing is repeated to fill a gap, so a
-receiver that hears nothing for half a second must stop moving the rig.
+receiver that hears nothing for half a second must stop moving the rig. A body that followed the tilt is the one exception in the
+panel, as on the robot: it goes back to where it was before, at most 20° at 45°/s times **Rig speed**, and stops there.
 
 ## The walk
 

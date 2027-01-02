@@ -73,6 +73,12 @@ std::string JoypadWire::Encode(const JoypadSnapshot& t_snapshot) {
   buttons["Left"] = as_number(t_snapshot.left);
   buttons["Right"] = as_number(t_snapshot.right);
 
+  const JoypadTilt& tilt = t_snapshot.tilt;
+  const bool is_known = tilt.known && std::isfinite(tilt.roll) && std::isfinite(tilt.pitch);
+  document["tilt"]["known"] = is_known;
+  document["tilt"]["roll"] = is_known ? tilt.roll : 0.0;
+  document["tilt"]["pitch"] = is_known ? tilt.pitch : 0.0;
+
   return document.dump();
 }
 

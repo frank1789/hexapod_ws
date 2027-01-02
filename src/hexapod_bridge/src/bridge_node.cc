@@ -427,6 +427,7 @@ void BridgeNode::SendJoypadState(const hexapod_msgs::msg::JoypadState& t_message
   snapshot.down = t_message.down;
   snapshot.left = t_message.left;
   snapshot.right = t_message.right;
+  snapshot.tilt = {.known = t_message.tilt_known, .roll = t_message.tilt_roll, .pitch = t_message.tilt_pitch};
 
   // Nothing is repeated on a timer: when the joypad goes quiet so does the
   // socket, and that silence is what tells the receiver to stop the rig.

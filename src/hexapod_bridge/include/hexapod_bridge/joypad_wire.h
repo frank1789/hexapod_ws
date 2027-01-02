@@ -42,6 +42,17 @@ struct StickPosition {
   double y{0.0};
 };
 
+/**
+ * @brief How the joypad is held, by its motion sensor. Radians, with the signs of `JoypadState.msg`.
+ *
+ * Without @ref known the two angles say nothing.
+ */
+struct JoypadTilt {
+  bool known{false};
+  double roll{0.0};
+  double pitch{0.0};
+};
+
 /** @brief The whole joypad at one instant, free of ROS types. */
 struct JoypadSnapshot {
   std::uint64_t sequence{0}; /**< Counter of the messages sent. */
@@ -64,6 +75,7 @@ struct JoypadSnapshot {
   bool down{false};
   bool left{false};
   bool right{false};
+  JoypadTilt tilt;
 };
 
 /**
@@ -73,8 +85,11 @@ struct JoypadSnapshot {
  * {"schema": 1, "type": "joypad", "seq": 42,
  *  "sticks": {"L3": [0.0, 0.0], "R3": [0.0, 0.0]},
  *  "triggers": {"L2": 0.0, "R2": 0.0},
- *  "buttons": {"Cross": 0, "Start": 1, ...}}
+ *  "buttons": {"Cross": 0, "Start": 1, ...},
+ *  "tilt": {"known": true, "roll": 0.1, "pitch": -0.05}}
  * ```
+ *
+ * The tilt is in radians. Where it is not known both angles are sent as 0, which does not mean level.
  *
  * Every message is the complete state, so losing one does no harm: the next
  * carries everything the lost one did.
@@ -88,7 +103,8 @@ class JoypadWire {
    * @brief Encode one snapshot.
    *
    * @throws std::invalid_argument if an axis or a trigger is not finite, which
-   * JSON cannot express: it would reach the receiver as a null.
+   * JSON cannot express: it would reach the receiver as a null. A tilt that is not
+   * finite is sent as not known instead: the motion sensor must not silence the buttons.
    */
   [[nodiscard]] static std::string Encode(const JoypadSnapshot& t_snapshot);
 };

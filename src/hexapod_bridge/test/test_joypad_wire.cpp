@@ -25,7 +25,7 @@ TEST(JoypadWire, AnUntouchedJoypadMatchesTheContract) {
   JoypadSnapshot snapshot;
   snapshot.sequence = 42;
 
-  // The example message of the brief, field by field.
+  // The example message of doc/zeromq-bridge.md, field by field.
   const auto expected = json::parse(R"({
     "schema": 1, "type": "joypad", "seq": 42,
     "sticks": {"L3": [0.0, 0.0], "R3": [0.0, 0.0]},
@@ -33,7 +33,8 @@ TEST(JoypadWire, AnUntouchedJoypadMatchesTheContract) {
     "buttons": {"Cross": 0, "Circle": 0, "Triangle": 0, "Square": 0,
                 "L1": 0, "R1": 0, "Select": 0, "Start": 0, "Playstation": 0,
                 "L3": 0, "R3": 0,
-                "Up": 0, "Down": 0, "Left": 0, "Right": 0}})");
+                "Up": 0, "Down": 0, "Left": 0, "Right": 0},
+    "tilt": {"known": false, "roll": 0.0, "pitch": 0.0}})");
   EXPECT_EQ(json::parse(JoypadWire::Encode(snapshot)), expected);
 }
 
@@ -75,6 +76,30 @@ TEST(JoypadWire, EachButtonSetsOnlyItsOwnName) {
       EXPECT_EQ(value.get<int>(), key == name ? 1 : 0) << name << " against " << key;
     }
   }
+}
+
+TEST(JoypadWire, CarriesTheTiltInRadians) {
+  JoypadSnapshot snapshot;
+  snapshot.tilt = {.known = true, .roll = 0.1, .pitch = -0.05};
+  EXPECT_EQ(json::parse(JoypadWire::Encode(snapshot))["tilt"],
+            json::parse(R"({"known": true, "roll": 0.1, "pitch": -0.05})"));
+}
+
+TEST(JoypadWire, ATiltThatSaysNothingDoesNotSilenceTheButtons) {
+  const auto nothing = json::parse(R"({"known": false, "roll": 0.0, "pitch": 0.0})");
+  JoypadSnapshot snapshot;
+  snapshot.triangle = true;
+  // The two angles of an unknown tilt say nothing, so they are not passed on.
+  snapshot.tilt = {.known = false, .roll = 0.3, .pitch = 0.4};
+  EXPECT_EQ(json::parse(JoypadWire::Encode(snapshot))["tilt"], nothing);
+
+  snapshot.tilt = {.known = true, .roll = std::numeric_limits<double>::quiet_NaN(), .pitch = 0.4};
+  EXPECT_EQ(json::parse(JoypadWire::Encode(snapshot))["tilt"], nothing);
+
+  snapshot.tilt = {.known = true, .roll = 0.3, .pitch = std::numeric_limits<double>::infinity()};
+  const auto document = json::parse(JoypadWire::Encode(snapshot));
+  EXPECT_EQ(document["tilt"], nothing);
+  EXPECT_EQ(document["buttons"]["Triangle"], 1);
 }
 
 TEST(JoypadWire, RefusesValuesJsonCannotCarry) {
