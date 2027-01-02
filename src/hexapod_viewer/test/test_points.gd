@@ -272,6 +272,14 @@ func test_a_failure_of_the_network_is_said() -> void:
 	layer.free()
 
 
+## The engine unpacks a whole chunk in one picture, and STOP waits for it.
+func test_little_is_unpacked_at_once() -> void:
+	var layer := PointsLayer.new()
+	check(layer._request.download_chunk_size <= 256 * 1024, "%d bytes at once" % layer._request.download_chunk_size)
+	check(ceili(float(PointsFile.LONGEST) / layer._request.download_chunk_size) <= 60, "and yet all of them within a second")
+	layer.free()
+
+
 func test_the_checksum_is_found_however_the_header_is_written() -> void:
 	for header: String in ['ETag: "c44fca77"', 'etag:"c44fca77"', 'etag: W/"c44fca77"']:
 		check_equal(PointsLayer._tag_of(PackedStringArray(["Vary: Accept-Encoding", header])), TAG, header)

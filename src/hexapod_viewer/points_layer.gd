@@ -13,8 +13,10 @@ const SHADER := preload("res://points.gdshader")
 const SHEET_PATH := "/points.json"
 const POINTS_PATH := "/points.pts"
 const LONGEST_SHEET := 65536
-## The engine takes one chunk for each frame. With the 64 kB it has by itself, 9 MB would wait for 140 of them.
-const CHUNK := 16 * 1024 * 1024
+## The engine takes one chunk for each frame and, in the programs, unpacks all of it there, on the thread that also hears
+## STOP. With 16 MB at once the longest frame of 1,000,000 points was 78 to 323 ms on the LattePanda, with this 39 to 43.
+## With the 64 kB the engine has by itself 9 MB would take 140 frames, with this 35.
+const CHUNK := 256 * 1024
 const SHEET_LIMIT_S := 10.0
 const POINTS_LIMIT_S := 180.0
 ## How far the camera sees with the points: the room, and not only the robot.

@@ -391,7 +391,7 @@ The age is counted with the clock of the gateway.
   floor is below the grid. It stays there while the robot walks and turns. The view opens looking ahead, past the points: drag it.
 - Nothing is fetched before the switch is pressed; then it is 1 to 9 MB, over HTTP, beside the connection that carries `STOP`. Switched off, the points stay in the memory of the page. Switched on again, only the
   sheet is asked for, and the points again when they are others. So a new recording is shown after `points` was switched off and on.
-- While they are fetched the robot and `STOP` go on. Reading 500,000 points and handing them over took the iPhone 0.1 s in the trial, and for that long the window stands still.
+- While they are fetched the robot and `STOP` go on. What holds the window, `STOP` included, is short: the programs unpack the file in pieces, and their longest frame took 18 to 40 ms with 500,000 points and 39 to 43 ms with 1,000,000, without a window, on the LattePanda. Reading 500,000 took the iPhone 0.1 s in the trial, where the browser unpacks.
 - With them the camera sees 100 m far instead of 10.
 
 | The line says `points: ...` | When |
