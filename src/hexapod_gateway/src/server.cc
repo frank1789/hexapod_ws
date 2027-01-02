@@ -20,6 +20,7 @@
 #include <deque>
 #include <format>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string_view>
@@ -86,37 +87,40 @@ std::span<const std::uint8_t> AddressOf(Socket* t_socket) {
 }
 
 // Sends what the connection takes now and the rest whenever it takes more, without a copy.
-void SendBody(Response* t_response, const std::string_view t_body) {
+// The asset the body is part of is held until then: a newer one may have taken its place.
+void SendBody(Response* t_response, const std::string_view t_body, std::shared_ptr<const Asset> t_asset) {
   if (t_response->tryEnd(t_body, t_body.size()).second) {
     return;
   }
   t_response->onAborted([] {});
-  t_response->onWritable([t_response, t_body](const std::uintmax_t t_offset) {
+  t_response->onWritable([t_response, t_body, asset = std::move(t_asset)](const std::uintmax_t t_offset) {
     return t_response->tryEnd(t_body.substr(t_offset), t_body.size()).first;
   });
 }
 
-void SendAsset(Response* t_response, uWS::HttpRequest* t_request, const Asset& t_asset) {
-  const bool unchanged = t_request->getHeader("if-none-match") == t_asset.etag;
+void SendAsset(Response* t_response, uWS::HttpRequest* t_request, std::shared_ptr<const Asset> t_shared) {
+  const Asset& asset = *t_shared;
+  const bool unchanged = t_request->getHeader("if-none-match") == asset.etag;
   const bool compressed =
-      !t_asset.gzip.empty() && t_request->getHeader("accept-encoding").find("gzip") != std::string_view::npos;
+      !asset.gzip.empty() && t_request->getHeader("accept-encoding").find("gzip") != std::string_view::npos;
   t_response->writeStatus(unchanged ? "304 Not Modified" : "200 OK");
-  t_response->writeHeader("ETag", t_asset.etag);
-  // Ask every time, and be told that it did not change: a new viewer is seen at once.
-  t_response->writeHeader("Cache-Control", "no-cache");
+  t_response->writeHeader("ETag", asset.etag);
+  // For the viewer: ask every time, and be told that it did not change, so a new one is seen at once.
+  t_response->writeHeader("Cache-Control", asset.cache_control);
   if (unchanged) {
     t_response->endWithoutBody();
     return;
   }
-  t_response->writeHeader("Content-Type", t_asset.content_type);
+  t_response->writeHeader("Content-Type", asset.content_type);
   t_response->writeHeader("X-Content-Type-Options", "nosniff");
-  if (!t_asset.gzip.empty()) {
+  if (!asset.gzip.empty()) {
     t_response->writeHeader("Vary", "Accept-Encoding");
   }
   if (compressed) {
     t_response->writeHeader("Content-Encoding", "gzip");
   }
-  SendBody(t_response, compressed ? t_asset.gzip : t_asset.body);
+  const std::string_view body = compressed ? asset.gzip : asset.body;
+  SendBody(t_response, body, std::move(t_shared));
 }
 
 }  // namespace
@@ -483,12 +487,16 @@ class Server::Impl {
       t_response->writeHeader("Content-Type", "text/plain; charset=utf-8")->end(kNotBuiltPage);
       return;
     }
-    const Asset* const asset = site_.Find(path);
-    if (asset == nullptr) {
+    std::shared_ptr<const Asset> asset = options_.points ? options_.points->Find(path) : nullptr;
+    if (!asset) {
+      // The site stays as long as the server, so nobody has to hold a file of it.
+      asset = std::shared_ptr<const Asset>(std::shared_ptr<const Asset>(), site_.Find(path));
+    }
+    if (!asset) {
       t_response->writeStatus("404 Not Found")->end("no such file\n");
       return;
     }
-    SendAsset(t_response, t_request, *asset);
+    SendAsset(t_response, t_request, std::move(asset));
   }
 
   ServerOptions options_;

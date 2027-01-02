@@ -13,6 +13,13 @@ log/
 dist/
 robot_logs/
 splats/
+points/
+
+# The points of a room show the home, and no image may carry them. Those of the tests are made up.
+**/*.pts
+**/*.pts.gz
+!src/hexapod_gateway/test/fixtures/points.pts
+!src/hexapod_gateway/test/fixtures/points.pts.gz
 
 # History, editor and tooling state: never read during a build.
 .git/

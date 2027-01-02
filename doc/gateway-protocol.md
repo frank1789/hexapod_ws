@@ -8,6 +8,7 @@ exported from `src/hexapod_viewer`. It is one node and one TCP port, 8090.
 |---|---|
 | `GET /` and its files | the web viewer, from `web_root` |
 | `GET /ws` with an upgrade | the WebSocket described below |
+| `GET /points.pts`, `GET /points.json` | [the points of a room](points-from-camera.md), from `points_file`, and the sheet that says when they were recorded; `404` without them |
 | `GET /healthz` | the counters as JSON; `503` when the ROS side has been stuck for five seconds |
 | anything else | `404`; a method other than `GET` gets `405` |
 
@@ -350,7 +351,7 @@ The second goes for the page, its files and `/healthz` too; the `403` says what 
 open the page by a name, the Tailscale name of the station for one, that name has to be listed:**
 `HEXAPOD_GATEWAY_HOSTS=station,station.local` in `.env`.
 
-The Linux and the Windows program send no `Origin`, and connect by any name. This keeps other
+The Linux and the Windows program send no `Origin`, and connect by any name. Only the points they fetch as a page would, so those need a listed name or the IP address. This keeps other
 people's web pages out, not people: whoever reaches the port can watch, and from an address that
 [may command](#commands) also command.
 
@@ -398,6 +399,8 @@ say what it started with. It is a new ROS topic of an old type, so **robot and s
 
 **`log` kept it**: a new topic. With a gateway from before it the panel of the log says `NO DATA`.
 
+**The points of a room kept it**: two files beside the page, and nothing in the WebSocket. With a gateway from before them the viewer says that this gateway has none.
+
 **Between the programs of the robot there is no such freedom**: `GaitState` and `GaitSettings` are ROS
 messages and grew, so whatever reads or writes them has to be built from the same version: `hexapod_gait`,
 `hexapod_model`, `hexapod_bridge`, `hexapod_dashboard` and `hexapod_gateway`, on both machines. What an older one makes of a newer
@@ -433,10 +436,15 @@ environment variables, which `compose.yaml` passes on.
 | `depth_near_m`, `depth_far_m` | 0.3, 4.0 | the ends of the colours of `depth`, which the hello tells. **They must be those `hexapod_depth_preview_node` draws with**: arguments of `hexapod.launch.py` of the same names set both |
 | `depth_alignment` | true | whether the hello says that `depth` and `infrared` are aligned to `colour`. **It must be that of `hexapod_depth_preview_node`**, which does it: the argument of `hexapod.launch.py` sets both |
 | `color_topic` and, for every other name in the hello, `<name>_topic` | the `source` above | the topic it is read from |
+| `points_file` | none, or `HEXAPOD_GATEWAY_POINTS_FILE` | the `.pts` to serve, with its `.pts.gz` and `.json` beside it. Looked at twice a second, unlike the page |
 | `web_root` | `/opt/hexapod-viewer/web` | read once, at the start |
 
-The files are read into memory when the node starts, and an address is only looked up among
+The files of the page are read into memory when the node starts, and an address is only looked up among
 them. No path is put together from what a client sent, so `..` leads nowhere.
+
+The points are kept in memory too, and read again when one of the three files changed, by the thread of ROS and never by the one that sends a stop. Whoever is being sent the old ones
+gets them whole. `ETag` is the checksum of the points, on both answers, so that a viewer can tell whether the sheet belongs to them. `Cache-Control: no-store`: they show a home, and no browser should
+keep them.
 
 ## Why uWebSockets
 

@@ -383,6 +383,8 @@ services:
     # Docker makes any other as root, and the logger then says that it cannot write.
     volumes:
       - "${HEXAPOD_LOG_DIR:-./robot_logs}:/var/log/hexapod"
+      # The points of the room, which the gateway only reads: doc/points-from-camera.md.
+      - "${HEXAPOD_POINTS_DIR:-./points}:/var/lib/hexapod/points:ro"
     # HEXAPOD_DEPTH_ALIGNMENT=false shows the depth and the obstacles as the depth
     # lens saw them, not laid over the colour picture. HEXAPOD_DEPTH_TOPIC is the
     # depth they are made from; /d455/aligned_depth_to_color/image_raw, which the
@@ -415,6 +417,9 @@ services:
       HEXAPOD_GATEWAY_HOSTS: "${HEXAPOD_GATEWAY_HOSTS:-}"
       # false makes the gateway read-only: nobody can arm or stop through it.
       HEXAPOD_GATEWAY_COMMANDS: "${HEXAPOD_GATEWAY_COMMANDS:-true}"
+      # The name of a file in HEXAPOD_POINTS_DIR, such as room.pts: a recording of the
+      # room as coloured points, for whoever reaches the port to see. Empty serves none.
+      HEXAPOD_GATEWAY_POINTS_FILE: "${HEXAPOD_POINTS_FILE:+/var/lib/hexapod/points/${HEXAPOD_POINTS_FILE-}}"
       # What the robot said and did, see doc/logging.md. All files together never take
       # more than HEXAPOD_LOG_TOTAL_MB; the poses and steps are written at most so many
       # times a second, 0.1 to 10. HEXAPOD_WITH_LOGGER=false leaves the logger out.

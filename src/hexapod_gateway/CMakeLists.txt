@@ -93,8 +93,15 @@ endif()
 # mean come from hexapod_gait.
 add_library(
   gateway_core STATIC
-  src/command.cc src/message_json.cc src/outbox.cc src/peer_address.cc
-  src/rate_limit.cc src/server.cc src/static_site.cc src/wire.cc)
+  src/command.cc
+  src/message_json.cc
+  src/outbox.cc
+  src/peer_address.cc
+  src/points_file.cc
+  src/rate_limit.cc
+  src/server.cc
+  src/static_site.cc
+  src/wire.cc)
 target_include_directories(gateway_core PUBLIC include)
 target_link_libraries(
   gateway_core
@@ -127,6 +134,7 @@ if(BUILD_TESTING)
     test/test_command.cpp
     test/test_outbox.cpp
     test/test_peer_address.cpp
+    test/test_points_file.cpp
     test/test_rate_limit.cpp
     test/test_server.cpp
     test/test_static_site.cpp

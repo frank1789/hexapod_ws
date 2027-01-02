@@ -14,6 +14,7 @@
 #include <format>
 #include <functional>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -186,6 +187,10 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
   if (site.empty()) {
     RCLCPP_WARN(get_logger(), "no web viewer in '%s': only the WebSocket is served", web_root.c_str());
   }
+  if (const auto points = declare_parameter<std::string>("points_file", ""); !points.empty()) {
+    points_ = std::make_shared<PointsFile>(points);
+    LookAtPoints();
+  }
   auto commands = Commands();
   const bool commanded = commands.has_value();
   server_ = std::make_unique<Server>(
@@ -199,7 +204,8 @@ GatewayNode::GatewayNode(const rclcpp::NodeOptions& t_options)
           .max_clients = static_cast<std::size_t>(
               InRange("max_clients", declare_parameter<int>("max_clients", kDefaultClients), 1, kMostClients)),
           .allowed_hosts = Names(declare_parameter("allowed_hosts", std::vector<std::string>{})),
-          .commands = std::move(commands)},
+          .commands = std::move(commands),
+          .points = points_},
       std::move(site));
 
   timer_ = create_wall_timer(kTimerPeriod, [this] { OnTimer(); });
@@ -292,7 +298,21 @@ void GatewayNode::OnTimer() {
       optional_subscriptions_.emplace(feed, SubscribeToPicture(feed));
     }
   }
+  LookAtPoints();
   LogTraffic();
+}
+
+// Here and not where a client asks: reading megabytes would hold up the thread a stop goes through.
+void GatewayNode::LookAtPoints() {
+  if (!points_ || !points_->Refresh()) {
+    return;
+  }
+  const PointsFile::Report report = points_->report();
+  if (report.is_served) {
+    RCLCPP_INFO(get_logger(), "points of the room: %s", report.words.c_str());
+  } else {
+    RCLCPP_WARN(get_logger(), "no points of the room: %s", report.words.c_str());
+  }
 }
 
 rclcpp::SubscriptionBase::SharedPtr GatewayNode::SubscribeToPicture(const std::size_t t_feed) {

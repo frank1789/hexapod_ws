@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "hexapod_gateway/command_relay.h"
+#include "hexapod_gateway/points_file.h"
 #include "hexapod_gateway/server.h"
 #include "hexapod_gateway/wire.h"
 
@@ -75,11 +76,15 @@ class GatewayNode : public rclcpp::Node {
   void OnPicture(std::size_t t_feed, const sensor_msgs::msg::CompressedImage& t_message);
   void LogTraffic();
 
+  /** @brief Read the point cloud again if its file is another one, and say what became of it. */
+  void LookAtPoints();
+
   std::vector<Feed> feeds_;
   double feed_rate_hz_;
   double track_rate_hz_;
-  // Before the server, whose thread calls it: it has to be there first and go last.
+  // Before the server, whose thread calls both: they have to be there first and go last.
   std::unique_ptr<CommandRelay> relay_;
+  std::shared_ptr<PointsFile> points_;  // null when no file was named
   std::unique_ptr<Server> server_;
   ServerStats logged_;
   std::chrono::steady_clock::time_point log_due_;

@@ -21,6 +21,7 @@
 
 #include "hexapod_gateway/command.h"
 #include "hexapod_gateway/peer_address.h"
+#include "hexapod_gateway/points_file.h"
 #include "hexapod_gateway/static_site.h"
 
 namespace hexapod::gateway {
@@ -54,8 +55,9 @@ struct ServerOptions {
   /** @brief The same for a client whose address may not command; unused without `commands`. */
   std::string hello_to_strangers;
   std::size_t max_clients{};
-  std::vector<std::string> allowed_hosts; /**< names a browser may call it by, see HostAllowed() */
-  std::optional<CommandRules> commands;   /**< without it every frame of a client is refused */
+  std::vector<std::string> allowed_hosts;     /**< names a browser may call it by, see HostAllowed() */
+  std::optional<CommandRules> commands;       /**< without it every frame of a client is refused */
+  std::shared_ptr<const PointsFile> points{}; /**< the point cloud of the room; null for none */
 };
 
 /** @brief Counted since the start, but for the clients, who are the ones connected now. */
@@ -83,6 +85,7 @@ struct ServerStats {
  * |---|---|
  * | `/ws` | the WebSocket |
  * | `/healthz` | the counters as JSON; 503 once Beat() was not called for five seconds |
+ * | `/points.pts`, `/points.json` | the point cloud, if there is one |
  * | any other | a file of the site |
  *
  * 403 to a browser that calls it by a name HostAllowed() refuses.

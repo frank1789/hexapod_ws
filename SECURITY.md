@@ -100,6 +100,10 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   and never a file. The files belong to user 1000 and are readable to every user of the machine. `HEXAPOD_WITH_LOGGER=false` leaves
   the logger out. **It is no proof against tampering**: a program on the ROS graph can write any line into `/rosout`, under any name, and the reason
   of a stop is read from there. See [the log](doc/logging.md).
+- **With `HEXAPOD_POINTS_FILE` set, whoever reaches port 8090 can fetch the room in 3D**: coloured points of what the camera saw once, with the date. That is no more login than for the live
+  camera, which the same port shows, but it is a file that can be kept and measured, and it is there when the camera is off. Empty by default: then nothing of it is served. The gateway reads that one file and the two beside it, in a
+  folder mounted read-only; no client can name another. It refuses what is not in its format or longer than 1,000,000 points, and the viewer checks the same again before the graphics card gets
+  anything. See [the points of a room](doc/points-from-camera.md).
 - **A program that joins the ROS graph itself can do everything a node can**, a viewer included.
   The Godot viewer does not join it. Whatever does could publish `joint_command` and
   `motion_enabled`, and nothing refuses it.
@@ -133,7 +137,7 @@ that runs `streaming` and `dashboard`; one machine may be both. See
   Gaussians, and takes at most 1,000,000. It refuses a file in which any number for the graphics card is none or infinite. **A number that is only absurd
   passes**, such as a Gaussian a million kilometres wide, and the plugin does not check how much work that makes. The file goes through the plugin GDGS to the driver of the graphics card, which
   nobody has checked against a hostile file: **open only splats you trust**. A splat of a home is a map of it, so keep it off the repository
-- **A recording of `tools/splat/capture.sh` holds colour pictures of the room**, and the splat made from it shows the same room. Neither is encrypted: keep both out of the repository too
+- **A recording of `tools/splat/capture.sh` holds colour pictures of the room**, and the splat and the points made from it show the same room. None is encrypted: keep them out of the repository too
 - **The dev container's browser desktop has no password.** It is meant to be published
   on the loopback interface of the host only; keep it that way.
 

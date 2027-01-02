@@ -372,6 +372,8 @@ reboot brings back whatever was set last.
 | `HEXAPOD_GATEWAY_ADDRESS` | `dashboard` | the address it listens on; `127.0.0.1` keeps it to the machine | `0.0.0.0` |
 | `HEXAPOD_GATEWAY_HOSTS` | `dashboard` | the names a browser may open it by, with commas between them; an IP address always works, see [which pages](gateway-protocol.md#which-pages-may-read-it) | none |
 | `HEXAPOD_GATEWAY_COMMANDS` | `dashboard` | whether viewers on a private network or Tailscale may arm the robot, stop it and set its walk, see [commands](gateway-protocol.md#commands); `false` makes the gateway read-only | `true` |
+| `HEXAPOD_POINTS_FILE` | `dashboard` | the name of a file of [points of a room](points-from-camera.md) in the folder below, such as `room.pts`. **Whoever reaches the port can then fetch it**; empty serves none | empty |
+| `HEXAPOD_POINTS_DIR` | `dashboard` | the folder of this machine it is in, mounted read-only. Docker makes a missing one as root | `./points` |
 | `HEXAPOD_DEPTH_ALIGNMENT` | `dashboard` | whether the depth, the obstacles and the infrared picture are laid over the colour picture, on the station, see [the previews](dashboard.md#the-previews); `false` shows them as their own lens saw them | `true` |
 | `HEXAPOD_DEPTH_TOPIC` | `dashboard` | the depth they are made from. `/d455/aligned_depth_to_color/image_raw`, aligned by the camera node, needs `HEXAPOD_DEPTH_ALIGNMENT=false` | `/d455/depth/image_rect_raw` |
 | `HEXAPOD_WITH_LOGGER` | `dashboard` | whether [what happens is written down](logging.md) | `true` |

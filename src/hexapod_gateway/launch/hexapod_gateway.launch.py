@@ -4,7 +4,8 @@ A viewer on a private network or on Tailscale can also arm the robot, stop it an
 walk. It can never send a pose. HEXAPOD_GATEWAY_COMMANDS=false takes all of that away.
 
 HEXAPOD_GATEWAY_ADDRESS, HEXAPOD_GATEWAY_PORT, HEXAPOD_GATEWAY_HOSTS (names, with commas
-between them) and HEXAPOD_GATEWAY_COMMANDS win over config/gateway.yaml.
+between them), HEXAPOD_GATEWAY_COMMANDS and HEXAPOD_GATEWAY_POINTS_FILE (a point cloud of the
+room, none by default) win over config/gateway.yaml.
 """
 
 import os
@@ -36,6 +37,7 @@ _ENVIRONMENT_OVERRIDES = {
     "HEXAPOD_GATEWAY_PORT": ("port", int),
     "HEXAPOD_GATEWAY_HOSTS": ("allowed_hosts", _names),
     "HEXAPOD_GATEWAY_COMMANDS": ("allow_commands", _as_bool),
+    "HEXAPOD_GATEWAY_POINTS_FILE": ("points_file", str),
 }
 
 

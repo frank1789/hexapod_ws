@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <rcutils/logging.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -7,6 +8,8 @@
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <format>
 #include <functional>
 #include <hexapod_msgs/msg/arm_ticket.hpp>
 #include <hexapod_msgs/msg/gait_settings.hpp>
@@ -991,6 +994,38 @@ TEST_F(GatewayNodeTest, TellsWhetherDepthAndInfraredLieOverTheColourPicture) {
         << hello->bytes;
     EXPECT_EQ(hello->bytes.find("aligned_to") != std::string::npos, is_aligned) << hello->bytes;
   }
+}
+
+// A file on the disk of the gateway, and not a word of it to the graph.
+TEST_F(GatewayNodeTest, ServesThePointsOfAFileAndOffersTheGraphNoMoreThanWithoutThem) {
+  const auto graph = robot_->get_node_graph_interface();
+  const auto offered = [&graph] {
+    std::array<Names, 4> names{NamesOf(graph->get_publisher_names_and_types_by_node("hexapod_gateway", "/")),
+                               NamesOf(graph->get_service_names_and_types_by_node("hexapod_gateway", "/")),
+                               NamesOf(graph->get_client_names_and_types_by_node("hexapod_gateway", "/")),
+                               NamesOf(graph->get_subscriber_names_and_types_by_node("hexapod_gateway", "/"))};
+    return names;
+  };
+  FakeRobot robot(*robot_);
+  ASSERT_TRUE(Met());
+  const auto without = offered();
+  ASSERT_FALSE(without.at(0).empty());
+  EXPECT_TRUE(LoopbackClient(gateway_->port()).Get("/points.pts").starts_with("HTTP/1.1 404")) << "off by default";
+
+  const std::filesystem::path file =
+      std::filesystem::temp_directory_path() / std::format("test_gateway_node_{}.pts", getpid());
+  gateway_.reset();
+  gateway_ = std::make_shared<GatewayNode>(Options().append_parameter_override("points_file", file.string()));
+  ASSERT_TRUE(Met());
+  EXPECT_EQ(offered(), without);
+
+  const auto answer = [this] { return LoopbackClient(gateway_->port()).Get("/points.pts"); };
+  EXPECT_TRUE(answer().starts_with("HTTP/1.1 404")) << "the file is not there yet";
+  std::filesystem::copy_file(std::filesystem::path(FIXTURES) / "points.pts", file);
+  EXPECT_TRUE(Eventually([&answer] { return answer().ends_with("\r\n\r\n" + test::Fixture("points.pts")); }));
+  std::filesystem::remove(file);
+  EXPECT_TRUE(Eventually([&answer] { return answer().starts_with("HTTP/1.1 404"); }));
+  EXPECT_EQ(offered(), without);
 }
 
 TEST_F(GatewayNodeTest, RefusesParametersOutOfRange) {

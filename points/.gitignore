@@ -1,0 +1,4 @@
+# The points of a room, which show the home: doc/points-from-camera.md. The folder is tracked so that it
+# belongs to whoever checked the repository out: Docker would make it as root.
+*
+!.gitignore

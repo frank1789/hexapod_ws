@@ -70,3 +70,8 @@ hexapod_gateway:
     # The web viewer, where docker/Dockerfile puts it. Without it the gateway
     # still serves the WebSocket, and says so to a browser.
     web_root: "/opt/hexapod-viewer/web"
+
+    # A point cloud of the room, a .pts of tools/splat, for the switch "points" of the
+    # viewer; empty for none. Whoever reaches the port can fetch it. It is read again when
+    # it changes. HEXAPOD_GATEWAY_POINTS_FILE does the same. See doc/points-from-camera.md.
+    points_file: ""

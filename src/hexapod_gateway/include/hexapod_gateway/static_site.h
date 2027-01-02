@@ -22,6 +22,8 @@ struct Asset {
   std::string etag; /**< quoted, as the header carries it */
   std::string body;
   std::string gzip; /**< the same file compressed; empty when there is no `.gz` beside it */
+  /** @brief What a browser may keep of it: by default a copy, which it asks about every time. */
+  std::string cache_control = "no-cache";
 };
 
 /**
