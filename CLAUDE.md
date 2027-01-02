@@ -277,7 +277,7 @@ simulated boards; run it after any change to either.
   calls `~/arm_with_ticket`, never `~/arm`**: it needs the ticket of `~/arm_ticket`, which `ArmTickets`
   ends at every stop or closure and after `arm_ticket_ms`, so a late arm is refused. The wire format is
   degrees, `JointState` is radians — the conversion happens here. Going the other way, it
-  publishes every `joypad/state` as JSON on a `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
+  publishes every `joypad/state`, the tilt included, in radians, as JSON on a `PUB` socket at `joypad_endpoint` (default port 5557), so the Maya rig can follow the joypad.
   The walk goes out on `gait_endpoint` (5558) and changes to it arrive on `gait_settings_endpoint` (5559).
   With `walk_from_gait` it also takes `gait/joint_angles`; it says whom it follows on `pose_source`.
   The walk says in `servos` whether there is a servo node: `absent` only if started so (`without_servos`, which `hexapod.launch.py` sets
@@ -289,7 +289,7 @@ simulated boards; run it after any change to either.
   exercise them without opening a socket.
 - **`hexapod_gait`** — the walking cycle, and the only place that knows a gait. `GaitEngine`,
   `gait_table.h` and `JoypadDrive` are free of ROS; `GaitNode` publishes `gait/state` at 50 Hz.
-  `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3, the arrows; Triangle recentres it, **Select does so in the panel only**). Here Select is `TiltMode`: the body follows the tilt of the joypad (`BodyDrive::lean`) until a second press, Triangle or a silent sensor, and
+  `BodyMoves` moves the body over the feet as the Maya panel does (R2/L2, L1/R1, R3, the arrows; **Triangle alone recentres it, here and in the panel**, owner, 2 January 2027). Select is `TiltMode`, which `TiltMode` in `hexapod_link_core.py` mirrors for the rig, with a switch of its own that the box of the panel allows and not the arming: change the two together. The body follows the tilt of the joypad (`BodyDrive::lean`) until a second press, Triangle or a silent sensor, and
   **only while the armed robot follows the walk** (`motion_enabled` and `pose_source`, read for that alone; silence counts as no). And
   `WalkReach` asks the kinematics of `hexapod_model` whether the legs reach. `BodyWalk` joins the two **by the pose of the moment, as the
   panel does (owner, 30 December 2026)**: a walk whose next moment is out of reach **freezes, perhaps with a foot in the air**, goes on being
@@ -353,7 +353,8 @@ simulated boards; run it after any change to either.
   (`Outbox`), so a slow one misses frames and delays nobody; answers are queued instead. The protocol
   is written down in [doc/gateway-protocol.md](doc/gateway-protocol.md); its recorded frames in
   `test/fixtures` test the C++ and the GDScript alike. Only `gateway_node.cc`, `command_relay.cc` and
-  `message_json.cc` know ROS.
+  `message_json.cc` know ROS. It also serves one file of points of a room (`points_file`, off by default) and its sheet, `PointsFile`: read by the
+  ROS timer, never by the server thread, and nothing of it on the graph. A sheet whose `crc32` is not that of the points is left out.
 - **`hexapod_logger`** — writes down what happens on the graph, as JSON lines: `/rosout`, events, rates, and poses and steps a few
   times a second; the last lines go out on `dashboard/log` for the viewer. It runs in the `dashboard` service. **It listens and does nothing
   else, and must never read `write_interval`, under any namespace** (the bridge would take it for a servo node), nor `gait/settings` (the gateway would take it for the gait node, and accept a change nobody obeys), nor a picture, a point
@@ -378,7 +379,9 @@ simulated boards; run it after any change to either.
   moves as the walk says, or, with poses that are not the walk's (Maya), as `body_fit.gd` works it out from the
   angles so that the standing feet stay: never measured, said with the number of feet, and level when nobody can
   tell which feet stand. A new field of `JoypadState` needs a row in the guide (`joypad_controls.gd`)
-  and a place on its drawing of the joypad (`joypad_layout.gd`).
+  and a place on its drawing of the joypad (`joypad_layout.gd`). `points_*.gd` show the points of a room the gateway serves, in the web page too;
+  `splat_*.gd` are in the programs only. Points are a recording: the line says their date, and that nobody measured where they are beside the robot.
+  One recording makes a splat or points (`tools/splat`, PTS1, `doc/points-from-camera.md`); recordings, splats and points show the home and never enter git or an image.
 - **`hexapod_voxel`** — `voxel_core`, from a Gaussian splat (`.ply`) to a collision mesh (`.glb`), and
   the program `hexapod_voxelise` around it. No ROS, no Godot, no GPU, only the standard library, and
   it must stay buildable with plain CMake, without ament, for the workstation. One file per
