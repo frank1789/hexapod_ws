@@ -495,7 +495,7 @@ TEST_F(TiltOfTheJoypadTest, AStopEndsItAndANewArmDoesNotBringItBack) {
   ExpectLevel("armed again");
 }
 
-// Select is the button that recentres the rig in the panel. Pressed for that, it must not wait for Maya to fall silent.
+// Select makes the rig follow the tilt in the panel. Pressed for that, it must not wait for Maya to fall silent.
 TEST_F(TiltOfTheJoypadTest, FollowsNothingWhileMayaIsFollowedNorAfterwards) {
   Bridge(true, "maya");
   Press();

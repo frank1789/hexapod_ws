@@ -47,7 +47,7 @@ struct BodyControls {
  * `tools/maya/link_config.json`, in the axes of the walk: its x is the X of the rig, its y is -Z
  * and its z is Y. So rotateX is the roll, rotateY the yaw and rotateZ **the pitch the other way round**.
  *
- * Select recentres the body in the panel alone. Here it is that of @ref TiltMode, by the decision of the owner of
+ * Select recentres nothing, here or in the panel: it is the switch of @ref TiltMode, by the decision of the owner of
  * 30 December 2026.
  */
 class JoypadDrive {
