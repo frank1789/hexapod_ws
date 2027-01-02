@@ -108,3 +108,8 @@ compile_commands.json
 
 # Recordings of the camera and the splats made of them, which show the home: doc/splat-from-camera.md
 /splats/
+# The same as points, wherever they were written. Those of the tests are made up. /points has its own.
+*.pts
+*.pts.gz
+!/src/hexapod_gateway/test/fixtures/points.pts
+!/src/hexapod_gateway/test/fixtures/points.pts.gz

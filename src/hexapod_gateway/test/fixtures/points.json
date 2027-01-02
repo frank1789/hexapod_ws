@@ -1,0 +1,11 @@
+{
+  "file": "points.pts",
+  "recorded_utc": "2026-12-31T18:02:00Z",
+  "crc32": "c44fca77",
+  "points": 5,
+  "not_done": [
+    "one viewpoint: behind what the camera saw there is nothing",
+    "not aligned to the robot: the origin is the depth lens, not a place of the robot",
+    "not measured against the room: the noise of the depth is in it"
+  ]
+}

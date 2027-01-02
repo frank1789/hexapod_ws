@@ -12,6 +12,8 @@ flowchart LR
   P --> X["hexapod_voxelise"]
 ```
 
+The web page shows no splats. For it the same recording becomes [coloured points](points-from-camera.md).
+
 ## Making one
 
 On the station, with the camera running and **the robot and the room standing still**:

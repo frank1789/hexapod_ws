@@ -303,13 +303,13 @@ def write_ply(path, splat):
         file.write(splat.astype("<f4").tobytes())
 
 
-def check_output(recording, output, may_overwrite):
+def check_output(recording, output, may_overwrite, *more):
     """Refuse an output that would destroy something, in the recording whatever was asked."""
-    sheet = output.with_suffix(".json")
-    for path in (output, sheet):
+    paths = (output, output.with_suffix(".json"), *more)
+    for path in paths:
         if path.resolve().is_relative_to(recording.resolve()):
             raise RecordingError(f"{path} is inside the recording, which stays as it was heard")
-    for path in (output, sheet):
+    for path in paths:
         if path.exists() and not may_overwrite:
             raise RecordingError(f"{path} is there already; --overwrite replaces it")
 

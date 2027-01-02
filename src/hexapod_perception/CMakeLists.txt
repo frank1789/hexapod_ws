@@ -102,6 +102,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(
     test_splat_from_camera test/test_splat_from_camera.py TIMEOUT 600
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # The point cloud of the same recording, and the fixture of the gateway.
+  ament_add_pytest_test(
+    test_points_from_camera test/test_points_from_camera.py TIMEOUT 300
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   # What the node reads and publishes and when, on a graph nobody else is on.
   ament_add_gtest(
